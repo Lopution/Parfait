@@ -458,7 +458,7 @@ void main() {
       await tester.pumpAndSettle();
       // The tile only opens the confirm dialog: nothing is exported yet.
       expect(clipboard.writeCount, 0);
-      await tester.tap(find.text('确定'));
+      await tester.tap(find.widgetWithText(ParfaitButton, '复制'));
       await tester.pumpAndSettle();
       expect(clipboard.writeCount, 1);
       expect(TransferEnvelope.parse(clipboard.text!), isA<TransferEnvelope>());
@@ -876,6 +876,62 @@ void main() {
         expect(saved.appearance.glassMode, GlassMaterialMode.standard);
         expect(saved.appearance.accentPalette, AccentPalette.custom);
         expect(saved.appearance.customAccentArgb, 0xFF2563EB);
+      },
+    );
+
+    testWidgets(
+      'ThemeCustomColorSheet uses adaptive dialog on wide screens, blocks invalid HEX, and shows computed WCAG contrast',
+      (tester) async {
+        await seedSettings(baseTestSettings());
+        tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _pumpPage(
+          tester,
+          const ThemeSettingsPage(),
+          size: const Size(1000, 800),
+        );
+
+        await _scrollTap(
+          tester,
+          find.byKey(const ValueKey('theme-palette-custom-button')),
+        );
+        expect(find.byType(ParfaitSheet), findsNothing);
+        expect(find.text('AA'), findsNothing);
+        final lightTokens = ParfaitColorEngine.resolve(
+          brightness: Brightness.light,
+          accentPalette: AccentPalette.custom,
+          customAccentArgb: ParfaitPaletteSeeds.sakura.toARGB32(),
+        );
+        final expectedRatio = ParfaitColorEngine.contrastRatio(
+          lightTokens.onAccent,
+          lightTokens.accentFill,
+        ).toStringAsFixed(1);
+        expect(find.textContaining('$expectedRatio:1'), findsOneWidget);
+
+        final hexField = find.byKey(const ValueKey('custom-accent-hex-input'));
+        final confirmBtn = find.byKey(const ValueKey('custom-accent-confirm'));
+        await tester.enterText(hexField, '#ZZZZZZ');
+        await tester.pump();
+        expect(find.text('请输入 6 位十六进制颜色，例如 #E05288'), findsOneWidget);
+        expect(tester.widget<ParfaitButton>(confirmBtn).onPressed, isNull);
+
+        await tester.enterText(hexField, '#000000');
+        await tester.pump();
+        expect(find.text('请输入 6 位十六进制颜色，例如 #E05288'), findsNothing);
+        expect(tester.widget<ParfaitButton>(confirmBtn).onPressed, isNotNull);
+
+        await tester.ensureVisible(find.text('滑块'));
+        await tester.tap(find.text('滑块'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(confirmBtn);
+        await tester.tap(confirmBtn);
+        await tester.pumpAndSettle();
+
+        final saved = ProviderScope.containerOf(
+          tester.element(find.byType(ThemeSettingsPage)),
+        ).read(settingsProvider).value!;
+        expect(saved.appearance.customAccentArgb, 0xFF000000);
+        expect(tester.takeException(), isNull);
       },
     );
   });

@@ -8,6 +8,7 @@ import '../../../app/layout/content_widths.dart';
 import '../../../app/motion/motion_tokens.dart';
 import '../../../app/navigation/func_page.dart';
 import '../../../app/ui/ui.dart';
+import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_group_content.dart';
 import '../../../app/widgets/settings/settings_tile.dart';
@@ -83,7 +84,9 @@ class LicensesSettingsPage extends StatefulWidget {
 }
 
 class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
-  late final Future<_LicenseCatalog> _catalog = _load();
+  late Future<_LicenseCatalog> _catalog = _load();
+
+  void _retry() => setState(() => _catalog = _load());
 
   Future<_LicenseCatalog> _load() async {
     final results = await Future.wait<Object>([
@@ -125,6 +128,17 @@ class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
       body: FutureBuilder<_LicenseCatalog>(
         future: _catalog,
         builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: ParfaitSpinner());
+          }
+          if (snapshot.hasError) {
+            return FeedError(
+              title: materialL10n.loginPageLoadFailed,
+              error: snapshot.error!,
+              retryLabel: materialL10n.retry,
+              onRetry: _retry,
+            );
+          }
           final data = snapshot.data;
           if (data == null) return const Center(child: ParfaitSpinner());
           final effectiveVersion = widget.applicationVersion ?? data.version;
@@ -205,16 +219,18 @@ class _PackageLicensesPage extends StatelessWidget {
     title: packageName,
     contentWidth: contentWidth,
     children: [
-      SettingsGroup(
-        children: [
-          for (final block in blocks)
-            SettingsGroupContent(
-              child: ParfaitSelectableText(
-                block,
-                style: ParfaitTheme.typographyOf(context).bodyMedium,
+      ParfaitSelectionArea(
+        child: SettingsGroup(
+          children: [
+            for (final block in blocks)
+              SettingsGroupContent(
+                child: Text(
+                  block,
+                  style: ParfaitTheme.typographyOf(context).bodyMedium,
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     ],
   );

@@ -839,7 +839,7 @@ void main() {
 
       // Step 2 restates the merge consequence in the title.
       expect(find.textContaining('将添加 2 个屏蔽标签'), findsOneWidget);
-      await tapButton(tester, '确定');
+      await tapButton(tester, '合并');
 
       expect(service.lastStrategy, BackupImportStrategy.merge);
       expect(service.lastEnvelope, isNotNull);
@@ -856,8 +856,14 @@ void main() {
       // The overwrite consequence names history, full local mute list and settings.
       expect(find.textContaining('将清空本地历史'), findsOneWidget);
       expect(find.textContaining('替换全部本地屏蔽列表'), findsOneWidget);
+      expect(
+        tester
+            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '覆盖'))
+            .variant,
+        ParfaitButtonVariant.danger,
+      );
 
-      await tapButton(tester, '确定');
+      await tapButton(tester, '覆盖');
 
       expect(service.lastStrategy, BackupImportStrategy.overwrite);
     });
@@ -890,7 +896,7 @@ void main() {
       (await pumpPage(tester, fileBytes: _envelope().encode())).applyError =
           StateError('boom');
 
-      await pickImportStep(tester, '合并', confirm: '确定');
+      await pickImportStep(tester, '合并', confirm: '合并');
 
       expect(find.textContaining('导入失败'), findsOneWidget);
     });
@@ -904,6 +910,48 @@ void main() {
       expect(service.exportCalls, 1);
       expect(service.lastShareOrigin, isNotNull);
       expect(find.textContaining('backup.json'), findsOneWidget);
+    });
+
+    testWidgets('busy guard blocks re-entrancy across picker and export', (
+      tester,
+    ) async {
+      final pickGate = Completer<List<int>?>();
+      final exportGate = Completer<void>();
+      var pickCalls = 0;
+      final service = await pumpPage(
+        tester,
+        picker: () {
+          pickCalls++;
+          return pickGate.future;
+        },
+      );
+      service.exportGate = exportGate.future;
+
+      await tester.tap(find.text('导入备份'));
+      await tester.pump();
+      expect(find.byType(ParfaitSpinner), findsOneWidget);
+      await tester.tap(find.text('导入备份'));
+      await tester.tap(find.text('导出备份'));
+      await tester.pump();
+      expect(pickCalls, 1);
+      expect(service.exportCalls, 0);
+
+      pickGate.complete(null);
+      await tester.pumpAndSettle();
+      expect(find.byType(ParfaitSpinner), findsNothing);
+
+      await tester.tap(find.text('导出备份'));
+      await tester.pump();
+      expect(find.byType(ParfaitSpinner), findsOneWidget);
+      await tester.tap(find.text('导出备份'));
+      await tester.tap(find.text('导入备份'));
+      await tester.pump();
+      expect(service.exportCalls, 1);
+      expect(pickCalls, 1);
+
+      exportGate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(ParfaitSpinner), findsNothing);
     });
   });
 }
@@ -943,6 +991,7 @@ class _FakeBackupService implements BackupService {
     historyRows: 4,
   );
   Object? applyError;
+  Future<void>? exportGate;
   BackupImportStrategy? lastStrategy;
   BackupEnvelope? lastEnvelope;
 
@@ -950,6 +999,7 @@ class _FakeBackupService implements BackupService {
   Future<BackupExportResult?> export({Rect? sharePositionOrigin}) async {
     exportCalls++;
     lastShareOrigin = sharePositionOrigin;
+    await exportGate;
     return exportResult;
   }
 

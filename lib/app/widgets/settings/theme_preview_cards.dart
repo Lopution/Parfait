@@ -22,6 +22,8 @@ class ThemeModePreviewPicker extends StatelessWidget {
     required this.onSelected,
     this.lightAccent,
     this.darkAccent,
+    this.colorStyle = ThemeColorStyle.vivid,
+    this.glassMode = GlassMaterialMode.standard,
   });
 
   final int selectedThemeCode;
@@ -30,6 +32,8 @@ class ThemeModePreviewPicker extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final Color? lightAccent;
   final Color? darkAccent;
+  final ThemeColorStyle colorStyle;
+  final GlassMaterialMode glassMode;
 
   @override
   Widget build(BuildContext context) {
@@ -57,13 +61,17 @@ class ThemeModePreviewPicker extends StatelessWidget {
               child: _ThemePreviewCard(
                 key: ValueKey('theme-preview-${items[i].$1}'),
                 label: items[i].$2,
-                appearance: items[i].$3,
                 selected: selectedThemeCode == items[i].$1,
-                pureBlackDarkMode: pureBlackDarkMode,
-                floatingBottomBar: floatingBottomBar,
-                lightAccent: resolvedLightAccent,
-                darkAccent: resolvedDarkAccent,
                 labelBase: theme.typography.labelMedium,
+                painter: _MiniGalleryPainter(
+                  appearance: items[i].$3,
+                  pureBlackDarkMode: pureBlackDarkMode,
+                  floatingBottomBar: floatingBottomBar,
+                  lightAccent: resolvedLightAccent,
+                  darkAccent: resolvedDarkAccent,
+                  colorStyle: colorStyle,
+                  glassMode: glassMode,
+                ),
                 onTap: () {
                   if (selectedThemeCode != items[i].$1) {
                     AppHaptics.select();
@@ -85,23 +93,15 @@ class _ThemePreviewCard extends StatelessWidget {
   const _ThemePreviewCard({
     super.key,
     required this.label,
-    required this.appearance,
     required this.selected,
-    required this.pureBlackDarkMode,
-    required this.floatingBottomBar,
-    required this.lightAccent,
-    required this.darkAccent,
+    required this.painter,
     required this.labelBase,
     required this.onTap,
   });
 
   final String label;
-  final _PreviewAppearance appearance;
   final bool selected;
-  final bool pureBlackDarkMode;
-  final bool floatingBottomBar;
-  final Color lightAccent;
-  final Color darkAccent;
+  final CustomPainter painter;
   final TextStyle labelBase;
   final VoidCallback onTap;
 
@@ -112,9 +112,8 @@ class _ThemePreviewCard extends StatelessWidget {
     final borderSide = selected
         ? BorderSide(color: colors.accentGraphic, width: 2)
         : BorderSide(color: colors.divider);
-    final labelColor = selected ? colors.accentText : colors.textSecondary;
     final labelStyle = labelBase.copyWith(
-      color: labelColor,
+      color: selected ? colors.accentText : colors.textSecondary,
       fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
     );
 
@@ -148,15 +147,7 @@ class _ThemePreviewCard extends StatelessWidget {
                   child: ExcludeSemantics(
                     child: AspectRatio(
                       aspectRatio: 0.78,
-                      child: CustomPaint(
-                        painter: _MiniGalleryPainter(
-                          appearance: appearance,
-                          pureBlackDarkMode: pureBlackDarkMode,
-                          floatingBottomBar: floatingBottomBar,
-                          lightAccent: lightAccent,
-                          darkAccent: darkAccent,
-                        ),
-                      ),
+                      child: CustomPaint(painter: painter),
                     ),
                   ),
                 ),
@@ -219,7 +210,10 @@ class MiniScreenThumb extends StatelessWidget {
                 child: ClipRSuperellipse(
                   borderRadius: ParfaitShape.chip,
                   child: ExcludeSemantics(
-                    child: SizedBox(width: 56, height: 36, child: preview),
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.0,
+                      child: SizedBox(width: 56, height: 36, child: preview),
+                    ),
                   ),
                 ),
               ),
@@ -227,7 +221,6 @@ class MiniScreenThumb extends StatelessWidget {
             const SizedBox(height: ParfaitSpacing.xs),
             Text(
               label,
-              maxLines: 2,
               textAlign: TextAlign.center,
               style: theme.typography.labelSmall.copyWith(
                 color: selected ? colors.accentText : colors.textSecondary,
@@ -241,63 +234,6 @@ class MiniScreenThumb extends StatelessWidget {
   }
 }
 
-class _MiniPalette {
-  const _MiniPalette({
-    required this.canvas,
-    required this.tabMuted,
-    required this.accent,
-    required this.cardTop,
-    required this.cardBottom,
-    required this.cardTopAlt,
-    required this.cardBottomAlt,
-    required this.dockFill,
-    required this.dockLens,
-    required this.dockIconMuted,
-    required this.hairline,
-  });
-
-  final Color canvas;
-  final Color tabMuted;
-  final Color accent;
-  final Color cardTop;
-  final Color cardBottom;
-  final Color cardTopAlt;
-  final Color cardBottomAlt;
-  final Color dockFill;
-  final Color dockLens;
-  final Color dockIconMuted;
-  final Color hairline;
-
-  factory _MiniPalette.light({required Color accent}) => _MiniPalette(
-    canvas: const Color(0xFFFFFFFF),
-    tabMuted: const Color(0xFF9E9E9E),
-    accent: accent,
-    cardTop: const Color(0xFFD5A9D3),
-    cardBottom: const Color(0xFF88AD9F),
-    cardTopAlt: const Color(0xFF9AB8DE),
-    cardBottomAlt: const Color(0xFF7FA3B8),
-    dockFill: const Color(0xFFFFFFFF),
-    dockLens: const Color(0x14000000),
-    dockIconMuted: const Color(0xFF6E6E6E),
-    hairline: const Color(0x1F000000),
-  );
-
-  factory _MiniPalette.dark({required bool pureBlack, required Color accent}) =>
-      _MiniPalette(
-        canvas: pureBlack ? const Color(0xFF000000) : const Color(0xFF121212),
-        tabMuted: const Color(0xFF8C8C8C),
-        accent: accent,
-        cardTop: const Color(0xFF8F5C8E),
-        cardBottom: const Color(0xFF476A61),
-        cardTopAlt: const Color(0xFF4F6B94),
-        cardBottomAlt: const Color(0xFF3E5E73),
-        dockFill: pureBlack ? const Color(0xFF181818) : const Color(0xFF202020),
-        dockLens: const Color(0x1FFFFFFF),
-        dockIconMuted: const Color(0xFFA0A0A0),
-        hairline: const Color(0x26FFFFFF),
-      );
-}
-
 class _MiniGalleryPainter extends CustomPainter {
   const _MiniGalleryPainter({
     required this.appearance,
@@ -305,6 +241,8 @@ class _MiniGalleryPainter extends CustomPainter {
     required this.floatingBottomBar,
     required this.lightAccent,
     required this.darkAccent,
+    required this.colorStyle,
+    required this.glassMode,
   });
 
   final _PreviewAppearance appearance;
@@ -312,62 +250,81 @@ class _MiniGalleryPainter extends CustomPainter {
   final bool floatingBottomBar;
   final Color lightAccent;
   final Color darkAccent;
+  final ThemeColorStyle colorStyle;
+  final GlassMaterialMode glassMode;
+
+  ParfaitColorTokens _tokens(Brightness brightness, Color seed) =>
+      ParfaitColorEngine.resolve(
+        brightness: brightness,
+        pureBlack: pureBlackDarkMode,
+        colorStyle: colorStyle,
+        systemAccentSeed: seed,
+      );
 
   @override
   void paint(Canvas canvas, Size size) {
-    final light = _MiniPalette.light(accent: lightAccent);
-    final dark = _MiniPalette.dark(
-      pureBlack: pureBlackDarkMode,
-      accent: darkAccent,
-    );
-
+    final light = _tokens(Brightness.light, lightAccent);
+    final dark = _tokens(Brightness.dark, darkAccent);
     switch (appearance) {
       case _PreviewAppearance.light:
-        _paintScene(canvas, size, light);
+        _paintScene(canvas, size, light, lightAccent);
       case _PreviewAppearance.dark:
-        _paintScene(canvas, size, dark);
+        _paintScene(canvas, size, dark, darkAccent);
       case _PreviewAppearance.system:
         final half = size.width * 0.5;
-        canvas.save();
-        canvas.clipRect(Rect.fromLTWH(0, 0, half, size.height));
-        _paintScene(canvas, size, light);
-        canvas.restore();
-
-        canvas.save();
-        canvas.clipRect(Rect.fromLTWH(half, 0, size.width - half, size.height));
-        _paintScene(canvas, size, dark);
-        canvas.restore();
-
-        canvas.drawLine(
-          Offset(half, 0),
-          Offset(half, size.height),
-          Paint()
-            ..color = const Color(0x26808080)
-            ..strokeWidth = 1,
-        );
+        canvas
+          ..save()
+          ..clipRect(Rect.fromLTWH(0, 0, half, size.height));
+        _paintScene(canvas, size, light, lightAccent);
+        canvas
+          ..restore()
+          ..save()
+          ..clipRect(Rect.fromLTWH(half, 0, size.width - half, size.height));
+        _paintScene(canvas, size, dark, darkAccent);
+        canvas
+          ..restore()
+          ..drawLine(
+            Offset(half, 0),
+            Offset(half, size.height),
+            Paint()
+              ..color = const Color(0x26808080)
+              ..strokeWidth = 1,
+          );
     }
   }
 
-  void _paintScene(Canvas canvas, Size size, _MiniPalette p) {
+  void _paintScene(
+    Canvas canvas,
+    Size size,
+    ParfaitColorTokens t,
+    Color seedAccent,
+  ) {
+    final dark = t.brightness == Brightness.dark;
+    final accent = colorStyle == ThemeColorStyle.monochrome
+        ? t.accentGraphic
+        : seedAccent;
     final w = size.width;
     final h = size.height;
     final pad = w * 0.08;
     final gap = w * 0.06;
 
-    canvas.drawRect(Offset.zero & size, Paint()..color = p.canvas);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = t.surfaces.pageGallery,
+    );
 
     final tabY = h * 0.11;
     final tabW = (w - pad * 2 - gap * 2) / 3;
     for (var i = 0; i < 3; i++) {
       final x = pad + i * (tabW + gap);
-      final pill = RRect.fromRectXY(
-        Rect.fromLTWH(x + tabW * 0.15, tabY, tabW * 0.7, h * 0.028),
-        2,
-        2,
-      );
       canvas.drawRRect(
-        pill,
-        Paint()..color = i == 0 ? p.accent : p.tabMuted.withValues(alpha: 0.45),
+        RRect.fromRectXY(
+          Rect.fromLTWH(x + tabW * 0.15, tabY, tabW * 0.7, h * 0.028),
+          2,
+          2,
+        ),
+        Paint()
+          ..color = i == 0 ? accent : t.textTertiary.withValues(alpha: 0.45),
       );
       if (i == 0) {
         canvas.drawRRect(
@@ -381,7 +338,7 @@ class _MiniGalleryPainter extends CustomPainter {
             1.5,
             1.5,
           ),
-          Paint()..color = p.accent,
+          Paint()..color = accent,
         );
       }
     }
@@ -390,18 +347,27 @@ class _MiniGalleryPainter extends CustomPainter {
     final cardW = (w - pad * 2 - gap) * 0.5;
     final cardH = h * 0.27;
     final cardR = w * 0.07;
+    final cTop = dark ? const Color(0xFF8F5C8E) : const Color(0xFFD5A9D3);
+    final cBot = dark ? const Color(0xFF476A61) : const Color(0xFF88AD9F);
+    final cTopAlt = dark ? const Color(0xFF4F6B94) : const Color(0xFF9AB8DE);
+    final cBotAlt = dark ? const Color(0xFF3E5E73) : const Color(0xFF7FA3B8);
     for (var row = 0; row < 2; row++) {
       for (var col = 0; col < 2; col++) {
-        final left = pad + col * (cardW + gap);
-        final top = gridTop + row * (cardH + gap * 1.1);
-        final rect = Rect.fromLTWH(left, top, cardW, cardH);
+        final rect = Rect.fromLTWH(
+          pad + col * (cardW + gap),
+          gridTop + row * (cardH + gap * 1.1),
+          cardW,
+          cardH,
+        );
         final alt = (row + col).isOdd;
-        final paint = Paint()
-          ..shader = ui.Gradient.linear(rect.topLeft, rect.bottomRight, [
-            alt ? p.cardTopAlt : p.cardTop,
-            alt ? p.cardBottomAlt : p.cardBottom,
-          ]);
-        canvas.drawRRect(RRect.fromRectXY(rect, cardR, cardR), paint);
+        canvas.drawRRect(
+          RRect.fromRectXY(rect, cardR, cardR),
+          Paint()
+            ..shader = ui.Gradient.linear(rect.topLeft, rect.bottomRight, [
+              alt ? cTopAlt : cTop,
+              alt ? cBotAlt : cBot,
+            ]),
+        );
       }
     }
 
@@ -409,24 +375,40 @@ class _MiniGalleryPainter extends CustomPainter {
     final dockRect = floatingBottomBar
         ? Rect.fromLTWH(pad, h - dockH - h * 0.06, w - pad * 2, dockH)
         : Rect.fromLTWH(0, h - dockH, w, dockH);
-    final dockRadius = floatingBottomBar ? dockH * 0.5 : 0.0;
-    final dockRRect = RRect.fromRectXY(dockRect, dockRadius, dockRadius);
-
-    canvas.drawRRect(dockRRect, Paint()..color = p.dockFill);
+    final dockRRect = RRect.fromRectXY(
+      dockRect,
+      floatingBottomBar ? dockH * 0.5 : 0.0,
+      floatingBottomBar ? dockH * 0.5 : 0.0,
+    );
+    final dockAlpha = !floatingBottomBar
+        ? 1.0
+        : switch (glassMode) {
+            GlassMaterialMode.none => 1.0,
+            GlassMaterialMode.standard => dark ? 0.78 : 0.84,
+            GlassMaterialMode.ultra => dark ? 0.60 : 0.66,
+          };
+    canvas.drawRRect(
+      dockRRect,
+      Paint()..color = t.surfaces.floating.withValues(alpha: dockAlpha),
+    );
+    final borderColor =
+        floatingBottomBar && glassMode == GlassMaterialMode.ultra
+        ? (dark ? const Color(0x55FFFFFF) : const Color(0xAAFFFFFF))
+        : (floatingBottomBar ? t.specularBorder : t.divider);
     if (floatingBottomBar) {
       canvas.drawRRect(
         dockRRect.deflate(0.4),
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.8
-          ..color = p.hairline,
+          ..strokeWidth = glassMode == GlassMaterialMode.ultra ? 1.1 : 0.8
+          ..color = borderColor,
       );
     } else {
       canvas.drawLine(
         dockRect.topLeft,
         dockRect.topRight,
         Paint()
-          ..color = p.hairline
+          ..color = borderColor
           ..strokeWidth = 0.8,
       );
     }
@@ -441,17 +423,16 @@ class _MiniGalleryPainter extends CustomPainter {
     );
     canvas.drawRRect(
       RRect.fromRectXY(lensRect, lensRect.height * 0.5, lensRect.height * 0.5),
-      Paint()..color = p.dockLens,
+      Paint()..color = t.surfaces.inset,
     );
-
-    final dotR = dockH * 0.16;
     for (var i = 0; i < 4; i++) {
-      final cx = dockRect.left + innerInset + slotW * (i + 0.5);
-      final cy = dockRect.center.dy;
       canvas.drawCircle(
-        Offset(cx, cy),
-        dotR,
-        Paint()..color = i == 0 ? p.accent : p.dockIconMuted,
+        Offset(
+          dockRect.left + innerInset + slotW * (i + 0.5),
+          dockRect.center.dy,
+        ),
+        dockH * 0.16,
+        Paint()..color = i == 0 ? accent : t.textSecondary,
       );
     }
   }
@@ -462,5 +443,7 @@ class _MiniGalleryPainter extends CustomPainter {
       oldDelegate.pureBlackDarkMode != pureBlackDarkMode ||
       oldDelegate.floatingBottomBar != floatingBottomBar ||
       oldDelegate.lightAccent != lightAccent ||
-      oldDelegate.darkAccent != darkAccent;
+      oldDelegate.darkAccent != darkAccent ||
+      oldDelegate.colorStyle != colorStyle ||
+      oldDelegate.glassMode != glassMode;
 }

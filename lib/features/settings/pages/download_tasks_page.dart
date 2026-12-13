@@ -32,7 +32,6 @@ import '../../../core/platform/desktop_file_actions.dart';
 import '../../../core/platform/platform_caps.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/context.dart';
-import '../settings_helpers.dart';
 import 'download_desktop_file_actions.dart';
 import 'download_task_presentation.dart';
 import 'download_tasks_filter.dart';
@@ -285,8 +284,8 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
       for (final task in tasks)
         if (selectedKeys.contains(task.id) && isTerminal(task.status)) task,
     ];
-    final paperSurface = settingsPageSurface(context);
-    final cardSurface = ParfaitTheme.of(context).colors.surfaces.group;
+    final colors = ParfaitTheme.colorsOf(context);
+    final cardSurface = colors.surfaces.group;
     final groupedPad = ParfaitSpacing.sm + ParfaitSpacing.xs;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
     final listPadding = entries.isEmpty
@@ -300,109 +299,105 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
             (entries.last is _GroupedEntry ? groupedPad : ParfaitSpacing.sm) +
                 bottomSafe,
           );
+    Widget selBtn(String tip, IconData icon, VoidCallback? onPressed) =>
+        ParfaitButton.iconCircle(
+          tooltip: tip,
+          foregroundColor: colors.accentText,
+          onPressed: onPressed,
+          icon: icon,
+        );
+    final scaffold = ParfaitScaffold(
+      appBar: managing
+          ? selectionAppBar(
+              context,
+              count: selectedKeys.length,
+              onClose: exitManaging,
+              contentWidth: ContentWidths.management,
+              actions: [
+                selBtn(context.l10n.selectAll, UiIcons.selectAll, _selectAll),
+                selBtn(
+                  context.l10n.cancelDownload,
+                  UiIcons.cancelCircle,
+                  selectedNonTerminal.isEmpty ? null : _cancelSelected,
+                ),
+                selBtn(
+                  context.l10n.downloadRemoveRecord,
+                  UiIcons.removeCircle,
+                  selectedTerminal.isEmpty ? null : _dismissSelected,
+                ),
+              ],
+            )
+          : AppTopBar(
+              contentWidth: ContentWidths.management,
+              largeTitle: true,
+              title: Text(context.l10n.downloaderSettings),
+              actions: [
+                if (tasks.isNotEmpty) ...[
+                  ParfaitButton.quiet(
+                    onPressed: enterManaging,
+                    child: Text(context.l10n.manage),
+                  ),
+                  buildDownloadTasksOverflowMenu(
+                    context,
+                    hasCompleted: tasks.any(
+                      (task) => task.status == DownloadStatus.succeeded,
+                    ),
+                    onClearCompleted: () =>
+                        unawaited(_removeTasks(_completedTaskIds)),
+                  ),
+                ],
+              ],
+            ),
+      body: ContentWidthCap(
+        maxWidth: ContentWidths.management,
+        alignStart: EmbeddedHeaderScope.isActiveOf(context),
+        child: tasks.isEmpty
+            ? FeedEmpty(title: context.l10n.downloadTasksEmpty)
+            : DownloadTasksFilterFrame(
+                filter: _filter,
+                onFilterChanged: (value) => setState(() => _filter = value),
+                failedCount: failedCount,
+                onRetryAllFailed: () => retryAllFailedDownloads(_manager),
+                isEmpty: entries.isEmpty,
+                child: RemovalScope(
+                  controller: removals,
+                  child: CustomScrollView(
+                    restorationId: 'download-tasks',
+                    slivers: [
+                      if (entries.isNotEmpty)
+                        SliverPadding(
+                          padding: listPadding,
+                          sliver: SliverSurfaceList.builder(
+                            groups: [
+                              for (final e in entries)
+                                e is _GroupedEntry ? e.groupId : null,
+                            ],
+                            color: cardSurface,
+                            borderRadius: ParfaitShape.group,
+                            leadingGap: _groupGap,
+                            findChildIndexCallback: (key) =>
+                                _indexOfKey(entries, key),
+                            itemBuilder: (context, index) => _row(
+                              entries[index],
+                              orderedTaskIds: orderedTaskIds,
+                              afterSurface:
+                                  index > 0 &&
+                                  entries[index - 1] is _GroupedEntry,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+    );
     return PopScope(
       canPop: !managing,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) exitManaging();
       },
-      child: ParfaitScaffold(
-        backgroundColor: paperSurface,
-        appBar: managing
-            ? selectionAppBar(
-                context,
-                count: selectedKeys.length,
-                onClose: exitManaging,
-                contentWidth: ContentWidths.management,
-                actions: [
-                  ParfaitButton.iconCircle(
-                    tooltip: context.l10n.selectAll,
-                    onPressed: _selectAll,
-                    icon: UiIcons.selectAll,
-                  ),
-                  ParfaitButton.iconCircle(
-                    tooltip: context.l10n.cancelDownload,
-                    onPressed: selectedNonTerminal.isEmpty
-                        ? null
-                        : _cancelSelected,
-                    icon: UiIcons.cancelCircle,
-                  ),
-                  ParfaitButton.iconCircle(
-                    tooltip: context.l10n.downloadRemoveRecord,
-                    onPressed: selectedTerminal.isEmpty
-                        ? null
-                        : _dismissSelected,
-                    icon: UiIcons.removeCircle,
-                  ),
-                ],
-              )
-            : AppTopBar(
-                backgroundColor: paperSurface,
-                contentWidth: ContentWidths.management,
-                largeTitle: true,
-                title: Text(context.l10n.downloaderSettings),
-                actions: [
-                  if (tasks.isNotEmpty) ...[
-                    ParfaitButton.quiet(
-                      onPressed: enterManaging,
-                      child: Text(context.l10n.manage),
-                    ),
-                    buildDownloadTasksOverflowMenu(
-                      context,
-                      hasFailed: failedCount > 0,
-                      hasCompleted: tasks.any(
-                        (task) => task.status == DownloadStatus.succeeded,
-                      ),
-                      onRetryAllFailed: () => retryAllFailedDownloads(_manager),
-                      onClearCompleted: () =>
-                          unawaited(_removeTasks(_completedTaskIds)),
-                    ),
-                  ],
-                ],
-              ),
-        body: ContentWidthCap(
-          maxWidth: ContentWidths.management,
-          alignStart: EmbeddedHeaderScope.isActiveOf(context),
-          child: tasks.isEmpty
-              ? FeedEmpty(title: context.l10n.downloadTasksEmpty)
-              : DownloadTasksFilterFrame(
-                  filter: _filter,
-                  onFilterChanged: (value) => setState(() => _filter = value),
-                  failedCount: failedCount,
-                  onRetryAllFailed: () => retryAllFailedDownloads(_manager),
-                  isEmpty: entries.isEmpty,
-                  child: RemovalScope(
-                    controller: removals,
-                    child: CustomScrollView(
-                      restorationId: 'download-tasks',
-                      slivers: [
-                        if (entries.isNotEmpty)
-                          SliverPadding(
-                            padding: listPadding,
-                            sliver: SliverSurfaceList.builder(
-                              groups: [
-                                for (final e in entries)
-                                  e is _GroupedEntry ? e.groupId : null,
-                              ],
-                              color: cardSurface,
-                              borderRadius: ParfaitShape.group,
-                              leadingGap: _groupGap,
-                              findChildIndexCallback: (key) =>
-                                  _indexOfKey(entries, key),
-                              itemBuilder: (context, index) => _row(
-                                entries[index],
-                                orderedTaskIds: orderedTaskIds,
-                                afterSurface:
-                                    index > 0 &&
-                                    entries[index - 1] is _GroupedEntry,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-        ),
-      ),
+      child: SurfaceScope(canvas: SurfaceCanvas.grouped, child: scaffold),
     );
   }
 

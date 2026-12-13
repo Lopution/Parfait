@@ -102,6 +102,11 @@ const _appFilledStates = <String, Set<String>>{
     'searchFilled',
     'userFilled',
   },
+  'lib/app/widgets/settings/theme_studio_preview.dart': {
+    'homeFilled',
+    'settingsFilled',
+    'heartFilled',
+  },
   'lib/app/widgets/shell_rail.dart': {'heartFilled', 'settingsFilled'},
   'lib/app/widgets/tag_chips.dart': {'banFilled'},
   'lib/features/illust/viewer/image_viewer_actions.dart': {'heartFilled'},

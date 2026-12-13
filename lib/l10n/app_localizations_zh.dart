@@ -3778,6 +3778,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get themeCustomColorHexLabel => 'HEX 颜色';
 
   @override
+  String get themeCustomColorHexInvalid => '请输入 6 位十六进制颜色，例如 #E05288';
+
+  @override
+  String get themeCustomColorContrastLow => '偏低';
+
+  @override
+  String get themeCustomColorMonochromeNotice => '当前为单色风格，自定义色相需切换色彩风格后生效';
+
+  @override
   String get themeCustomColorReset => '恢复默认';
 
   @override

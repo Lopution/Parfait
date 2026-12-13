@@ -167,13 +167,19 @@ class _Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final canOpen = comment.user.id > 0;
     // A circular ripple the size of the avatar: the press shows on the
-    // shape that is tapped (MOTION-06).
+    // shape that is tapped (MOTION-06), while minHitSize keeps a >= 48dp
+    // touch target around the 42dp avatar.
     return ParfaitTappable(
-      onTap: comment.user.id > 0
-          ? () => openUser(context, comment.user.id)
-          : null,
+      onTap: canOpen ? () => openUser(context, comment.user.id) : null,
       borderRadius: ParfaitShape.pill,
+      minHitSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
+      semanticButton: canOpen,
+      semanticLabel: canOpen
+          ? '${commentAuthorDisplayName(context, comment.user)}, '
+                '${context.l10n.openAuthorProfile}'
+          : null,
       // Keep comment/profile avatars on the same placeholder, cache and ring
       // contract as every other user surface.
       child: PersonAvatar(
@@ -200,7 +206,9 @@ class _CommentBody extends StatelessWidget {
               width: 180,
               height: 110,
               fit: BoxFit.contain,
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart.resolve(
+                Directionality.of(context),
+              ),
             );
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),

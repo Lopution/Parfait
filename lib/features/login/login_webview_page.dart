@@ -671,11 +671,6 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
               tooltip: context.l10n.loginPasteCallback,
               onPressed: () => unawaited(_showManualCallbackDialog(context)),
             ),
-          ParfaitButton.iconCircle(
-            icon: UiIcons.close,
-            tooltip: context.l10n.closeButtonTooltip,
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(2),

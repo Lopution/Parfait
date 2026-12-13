@@ -108,23 +108,26 @@ class _FailureReportState extends State<FailureReport> {
 /// come before the app's pages (startup, sign-in), where 关于 and its
 /// crash-log export cannot be reached. Nothing raw shows on screen.
 class CopyDiagnosticsButton extends StatelessWidget {
-  const CopyDiagnosticsButton({super.key, required this.error});
+  const CopyDiagnosticsButton({
+    super.key,
+    required this.error,
+    this.foregroundColor,
+  });
 
   final Object error;
+  final Color? foregroundColor;
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return ParfaitButton.quiet(
-      onPressed: () => copyToClipboard(
-        context,
-        diagnosticText(error),
-        message: l10n.diagnosticsCopied,
-      ),
-      icon: AppIcons.copy,
-      child: Text(l10n.copyDiagnostics),
-    );
-  }
+  Widget build(BuildContext context) => ParfaitButton.quiet(
+    foregroundColor: foregroundColor,
+    onPressed: () => copyToClipboard(
+      context,
+      diagnosticText(error),
+      message: context.l10n.diagnosticsCopied,
+    ),
+    icon: AppIcons.copy,
+    child: Text(context.l10n.copyDiagnostics),
+  );
 }
 
 /// [error] as a diagnostics copy carries it, capped so a huge HTML dump

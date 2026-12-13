@@ -1,4 +1,4 @@
-import 'package:flutter/gestures.dart' show kPrimaryButton;
+import 'package:flutter/gestures.dart' show kPrimaryButton, kTouchSlop;
 import 'package:flutter/rendering.dart'
     show BoxHitTestEntry, BoxHitTestResult, HitTestEntry, RenderProxyBox;
 import 'package:flutter/services.dart' show HardwareKeyboard;
@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/format/app_format.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/layout/input_modality.dart';
-import '../../app/motion/press_scale.dart';
 import '../../app/navigation/home_shell_metrics.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pixiv_image.dart';
@@ -68,6 +67,8 @@ class HistoryEntry extends ConsumerWidget {
       ),
     };
     return _CtrlClickInterceptor(
+      touchSlop:
+          MediaQuery.maybeGestureSettingsOf(context)?.touchSlop ?? kTouchSlop,
       shouldIntercept: () {
         if (managing) return false;
         final modality =
@@ -94,17 +95,20 @@ class HistoryEntry extends ConsumerWidget {
 /// mode entry instead.
 class _CtrlClickInterceptor extends SingleChildRenderObjectWidget {
   const _CtrlClickInterceptor({
+    required this.touchSlop,
     required this.shouldIntercept,
     required this.onTap,
     required super.child,
   });
 
+  final double touchSlop;
   final bool Function() shouldIntercept;
   final VoidCallback onTap;
 
   @override
   _RenderCtrlClickInterceptor createRenderObject(BuildContext context) =>
       _RenderCtrlClickInterceptor(
+        touchSlop: touchSlop,
         shouldIntercept: shouldIntercept,
         onTap: onTap,
       );
@@ -115,6 +119,7 @@ class _CtrlClickInterceptor extends SingleChildRenderObjectWidget {
     _RenderCtrlClickInterceptor renderObject,
   ) {
     renderObject
+      ..touchSlop = touchSlop
       ..shouldIntercept = shouldIntercept
       ..onTap = onTap;
   }
@@ -122,10 +127,12 @@ class _CtrlClickInterceptor extends SingleChildRenderObjectWidget {
 
 class _RenderCtrlClickInterceptor extends RenderProxyBox {
   _RenderCtrlClickInterceptor({
+    required this.touchSlop,
     required this.shouldIntercept,
     required this.onTap,
   });
 
+  double touchSlop;
   bool Function() shouldIntercept;
   VoidCallback onTap;
   int? _activePointer;
@@ -152,7 +159,7 @@ class _RenderCtrlClickInterceptor extends RenderProxyBox {
       final down = _downPosition;
       _activePointer = null;
       _downPosition = null;
-      if (down != null && (event.position - down).distance <= 18.0) {
+      if (down != null && (event.position - down).distance <= touchSlop) {
         onTap();
       }
     } else if (event is PointerCancelEvent && event.pointer == _activePointer) {
@@ -190,16 +197,13 @@ class _IllustHistoryEntry extends StatelessWidget {
         onLongPress: onLongPress,
       );
     }
-    return _HistoryCardFrame(
+    return _HistorySnapshotTile(
+      title: record.snapshot.title,
+      author: record.snapshot.authorName,
+      coverUrl: record.snapshot.coverUrl,
       lastViewedAt: record.lastViewedAt,
-      child: PressScale(
-        child: ParfaitTappable(
-          borderRadius: ParfaitShape.artwork,
-          onTap: () =>
-              openIllust(context, record.contentId, heroScope: _heroScope),
-          child: _SnapshotEntry(record: record, icon: AppIcons.illust),
-        ),
-      ),
+      placeholderIcon: AppIcons.illust,
+      onTap: () => openIllust(context, record.contentId, heroScope: _heroScope),
     );
   }
 }
@@ -211,85 +215,15 @@ class _NovelHistoryEntry extends StatelessWidget {
   final NovelEntity? entity;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = ParfaitTheme.of(context);
-    final pColors = theme.colors;
-    final title = entity?.title ?? record.snapshot.title;
-    final author = entity?.user.name ?? record.snapshot.authorName;
-    final coverUrl = entity?.coverImageUrl ?? record.snapshot.coverUrl;
-    void open() => openNovel(context, record.contentId);
-    return _HistoryCardFrame(
-      lastViewedAt: record.lastViewedAt,
-      // The square cell follows the object contract: PressScale feedback,
-      // an explicit Semantics label, rounded cover and a type badge so
-      // novels stay distinguishable in the mixed history grid.
-      child: PressScale(
-        child: Semantics(
-          container: true,
-          button: true,
-          image: true,
-          label: '$title, $author',
-          onTap: open,
-          child: GestureDetector(
-            excludeFromSemantics: true,
-            onTap: open,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Stack(
-                  children: [
-                    AspectRatio(
-                      aspectRatio: 1,
-                      child: ClipRSuperellipse(
-                        borderRadius: ParfaitShape.artwork,
-                        child: coverUrl == null
-                            ? ColoredBox(
-                                color: pColors.surfaces.inset,
-                                child: const Icon(AppIcons.novel, size: 42),
-                              )
-                            : LayoutBuilder(
-                                builder: (context, constraints) =>
-                                    PixivImage.feed(
-                                      coverUrl,
-                                      layoutWidth: constraints.maxWidth,
-                                    ),
-                              ),
-                      ),
-                    ),
-                    const PositionedDirectional(
-                      start: 7,
-                      top: 7,
-                      child: EntityBadge(icon: AppIcons.novel),
-                    ),
-                  ],
-                ),
-                Padding(
-                  padding: _titlePadding,
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.labelLarge.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: _linePadding,
-                  child: Text(
-                    author,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.bodySmall,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _HistorySnapshotTile(
+    title: entity?.title ?? record.snapshot.title,
+    author: entity?.user.name ?? record.snapshot.authorName,
+    coverUrl: entity?.coverImageUrl ?? record.snapshot.coverUrl,
+    lastViewedAt: record.lastViewedAt,
+    placeholderIcon: AppIcons.novel,
+    badgeIcon: AppIcons.novel,
+    onTap: () => openNovel(context, record.contentId),
+  );
 }
 
 /// A history cell's title, under the cover.
@@ -303,91 +237,109 @@ const _titlePadding = EdgeInsets.fromLTRB(
 /// A history cell's author and date lines.
 const _linePadding = EdgeInsets.symmetric(horizontal: IllustCard.textIndent);
 
-/// A cell drawn here (a novel, a work not in the store) laid out like the
-/// shared [IllustCard] beside it: flat, the text on the card's indent.
-class _HistoryCardFrame extends StatelessWidget {
-  const _HistoryCardFrame({required this.lastViewedAt, required this.child});
+/// Snapshot/novel cell laid out beside [IllustCard]: flat borderless cover,
+/// single steady highlight (MOTION-06), and unified semantics (LAYOUT-13).
+class _HistorySnapshotTile extends StatelessWidget {
+  const _HistorySnapshotTile({
+    required this.title,
+    required this.author,
+    required this.coverUrl,
+    required this.lastViewedAt,
+    required this.placeholderIcon,
+    required this.onTap,
+    this.badgeIcon,
+  });
 
+  final String title;
+  final String author;
+  final String? coverUrl;
   final DateTime lastViewedAt;
-  final Widget child;
+  final IconData placeholderIcon;
+  final IconData? badgeIcon;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        child,
-        Padding(
-          padding: _linePadding,
-          child: EntityMetaText(AppFormat.relative(context, lastViewedAt)),
-        ),
-      ],
-    );
-  }
-}
-
-class _SnapshotEntry extends StatelessWidget {
-  const _SnapshotEntry({required this.record, required this.icon});
-
-  final HistoryRecord record;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final typography = ParfaitTheme.of(context).typography;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _SnapshotCover(record: record, icon: icon),
-        Padding(
-          padding: _titlePadding,
-          child: Text(
-            record.snapshot.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: typography.labelLarge.copyWith(fontWeight: FontWeight.bold),
-          ),
-        ),
-        Padding(
-          padding: _linePadding,
-          child: Text(
-            record.snapshot.authorName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: typography.bodySmall,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SnapshotCover extends StatelessWidget {
-  const _SnapshotCover({required this.record, required this.icon});
-
-  final HistoryRecord record;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return AspectRatio(
+    final theme = ParfaitTheme.of(context);
+    final cover = AspectRatio(
       aspectRatio: 1,
       child: ClipRSuperellipse(
         borderRadius: ParfaitShape.artwork,
-        child: record.snapshot.coverUrl == null
+        child: coverUrl == null
             ? ColoredBox(
-                color: ParfaitTheme.colorsOf(context).surfaces.inset,
-                child: Icon(icon, size: 42),
+                color: theme.colors.surfaces.inset,
+                child: Icon(placeholderIcon, size: 42),
               )
             : LayoutBuilder(
                 builder: (context, constraints) => PixivImage.feed(
-                  record.snapshot.coverUrl!,
+                  coverUrl!,
                   layoutWidth: constraints.maxWidth.isFinite
                       ? constraints.maxWidth
                       : HomeShellChrome.contentSizeOf(context).width / 2,
                 ),
               ),
       ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          container: true,
+          button: true,
+          image: true,
+          label: '$title, $author',
+          onTap: onTap,
+          child: ExcludeSemantics(
+            child: ParfaitTappable(
+              borderRadius: ParfaitShape.artwork,
+              onTap: onTap,
+              semanticButton: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (badgeIcon == null)
+                    cover
+                  else
+                    Stack(
+                      children: [
+                        cover,
+                        PositionedDirectional(
+                          start: 7,
+                          top: 7,
+                          child: EntityBadge(icon: badgeIcon),
+                        ),
+                      ],
+                    ),
+                  Padding(
+                    padding: _titlePadding,
+                    child: Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.typography.labelLarge.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: _linePadding,
+                    child: Text(
+                      author,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.typography.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: _linePadding,
+          child: EntityMetaText(AppFormat.relative(context, lastViewedAt)),
+        ),
+      ],
     );
   }
 }

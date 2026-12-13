@@ -298,7 +298,7 @@ class _AboutUpdateSourceDialogState
                         ),
                         const SizedBox(height: ParfaitSpacing.sm),
                         Align(
-                          alignment: Alignment.centerRight,
+                          alignment: AlignmentDirectional.centerEnd,
                           child: ParfaitButton.primary(
                             onPressed: _saveCustom,
                             child: Text(l10n.save),

@@ -82,8 +82,14 @@ class LoginWebViewErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = ParfaitTheme.colorsOf(context);
-    final typography = ParfaitTheme.typographyOf(context);
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final l10n = context.l10n;
+    Widget action(String label, VoidCallback onPressed) => ParfaitButton.quiet(
+      foregroundColor: colors.danger,
+      onPressed: onPressed,
+      child: Text(label),
+    );
     return Align(
       alignment: AlignmentDirectional.bottomStart,
       child: SafeArea(
@@ -92,9 +98,11 @@ class LoginWebViewErrorCard extends StatelessWidget {
           child: ParfaitSurface(
             color: colors.dangerSoft,
             borderRadius: ParfaitShape.card,
+            borderSide: BorderSide(color: colors.neutralHairline),
+            shadows: ParfaitElevation.dialogFor(theme.brightness),
             padding: const EdgeInsets.all(ParfaitSpacing.md),
             child: DefaultTextStyle.merge(
-              style: typography.bodyMedium.copyWith(color: colors.danger),
+              style: theme.typography.bodyMedium.copyWith(color: colors.danger),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -104,7 +112,10 @@ class LoginWebViewErrorCard extends StatelessWidget {
                     FailureReport(action: message, error: error!),
                     Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: CopyDiagnosticsButton(error: error!),
+                      child: CopyDiagnosticsButton(
+                        error: error!,
+                        foregroundColor: colors.danger,
+                      ),
                     ),
                   ],
                   const SizedBox(height: ParfaitSpacing.xs),
@@ -115,39 +126,15 @@ class LoginWebViewErrorCard extends StatelessWidget {
                     children: [
                       if (fatal)
                         signup
-                            ? ParfaitButton.quiet(
-                                foregroundColor: colors.danger,
-                                onPressed: onReload,
-                                child: Text(context.l10n.loginReload),
-                              )
-                            : ParfaitButton.quiet(
-                                foregroundColor: colors.danger,
-                                onPressed: onRestart,
-                                child: Text(context.l10n.loginRestart),
-                              )
+                            ? action(l10n.loginReload, onReload)
+                            : action(l10n.loginRestart, onRestart)
                       else ...[
                         if (onOpenInBrowser != null)
-                          ParfaitButton.quiet(
-                            foregroundColor: colors.danger,
-                            onPressed: onOpenInBrowser,
-                            child: Text(context.l10n.openInBrowser),
-                          ),
+                          action(l10n.openInBrowser, onOpenInBrowser!),
                         if (onPasteCallback != null)
-                          ParfaitButton.quiet(
-                            foregroundColor: colors.danger,
-                            onPressed: onPasteCallback,
-                            child: Text(context.l10n.loginPasteCallback),
-                          ),
-                        ParfaitButton.quiet(
-                          foregroundColor: colors.danger,
-                          onPressed: onReload,
-                          child: Text(context.l10n.loginReload),
-                        ),
-                        ParfaitButton.quiet(
-                          foregroundColor: colors.danger,
-                          onPressed: onDismiss,
-                          child: Text(context.l10n.dismiss),
-                        ),
+                          action(l10n.loginPasteCallback, onPasteCallback!),
+                        action(l10n.loginReload, onReload),
+                        action(l10n.dismiss, onDismiss),
                       ],
                     ],
                   ),

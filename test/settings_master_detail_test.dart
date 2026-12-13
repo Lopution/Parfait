@@ -8,6 +8,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/widgets/master_detail_workspace.dart'
     show MasterDetailIndexScope;
+import 'package:parfait/app/widgets/settings/settings_anchor.dart'
+    show SettingsFocusScope;
 import 'package:parfait/app/widgets/settings/settings_group.dart'
     show SettingsCard;
 import 'package:parfait/core/auth/credential.dart';
@@ -301,6 +303,68 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/recommended');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'SettingsAdaptiveHost preserves unsaved leaf drafts across 840dp resize and guards dirty didUpdateWidget switches',
+    (tester) async {
+      await seedSettings(baseTestSettings());
+      final router = await _pumpDesktopRouter(
+        tester,
+        '/settings/download/destination',
+        size: const Size(700, 800),
+      );
+      expect(find.byType(MasterDetailIndexScope), findsNothing);
+      final field = find.descendant(
+        of: find.byType(DownloadDestinationPage),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(field, 'DraftAlbum');
+      await tester.pumpAndSettle();
+
+      // Narrow -> wide keeps the leaf subtree alive and avoids double focus scopes.
+      setViewSize(tester, const Size(1280, 800));
+      await tester.pumpAndSettle();
+      expect(find.byType(MasterDetailIndexScope), findsOneWidget);
+      expect(tester.widget<TextField>(field).controller!.text, 'DraftAlbum');
+      expect(
+        find.ancestor(
+          of: find.byType(DownloadDestinationPage),
+          matching: find.byType(SettingsFocusScope),
+        ),
+        findsOneWidget,
+      );
+
+      // Wide -> narrow also keeps the unsaved draft intact.
+      setViewSize(tester, const Size(700, 800));
+      await tester.pumpAndSettle();
+      expect(find.byType(MasterDetailIndexScope), findsNothing);
+      expect(tester.widget<TextField>(field).controller!.text, 'DraftAlbum');
+
+      // External location update on SettingsPage guards dirty drafts and re-syncs router on cancel.
+      setViewSize(tester, const Size(1280, 800));
+      router.go('/settings/all?section=downloadDestination');
+      await tester.pumpAndSettle();
+      await tester.enterText(field, 'RouterDraft');
+      await tester.pumpAndSettle();
+
+      router.go('/settings/all?section=about');
+      await tester.pumpAndSettle();
+      expect(find.text('放弃未保存的修改？'), findsOneWidget);
+      await tester.tapButton('取消');
+      expect(find.byType(DownloadDestinationPage), findsOneWidget);
+      expect(tester.widget<TextField>(field).controller!.text, 'RouterDraft');
+      expect(
+        router.state.uri.toString(),
+        '/settings/all?section=downloadDestination',
+      );
+
+      router.go('/settings/all?section=about');
+      await tester.pumpAndSettle();
+      await tester.tapButton('放弃修改');
+      expect(find.byType(AboutSettingsPage), findsOneWidget);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );

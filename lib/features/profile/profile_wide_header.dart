@@ -320,21 +320,27 @@ class _WideProfileInlineStats extends StatelessWidget {
                     onTap: stat.onTap,
                     semanticButton: false,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 36),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: ParfaitSpacing.xs,
-                          vertical: ParfaitSpacing.xxs,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            Text(figure, style: figureStyle),
-                            const SizedBox(width: ParfaitSpacing.xs),
-                            Text(stat.label, style: labelStyle),
-                          ],
+                      constraints: const BoxConstraints(
+                        minWidth: ParfaitSpacing.touchMin,
+                        minHeight: ParfaitSpacing.touchMin,
+                      ),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: ParfaitSpacing.xs,
+                            vertical: ParfaitSpacing.xxs,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(figure, style: figureStyle),
+                              const SizedBox(width: ParfaitSpacing.xs),
+                              Text(stat.label, style: labelStyle),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -367,6 +373,7 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
     required this.selectedTabKey,
     required this.hairline,
     required this.trailing,
+    this.tabBarHeight,
   });
 
   final ParfaitTabController controller;
@@ -383,9 +390,11 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
   final Object? selectedTabKey;
   final Color hairline;
   final Widget? trailing;
+  final double? tabBarHeight;
 
   @override
-  double get minExtent => useDesktopChrome ? kDesktopPageHeaderHeight : 56.0;
+  double get minExtent =>
+      tabBarHeight ?? (useDesktopChrome ? kDesktopPageHeaderHeight : 56.0);
 
   @override
   double get maxExtent => minExtent;
@@ -486,5 +495,6 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
       oldDelegate.followed != followed ||
       oldDelegate.muted != muted ||
       oldDelegate.selectedTabKey != selectedTabKey ||
-      oldDelegate.hairline != hairline;
+      oldDelegate.hairline != hairline ||
+      oldDelegate.tabBarHeight != tabBarHeight;
 }

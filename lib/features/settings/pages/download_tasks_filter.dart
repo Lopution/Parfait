@@ -43,22 +43,14 @@ String downloadFilterLabel(BuildContext context, DownloadTaskFilter filter) {
   };
 }
 
-/// Overflow menu on [DownloadTasksPage] offering bulk retry-failed and
-/// clear-completed actions.
+/// Overflow menu on [DownloadTasksPage] offering bulk clear-completed action
+/// (retry-all-failed already lives inline in [DownloadTasksFilterFrame], FB-03).
 Widget buildDownloadTasksOverflowMenu(
   BuildContext context, {
-  required bool hasFailed,
   required bool hasCompleted,
-  required VoidCallback onRetryAllFailed,
   required VoidCallback onClearCompleted,
 }) => AppMenuButton<VoidCallback>(
   entries: [
-    AppMenuEntry(
-      value: onRetryAllFailed,
-      icon: UiIcons.refresh,
-      label: context.l10n.downloadRetryAllFailed,
-      enabled: hasFailed,
-    ),
     AppMenuEntry(
       value: onClearCompleted,
       icon: AppIcons.clearDone,

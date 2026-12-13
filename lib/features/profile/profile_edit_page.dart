@@ -29,10 +29,6 @@ import '../../l10n/lookup.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 
-String _profileEditText(BuildContext context, String key) {
-  return l10nLookup(context.l10n, key);
-}
-
 /// The current-account beta56 profile editor. The repository is injectable so
 /// the form and ownership contract can be tested without changing a live
 /// account; production uses the in-app profile transport selected by the
@@ -261,6 +257,7 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
                       child: SizedBox(
                         width: double.infinity,
                         child: ParfaitButton.primary(
+                          expand: true,
                           onPressed: editingEnabled && !_preparingImage
                               ? () {
                                   final bodyState = _bodyKey.currentState;
@@ -386,33 +383,43 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
         state.status != ProfileEditStatus.submitting &&
         state.status != ProfileEditStatus.confirmed;
     final l10n = context.l10n;
+    final colors = ParfaitTheme.colorsOf(context);
+    Widget notice(IconData icon, String text, [Color? color]) => Padding(
+      padding: const EdgeInsets.only(bottom: ParfaitSpacing.md),
+      child: ParfaitInlineBanner(
+        leading: Icon(icon, color: color),
+        content: Text(text),
+      ),
+    );
     return Form(
       child: ListView(
         padding: const EdgeInsets.all(ParfaitSpacing.lg),
         children: [
           if (!capabilities.isAvailable)
-            _Notice(icon: AppIcons.info, text: l10n.profileEditUnavailable),
+            notice(AppIcons.info, l10n.profileEditUnavailable),
           // What a save brought back comes and goes in place (MOTION-14).
           Reveal(
             child: switch (state.failure) {
-              final failure? => _Notice(
-                icon: UiIcons.errorOutline,
-                text: switch (failure.code) {
+              final failure? => notice(
+                UiIcons.errorOutline,
+                switch (failure.code) {
                   ProfileEditFailureCode.unavailable =>
                     l10n.profileEditUnavailable,
                   ProfileEditFailureCode.noChanges => l10n.profileEditNoChanges,
                   ProfileEditFailureCode.staleOwner => l10n.errorUnauthorized,
                   _ => l10n.profileEditSaveFailed,
                 },
+                colors.danger,
               ),
               null => null,
             },
           ),
           Reveal(
             child: state.status == ProfileEditStatus.confirmed
-                ? _Notice(
-                    icon: UiIcons.checkCircle,
-                    text: l10n.profileEditConfirmed,
+                ? notice(
+                    UiIcons.checkCircle,
+                    l10n.profileEditConfirmed,
+                    colors.success,
                   )
                 : null,
           ),
@@ -506,7 +513,7 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
       maxLines: maxLines,
       maxLength: maxLength,
       keyboardType: keyboardType,
-      labelText: _profileEditText(context, labelKey),
+      labelText: l10nLookup(context.l10n, labelKey),
       errorText: state.fieldErrors[field],
       helperText: unsupported ? context.l10n.profileEditFieldUnsupported : null,
       onChanged: (value) => _controller.updateText(field, value),
@@ -541,9 +548,13 @@ class _ImageField extends StatelessWidget {
         : selection == null
         ? l10n.profileEditImageChoose
         : '${selection!.width} × ${selection!.height}';
+    final theme = ParfaitTheme.of(context);
     return ParfaitSurface(
       level: SurfaceLevel.group,
       borderRadius: ParfaitShape.card,
+      borderSide: theme.isDark
+          ? BorderSide.none
+          : BorderSide(color: theme.colors.neutralHairline),
       padding: const EdgeInsets.all(ParfaitSpacing.md),
       child: avatar
           ? Row(
@@ -609,8 +620,8 @@ class _ImageField extends StatelessWidget {
               child: const SizedBox.expand(),
             ),
           ),
-          Positioned(
-            right: badgeInset,
+          PositionedDirectional(
+            end: badgeInset,
             bottom: badgeInset,
             child: const IgnorePointer(child: _EditBadge()),
           ),
@@ -710,30 +721,6 @@ class _EditBadge extends StatelessWidget {
 
 double _profileEditContentMaxWidth(double availableWidth) =>
     availableWidth >= ContentWidths.form ? ContentWidths.form : availableWidth;
-
-class _Notice extends StatelessWidget {
-  const _Notice({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return ParfaitSurface(
-      level: SurfaceLevel.group,
-      borderRadius: ParfaitShape.card,
-      padding: const EdgeInsets.all(ParfaitSpacing.md),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon),
-          const SizedBox(width: ParfaitSpacing.sm),
-          Expanded(child: Text(text)),
-        ],
-      ),
-    );
-  }
-}
 
 class _StatusBody extends StatelessWidget {
   const _StatusBody({required this.state, required this.onRetry});

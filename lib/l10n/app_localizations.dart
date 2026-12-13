@@ -7175,6 +7175,24 @@ abstract class AppLocalizations {
   /// **'HEX 颜色'**
   String get themeCustomColorHexLabel;
 
+  /// No description provided for @themeCustomColorHexInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 6 位十六进制颜色，例如 #E05288'**
+  String get themeCustomColorHexInvalid;
+
+  /// No description provided for @themeCustomColorContrastLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'偏低'**
+  String get themeCustomColorContrastLow;
+
+  /// No description provided for @themeCustomColorMonochromeNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前为单色风格，自定义色相需切换色彩风格后生效'**
+  String get themeCustomColorMonochromeNotice;
+
   /// No description provided for @themeCustomColorReset.
   ///
   /// In zh, this message translates to:

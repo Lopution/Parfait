@@ -81,144 +81,93 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 184),
-              child: AspectRatio(
-                aspectRatio: 9 / 17,
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: previewColors.surfaces.pageGallery,
-                    shape: ParfaitShape.superellipse(
-                      ParfaitShape.sheetDocked,
-                      side: BorderSide(
-                        color: hostTheme.colors.specularBorder,
-                        width: 1.5,
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.0,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 184),
+                child: AspectRatio(
+                  aspectRatio: 9 / 17,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: previewColors.surfaces.pageGallery,
+                      shape: ParfaitShape.superellipse(
+                        ParfaitShape.group,
+                        side: BorderSide(
+                          color: hostTheme.colors.specularBorder,
+                          width: 1.5,
+                        ),
                       ),
+                      shadows: hostTheme.isDark
+                          ? ParfaitElevation.floatingDark
+                          : ParfaitElevation.floatingLight,
                     ),
-                    shadows: hostTheme.isDark
-                        ? ParfaitElevation.floatingDark
-                        : ParfaitElevation.floatingLight,
-                  ),
-                  child: ClipRSuperellipse(
-                    borderRadius: ParfaitShape.sheetDocked,
-                    child: ParfaitTheme(
-                      data: previewData,
-                      child: GlassScope(
-                        mode: glassMode,
-                        child: LiquidGlassHost(
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              AnimatedSwitcher(
-                                duration: switchDuration,
-                                switchInCurve: MotionTokens.branchSwitchCurve,
-                                switchOutCurve: MotionTokens.branchSwitchCurve,
-                                transitionBuilder: (child, animation) {
-                                  if (transition == TabTransitionStyle.none) {
-                                    return child;
-                                  }
-                                  if (transition == TabTransitionStyle.fade) {
+                    child: ClipRSuperellipse(
+                      borderRadius: ParfaitShape.group,
+                      child: ParfaitTheme(
+                        data: previewData,
+                        child: GlassScope(
+                          mode: glassMode,
+                          child: LiquidGlassHost(
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                AnimatedSwitcher(
+                                  duration: switchDuration,
+                                  switchInCurve: MotionTokens.branchSwitchCurve,
+                                  switchOutCurve:
+                                      MotionTokens.branchSwitchCurve,
+                                  transitionBuilder: (child, animation) {
+                                    if (transition == TabTransitionStyle.none) {
+                                      return child;
+                                    }
+                                    if (transition == TabTransitionStyle.fade) {
+                                      return FadeTransition(
+                                        opacity: animation,
+                                        child: child,
+                                      );
+                                    }
+                                    final fromRight =
+                                        child.key == ValueKey<int>(_activeTab);
                                     return FadeTransition(
                                       opacity: animation,
-                                      child: child,
+                                      child: SlideTransition(
+                                        position: Tween<Offset>(
+                                          begin: Offset(
+                                            fromRight ? 0.25 : -0.25,
+                                            0,
+                                          ),
+                                          end: Offset.zero,
+                                        ).animate(animation),
+                                        child: child,
+                                      ),
                                     );
-                                  }
-                                  final fromRight =
-                                      child.key == ValueKey<int>(_activeTab);
-                                  final begin = Offset(
-                                    fromRight ? 0.25 : -0.25,
-                                    0,
-                                  );
-                                  return FadeTransition(
-                                    opacity: animation,
-                                    child: SlideTransition(
-                                      position: Tween<Offset>(
-                                        begin: begin,
-                                        end: Offset.zero,
-                                      ).animate(animation),
-                                      child: child,
-                                    ),
-                                  );
-                                },
-                                child: _activeTab == 0
-                                    ? _MiniGalleryPane(
-                                        key: const ValueKey<int>(0),
-                                        colors: previewColors,
-                                        isDark: previewDark,
-                                      )
-                                    : _MiniSettingsPane(
-                                        key: const ValueKey<int>(1),
-                                        colors: previewColors,
-                                      ),
-                              ),
-                              Positioned(
-                                top: 10,
-                                left: 10,
-                                right: 10,
-                                child: Row(
-                                  children: [
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: previewColors.accentFill,
-                                        borderRadius: ParfaitShape.pill,
-                                      ),
-                                      child: const SizedBox(
-                                        width: 22,
-                                        height: 6,
-                                      ),
-                                    ),
-                                    const SizedBox(width: ParfaitSpacing.xs),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: previewColors.textTertiary
-                                            .withValues(alpha: 0.4),
-                                        borderRadius: ParfaitShape.pill,
-                                      ),
-                                      child: const SizedBox(
-                                        width: 18,
-                                        height: 5,
-                                      ),
-                                    ),
-                                    const Spacer(),
-                                    LiquidGlassSurface(
-                                      modeOverride: glassMode,
-                                      borderRadius: ParfaitShape.pill,
-                                      opaqueColor:
-                                          previewColors.surfaces.floating,
-                                      shadows: ParfaitElevation.none,
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(
-                                          ParfaitSpacing.xs,
-                                        ),
-                                        child: Icon(
-                                          AppIcons.search,
-                                          size: 10,
-                                          color: previewColors.textPrimary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Positioned(
-                                left: widget.floatingBottomBar ? 10 : 0,
-                                right: widget.floatingBottomBar ? 10 : 0,
-                                bottom: widget.floatingBottomBar ? 10 : 0,
-                                child: _MiniInteractiveDock(
-                                  activeTab: _activeTab,
-                                  floating: widget.floatingBottomBar,
-                                  glassMode: glassMode,
-                                  colors: previewColors,
-                                  galleryLabel: l10n.themeStudioTabGallery,
-                                  settingsLabel: l10n.themeStudioTabSettings,
-                                  onSelect: (index) {
-                                    if (_activeTab == index) return;
-                                    AppHaptics.select();
-                                    setState(() => _activeTab = index);
                                   },
+                                  child: _activeTab == 0
+                                      ? _MiniGalleryPane(
+                                          key: const ValueKey<int>(0),
+                                          colors: previewColors,
+                                          isDark: previewDark,
+                                          glassMode: glassMode,
+                                        )
+                                      : _MiniSettingsPane(
+                                          key: const ValueKey<int>(1),
+                                          colors: previewColors,
+                                        ),
                                 ),
-                              ),
-                            ],
+                                Positioned(
+                                  left: widget.floatingBottomBar ? 10 : 0,
+                                  right: widget.floatingBottomBar ? 10 : 0,
+                                  bottom: widget.floatingBottomBar ? 10 : 0,
+                                  child: _buildDock(
+                                    colors: previewColors,
+                                    isDark: previewDark,
+                                    glassMode: glassMode,
+                                    galleryLabel: l10n.themeStudioTabGallery,
+                                    settingsLabel: l10n.themeStudioTabSettings,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -240,17 +189,93 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
       ),
     );
   }
+
+  Widget _buildDock({
+    required ParfaitColorTokens colors,
+    required bool isDark,
+    required GlassMaterialMode glassMode,
+    required String galleryLabel,
+    required String settingsLabel,
+  }) {
+    Widget tabBtn(int idx, IconData icon, IconData selectedIcon, String label) {
+      final selected = _activeTab == idx;
+      return Expanded(
+        child: ParfaitTappable(
+          key: ValueKey('theme-studio-preview-tab-$idx'),
+          onTap: () {
+            if (_activeTab == idx) return;
+            AppHaptics.select();
+            setState(() => _activeTab = idx);
+          },
+          semanticLabel: label,
+          selected: selected,
+          borderRadius: ParfaitShape.pill,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: selected ? colors.surfaces.inset : const Color(0x00000000),
+              borderRadius: ParfaitShape.pill,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
+              child: Icon(
+                selected ? selectedIcon : icon,
+                size: 13,
+                color: selected ? colors.accentGraphic : colors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final row = Padding(
+      padding: const EdgeInsets.all(ParfaitSpacing.xxs),
+      child: Row(
+        children: [
+          tabBtn(0, AppIcons.home, AppIcons.homeFilled, galleryLabel),
+          tabBtn(1, AppIcons.settings, AppIcons.settingsFilled, settingsLabel),
+        ],
+      ),
+    );
+
+    if (!widget.floatingBottomBar) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surfaces.floating,
+          border: Border(top: BorderSide(color: colors.divider)),
+        ),
+        child: row,
+      );
+    }
+
+    return LiquidGlassSurface(
+      modeOverride: glassMode,
+      borderRadius: ParfaitShape.pill,
+      opaqueColor: colors.surfaces.floating,
+      shadows: isDark
+          ? ParfaitElevation.floatingDark
+          : ParfaitElevation.floatingLight,
+      child: row,
+    );
+  }
 }
+
+Widget _miniPill(Color color, double height, [double? width]) => DecoratedBox(
+  decoration: BoxDecoration(color: color, borderRadius: ParfaitShape.pill),
+  child: SizedBox(width: width, height: height),
+);
 
 class _MiniGalleryPane extends StatelessWidget {
   const _MiniGalleryPane({
     super.key,
     required this.colors,
     required this.isDark,
+    required this.glassMode,
   });
 
   final ParfaitColorTokens colors;
   final bool isDark;
+  final GlassMaterialMode glassMode;
 
   @override
   Widget build(BuildContext context) {
@@ -264,81 +289,113 @@ class _MiniGalleryPane extends StatelessWidget {
       Color bottom,
       double height, {
       bool liked = false,
-    }) {
-      return ClipRSuperellipse(
-        borderRadius: ParfaitShape.control,
-        child: SizedBox(
-          height: height,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [top, bottom],
+    }) => ClipRSuperellipse(
+      borderRadius: ParfaitShape.control,
+      child: SizedBox(
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [top, bottom],
+                ),
+              ),
+            ),
+            if (liked)
+              PositionedDirectional(
+                end: 5,
+                bottom: 5,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.surfaces.floating.withValues(alpha: 0.88),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(ParfaitSpacing.xxs),
+                    child: Icon(
+                      AppIcons.heartFilled,
+                      size: 9,
+                      color: colors.bookmarked,
+                    ),
                   ),
                 ),
               ),
-              if (liked)
-                Positioned(
-                  right: 5,
-                  bottom: 5,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.surfaces.floating.withValues(alpha: 0.88),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(ParfaitSpacing.xxs),
-                      child: Icon(
-                        AppIcons.heart,
-                        size: 9,
-                        color: colors.accentGraphic,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
-      );
-    }
+      ),
+    );
 
     return ColoredBox(
       color: colors.surfaces.pageGallery,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          ParfaitSpacing.sm,
-          ParfaitSpacing.xl + ParfaitSpacing.xs,
-          ParfaitSpacing.sm,
-          ParfaitSpacing.touchMin,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                children: [
-                  artTile(c1, c2, 96, liked: true),
-                  const SizedBox(height: ParfaitSpacing.xs),
-                  artTile(c3, c4, 72),
-                ],
-              ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              ParfaitSpacing.sm,
+              ParfaitSpacing.xl + ParfaitSpacing.xs,
+              ParfaitSpacing.sm,
+              ParfaitSpacing.touchMin,
             ),
-            const SizedBox(width: ParfaitSpacing.xs),
-            Expanded(
-              child: Column(
-                children: [
-                  artTile(c3, c4, 68),
-                  const SizedBox(height: ParfaitSpacing.xs),
-                  artTile(c1, c3, 100),
-                ],
-              ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    children: [
+                      artTile(c1, c2, 96, liked: true),
+                      const SizedBox(height: ParfaitSpacing.xs),
+                      artTile(c3, c4, 72),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: ParfaitSpacing.xs),
+                Expanded(
+                  child: Column(
+                    children: [
+                      artTile(c3, c4, 68),
+                      const SizedBox(height: ParfaitSpacing.xs),
+                      artTile(c1, c3, 100),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          Positioned(
+            top: 10,
+            left: 10,
+            right: 10,
+            child: Row(
+              children: [
+                _miniPill(colors.accentFill, 6, 22),
+                const SizedBox(width: ParfaitSpacing.xs),
+                _miniPill(colors.textTertiary.withValues(alpha: 0.4), 5, 18),
+                const Spacer(),
+                LiquidGlassSurface(
+                  modeOverride: glassMode,
+                  borderRadius: ParfaitShape.pill,
+                  opaqueColor: colors.surfaces.floating,
+                  shadows: isDark
+                      ? ParfaitElevation.floatingDark
+                      : ParfaitElevation.groupLight,
+                  child: Padding(
+                    padding: const EdgeInsets.all(ParfaitSpacing.xs),
+                    child: Icon(
+                      AppIcons.search,
+                      size: 10,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -358,13 +415,7 @@ class _MiniSettingsPane extends StatelessWidget {
       ),
       child: Row(
         children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.textSecondary.withValues(alpha: 0.45),
-              borderRadius: ParfaitShape.pill,
-            ),
-            child: const SizedBox(width: 52, height: 5),
-          ),
+          _miniPill(colors.textSecondary.withValues(alpha: 0.45), 5, 52),
           const Spacer(),
           DecoratedBox(
             decoration: BoxDecoration(
@@ -376,8 +427,8 @@ class _MiniSettingsPane extends StatelessWidget {
               height: 12,
               child: Align(
                 alignment: active
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
+                    ? AlignmentDirectional.centerEnd
+                    : AlignmentDirectional.centerStart,
                 child: Padding(
                   padding: const EdgeInsets.all(ParfaitSpacing.xxs),
                   child: DecoratedBox(
@@ -400,13 +451,24 @@ class _MiniSettingsPane extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           ParfaitSpacing.sm,
-          ParfaitSpacing.xxl,
+          ParfaitSpacing.md,
           ParfaitSpacing.sm,
           ParfaitSpacing.touchMin,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: ParfaitSpacing.md),
+                child: _miniPill(
+                  colors.textPrimary.withValues(alpha: 0.7),
+                  7,
+                  42,
+                ),
+              ),
+            ),
             ParfaitSurface(
               color: colors.surfaces.group,
               borderRadius: ParfaitShape.control,
@@ -449,12 +511,9 @@ class _MiniSettingsPane extends StatelessWidget {
                     ),
                     const SizedBox(width: ParfaitSpacing.xs),
                     Expanded(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.textTertiary.withValues(alpha: 0.35),
-                          borderRadius: ParfaitShape.pill,
-                        ),
-                        child: const SizedBox(height: 5),
+                      child: _miniPill(
+                        colors.textTertiary.withValues(alpha: 0.35),
+                        5,
                       ),
                     ),
                   ],
@@ -464,84 +523,6 @@ class _MiniSettingsPane extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _MiniInteractiveDock extends StatelessWidget {
-  const _MiniInteractiveDock({
-    required this.activeTab,
-    required this.floating,
-    required this.glassMode,
-    required this.colors,
-    required this.galleryLabel,
-    required this.settingsLabel,
-    required this.onSelect,
-  });
-
-  final int activeTab;
-  final bool floating;
-  final GlassMaterialMode glassMode;
-  final ParfaitColorTokens colors;
-  final String galleryLabel;
-  final String settingsLabel;
-  final ValueChanged<int> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget tabBtn(int idx, IconData icon, String label) {
-      final selected = activeTab == idx;
-      return Expanded(
-        child: ParfaitTappable(
-          key: ValueKey('theme-studio-preview-tab-$idx'),
-          onTap: () => onSelect(idx),
-          semanticLabel: label,
-          selected: selected,
-          borderRadius: ParfaitShape.pill,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: selected ? colors.surfaces.inset : const Color(0x00000000),
-              borderRadius: ParfaitShape.pill,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
-              child: Icon(
-                icon,
-                size: 13,
-                color: selected ? colors.accentGraphic : colors.textSecondary,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    final row = Padding(
-      padding: const EdgeInsets.all(ParfaitSpacing.xxs),
-      child: Row(
-        children: [
-          tabBtn(0, AppIcons.home, galleryLabel),
-          tabBtn(1, AppIcons.settings, settingsLabel),
-        ],
-      ),
-    );
-
-    if (!floating) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surfaces.floating,
-          border: Border(top: BorderSide(color: colors.divider)),
-        ),
-        child: row,
-      );
-    }
-
-    return LiquidGlassSurface(
-      modeOverride: glassMode,
-      borderRadius: ParfaitShape.pill,
-      opaqueColor: colors.surfaces.floating,
-      shadows: ParfaitElevation.none,
-      child: row,
     );
   }
 }

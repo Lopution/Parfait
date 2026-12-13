@@ -533,21 +533,21 @@ class _UserPageState extends ConsumerState<UserPage>
     ),
     ProfileStatisticData(
       id: 'illust',
-      icon: AppIcons.palette,
+      icon: AppIcons.illust,
       label: context.l10n.profileIllust,
       value: user.totalIllusts,
       onTap: _openTab(_ProfileTab.illust),
     ),
     ProfileStatisticData(
       id: 'manga',
-      icon: AppIcons.novel,
+      icon: AppIcons.multiPage,
       label: context.l10n.profileManga,
       value: user.totalManga,
       onTap: _openTab(_ProfileTab.manga),
     ),
     ProfileStatisticData(
       id: 'novel',
-      icon: AppIcons.localNovel,
+      icon: AppIcons.novel,
       label: context.l10n.profileNovel,
       value: user.totalNovels,
       onTap: _openTab(_ProfileTab.novel),
@@ -780,6 +780,7 @@ class _UserPageState extends ConsumerState<UserPage>
                     labels: [for (final tab in _tabs) _tabLabel(tab)],
                     onTabTap: _onTabTap,
                     scrolled: innerBoxIsScrolled,
+                    tabBarHeight: profileTabBarHeight(context),
                   ),
                 ),
               ],
@@ -941,6 +942,12 @@ class _UserPageState extends ConsumerState<UserPage>
                       muted: muted,
                       selectedTabKey: _selectedTab,
                       hairline: hairline,
+                      tabBarHeight: profileTabBarHeight(
+                        context,
+                        base: useDesktopChrome
+                            ? kDesktopPageHeaderHeight
+                            : 56.0,
+                      ),
                       trailing: useDesktopChrome
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
