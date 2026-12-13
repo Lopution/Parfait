@@ -361,8 +361,9 @@ Future<void> _pumpApp(WidgetTester tester, AppSettings settings) async {
       pixivNetworkFactoryProvider.overrideWithValue(
         PixivNetworkFactory(
           NetworkAccessPolicy(
-            clientFactory: (route, host, purpose) =>
-                MockClient((_) async => http.Response('{}', 200)),
+            transportOverride: PolicyTransportOverride.client(
+              MockClient((_) async => http.Response('{}', 200)),
+            ),
           ),
         ),
       ),

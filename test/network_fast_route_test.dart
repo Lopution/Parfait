@@ -2,79 +2,23 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-
-import 'helpers/restricted_compat_support.dart' show FakeResolver;
-import 'helpers/settings_world.dart' show RecordingClient;
-import 'helpers/test_preferences.dart';
-import 'package:http/http.dart' as http;
-import 'package:parfait/core/download/download_transport.dart';
 import 'package:parfait/core/network/compat/auto_image_source.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart';
 import 'package:parfait/core/network/compat/network_fast_route_store.dart';
-import 'package:parfait/core/network/compat/pixiv_network_factory.dart';
 import 'package:parfait/core/network/compat/network_policy.dart';
-import 'package:parfait/core/network/compat/policy_download_transport.dart';
+import 'package:parfait/core/network/compat/pixiv_network_factory.dart';
 import 'package:parfait/core/network/compat/route_kind_store.dart';
-import 'package:parfait/core/network/compat/secure_resolver.dart';
-import 'package:parfait/core/network/rhttp_gate.dart';
+import 'package:parfait/core/network/native_runtime_gate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers/settings_world.dart' show RecordingClient;
+import 'helpers/test_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test(
-    'every native Pixiv exit shares the policy and strict tiers are first',
-    () async {
-      final resolver = FakeResolver([InternetAddress('1.2.3.4')]);
-      final store = PixivFastRouteStore(preferences: SharedPreferencesAsync());
-      final clients = <String, RecordingClient>{};
-      final policy = NetworkAccessPolicy(
-        resolver: resolver,
-        fastRouteStore: store,
-        bootstrapNoSniEnabled: true,
-        clientFactory: (route, host, purpose) =>
-            clients.putIfAbsent('${purpose.name}|$host', RecordingClient.new),
-      );
-      final factory = PixivNetworkFactory(policy);
-
-      await factory.apiClient.get(
-        Uri.parse('https://app-api.pixiv.net/v1/illust/recommended'),
-      );
-      await factory.oauthClient.get(
-        Uri.parse('https://oauth.secure.pixiv.net/auth/token'),
-      );
-      await factory
-          .client(PixivDestinationPurpose.image)
-          .get(Uri.parse('https://i.pximg.net/img-master/img/1/2/3/a.jpg'));
-
-      final download = PolicyDownloadTransport(policy: policy);
-      addTearDown(download.dispose);
-      final response = await download.open(
-        Uri.parse('https://s.pximg.net/img-original/img/1/2/3/a.jpg'),
-        headers: const {},
-        cancelToken: DownloadCancelToken(),
-      );
-      await response.stream.drain<void>();
-      await response.close();
-
-      // The API and OAuth hosts resolve once each through DoH; pixiv's
-      // image hosts go to their origin address without a lookup.
-      expect(resolver.calls, 2);
-      for (final client in clients.values) {
-        expect(client.requests, isNotEmpty);
-        expect(
-          client.requests,
-          everyElement(
-            predicate<http.BaseRequest>((request) => request.method == 'GET'),
-          ),
-        );
-      }
-    },
-  );
-
   test('image host addresses survive a restart; other hosts drop', () async {
     final preferences = SharedPreferencesAsync();
-    // Older versions stored the Cloudflare answer DoH gave for the API.
     await preferences.setString(
       PixivFastRouteStore.storageKey,
       jsonEncode({'i.pximg.net': '1.2.3.44', 'app-api.pixiv.net': '1.2.3.45'}),
@@ -86,31 +30,7 @@ void main() {
     expect(await store.addressFor('app-api.pixiv.net'), isNull);
   });
 
-  test('policy warmup creates only the two image pools', () async {
-    final created = <({NetworkRoute route, String host})>[];
-    final policy = NetworkAccessPolicy(
-      fastRouteStore: PixivFastRouteStore(
-        preferences: SharedPreferencesAsync(),
-      ),
-      bootstrapNoSniEnabled: true,
-      clientFactory: (route, host, _) {
-        created.add((route: route, host: host));
-        return RecordingClient();
-      },
-    );
-    addTearDown(policy.dispose);
-
-    await policy.warmUp();
-
-    expect(created.map((entry) => entry.host), ['i.pximg.net', 's.pximg.net']);
-    expect(
-      created.map((entry) => entry.route.kind),
-      everyElement(NetworkRouteKind.bootstrapNoSni),
-    );
-  });
-
   test('a learned route that fails to save completes quietly', () async {
-    // Each is remembered unawaited after a request it served.
     installPreferencesForTest(StringWriteFailingPreferences());
     final preferences = SharedPreferencesAsync();
 
@@ -126,7 +46,6 @@ void main() {
   });
 
   test('a route that failed to save is saved when learned again', () async {
-    // The failed value must not look stored to the next remember.
     installPreferencesForTest(StringWriteFailingPreferences(failures: 2));
     final preferences = SharedPreferencesAsync();
     final fast = PixivFastRouteStore(preferences: preferences);
@@ -147,77 +66,31 @@ void main() {
   });
 
   test('a warm-up the native transport fails completes quietly', () async {
-    // The app starts the warm-up unawaited; requests meet the failure.
-    final ready = RhttpGate.ready;
-    RhttpGate.ready = Future<void>.error(StateError('rhttp did not load'))
-      ..ignore();
-    addTearDown(() => RhttpGate.ready = ready);
+    final ready = NativeRuntimeGate.ready;
+    NativeRuntimeGate.ready = Future<void>.error(
+      StateError('native transport did not load'),
+    )..ignore();
+    addTearDown(() => NativeRuntimeGate.ready = ready);
     final policy = NetworkAccessPolicy(
       fastRouteStore: PixivFastRouteStore(
         preferences: SharedPreferencesAsync(),
       ),
-      clientFactory: (_, _, _) => RecordingClient(),
+      transportOverride: PolicyTransportOverride.client(RecordingClient()),
     );
     addTearDown(policy.dispose);
 
     await PixivNetworkFactory(policy).warmUp();
   });
 
-  test('a failed origin address gives way to the next, where the next '
-      'start begins', () async {
-    final store = PixivFastRouteStore(preferences: SharedPreferencesAsync());
-    NetworkAccessPolicy start() {
-      final policy = NetworkAccessPolicy(
-        resolver: StaticSecureResolver(addresses: [InternetAddress('1.2.3.4')]),
-        fastRouteStore: store,
-        bootstrapNoSniEnabled: true,
-      );
-      addTearDown(policy.dispose);
-      return policy;
-    }
-
-    final sent = <String>[];
-    Future<void> fetch(NetworkAccessPolicy policy, {String? refused}) =>
-        policy.runLadder<void>(
-          destination: policy.registry.require(
-            Uri.parse('https://i.pximg.net/img-master/a.jpg'),
-            PixivDestinationPurpose.image,
-          ),
-          cancelSignal: null,
-          canReplay: true,
-          attempt: (route, _) async {
-            final address = route.address?.address;
-            sent.add('${route.kind.name} $address');
-            if (address == refused) throw const SocketException('refused');
-          },
-        );
-
-    final first = start();
-    await fetch(first, refused: '210.140.139.133');
-    await fetch(first, refused: '210.140.139.133');
-    await pumpEventQueue();
-    await fetch(start());
-    expect(sent, [
-      'bootstrapNoSni 210.140.139.133',
-      'dohRealSni 1.2.3.4',
-      'bootstrapNoSni 210.140.139.129',
-      'bootstrapNoSni 210.140.139.129',
-    ]);
-  });
-
-  test('API, OAuth and web never reach the bootstrap tier', () async {
+  test('persisted bootstrap preference for API is dropped on warmUp', () async {
     final routeKinds = RouteKindStore(preferences: SharedPreferencesAsync());
-    // Older versions could persist the tier as the API group's preference
-    // after pixiv's origin answered 403.
     await routeKinds.remember('initial', 'cloudflare', 'bootstrapNoSni');
     final policy = NetworkAccessPolicy(
-      resolver: StaticSecureResolver(addresses: [InternetAddress('1.2.3.4')]),
       fastRouteStore: PixivFastRouteStore(
         preferences: SharedPreferencesAsync(),
       ),
       routeKindStore: routeKinds,
       bootstrapNoSniEnabled: true,
-      clientFactory: (_, _, _) => RecordingClient(),
     );
     addTearDown(policy.dispose);
     await policy.warmUp();
@@ -230,44 +103,5 @@ void main() {
       isNull,
       reason: 'a persisted bootstrap preference is dropped on seeding',
     );
-
-    for (final (url, purpose) in [
-      ('https://app-api.pixiv.net/v1/ping', PixivDestinationPurpose.appApi),
-      (
-        'https://oauth.secure.pixiv.net/auth/token',
-        PixivDestinationPurpose.oauth,
-      ),
-      ('https://www.pixiv.net/ajax/user/11', PixivDestinationPurpose.pixivWeb),
-      ('https://accounts.pixiv.net/login', PixivDestinationPurpose.accountsWeb),
-    ]) {
-      final attempted = <NetworkRouteKind>[];
-      await _failEveryTier(policy, url, purpose, attempted);
-      expect(attempted, isNotEmpty, reason: url);
-      expect(
-        attempted,
-        isNot(contains(NetworkRouteKind.bootstrapNoSni)),
-        reason: url,
-      );
-    }
   });
 }
-
-/// Runs [url] through [policy]'s ladder with every attempt refused,
-/// recording the kinds it tried.
-Future<void> _failEveryTier(
-  NetworkAccessPolicy policy,
-  String url,
-  PixivDestinationPurpose purpose,
-  List<NetworkRouteKind> attempted,
-) => expectLater(
-  policy.runLadder<void>(
-    destination: policy.registry.require(Uri.parse(url), purpose),
-    cancelSignal: null,
-    canReplay: false,
-    attempt: (route, _) async {
-      attempted.add(route.kind);
-      throw const NetworkFailureException(NetworkFailureKind.connect);
-    },
-  ),
-  throwsA(isA<NetworkFailureException>()),
-);

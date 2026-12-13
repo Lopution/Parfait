@@ -18,6 +18,7 @@ import 'package:parfait/core/ugoira/ugoira_providers.dart';
 import 'package:parfait/core/ugoira/ugoira_repository.dart';
 import 'package:parfait/core/ugoira/ugoira_scheduler.dart';
 import 'package:parfait/core/ugoira/ugoira_zip.dart';
+
 import 'helpers/api_responses.dart';
 import 'helpers/download_world.dart';
 import 'helpers/fake_account.dart';
@@ -356,7 +357,7 @@ void main() {
       'GIF quantization runs through the bounded worker and is decodable',
       () async {
         final image = await const UgoiraFrameDecoder().decode(onePixelPng);
-        final encoder = ImagePackageUgoiraGifEncoder(
+        final encoder = NativeUgoiraGifEncoder(
           limits: const UgoiraLimitsForTest(),
         );
         try {
@@ -593,7 +594,7 @@ void main() {
         expect(scaled.width, 8);
         scaled.dispose();
 
-        final encoder = ImagePackageUgoiraGifEncoder(
+        final encoder = NativeUgoiraGifEncoder(
           limits: const UgoiraLimitsForTest(),
         );
         try {

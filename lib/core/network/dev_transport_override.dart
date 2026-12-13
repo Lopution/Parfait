@@ -10,7 +10,7 @@ import 'package:parfait_native/parfait_native.dart' as native;
 import 'compat/network_contracts.dart';
 import 'compat/network_policy.dart';
 import 'compat/rhttp_client_factory.dart';
-import 'rhttp_gate.dart';
+import 'native_runtime_gate.dart';
 
 /// Active data source for the dev client (`Live` real Pixiv vs `Loopback`
 /// local gateway). Production always keeps [DevDataSourceMode.live] with no
@@ -74,78 +74,58 @@ final devTransportProvider =
     );
 
 typedef LoopbackInnerClientFactory =
-    http.Client Function(
-      NetworkRoute route,
-      String canonicalHost,
-      PixivDestinationPurpose purpose,
-    );
+    http.Client Function(PixivDestinationPurpose purpose, String canonicalHost);
 
-/// Builds a [NetworkClientFactory] that forwards canonical Pixiv HTTPS requests
-/// over plain HTTP to the local dev loopback gateway [origin], while preserving
-/// canonical URLs and cache keys above [NetworkAccessPolicy].
-NetworkClientFactory loopbackNetworkClientFactory(
-  Uri origin, {
-  @visibleForTesting LoopbackInnerClientFactory? innerClientFactory,
-}) {
-  return (
-    NetworkRoute route,
-    String canonicalHost,
-    PixivDestinationPurpose purpose,
-  ) => _LoopbackPixivClient(
-    origin: origin,
-    route: route,
-    purpose: purpose,
-    canonicalHost: canonicalHost,
-    innerClientFactory: innerClientFactory,
-  );
-}
+/// [PolicyTransportOverride] forwarding canonical Pixiv HTTPS requests over
+/// plain HTTP to the local dev loopback gateway [origin], preserving canonical
+/// URLs and cache keys above [NetworkAccessPolicy].
+class LoopbackPolicyTransport implements PolicyTransportOverride {
+  LoopbackPolicyTransport(
+    this.origin, {
+    @visibleForTesting LoopbackInnerClientFactory? innerClientFactory,
+  }) : _innerClientFactory = innerClientFactory;
 
-class _LoopbackPixivClient extends http.BaseClient {
-  _LoopbackPixivClient({
-    required this.origin,
-    required this.route,
-    required this.purpose,
-    required this.canonicalHost,
-    LoopbackInnerClientFactory? innerClientFactory,
-  }) : _inner = _createInnerClient(
-         route: route,
-         canonicalHost: canonicalHost,
-         purpose: purpose,
-         innerClientFactory: innerClientFactory,
-       );
+  final Uri origin;
+  final LoopbackInnerClientFactory? _innerClientFactory;
+  http.Client? _bufferedClient;
+  http.Client? _streamingClient;
 
-  static http.Client _createInnerClient({
-    required NetworkRoute route,
-    required String canonicalHost,
-    required PixivDestinationPurpose purpose,
-    LoopbackInnerClientFactory? innerClientFactory,
-  }) {
-    if (innerClientFactory != null) {
-      return innerClientFactory(route, canonicalHost, purpose);
+  http.Client _clientFor(PixivDestination destination) {
+    final isStreaming = destination.purpose == PixivDestinationPurpose.image;
+    final existing = isStreaming ? _streamingClient : _bufferedClient;
+    if (existing != null) return existing;
+    final created = _createInnerClient(destination);
+    if (isStreaming) {
+      _streamingClient = created;
+    } else {
+      _bufferedClient = created;
     }
-    if (RhttpGate.ready != null) {
+    return created;
+  }
+
+  http.Client _createInnerClient(PixivDestination destination) {
+    final factory = _innerClientFactory;
+    if (factory != null) {
+      return factory(destination.purpose, destination.canonicalHost);
+    }
+    if (NativeRuntimeGate.ready != null &&
+        native.ParfaitTransport.isLiveEnabled) {
       return native.ParfaitHttpClient.createSync(
         config: native.TransportClientConfig(
-          httpVersion: RhttpClientFactory.httpVersionFor(purpose),
+          httpVersion: RhttpClientFactory.httpVersionFor(destination.purpose),
           timeouts: RhttpClientFactory.timeoutsFor(
-            route,
-            destinationHost: canonicalHost,
-            purpose: purpose,
+            NetworkRoute.direct(const NetworkRevision(0)),
+            destinationHost: destination.canonicalHost,
+            purpose: destination.purpose,
           ),
         ),
-        buffered: purpose != PixivDestinationPurpose.image,
+        buffered: destination.purpose != PixivDestinationPurpose.image,
       );
     }
     return IOClient(HttpClient()..idleTimeout = const Duration(seconds: 15));
   }
 
-  final Uri origin;
-  final NetworkRoute route;
-  final PixivDestinationPurpose purpose;
-  final String canonicalHost;
-  final http.Client _inner;
-
-  Uri _rewriteUri(Uri raw) {
+  Uri _rewriteUri(String canonicalHost, Uri raw) {
     final normalizedRaw = raw.path.startsWith('/') ? raw.path : '/${raw.path}';
     return Uri(
       scheme: origin.scheme,
@@ -169,15 +149,18 @@ class _LoopbackPixivClient extends http.BaseClient {
   }
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final rewrittenUrl = _rewriteUri(request.url);
+  Future<http.StreamedResponse> send(
+    PixivDestination destination,
+    http.BaseRequest request,
+  ) {
+    final rewrittenUrl = _rewriteUri(destination.canonicalHost, request.url);
     final outbound = _cloneRequest(request, rewrittenUrl);
-    outbound.headers['x-parfait-target-host'] = canonicalHost;
-    outbound.headers['x-parfait-purpose'] = purpose.name;
+    outbound.headers['x-parfait-target-host'] = destination.canonicalHost;
+    outbound.headers['x-parfait-purpose'] = destination.purpose.name;
     outbound.followRedirects = false;
     outbound.maxRedirects = request.maxRedirects;
     outbound.persistentConnection = request.persistentConnection;
-    return _inner.send(outbound);
+    return _clientFor(destination).send(outbound);
   }
 
   static http.BaseRequest _cloneRequest(http.BaseRequest request, Uri target) {
@@ -186,22 +169,19 @@ class _LoopbackPixivClient extends http.BaseClient {
       _ => null,
     };
     if (request is http.Request) {
-      final cloned =
-          http.AbortableRequest(
-              request.method,
-              target,
-              abortTrigger: abortTrigger,
-            )
-            ..headers.addAll(request.headers)
-            ..bodyBytes = request.bodyBytes;
-      return cloned;
+      return http.AbortableRequest(
+          request.method,
+          target,
+          abortTrigger: abortTrigger,
+        )
+        ..headers.addAll(request.headers)
+        ..bodyBytes = request.bodyBytes;
     }
     if (request is http.MultipartRequest) {
-      final cloned = http.MultipartRequest(request.method, target)
+      return http.MultipartRequest(request.method, target)
         ..headers.addAll(request.headers)
         ..fields.addAll(request.fields)
         ..files.addAll(request.files);
-      return cloned;
     }
     final cloned = http.AbortableStreamedRequest(
       request.method,
@@ -231,6 +211,9 @@ class _LoopbackPixivClient extends http.BaseClient {
 
   @override
   void close() {
-    _inner.close();
+    _bufferedClient?.close();
+    _streamingClient?.close();
+    _bufferedClient = null;
+    _streamingClient = null;
   }
 }

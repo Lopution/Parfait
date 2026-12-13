@@ -563,6 +563,33 @@ class PixivHttpClient {
     final seconds = int.tryParse(headers['retry-after'] ?? '');
     return seconds == null ? null : Duration(seconds: seconds);
   }
+
+  /// Throws unless [response] answers an App API write as done: a 2xx
+  /// status whose body, when there is one, is JSON reporting no failure
+  /// (`is_success: false`, or an `error`), delegated to Rust
+  /// `validate_post_response_json`.
+  void ensurePostSuccess(http.Response response) {
+    final String body;
+    try {
+      body = utf8.decode(response.bodyBytes);
+    } on FormatException catch (error) {
+      throw ApiParseError(error);
+    }
+    final res = _ctl('validate_post_response', {
+      'statusCode': response.statusCode,
+      'body': body,
+    });
+    if (res['ok'] == true) return;
+    if (res['errorKind'] == 'parse') {
+      throw ApiParseError(
+        FormatException(res['message'] as String? ?? 'invalid JSON'),
+      );
+    }
+    throw ApiHttpError(
+      (res['statusCode'] as num?)?.toInt() ?? response.statusCode,
+      res['detail'] as String?,
+    );
+  }
 }
 
 /// A single file part of a multipart/form-data POST.
@@ -578,27 +605,4 @@ class PixivMultipartFile {
   final String filename;
   final List<int> bytes;
   final String contentType;
-}
-
-/// Throws unless [response] answers an App API write as done: a 2xx
-/// status whose body, when there is one, is JSON reporting no failure
-/// (`is_success: false`, or an `error`).
-void ensurePostSuccess(http.Response response) {
-  final statusCode = response.statusCode;
-  if (statusCode < 200 || statusCode >= 300) throw ApiHttpError(statusCode);
-  final body = utf8.decode(response.bodyBytes);
-  if (body.isEmpty) return;
-  final Object? decoded;
-  try {
-    decoded = jsonDecode(body);
-  } on FormatException catch (error) {
-    throw ApiParseError(error);
-  }
-  if (decoded is! Map<String, dynamic>) return;
-  if (decoded['is_success'] == false) {
-    throw ApiHttpError(statusCode, decoded['message']?.toString());
-  }
-  if (decoded['error'] case final error?) {
-    throw ApiHttpError(statusCode, '$error');
-  }
 }

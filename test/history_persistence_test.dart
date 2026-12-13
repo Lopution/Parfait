@@ -254,6 +254,122 @@ void main() {
       },
     );
 
+    test(
+      'tokenizeHistoryQuery matches Rust parfait-storage across CJK, ASCII, punctuation, quotes, whitespace, and token cap',
+      () async {
+        const twelve = 't1 t2 t3 t4 t5 t6 t7 t8 t9 t10 t11 t12';
+        for (final row in [
+          HistoryRecord(
+            accountId: 'a',
+            contentType: _illust,
+            contentId: 4001,
+            lastViewedAt: _at(1),
+            snapshot: const HistorySnapshot(
+              title: '「夜空」 "Starlight" \'Sky\' 100%_raw\\edge (v2)',
+              authorName: '花音 Kanon',
+              tagsText: 'ブルーアーカイブ\n碧蓝档案\n$twelve',
+            ),
+          ),
+          HistoryRecord(
+            accountId: 'a',
+            contentType: _novel,
+            contentId: 4002,
+            lastViewedAt: _at(2),
+            snapshot: const HistorySnapshot(
+              title: 'Plain ASCII Tale',
+              authorName: 'Bob',
+              tagsText: 'alpha\nbeta',
+            ),
+          ),
+        ]) {
+          await repository.upsert(row);
+        }
+
+        final db = await database.database;
+        Future<List<int>> rustIds(String raw) async {
+          final res =
+              await db.call({
+                    'op': 'history_page',
+                    'account_id': 'a',
+                    'query': raw,
+                    'limit': 50,
+                  })
+                  as Map<String, Object?>;
+          return [
+            for (final r
+                in (res['records']! as List).cast<Map<String, Object?>>())
+              (r['content_id']! as num).toInt(),
+          ];
+        }
+
+        const cases = <(String, List<String>, List<int>)>[
+          ('', [], [4002, 4001]),
+          ('   \t\n\u3000  ', [], [4002, 4001]),
+          ('花音\u3000碧蓝档案\tブルーアーカイブ', ['花音', '碧蓝档案', 'ブルーアーカイブ'], [4001]),
+          (
+            '  "Starlight"  \'Sky\'  (v2) ',
+            ['"Starlight"', "'Sky'", '(v2)'],
+            [4001],
+          ),
+          (r'100%_raw\edge 「夜空」', [r'100%_raw\edge', '「夜空」'], [4001]),
+          ('Alpha ALPHA\u3000beta', ['Alpha', 'beta'], [4002]),
+          // 12 matching tokens + 13th non-matching token -> ignored past cap.
+          (
+            't1 T1 t2 t3 t4 t5 t6 t7 t8 t9 t10 t11 t12 NOT_IN_ROW',
+            [
+              't1',
+              't2',
+              't3',
+              't4',
+              't5',
+              't6',
+              't7',
+              't8',
+              't9',
+              't10',
+              't11',
+              't12',
+            ],
+            [4001],
+          ),
+          // 11 matching tokens + 12th non-matching token -> filters row out.
+          (
+            't1 t2 t3 t4 t5 t6 t7 t8 t9 t10 t11 NOT_IN_ROW',
+            [
+              't1',
+              't2',
+              't3',
+              't4',
+              't5',
+              't6',
+              't7',
+              't8',
+              't9',
+              't10',
+              't11',
+              'NOT_IN_ROW',
+            ],
+            [],
+          ),
+        ];
+
+        for (final (raw, expectedTokens, expectedIds) in cases) {
+          final dartTokens = tokenizeHistoryQuery(raw);
+          expect(dartTokens, expectedTokens, reason: 'dart tokens for <$raw>');
+          // Direct raw query exercises Rust `tokenize_history_query(raw)`
+          // while normalized query passes Dart `tokenizeHistoryQuery(raw)`.
+          final rustRawIds = await rustIds(raw);
+          final dartNormIds = await rustIds(normalizeHistoryQuery(raw));
+          expect(rustRawIds, expectedIds, reason: 'rust raw query <$raw>');
+          expect(
+            dartNormIds,
+            rustRawIds,
+            reason: 'Dart vs Rust parity for <$raw>',
+          );
+        }
+      },
+    );
+
     test('upserts, orders and isolates records by account', () async {
       await repository.upsert(_record('a', _illust, 1));
       await repository.upsert(_record('a', _novel, 2, viewedAt: _at(1)));

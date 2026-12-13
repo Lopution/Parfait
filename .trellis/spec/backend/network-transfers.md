@@ -5,15 +5,13 @@ applies_to:
   - lib/core/network/http_client_providers.dart
   - lib/core/network/api_error.dart
   - lib/core/network/local_network_address.dart
-  - lib/core/network/compat/continued_fetch.dart
-  - lib/core/network/compat/forwarding_byte_subscription.dart
   - lib/core/network/compat/network_policy.dart
-  - lib/core/network/compat/network_policy_idle_guard.dart
-  - lib/core/network/compat/network_policy_ladder.dart
   - lib/core/network/compat/network_probe.dart
   - lib/core/network/compat/pixiv_network_factory.dart
+  - lib/core/network/compat/policy_download_transport.dart
   - lib/core/network/compat/secure_resolver.dart
   - lib/core/network/compat/dns_message.dart
+  - rust/crates/parfait-net/src/policy/**
   - lib/core/download/**
   - lib/core/image/image_worker.dart
   - lib/core/image/native_image_worker_backend.dart
@@ -52,18 +50,18 @@ reviewed: 2026-12-09
 - **Code:** `lib/core/platform/local_network.dart`, `lib/core/network/local_network_address.dart`, `lib/core/network/compat/secure_resolver.dart`, `lib/core/settings/network_endpoint_validation.dart`, `android/app/src/main/kotlin/io/github/lopution/parfait/LocalNetworkChannel.kt`
 
 ### NET-18 A cancelled body's late error is dropped
-- **Rule:** The image idle guard drops late cancel errors from rhttp streams and resolves `cancel()` immediately without waiting on Rust; any other rhttp body cancel wraps `cancel()` in `try` or `.ignore()`, never `unawaited`.
-- **Why:** Uncaught late `AnyhowException` killed the image worker isolate and delayed stall detection by 15–30 s.
-- **Check:** `test/restricted_compat_image_test.dart` "a body error after the idle timeout is dropped" "a cancel completes though the body errs after it" "a mapped body errors after an idle gap though its cancel waits"
-- **Code:** `lib/core/network/compat/forwarding_byte_subscription.dart`, `lib/core/network/compat/network_policy.dart`, `lib/core/network/compat/network_policy_idle_guard.dart`
+- **Rule:** Rust `idle_guard` and `ParfaitPolicyHttp` drop late cancel errors from aborted streams and resolve cancellation immediately without waiting on upstream teardown; Dart stream teardown uses `.cancel().ignore()` or `unawaited(close())` rather than blocking on unlistened streams.
+- **Why:** Uncaught late native errors crashed callers and delayed stall detection by 15–30 s, while awaiting `close()` on an unlistened Dart `StreamController` deadlocks teardown.
+- **Check:** `rust/crates/parfait-net/src/policy/idle_guard.rs` "idle_guard_times_out_stalled_body_and_aborts_token" "idle_guard_cancel_resolves_immediately_and_marks_abandoned_before_stall" "idle_guard_cancel_after_body_stall_reports_failed"
+- **Code:** `rust/crates/parfait-net/src/policy/idle_guard.rs`, `plugins/parfait_native/lib/src/policy.dart`, `lib/core/network/compat/network_policy.dart`
 
 ## Clients and diagnostics
 
 ### NET-11 Pixiv traffic goes only through the policy stack
-- **Rule:** Pixiv API/OAuth use `PixivNetworkFactory`, images use the image worker, downloads use `PolicyDownloadTransport`; third-party services use `thirdPartyHttpClientProvider`; DoH and probes use `resolverHttpClientProvider`.
-- **Why:** Bypassing the policy broke blocked networks; third-party hosts inside it failed registry checks.
-- **Check:** `test/restricted_compat_network_test.dart` "API and download exits share one route ladder"
-- **Code:** `lib/core/network/http_client_providers.dart`, `lib/core/network/compat/pixiv_network_factory.dart`
+- **Rule:** Pixiv API/OAuth (`PixivNetworkFactory`), images (`ParfaitImagePipeline`), downloads (`PolicyDownloadTransport`), Ugoira ZIP fetches (`UgoiraRepository`), auto-source probes (`AutoImageSource`), and single-route diagnostics (`NetworkProbePage` via isolated `probeRoute`) all run over the single shared `ParfaitNetworkPolicy` pool; third-party services use `thirdPartyHttpClientProvider`; DoH uses `resolverHttpClientProvider`.
+- **Why:** Bypassing the policy broke blocked networks, duplicate pools wasted TLS handshakes and drifted route memory, and third-party hosts inside the policy failed registry checks.
+- **Check:** `rust/crates/parfait-net/tests/policy_integration.rs` "shared_policy_routes_api_and_images_and_refused_oauth_post_advances_once" "probe_route_executes_single_route_without_fallback_or_mutating_policy_state"
+- **Code:** `lib/core/network/http_client_providers.dart`, `lib/core/network/compat/pixiv_network_factory.dart`, `lib/core/network/compat/policy_download_transport.dart`, `rust/crates/parfait-net/src/policy/probe.rs`
 
 ### NET-12 The image worker never persists routes
 - **Rule:** The Rust image pipeline (`ParfaitImagePipeline`) runs directly over the single shared process-wide `Arc<ParfaitNetworkPolicy>` (zero Dart worker isolate, zero `SendPort` protocol, and zero duplicate policy/resolver/pool state) and never writes `SharedPreferences` directly. Learned routes, score samples, range marks, front discoveries, and proven origins drain via `drain_side_effects()` into main-isolate preference stores (sole preference writer) tagged with their network identity, with fresh Rust discoveries outranking stale reseed configs.
@@ -86,13 +84,13 @@ reviewed: 2026-12-09
 ## Continued transfers
 
 ### NET-15 A continuation appends only the same file
-- **Rule:** Originals and downloads run one connection at a time (`bytes=N-`; only 206 with total continues, while an initial 200 is consumed as a complete file). Continuations send `If-Range` with the first ETag and require 206 matching offset and total (else terminal `ContinuedFetchMismatch`). A 200 to a continuation requested without `If-Range` marks the candidate as range-ignoring per network and retries elsewhere without consuming its bytes. All ranges of a transfer share one `ImageRoutePin`.
+- **Rule:** Originals, downloads, and Ugoira ZIPs run one connection at a time through Rust `execute_continued_fetch_from` (`bytes=N-`; only 206 with total continues, while an initial 200 is consumed as a complete file). Continuations send `If-Range` with the first ETag and require 206 matching offset and total (else terminal `ContinuedFetchMismatch`). A 200 to a continuation without `If-Range` marks the candidate range-ignoring per network and retries elsewhere without consuming its bytes. All ranges of a transfer share one route pin.
 - **Why:** Mismatched ranges corrupted files, and parallel range splitting lost to single-connection streaming on every measured network.
-- **Check:** `test/continued_fetch_test.dart` "every continuation asks If-Range with the first ETag" "$name fails the transfer without appending or a retry" "a 200 to a continuation without If-Range is asked again elsewhere; each time, it fails the transfer" "streams $size bytes on one connection" "cancelling closes the live connection", `test/restricted_compat_image_test.dart` "every range of a transfer keeps to the route of its first" "a resumed transfer tries last a route that sent a whole file for a range, until it serves one", `test/download_resume_test.dart` "a large file arrives on one connection, in order" "a retry after pause continues from the anchor", `test/image_worker_host_test.dart` "arrives whole on one range request, its progress against the whole length"
-- **Code:** `lib/core/network/compat/continued_fetch.dart`, `lib/core/network/compat/network_policy_ladder.dart`, `lib/core/download/download_manager.dart`, `lib/core/download/download_manager_adapters.dart`, `rust/crates/parfait-net/src/image_pipeline/policy_adapters.rs`
+- **Check:** `rust/crates/parfait-net/tests/continued_fetch_parity.rs` "continuations_send_if_range_and_reject_200_or_shifted_range_or_overshoot" "continuation_200_without_if_range_retries_elsewhere_or_fails_if_always_200" "streams_1b_1mib_and_10_5mib_on_single_connection" "cancelling_mid_transfer_and_before_listening_closes_live_connection" "execute_continued_fetch_from_resumes_validates_range_handles_plain_and_preserves_headers", `rust/crates/parfait-net/tests/policy_integration.rs` "pixiv_image_ladder_order_scores_pins_tracks_resuming_and_network_seed_parity", `test/download_resume_test.dart` "a large file arrives on one connection, in order" "a retry after pause continues from the anchor", `test/image_worker_host_test.dart` "arrives whole on one range request, its progress against the whole length"
+- **Code:** `rust/crates/parfait-net/src/policy/continued_fetch.rs`, `rust/crates/parfait-net/src/policy/ladder.rs`, `lib/core/network/compat/policy_download_transport.dart`, `lib/core/download/download_transfer_runner.dart`, `lib/core/ugoira/ugoira_repository.dart`, `rust/crates/parfait-net/src/image_pipeline/policy_adapters.rs`
 
 ### NET-16 A stopped connection continues from its received byte
-- **Rule:** On `ImageStall.body`/`ImageStall.headers`, error, or early EOF (paused readers excluded), the transfer closes and continues from its received byte up to `ContinuedFetch.defaultContinuations` times. Consecutive zero-byte stops switch routes via `ImageRoutePin.awayFrom`. Past the bound, normal idle timeout ends the transfer as a transport failure (preserving download resume anchors). Teardown uses `subscription.cancel().ignore()` before closing.
-- **Why:** Waiting 15 s on stalled connections failed recoverable loads; awaiting `cancel()` hung `fakeAsync` and surfaced teardown errors.
-- **Check:** `test/continued_fetch_test.dart` "a stalled body continues from the received byte after 2 s; a second stall without a byte goes elsewhere" "a dropped connection continues on the same route" "continuations stop at the bound, then $ending ends it as a transport failure" "a paused reader is not a stall; resuming finishes", `test/download_resume_test.dart` "a dropped connection continues from the received byte, on the same route" "network failure preserves bytes; retry resumes ($failure)", `test/image_worker_host_test.dart` "a dropped connection continues from its received byte on the same route, asking If-Range", `test/restricted_compat_image_test.dart` "a restarted range goes to another candidate that serves ranges, else back to its own"
-- **Code:** `lib/core/network/compat/continued_fetch.dart`, `lib/core/network/compat/network_policy_ladder.dart`
+- **Rule:** On body/headers stall, error, or early EOF (paused readers excluded), Rust `execute_continued_fetch_from` closes the connection and continues from its received byte up to the configured continuation bound. Consecutive zero-byte stops switch routes away from the stalled candidate. Past the bound, normal idle timeout ends the transfer as a transport failure (preserving download resume anchors).
+- **Why:** Waiting 15 s on stalled connections failed recoverable loads, and aborting the native cancel token cleanly avoids dangling sockets or teardown hangs.
+- **Check:** `rust/crates/parfait-net/tests/continued_fetch_parity.rs` "stalled_body_continues_after_2s_and_zero_byte_stall_goes_elsewhere" "dropped_connection_continues_on_same_route" "continuations_stop_at_bound_then_failure_or_early_end_fails_as_transport" "paused_reader_is_not_a_stall_and_resuming_finishes" "execute_continued_fetch_from_sets_pin_resuming_and_honors_idle_timeout_override", `test/download_resume_test.dart` "a dropped continued stream preserves its anchor and retries from the stored offset" "network failure preserves bytes; retry resumes ($failure)", `test/image_worker_host_test.dart` "a dropped connection continues from its received byte on the same route, asking If-Range"
+- **Code:** `rust/crates/parfait-net/src/policy/continued_fetch.rs`, `rust/crates/parfait-net/src/policy/ladder.rs`, `lib/core/network/compat/policy_download_transport.dart`

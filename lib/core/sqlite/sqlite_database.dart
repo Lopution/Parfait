@@ -12,7 +12,7 @@ import 'package:meta/meta.dart';
 import 'package:parfait_native/parfait_native.dart' as native;
 import 'package:path/path.dart' as path;
 
-import '../network/rhttp_gate.dart';
+import '../network/native_runtime_gate.dart';
 import '../platform/app_storage_paths.dart';
 
 /// Sentinel database path instructing `parfait-storage` to open an isolated
@@ -266,7 +266,7 @@ class SqliteDatabase {
     }
     final isInMemory = resolvedPath == inMemoryDatabasePath;
     if (!native.ParfaitNative.isInitialized) {
-      await (RhttpGate.ready ?? native.ParfaitNative.init());
+      await (NativeRuntimeGate.ready ?? native.ParfaitNative.init());
       if (_closed) throw StateError(_closedMessage);
     }
 
@@ -359,7 +359,7 @@ Future<SqliteConnection> openRawSqliteDatabase(
   Future<void> Function(SqliteConnection db)? onCreate,
 }) async {
   if (!native.ParfaitNative.isInitialized) {
-    await (RhttpGate.ready ?? native.ParfaitNative.init());
+    await (NativeRuntimeGate.ready ?? native.ParfaitNative.init());
   }
   final handle = native.storageOpenSync(
     kind: native.StorageDbKindDto.raw,

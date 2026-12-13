@@ -274,8 +274,9 @@ void main() {
         pixivNetworkFactoryProvider.overrideWithValue(
           PixivNetworkFactory(
             NetworkAccessPolicy(
-              clientFactory: (route, host, purpose) =>
-                  MockClient((_) async => http.Response('{}', 200)),
+              transportOverride: PolicyTransportOverride.client(
+                MockClient((_) async => http.Response('{}', 200)),
+              ),
             ),
           ),
         ),
@@ -329,6 +330,54 @@ void main() {
   });
 
   test(
+    'ensurePostSuccess delegates validation to Rust validate_post_response',
+    () async {
+      final (_, client, _, _) = await _makeWorld();
+
+      // 2xx with empty body, ok object, or non-object JSON succeeds.
+      client.ensurePostSuccess(http.Response('', 200));
+      client.ensurePostSuccess(http.Response('{"is_success":true}', 200));
+      client.ensurePostSuccess(http.Response('[1,2,3]', 201));
+
+      // Non-2xx fails as ApiHttpError with null detail.
+      expect(
+        () => client.ensurePostSuccess(http.Response('{"error":"x"}', 500)),
+        throwsA(
+          isA<ApiHttpError>()
+              .having((e) => e.statusCode, 'statusCode', 500)
+              .having((e) => e.detail, 'detail', isNull),
+        ),
+      );
+      // 2xx with is_success: false or non-null error fails as ApiHttpError.
+      expect(
+        () => client.ensurePostSuccess(
+          http.Response('{"is_success":false,"message":"denied"}', 200),
+        ),
+        throwsA(
+          isA<ApiHttpError>()
+              .having((e) => e.statusCode, 'statusCode', 200)
+              .having((e) => e.detail, 'detail', 'denied'),
+        ),
+      );
+      expect(
+        () => client.ensurePostSuccess(
+          http.Response('{"error":{"user_message":"blocked"}}', 200),
+        ),
+        throwsA(
+          isA<ApiHttpError>()
+              .having((e) => e.statusCode, 'statusCode', 200)
+              .having((e) => e.detail, 'detail', contains('blocked')),
+        ),
+      );
+      // 2xx with malformed JSON fails as ApiParseError.
+      expect(
+        () => client.ensurePostSuccess(http.Response('{bad json', 200)),
+        throwsA(isA<ApiParseError>()),
+      );
+    },
+  );
+
+  test(
     'live languageTag preserves refresh gate & 429 cooldown; removeAccount clears 429',
     () async {
       final now = DateTime(2026, 10, 8, 12);
@@ -360,21 +409,28 @@ void main() {
             pixivNetworkFactoryProvider.overrideWithValue(
               PixivNetworkFactory(
                 NetworkAccessPolicy(
-                  clientFactory: (_, _, purpose) =>
-                      purpose == PixivDestinationPurpose.oauth
-                      ? fixture.buildOauthTransport()
-                      : MockClient((req) async {
-                          seenLangs.add(req.headers['Accept-Language']);
-                          if (return429) return http.Response('limited', 429);
-                          if (req.headers['Authorization'] ==
-                              'Bearer old-access') {
-                            return http.Response(
-                              '{"error":"invalid_grant"}',
-                              401,
-                            );
-                          }
-                          return http.Response('{"ok":true}', 200);
-                        }),
+                  transportOverride: PolicyTransportOverride.delegate(
+                    (destination, request) =>
+                        (destination.purpose == PixivDestinationPurpose.oauth
+                                ? fixture.buildOauthTransport()
+                                : MockClient((req) async {
+                                    seenLangs.add(
+                                      req.headers['Accept-Language'],
+                                    );
+                                    if (return429) {
+                                      return http.Response('limited', 429);
+                                    }
+                                    if (req.headers['Authorization'] ==
+                                        'Bearer old-access') {
+                                      return http.Response(
+                                        '{"error":"invalid_grant"}',
+                                        401,
+                                      );
+                                    }
+                                    return http.Response('{"ok":true}', 200);
+                                  }))
+                            .send(request),
+                  ),
                 ),
               ),
             ),

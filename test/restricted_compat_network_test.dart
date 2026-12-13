@@ -1,32 +1,17 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:http/http.dart' as http;
-import 'package:parfait_native/parfait_native.dart' as native;
-import 'package:parfait/core/download/download_transport.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart';
-import 'package:parfait/core/network/compat/pixiv_network_factory.dart';
 import 'package:parfait/core/network/compat/network_policy.dart';
 import 'package:parfait/core/network/compat/network_providers.dart';
-import 'package:parfait/core/network/compat/policy_download_transport.dart';
 import 'package:parfait/core/platform/platform_caps.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import 'helpers/platform_channels.dart';
 import 'helpers/restricted_compat_support.dart';
 import 'helpers/waits.dart';
-
-/// A client over [policy] (default app-API), which the test disposes.
-PixivPolicyHttpClient _appApi(
-  NetworkAccessPolicy policy, [
-  PixivDestinationPurpose purpose = PixivDestinationPurpose.appApi,
-]) {
-  addTearDown(policy.dispose);
-  return PixivPolicyHttpClient(policy: policy, purpose: purpose);
-}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -83,42 +68,9 @@ void main() {
     },
   );
 
-  test('route pool keys distinguish ECH rotations and canonical hosts', () {
-    final revision = const NetworkRevision(0);
-    final address = InternetAddress('1.2.3.30');
-    final first = NetworkRoute.ech(revision, address, [1, 2, 3]);
-    final second = NetworkRoute.ech(revision, address, [1, 2, 4]);
-    expect(first.key, isNot(second.key));
-
-    final clients = <http.Client>[];
-    final policy = NetworkAccessPolicy(
-      clientFactory: (_, _, _) {
-        final client = FakeClient();
-        clients.add(client);
-        return client;
-      },
-    );
-    addTearDown(policy.dispose);
-    final firstClient = policy.clientFor(
-      PixivDestinationPurpose.appApi,
-      first,
-      'app-api.pixiv.net',
-    );
-    final secondClient = policy.clientFor(
-      PixivDestinationPurpose.appApi,
-      first,
-      'oauth.secure.pixiv.net',
-    );
-    expect(firstClient, isNot(same(secondClient)));
-    expect(clients, hasLength(2));
-  });
-
   test(
     'transport classifier keeps security and protocol failures terminal',
     () {
-      // dart:io's generic HandshakeException is not proof of certificate
-      // replacement; a reset can carry the same text. Only rhttp's
-      // structured invalid-certificate error is terminal.
       for (final (error, kind) in [
         (
           SocketException('Failed host lookup: app-api.pixiv.net'),
@@ -175,294 +127,6 @@ void main() {
   });
 
   test(
-    'an empty GET prefers the strict tier over direct, and so does a POST',
-    () async {
-      for (final (method, address) in [
-        ('GET', '1.2.3.4'),
-        ('POST', '1.2.3.5'),
-      ]) {
-        final direct = refusedClient();
-        final secureDns = FakeClient(body: '{"route":"secure-dns"}');
-        final resolver = hostResolver(address);
-        final client = _appApi(
-          NetworkAccessPolicy(
-            resolver: resolver,
-            clientFactory: (route, canonicalHost, _) =>
-                route.kind == NetworkRouteKind.direct ? direct : secureDns,
-          ),
-        );
-
-        final response = method == 'GET'
-            ? await client.get(
-                Uri.parse('https://app-api.pixiv.net/v1/illust/recommended'),
-              )
-            : await client.post(
-                Uri.parse('https://app-api.pixiv.net/v1/illust/bookmark/add'),
-                body: const {'illust_id': '1'},
-              );
-
-        expect(response.statusCode, 200, reason: method);
-        expect(resolver.calls, 1, reason: method);
-        expect(
-          direct.requests,
-          isEmpty,
-          reason: '$method: direct is skipped when the strict tier answered',
-        );
-        expect(secureDns.requests.map((request) => request.method), [method]);
-        expect(secureDns.requests.single.url.host, 'app-api.pixiv.net');
-        expect(secureDns.requests.single.url.port, 443);
-      }
-    },
-  );
-
-  test(
-    'the strict tier is tried before an unverified direct attempt',
-    () async {
-      final direct = FakeClient(body: '{"route":"direct"}');
-      final resolver = hostResolver('1.2.3.40');
-      final policy = NetworkAccessPolicy(
-        resolver: resolver,
-        clientFactory: (route, canonicalHost, purpose) => direct,
-      );
-      final client = _appApi(policy);
-
-      final response = await client.get(apiUri);
-
-      expect(response.statusCode, 200);
-      expect(resolver.calls, 1);
-      expect(direct.requests.map((request) => request.method), ['GET']);
-      expect(policy.hasStrictRouteMemory('app-api.pixiv.net'), isTrue);
-    },
-  );
-
-  test('a timed-out POST is never replayed across routes', () async {
-    final doh = ScriptedClient([TimeoutException('after send')]);
-    final fallback = FakeClient(body: 'must-not-send');
-    final resolver = echResolver('1.2.3.41', '1.2.3.42');
-    final client = _appApi(
-      NetworkAccessPolicy(
-        resolver: resolver,
-        clientFactory: (route, canonicalHost, purpose) =>
-            route.kind == NetworkRouteKind.bootstrapNoSni ? fallback : doh,
-      ),
-    );
-
-    await expectLater(
-      client.post(
-        Uri.parse('https://app-api.pixiv.net/v1/illust/bookmark/add'),
-        body: const {'illust_id': '99'},
-      ),
-      throwsA(isA<TimeoutException>()),
-    );
-    expect(doh.requests.map((request) => request.method), ['POST']);
-    expect(
-      fallback.requests,
-      isEmpty,
-      reason: 'a delivered-but-timed-out POST must not be replayed',
-    );
-    expect(resolver.echCalls, 1, reason: 'the ECH tier was tried first');
-  });
-
-  test('a mutation prefers the ECH tier', () async {
-    final direct = refusedClient('Connection reset');
-    final ech = FakeClient(body: '{"route":"ech"}');
-    final doh = FakeClient(body: '{"route":"doh"}');
-    final resolver = echResolver('1.2.3.20', '1.2.3.21');
-    final client = _appApi(
-      NetworkAccessPolicy(
-        resolver: resolver,
-        clientFactory: (route, canonicalHost, _) => switch (route.kind) {
-          NetworkRouteKind.ech => ech,
-          NetworkRouteKind.direct => direct,
-          _ => doh,
-        },
-      ),
-    );
-
-    final response = await client.post(
-      Uri.parse('https://app-api.pixiv.net/v1/illust/bookmark/add'),
-      body: const {'illust_id': '42'},
-    );
-
-    expect(response.statusCode, 200);
-    expect(resolver.echCalls, 1);
-    expect(ech.requests.map((request) => request.method), ['POST']);
-    expect(
-      direct.requests,
-      isEmpty,
-      reason: 'a successful ECH attempt must prevent lower tiers',
-    );
-    expect(doh.requests, isEmpty);
-  });
-
-  test('remembered ECH is reused only within its config TTL', () async {
-    final base = DateTime(2026, 8, 31, 12);
-    var now = base;
-    final direct = refusedClient();
-    final ech = FakeClient(body: '{"route":"ech"}');
-    final resolver = echResolver('1.2.3.22', '1.2.3.23');
-    final policy = NetworkAccessPolicy(
-      resolver: resolver,
-      clock: () => now,
-      clientFactory: (route, canonicalHost, _) =>
-          route.kind == NetworkRouteKind.direct ? direct : ech,
-    );
-    final client = _appApi(policy);
-
-    await client.get(apiUri);
-    expect(
-      policy.rememberedRouteKind('app-api.pixiv.net'),
-      NetworkRouteKind.ech,
-    );
-    expect(direct.requests, isEmpty);
-    expect(ech.requests, hasLength(1));
-
-    now = base.add(const Duration(seconds: 20));
-    await client.get(apiUri);
-    expect(
-      policy.rememberedRouteKind('app-api.pixiv.net'),
-      NetworkRouteKind.ech,
-    );
-    expect(direct.requests, isEmpty, reason: 'remembered ECH skips direct');
-    expect(
-      ech.requests,
-      hasLength(2),
-      reason: 'business request uses ECH once',
-    );
-
-    // A successful business request does not extend the DNS RR lifetime of
-    // the ECH config that built this route.
-    now = base.add(const Duration(seconds: 45));
-    expect(policy.hasStrictRouteMemory('app-api.pixiv.net'), isFalse);
-    expect(
-      policy.rememberedGroupRouteKind(
-        PixivDestinationPurpose.oauth,
-        'oauth.secure.pixiv.net',
-      ),
-      isNull,
-    );
-  });
-
-  test(
-    'a verified ECH route is preferred by another Cloudflare host',
-    () async {
-      final direct = refusedClient();
-      final ech = FakeClient(body: '{"route":"ech"}');
-      final policy = NetworkAccessPolicy(
-        resolver: echResolver('1.2.3.32', '1.2.3.33'),
-        clientFactory: (route, canonicalHost, _) =>
-            route.kind == NetworkRouteKind.direct ? direct : ech,
-      );
-      final api = _appApi(policy);
-      final oauth = PixivPolicyHttpClient(
-        policy: policy,
-        purpose: PixivDestinationPurpose.oauth,
-      );
-
-      await api.get(apiUri);
-      expect(
-        policy.rememberedGroupRouteKind(
-          PixivDestinationPurpose.oauth,
-          'oauth.secure.pixiv.net',
-        ),
-        NetworkRouteKind.ech,
-      );
-      expect(direct.requests, isEmpty);
-
-      await oauth.get(Uri.parse('https://oauth.secure.pixiv.net/auth/token'));
-      expect(
-        direct.requests,
-        isEmpty,
-        reason: 'the verified Cloudflare-group ECH tier is attempted first',
-      );
-
-      policy.advanceNetworkRevision(networkIdentity: 'cellular');
-      expect(
-        policy.rememberedGroupRouteKind(
-          PixivDestinationPurpose.appApi,
-          'app-api.pixiv.net',
-        ),
-        isNull,
-      );
-    },
-  );
-
-  test(
-    'failed remembered route is invalidated without repeating its tier',
-    () async {
-      final direct = refusedClient();
-      final ech = ScriptedClient([
-        SocketException('Connection reset'), // first business GET fails
-      ]);
-      final doh = FakeClient(body: '{"route":"doh"}');
-      final policy = NetworkAccessPolicy(
-        resolver: echResolver('1.2.3.24', '1.2.3.25'),
-        clientFactory: (route, canonicalHost, _) => switch (route.kind) {
-          NetworkRouteKind.direct => direct,
-          NetworkRouteKind.ech => ech,
-          _ => doh,
-        },
-      );
-      final client = _appApi(policy);
-
-      final response = await client.get(apiUri);
-      expect(response.statusCode, 200);
-      expect(ech.requests.map((request) => request.method), [
-        'GET',
-      ], reason: 'the failed ECH route is not sent again');
-      expect(doh.requests.map((request) => request.method), ['GET']);
-      expect(
-        policy.rememberedRouteKind('app-api.pixiv.net'),
-        NetworkRouteKind.dohRealSni,
-      );
-    },
-  );
-
-  test(
-    'HTTP, auth, certificate and cancellation responses do not fallback',
-    () async {
-      final resolver = hostResolver('1.2.3.6');
-      for (final failure in <Object>[
-        NetworkFailureException(NetworkFailureKind.certificateMismatch),
-        NetworkFailureException(NetworkFailureKind.auth),
-        NetworkFailureException(NetworkFailureKind.cancelled),
-      ]) {
-        final direct = FakeClient(failure: failure);
-        final secureDns = FakeClient();
-        final client = _appApi(
-          NetworkAccessPolicy(
-            resolver: resolver,
-            clientFactory: (route, canonicalHost, _) =>
-                route.kind == NetworkRouteKind.dohRealSni ? direct : secureDns,
-          ),
-        );
-        await expectLater(client.get(apiUri), throwsA(isA<Object>()));
-        expect(secureDns.requests, isEmpty);
-      }
-
-      final directHttp = FakeClient(statusCode: 429, body: 'limited');
-      final secureHttp = FakeClient();
-      final httpClient = _appApi(
-        NetworkAccessPolicy(
-          resolver: resolver,
-          clientFactory: (route, canonicalHost, _) =>
-              route.kind == NetworkRouteKind.dohRealSni
-              ? directHttp
-              : secureHttp,
-        ),
-      );
-      final response = await httpClient.get(apiUri);
-      expect(response.statusCode, 429);
-      expect(
-        resolver.calls,
-        greaterThanOrEqualTo(1),
-        reason: 'each strict attempt resolves its host before sending',
-      );
-      expect(secureHttp.requests, isEmpty);
-    },
-  );
-
-  test(
     'diagnostics contain route metadata but no URL or credential material',
     () {
       final diagnostics = NetworkDiagnostics(maxEvents: 4);
@@ -486,42 +150,6 @@ void main() {
       expect(rendered, isNot(contains('203.0.113.10')));
     },
   );
-
-  test('network revision and mode changes clear pooled routes', () async {
-    final created = <NetworkRoute>[];
-    final policy = NetworkAccessPolicy(
-      clientFactory: (route, canonicalHost, _) {
-        created.add(route);
-        return FakeClient();
-      },
-    );
-    final first = policy.clientFor(
-      PixivDestinationPurpose.appApi,
-      NetworkRoute.direct(policy.revision),
-      'app-api.pixiv.net',
-    );
-    expect(
-      policy.clientFor(
-        PixivDestinationPurpose.appApi,
-        NetworkRoute.direct(policy.revision),
-        'app-api.pixiv.net',
-      ),
-      same(first),
-    );
-    policy.setMode(NetworkMode.directOnly);
-    final next = policy.advanceNetworkRevision(networkIdentity: 'cellular');
-    expect(next.value, 1);
-    expect(next.networkIdentity, 'cellular');
-    expect(
-      policy.clientFor(
-        PixivDestinationPurpose.appApi,
-        NetworkRoute.direct(policy.revision),
-        'app-api.pixiv.net',
-      ),
-      isNot(same(first)),
-    );
-    await policy.dispose();
-  });
 
   test('on Android a data-SIM switch is a network change', () async {
     const channel = EventChannel('parfait/network_identity/events');
@@ -585,282 +213,35 @@ void main() {
     },
   );
 
-  test('a network change mid-request looks the host up again', () async {
-    final resolver = hostResolver('1.2.3.8');
-    final direct = GateFailureClient();
-    final noSni = GateFailureClient();
-    final realSni = FakeClient(body: 'ok');
-    final policy = NetworkAccessPolicy(
-      registry: PixivDestinationRegistry(extraImageHosts: {'i.pixiv.re'}),
-      resolver: resolver,
-      clientFactory: (route, _, _) => switch (route.kind) {
-        NetworkRouteKind.direct => direct,
-        NetworkRouteKind.noSni => noSni,
-        NetworkRouteKind.dohRealSni => realSni,
-        _ => refusedClient(),
-      },
-    );
-    final client = _appApi(policy, PixivDestinationPurpose.image);
-
-    final response = client.get(Uri.parse('https://i.pixiv.re/a.jpg'));
-    await turnUntil(() => noSni.requests.isNotEmpty);
-    policy.advanceNetworkRevision(networkIdentity: 'cellular');
-    direct.gate.complete();
-    noSni.gate.complete();
-
-    expect((await response).statusCode, 200);
-    expect(realSni.requests, hasLength(1));
-    expect(resolver.calls, 2, reason: 'the old network answer is dropped');
-  });
-
   test('policy rejects private addresses from an injected resolver', () async {
     final resolver = hostResolver('192.168.1.10');
-    final direct = refusedClient();
-    final secureDns = FakeClient(body: 'must-not-send');
-    final client = _appApi(
-      NetworkAccessPolicy(
-        resolver: resolver,
-        clientFactory: (route, canonicalHost, _) =>
-            route.kind == NetworkRouteKind.direct ? direct : secureDns,
-      ),
+    final policy = NetworkAccessPolicy(resolver: resolver);
+    addTearDown(policy.dispose);
+    final destination = policy.registry.require(
+      apiUri,
+      PixivDestinationPurpose.appApi,
     );
 
     await expectLater(
-      client.get(apiUri),
+      policy.resolve(destination),
       throwsA(isA<SecureResolutionException>()),
     );
-    expect(secureDns.requests, isEmpty);
-    expect(resolver.calls, 1, reason: 'a failed lookup is not repeated');
+    expect(resolver.calls, 1);
   });
 
   test(
-    'cancellation during the first strict attempt prevents fallback',
+    'bindInitialNetworkIdentity rebinds revision 0 in place and advances on switch',
     () async {
-      final direct = GateFailureClient();
-      final secureDns = FakeClient(body: 'must-not-send');
-      final resolver = hostResolver('1.2.3.7');
-      final client = _appApi(
-        NetworkAccessPolicy(
-          resolver: resolver,
-          clientFactory: (route, canonicalHost, _) =>
-              route.kind == NetworkRouteKind.dohRealSni ? direct : secureDns,
-        ),
-      );
-      final abort = Completer<void>();
-      final operation = client.send(
-        http.AbortableRequest('GET', apiUri, abortTrigger: abort.future),
-      );
-      await Future<void>.delayed(Duration.zero);
-      abort.complete();
-      direct.gate.complete();
+      final policy = NetworkAccessPolicy();
+      addTearDown(policy.dispose);
 
-      await expectLater(operation, throwsA(isA<SocketException>()));
-      expect(resolver.calls, 1, reason: 'the strict tier resolved its host');
-      expect(secureDns.requests, isEmpty);
-    },
-  );
-
-  test('per-host route memory skips the doomed direct attempt', () async {
-    final direct = refusedClient();
-    final secureDns = FakeClient(body: '{"via":"secure-dns"}');
-    final resolver = hostResolver('1.2.3.8');
-    final policy = NetworkAccessPolicy(
-      resolver: resolver,
-      clientFactory: (route, canonicalHost, _) =>
-          route.kind == NetworkRouteKind.direct ? direct : secureDns,
-    );
-    final client = _appApi(policy);
-
-    // First request: the DoH tier answers; direct is never attempted.
-    final first = await client.get(apiUri);
-    expect(first.statusCode, 200);
-    expect(direct.requests, isEmpty);
-    expect(secureDns.requests, hasLength(1));
-    expect(policy.hasStrictRouteMemory('app-api.pixiv.net'), isTrue);
-
-    // Second request: the direct tier is skipped entirely.
-    final second = await client.get(apiUri);
-    expect(second.statusCode, 200);
-    expect(direct.requests, isEmpty, reason: 'direct must be skipped');
-    expect(secureDns.requests, hasLength(2));
-    expect(
-      resolver.calls,
-      1,
-      reason: 'the remembered strict tier is reused without a new lookup',
-    );
-  });
-
-  test(
-    'route memory expires and is cleared by mode/revision changes',
-    () async {
-      final direct = refusedClient();
-      final secureDns = FakeClient(body: '{"via":"secure-dns"}');
-      final policy = NetworkAccessPolicy(
-        resolver: hostResolver('1.2.3.9'),
-        clientFactory: (route, canonicalHost, _) =>
-            route.kind == NetworkRouteKind.direct ? direct : secureDns,
-      );
-      final client = _appApi(policy);
-      await client.get(apiUri);
-      expect(policy.hasStrictRouteMemory('app-api.pixiv.net'), isTrue);
-
-      // Past the TTL the host is no longer remembered.
-      expect(
-        policy.hasStrictRouteMemory(
-          'app-api.pixiv.net',
-          now: DateTime.now().add(const Duration(minutes: 11)),
-        ),
-        isFalse,
-      );
-
-      // A revision change (network handover) clears memory immediately.
-      policy.advanceNetworkRevision(networkIdentity: 'cellular');
-      expect(policy.hasStrictRouteMemory('app-api.pixiv.net'), isFalse);
-    },
-  );
-
-  test('API and download exits share one route ladder', () async {
-    final direct = refusedClient();
-    final secureDns = FakeClient(body: '{"via":"secure-dns"}');
-    final resolver = hostResolver('1.2.3.11');
-    final policy = NetworkAccessPolicy(
-      resolver: resolver,
-      clientFactory: (route, canonicalHost, _) =>
-          route.kind == NetworkRouteKind.direct ? direct : secureDns,
-    );
-    final apiClient = _appApi(policy);
-    final imageClient = PixivPolicyHttpClient(
-      policy: policy,
-      purpose: PixivDestinationPurpose.image,
-    );
-
-    await apiClient.get(apiUri);
-    expect(secureDns.requests, hasLength(1));
-    await imageClient.get(
-      Uri.parse('https://i.pximg.net/img-master/img/1/2/3/a.jpg'),
-    );
-    // Without an ECH config or the origin, a pixiv image host has no
-    // candidate and its first send is the secure-DNS tier.
-    expect(secureDns.requests, hasLength(2));
-    expect(direct.requests, isEmpty);
-    expect(resolver.calls, 2);
-    // Pixiv's image hosts remember through their scores, not the API's
-    // route memory.
-    expect(policy.hasStrictRouteMemory('app-api.pixiv.net'), isTrue);
-    expect(policy.hasStrictRouteMemory('i.pximg.net'), isFalse);
-  });
-
-  test(
-    'download transport cache identity includes the canonical host',
-    () async {
-      final clients = <String, FakeClient>{};
-      final policy = NetworkAccessPolicy(
-        clientFactory: (route, host, _) => clients.putIfAbsent(
-          host,
-          () => FakeClient(body: '{"host":"$host"}'),
-        ),
-      );
-      final transport = PolicyDownloadTransport(policy: policy);
-      addTearDown(() async {
-        await transport.dispose();
-        await policy.dispose();
-      });
-
-      Future<void> fetch(String host) async {
-        final response = await transport.open(
-          Uri.parse('https://$host/img-original/img/1_p0.jpg'),
-          headers: const {},
-          cancelToken: DownloadCancelToken(),
-        );
-        await response.stream.drain<void>();
-        await response.close();
-      }
-
-      await fetch('i.pximg.net');
-      await fetch('s.pximg.net');
-
-      expect(clients.keys, containsAll(<String>['i.pximg.net', 's.pximg.net']));
-      expect(
-        clients['i.pximg.net']!.requests.map((request) => request.url.host),
-        everyElement('i.pximg.net'),
-      );
-      expect(
-        clients['s.pximg.net']!.requests.map((request) => request.url.host),
-        everyElement('s.pximg.net'),
-      );
-    },
-  );
-
-  test('a refused token exchange moves on and is sent exactly once', () async {
-    final direct = FakeClient(body: '{"ok":true}');
-    final strict = refusedClient();
-    final client = _appApi(
-      NetworkAccessPolicy(
-        resolver: echResolver('1.2.3.47', '1.2.3.48'),
-        clientFactory: (route, canonicalHost, _) =>
-            route.kind == NetworkRouteKind.direct ? direct : strict,
-      ),
-      PixivDestinationPurpose.oauth,
-    );
-
-    final response = await client.post(
-      Uri.parse('https://oauth.secure.pixiv.net/auth/token'),
-      body: const {'code': 'one-shot'},
-    );
-
-    expect(response.statusCode, 200);
-    expect(strict.requests, hasLength(2), reason: 'ECH, then DoH real SNI');
-    expect(direct.requests.map((request) => request.method), [
-      'POST',
-    ], reason: 'the POST succeeds on the tier that can actually handle it');
-  });
-
-  test(
-    'bindInitialNetworkIdentity rebinds revision 0 in place without closing pools',
-    () async {
-      final created = <FakeClient>[];
-      final policy = NetworkAccessPolicy(
-        resolver: echResolver('1.2.3.50', '1.2.3.51'),
-        clientFactory: (route, canonicalHost, _) {
-          final c = FakeClient();
-          created.add(c);
-          return c;
-        },
-      );
-      final client = _appApi(policy);
-
-      await client.get(apiUri);
-      final pooledBefore = policy.clientFor(
-        PixivDestinationPurpose.appApi,
-        NetworkRoute.direct(policy.revision),
-        'app-api.pixiv.net',
-      );
       final bound = policy.bindInitialNetworkIdentity('wifi');
       expect(bound.value, 0);
       expect(bound.networkIdentity, 'wifi');
-      expect(
-        created.where((c) => c.closed),
-        isEmpty,
-        reason: 'initial rebind preserves warm client pools',
-      );
-      expect(
-        policy.clientFor(
-          PixivDestinationPurpose.appApi,
-          NetworkRoute.direct(bound),
-          'app-api.pixiv.net',
-        ),
-        same(pooledBefore),
-      );
-      expect(
-        policy.rememberedRouteKind('app-api.pixiv.net'),
-        NetworkRouteKind.ech,
-      );
 
       final handover = policy.bindInitialNetworkIdentity('cellular');
       expect(handover.value, 1);
       expect(handover.networkIdentity, 'cellular');
-      expect(created.where((c) => c.closed), isNotEmpty);
-      expect(policy.rememberedRouteKind('app-api.pixiv.net'), isNull);
     },
   );
 }

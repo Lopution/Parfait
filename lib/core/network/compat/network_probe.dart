@@ -195,7 +195,7 @@ abstract final class NetworkProbe {
     final http = await _step('http', () async {
       final uri = Uri.parse('https://$host$probePath');
       final response = await minimalRequest(uri).timeout(timeoutPerLayer);
-      return 'HTTP ${response.statusCode}';
+      return 'HTTP ${response.statusCode}${response.metadataSuffix()}';
     });
     steps.add(http.step);
     if (!http.step.ok) firstError ??= http.step.detail;
@@ -263,7 +263,8 @@ abstract final class NetworkProbe {
         // [configBytes] is validated above (type + non-empty) so the layer
         // never measures an empty or malformed config.
         return 'ECH config available (${configBytes.length}B); '
-            'probe request HTTP ${response.statusCode}';
+            'probe request HTTP ${response.statusCode}'
+            '${response.metadataSuffix()}';
       });
       steps.add(ech.step);
       if (!ech.step.ok) firstError ??= ech.step.detail;
@@ -287,7 +288,8 @@ abstract final class NetworkProbe {
               'HTTP 421: link ok but certificate/Host mismatch',
             );
           }
-          return 'empty-SNI request HTTP ${response.statusCode}';
+          return 'empty-SNI request HTTP ${response.statusCode}'
+              '${response.metadataSuffix()}';
         }
         await noSniHandshake!(tcpTarget, 443).timeout(timeoutPerLayer);
         return 'empty-SNI handshake ok';
@@ -484,12 +486,34 @@ abstract final class NetworkProbe {
   }
 }
 
-/// Minimal status carrier so the probe logic does not depend on
-/// `package:http`.
+/// Minimal status + optional native route diagnostic carrier so probe logic
+/// stays free of `package:http`.
 class HttpProbeResponse {
-  const HttpProbeResponse(this.statusCode);
+  const HttpProbeResponse(
+    this.statusCode, {
+    this.elapsedMs,
+    this.resolvedIp,
+    this.dnsSource,
+    this.echUsed,
+  });
 
   final int statusCode;
+  final int? elapsedMs;
+  final String? resolvedIp;
+  final DnsSource? dnsSource;
+  final bool? echUsed;
+
+  /// Formats optional native probe diagnostics (IP, DNS source, ECH, latency)
+  /// as a compact suffix, returning empty string when absent.
+  String metadataSuffix() {
+    final parts = <String>[
+      if (resolvedIp != null) 'ip=$resolvedIp',
+      if (dnsSource != null) 'dns=${dnsSource!.name}',
+      if (echUsed != null) 'ech=$echUsed',
+      if (elapsedMs != null) '${elapsedMs}ms',
+    ];
+    return parts.isEmpty ? '' : ' [${parts.join(', ')}]';
+  }
 }
 
 class NetworkProbeLayerException implements Exception {

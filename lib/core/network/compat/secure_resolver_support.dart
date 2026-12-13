@@ -101,6 +101,9 @@ Object mapPolicyFfiError(
     error.statusCode ?? 302,
   ),
   native.PolicyErrorKindDto.invalidRoute => ArgumentError(error.message),
+  native.PolicyErrorKindDto.continuedFetchMismatch => ContinuedFetchMismatch(
+    error.message,
+  ),
   native.PolicyErrorKindDto.cancelled => const NetworkFailureException(
     NetworkFailureKind.cancelled,
   ),
@@ -116,3 +119,39 @@ Object mapPolicyFfiError(
     ),
   ),
 };
+
+final class NativeNetworkDiagnostics extends NetworkDiagnostics {
+  NativeNetworkDiagnostics(this._policy);
+  final native.NativeNetworkPolicy _policy;
+
+  @override
+  List<NetworkDiagnosticEvent> get events {
+    final raw =
+        (native.ParfaitPolicyHttp.control(_policy, 'diagnostics_events')!
+                as List)
+            .cast<Map<String, Object?>>();
+    return List.unmodifiable([
+      for (final e in raw)
+        NetworkDiagnosticEvent(
+          host: e['host']! as String,
+          purpose: PixivDestinationPurpose.values.byName(
+            e['purpose']! as String,
+          ),
+          route: NetworkRouteKind.values.byName(e['route']! as String),
+          ipFamily: NetworkIpFamily.values.byName(e['ipFamily']! as String),
+          dnsSource: DnsSource.values.byName(e['dnsSource']! as String),
+          failure: NetworkFailureKind.values.byName(e['failure']! as String),
+          latency: Duration(milliseconds: (e['latencyMs']! as num).toInt()),
+          revision: NetworkRevision(
+            (e['revisionValue']! as num).toInt(),
+            networkIdentity: e['networkIdentity']! as String,
+          ),
+          capability: e['capability']! as String,
+        ),
+    ]);
+  }
+
+  @override
+  void clear() =>
+      native.ParfaitPolicyHttp.control(_policy, 'diagnostics_clear');
+}

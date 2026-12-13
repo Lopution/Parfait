@@ -8,8 +8,6 @@ import 'dart:io';
 
 import '../log.dart';
 import '../logging/crash_log.dart';
-import '../network/compat/continued_fetch.dart';
-import '../network/compat/network_contracts.dart';
 import 'download_custom_executor.dart';
 import 'download_request.dart';
 import 'download_sink.dart';
@@ -223,56 +221,6 @@ Duration? parseRetryAfterHeader(Map<String, String> headers) {
   if (date == null) return null;
   final delta = date.toUtc().difference(DateTime.now().toUtc());
   return delta.isNegative ? Duration.zero : delta;
-}
-
-RangeResponse rangeResponseFromDownload(DownloadResponse response) =>
-    RangeResponse(
-      statusCode: response.statusCode,
-      headers: switch (response) {
-        final DownloadResponseMetadata metadata => {
-          for (final entry in metadata.headers.entries)
-            entry.key.toLowerCase(): entry.value,
-        },
-        _ => const {},
-      },
-      body: response.stream,
-      close: response.close,
-    );
-
-/// A sized 206 continued when it stalls. It reads like one 206 for the rest
-/// of the file: [contentLength] counts from the resume offset to the end
-/// and [headers] are the first response's.
-class ContinuedDownloadResponse
-    implements DownloadResponse, DownloadResponseMetadata {
-  ContinuedDownloadResponse(
-    this._fetch,
-    RangeResponse first, {
-    required this.contentLength,
-    required NetworkCancelSignal cancel,
-  }) : headers = first.headers,
-       stream = _fetch
-           .continueFrom(first, cancel: cancel)
-           .handleError(
-             (Object _) => throw const DownloadCancelledException(),
-             test: (error) => error is ContinuedFetchCancelled,
-           );
-
-  final ContinuedFetch _fetch;
-
-  @override
-  int get statusCode => 206;
-
-  @override
-  final int contentLength;
-
-  @override
-  final Map<String, String> headers;
-
-  @override
-  final Stream<List<int>> stream;
-
-  @override
-  Future<void> close() async => _fetch.close();
 }
 
 /// A download response served from a file already in the image disk cache.

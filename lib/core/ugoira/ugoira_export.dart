@@ -12,7 +12,7 @@ import '../download/download_sink.dart';
 import '../download/download_transport.dart';
 import '../log.dart';
 import '../logging/crash_log.dart';
-import '../network/rhttp_gate.dart';
+import '../network/native_runtime_gate.dart';
 import 'ugoira_limits.dart';
 import 'ugoira_repository.dart';
 import 'ugoira_recovery.dart';
@@ -69,8 +69,8 @@ abstract interface class UgoiraGifEncoder {
 /// Bounded, frame-at-a-time native GIF encoder backed by `parfait-core::media`
 /// on Rust's blocking pool (zero Dart worker isolate, zero UI-isolate decode
 /// for JPEG/PNG frames, bounded output buffer).
-class ImagePackageUgoiraGifEncoder implements UgoiraGifEncoder {
-  ImagePackageUgoiraGifEncoder({required this.limits});
+class NativeUgoiraGifEncoder implements UgoiraGifEncoder {
+  NativeUgoiraGifEncoder({required this.limits});
 
   final UgoiraLimits limits;
   native.NativeGifEncoder? _encoder;
@@ -85,7 +85,7 @@ class ImagePackageUgoiraGifEncoder implements UgoiraGifEncoder {
     if (_finished) throw StateError('GIF encoder is finished');
     final existing = _encoder;
     if (existing != null) return existing;
-    await (RhttpGate.ready ?? native.ParfaitNative.init());
+    await (NativeRuntimeGate.ready ?? native.ParfaitNative.init());
     if (_disposed) throw StateError('GIF encoder is disposed');
     if (_finished) throw StateError('GIF encoder is finished');
     final created =
@@ -270,7 +270,7 @@ class UgoiraExportJob {
        _sinkFactory = sinkFactory,
        _encoderFactory =
            encoderFactory ??
-           ((limits) => ImagePackageUgoiraGifEncoder(limits: limits)),
+           ((limits) => NativeUgoiraGifEncoder(limits: limits)),
        _submissionContext = submissionContext,
        _submissionContextProvider = submissionContextProvider,
        _recoveryStore = recoveryStore,
@@ -546,7 +546,7 @@ class UgoiraExportJob {
 }
 
 /// Encodes frame [index] from [asset] into [encoder], preferring the zero-copy
-/// native archive path when [encoder] is [ImagePackageUgoiraGifEncoder].
+/// native archive path when [encoder] is [NativeUgoiraGifEncoder].
 Future<void> encodeUgoiraAssetFrame({
   required UgoiraGifEncoder encoder,
   required UgoiraAsset asset,
@@ -554,7 +554,7 @@ Future<void> encodeUgoiraAssetFrame({
   required Future<void> Function(Future<void> operation) runCancelable,
 }) async {
   final delay = Duration(milliseconds: asset.metadata.delayForIndex(index));
-  if (encoder is ImagePackageUgoiraGifEncoder) {
+  if (encoder is NativeUgoiraGifEncoder) {
     await runCancelable(encoder.addArchiveFrame(asset, index, delay: delay));
     return;
   }

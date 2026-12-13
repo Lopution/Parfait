@@ -165,27 +165,34 @@ class AutoImageSource {
     Duration timeout,
   ) async {
     final stopwatch = Stopwatch()..start();
+    final probeCancel = _AutoRaceCancelSignal();
+    final timeoutTimer = Timer(timeout, probeCancel.cancel);
+    if (cancelSignal != null) {
+      if (cancelSignal.isCancelled) {
+        probeCancel.cancel();
+      } else {
+        unawaited(
+          cancelSignal.whenCancel.then(
+            (_) => probeCancel.cancel(),
+            onError: (_) {},
+          ),
+        );
+      }
+    }
     try {
       final destination = policy.registry.require(
         Uri.https(host, probePath),
         PixivDestinationPurpose.image,
       );
       var bytes = 0;
+      final request = http.Request('GET', destination.uri)
+        ..headers.addAll(PixivHeaders.image())
+        ..followRedirects = false;
       final response = await policy
-          .runLadder<http.StreamedResponse>(
+          .executeRequest(
             destination: destination,
-            cancelSignal: cancelSignal,
-            canReplay: true,
-            attempt: (route, routeUrl) async {
-              final client = policy.clientFor(
-                PixivDestinationPurpose.image,
-                route,
-                destination.canonicalHost,
-              );
-              final request = http.Request('GET', routeUrl)
-                ..headers.addAll(PixivHeaders.image());
-              return client.send(request).timeout(timeout);
-            },
+            request: request,
+            cancelSignal: probeCancel,
           )
           .timeout(timeout);
       try {
@@ -238,6 +245,9 @@ class AutoImageSource {
       return _ProbeSample(host, bps);
     } on Object {
       return null;
+    } finally {
+      timeoutTimer.cancel();
+      probeCancel.cancel();
     }
   }
 }

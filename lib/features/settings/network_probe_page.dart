@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../app/ui/ui.dart';
@@ -15,6 +14,7 @@ import '../../core/network/compat/network_policy.dart';
 import '../../core/network/compat/network_probe.dart';
 import '../../core/network/compat/network_providers.dart';
 import '../../core/network/compat/secure_resolver.dart';
+import '../../core/network/compat/secure_resolver_support.dart';
 import '../../core/network/pixiv_client_identity.dart';
 import '../../core/settings/app_settings.dart' show NetworkMode;
 import '../../core/settings/settings_controller.dart';
@@ -94,8 +94,15 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
   final Map<String, NetworkProbeReport?> _finished = {};
   final Map<String, Object> _errors = {};
   bool _running = false;
+  _ProbeCancelSignal? _activeCancel;
 
   NetworkAccessPolicy get _policy => ref.read(networkAccessPolicyProvider);
+
+  @override
+  void dispose() {
+    _activeCancel?.cancel();
+    super.dispose();
+  }
 
   Future<NetworkProbeEnvironment> _probeEnvironment() async {
     // Read providers before the await: the page may be gone afterwards.
@@ -117,6 +124,8 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
 
   Future<void> _runAll() async {
     if (_running) return;
+    _activeCancel?.cancel();
+    final cancel = _activeCancel = _ProbeCancelSignal();
     setState(() {
       _running = true;
       _finished.clear();
@@ -126,7 +135,7 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
       final environment = await _probeEnvironment();
       await Future.wait([
         for (final target in _targets)
-          _runOne(target, environment).catchError((Object error) {
+          _runOne(target, environment, cancel).catchError((Object error) {
             log('probe ${target.host} failed: $error');
             if (mounted) {
               setState(() => _errors[target.host] = error);
@@ -134,13 +143,60 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
           }),
       ]);
     } finally {
+      if (identical(_activeCancel, cancel)) _activeCancel = null;
       if (mounted) setState(() => _running = false);
+    }
+  }
+
+  Future<HttpProbeResponse> _probeRoute({
+    required PixivDestinationPurpose purpose,
+    required NetworkRouteKind routeKind,
+    required Uri uri,
+    required NetworkCancelSignal cancelSignal,
+    required String label,
+    InternetAddress? address,
+    List<int>? echConfig,
+  }) async {
+    try {
+      final res = await _policy.probeRoute(
+        purpose: purpose,
+        routeKind: routeKind,
+        uri: uri,
+        timeout: const Duration(seconds: 8),
+        address: address,
+        echConfig: echConfig,
+        cancelSignal: cancelSignal,
+      );
+      if (res.statusCode case final status? when res.failureKind == null) {
+        return HttpProbeResponse(
+          status,
+          elapsedMs: res.elapsedMs.toInt(),
+          resolvedIp: res.resolvedIp,
+          dnsSource: dnsSourceFromDto(res.dnsSource),
+          echUsed: res.echUsed,
+        );
+      }
+      final parts = <String>[
+        if (res.failureKind != null) 'kind=${res.failureKind!.name}',
+        if (res.resolvedIp != null) 'ip=${res.resolvedIp}',
+        'dns=${res.dnsSource.name}',
+        'ech=${res.echUsed}',
+        '${res.elapsedMs}ms',
+        if (res.errorMessage != null && res.errorMessage!.isNotEmpty)
+          res.errorMessage!,
+      ];
+      throw NetworkProbeLayerException('$label failed (${parts.join(', ')})');
+    } on NetworkProbeLayerException {
+      rethrow;
+    } on Object catch (error) {
+      throw NetworkProbeLayerException('$label failed: $error');
     }
   }
 
   Future<void> _runOne(
     ({String host, PixivDestinationPurpose purpose}) target,
     NetworkProbeEnvironment environment,
+    NetworkCancelSignal cancelSignal,
   ) async {
     final resolver = _policy.resolver;
     final report = await NetworkProbe.run(
@@ -149,25 +205,24 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
       registry: _policy.registry,
       dohResolver: resolver,
       revision: _policy.revision,
+      cancelSignal: cancelSignal,
       timeoutPerLayer: const Duration(seconds: 8),
-      // The probe's minimal HTTP layer must exercise the same Rust/rhttp
-      // transport as production. Use an explicit direct route here so this
-      // baseline layer does not recursively invoke the policy ladder.
-      minimalRequest: (uri) async {
-        final route = NetworkRoute.direct(_policy.revision);
-        final request = http.Request('GET', uri)..followRedirects = false;
-        final response = await _policy
-            .clientFor(target.purpose, route, target.host)
-            .send(request);
-        await response.stream.drain<void>();
-        return HttpProbeResponse(response.statusCode);
-      },
+      // Isolated single-route probes over Rust `policy_probe_route`: zero
+      // ladder fallback and zero mutation to production `PolicyState`.
+      minimalRequest: (uri) => _probeRoute(
+        purpose: target.purpose,
+        routeKind: NetworkRouteKind.direct,
+        uri: uri,
+        cancelSignal: cancelSignal,
+        label: 'direct probe',
+      ),
       echConfigLookup: resolver is EchConfigResolver
           ? () async {
               try {
                 return await (resolver as EchConfigResolver).lookupEchConfig(
                   _policy.echFrontHost,
                   revision: _policy.revision,
+                  cancelSignal: cancelSignal,
                 );
               } on Object catch (error) {
                 log('ech config lookup failed: ${error.runtimeType}');
@@ -184,75 +239,37 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
       echRequest: (uri, address, echConfig) async {
         // ECH transport: the only exit that preserves real SNI encryption
         // (outer SNI cloudflare-ech.com, inner SNI app-api.pixiv.net).
-        //
-        // The config and the connect address BOTH come from the lookup
-        // result carried through this callback — never from shared state.
-        // An earlier version read them from an instance field written by
-        // four concurrently running host probes (a race) and silently fell
-        // back to an empty config list when the cast failed, which made this
-        // layer report `ok` for a plain-TLS connection that never used ECH
-        // at all. A wrong type is now a hard failure.
         if (echConfig is! EchConfigResult) {
           throw NetworkProbeLayerException(
             'ECH config has unexpected type ${echConfig.runtimeType}',
           );
         }
         final configBytes = NetworkProbe.requireEchConfigBytes(echConfig);
-        // The connect target MUST be the ECH front's anycast IP (ipv4hint
-        // from its HTTPS RR), NOT the target host's answer: mainland answers
-        // for the target are polluted and the handshake would go nowhere.
         final frontAddress =
             echConfig.frontAddresses
                 .where(isPublicNetworkAddress)
                 .firstOrNull ??
             address;
-        final route = NetworkRoute.ech(
-          _policy.revision,
-          frontAddress,
-          configBytes,
+        return _probeRoute(
+          purpose: target.purpose,
+          routeKind: NetworkRouteKind.ech,
+          uri: uri,
+          address: frontAddress,
+          echConfig: configBytes,
+          cancelSignal: cancelSignal,
+          label:
+              'ECH request (config ${echConfig.echConfig.length}B, '
+              'front ${frontAddress.address})',
         );
-        final client = _policy.clientFor(target.purpose, route, target.host);
-        try {
-          final response = await client
-              .get(uri)
-              .timeout(const Duration(seconds: 8));
-          return HttpProbeResponse(response.statusCode);
-        } on Object catch (error) {
-          // Surface the transport error verbatim plus the config size so a
-          // probe run pinpoints ECH config/parse/negotiation failures.
-          throw NetworkProbeLayerException(
-            'ECH request failed (config ${echConfig.echConfig.length}B, '
-            'front ${frontAddress.address}): $error',
-          );
-        }
       },
-      noSniHandshake: (address, _) async {
-        // Empty-SNI handshake requires a rustls client with sni=false;
-        // implemented via the policy's rhttp transport (a GET to the probe
-        // path with the noSni tier). This is the probe page asking "does
-        // empty SNI work on this host".
-        final route = NetworkRoute.noSni(_policy.revision, address);
-        final client = _policy.clientFor(target.purpose, route, target.host);
-        try {
-          await client
-              .get(Uri.parse('https://${target.host}${NetworkProbe.probePath}'))
-              .timeout(const Duration(seconds: 8));
-        } finally {
-          // Pooled client: do not close here (owned by the policy).
-        }
-      },
-      httpNoSniRequest: (uri, address) async {
-        final route = NetworkRoute.noSni(_policy.revision, address);
-        final client = _policy.clientFor(target.purpose, route, target.host);
-        try {
-          final response = await client
-              .get(uri)
-              .timeout(const Duration(seconds: 8));
-          return HttpProbeResponse(response.statusCode);
-        } on Object catch (error) {
-          throw NetworkProbeLayerException('no-SNI request failed: $error');
-        }
-      },
+      httpNoSniRequest: (uri, address) => _probeRoute(
+        purpose: target.purpose,
+        routeKind: NetworkRouteKind.noSni,
+        uri: uri,
+        address: address,
+        cancelSignal: cancelSignal,
+        label: 'no-SNI request',
+      ),
     );
     if (mounted) {
       setState(() {
@@ -662,5 +679,19 @@ class _ConclusionBadge extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+final class _ProbeCancelSignal implements NetworkCancelSignal {
+  final _completer = Completer<void>();
+
+  @override
+  bool get isCancelled => _completer.isCompleted;
+
+  @override
+  Future<void> get whenCancel => _completer.future;
+
+  void cancel() {
+    if (!_completer.isCompleted) _completer.complete();
   }
 }

@@ -186,8 +186,8 @@ reviewed: 2026-12-09
   learnt from those loads, but the image that hit the stall waited 15 s
   for its idle budget and a retry. A healthy route sends headers within
   about 2 s (p90) and leaves at most 1.3 s between chunks (p99).
-- **Check:** `test/hedged_image_fetch_test.dart` "a send stalled after its first bytes is sent again elsewhere at 2 s; the second whole body is stored once" "the first send finishing stops the hedge" "a fourth image stalled at once is not sent again" "a prefetch is sent again only once a visible request joins it" "a hedge that $name ends alone" "both sends failing fail with the first one's error" "progress follows the further of the two sends" "lazy monotonic timer resets across chunk bursts and stalls on time", `test/restricted_compat_image_test.dart` "a second send goes to a candidate the first did not use, and finds none once every one was"
-- **Code:** `rust/crates/parfait-net/src/image_pipeline/hedge.rs`, `rust/crates/parfait-net/src/image_pipeline/orchestrator.rs`, `lib/core/network/compat/network_policy_ladder.dart`
+- **Check:** `test/hedged_image_fetch_test.dart` "a send stalled after its first bytes is sent again elsewhere at 2 s; the second whole body is stored once" "the first send finishing stops the hedge" "a fourth image stalled at once is not sent again" "a prefetch is sent again only once a visible request joins it" "a hedge that $name ends alone" "both sends failing fail with the first one's error" "progress follows the further of the two sends" "lazy monotonic timer resets across chunk bursts and stalls on time", `rust/crates/parfait-net/tests/policy_integration.rs` "pixiv_image_ladder_order_scores_pins_tracks_resuming_and_network_seed_parity"
+- **Code:** `rust/crates/parfait-net/src/image_pipeline/hedge.rs`, `rust/crates/parfait-net/src/image_pipeline/orchestrator.rs`, `rust/crates/parfait-net/src/policy/ladder.rs`
 
 ### IMG-08 Retry belongs to the visible image
 - **Rule:** A failed preload is not retried and never reported through

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
@@ -8,27 +9,77 @@ import 'package:parfait_native/parfait_native.dart' as native;
 
 import '../../log.dart';
 import '../local_network_address.dart';
+import '../native_runtime_gate.dart';
 import '../pixiv_client_identity.dart';
-import '../rhttp_gate.dart';
-import 'forwarding_byte_subscription.dart';
 import 'image_route_discovery.dart';
 import 'image_route_scores.dart';
 import 'network_contracts.dart';
 import 'proven_origins.dart';
-import 'rhttp_client_factory.dart';
 import 'route_memory.dart';
 import 'secure_resolver.dart';
 import 'secure_resolver_support.dart';
 
-part 'network_policy_ladder.dart';
-part 'network_policy_idle_guard.dart';
+/// Dev-loopback or test-only transport override. Production leaves this unset
+/// so all Pixiv HTTP/download/probe traffic shares the single Rust
+/// `ParfaitNetworkPolicy` connection pool.
+abstract interface class PolicyTransportOverride {
+  Future<http.StreamedResponse> send(
+    PixivDestination destination,
+    http.BaseRequest request,
+  );
 
-typedef NetworkClientFactory =
-    http.Client Function(
-      NetworkRoute route,
-      String canonicalHost,
-      PixivDestinationPurpose purpose,
-    );
+  void close();
+
+  /// Wraps a plain [http.Client] as a [PolicyTransportOverride] for tests.
+  factory PolicyTransportOverride.client(http.Client client) =
+      _HttpClientPolicyOverride;
+
+  /// Wraps a dispatch callback as a [PolicyTransportOverride] for tests.
+  factory PolicyTransportOverride.delegate(
+    Future<http.StreamedResponse> Function(
+      PixivDestination destination,
+      http.BaseRequest request,
+    )
+    send, {
+    void Function()? close,
+  }) = _DelegatePolicyOverride;
+}
+
+final class _HttpClientPolicyOverride implements PolicyTransportOverride {
+  _HttpClientPolicyOverride(this._client);
+
+  final http.Client _client;
+
+  @override
+  Future<http.StreamedResponse> send(
+    PixivDestination destination,
+    http.BaseRequest request,
+  ) => _client.send(request);
+
+  @override
+  void close() => _client.close();
+}
+
+final class _DelegatePolicyOverride implements PolicyTransportOverride {
+  _DelegatePolicyOverride(this._send, {void Function()? close})
+    : _close = close;
+
+  final Future<http.StreamedResponse> Function(
+    PixivDestination destination,
+    http.BaseRequest request,
+  )
+  _send;
+  final void Function()? _close;
+
+  @override
+  Future<http.StreamedResponse> send(
+    PixivDestination destination,
+    http.BaseRequest request,
+  ) => _send(destination, request);
+
+  @override
+  void close() => _close?.call();
+}
 
 /// Shared policy owner for all native Pixiv HTTP exits, backed by Rust
 /// `parfait-net::policy` ([native.NativeNetworkPolicy]).
@@ -39,15 +90,16 @@ class NetworkAccessPolicy {
     NetworkDiagnostics? diagnostics,
     NetworkMode mode = NetworkMode.automatic,
     NetworkRevision revision = const NetworkRevision(0),
-    NetworkClientFactory? clientFactory,
+    PolicyTransportOverride? transportOverride,
     this.fastRouteStore,
     this.routeKindStore,
     this.imageRouteScoreStore,
     this.echFrontHost = 'cloudflare-ech.com',
     this.bootstrapNoSniEnabled = false,
     this.localNetworkBlockedHosts = const {},
-    @visibleForTesting Duration? imageHeadersTimeout,
-    @visibleForTesting Duration? imageIdleTimeout,
+    @visibleForTesting
+    Duration imageHeadersTimeout = defaultImageHeadersTimeout,
+    @visibleForTesting Duration imageIdleTimeout = defaultImageIdleTimeout,
     @visibleForTesting Duration imageHeadersStall = ImageStall.headers,
     @visibleForTesting Duration imageBodyStall = ImageStall.body,
     List<String> dohEndpoints = const [
@@ -61,9 +113,10 @@ class NetworkAccessPolicy {
     ],
     this.clock = DateTime.now,
   }) : registry = registry ?? PixivDestinationRegistry(),
+       _transportOverride = transportOverride,
        _customSeams =
            resolver != null ||
-           clientFactory != null ||
+           transportOverride != null ||
            !identical(clock, DateTime.now),
        _resolver =
            resolver ??
@@ -77,14 +130,7 @@ class NetworkAccessPolicy {
                  )),
        _customDiagnostics = diagnostics,
        _mode = mode,
-       _revision = revision,
-       _imageHeadersTimeout =
-           imageHeadersTimeout ?? _StreamIdleGuardClient.defaultHeadersTimeout,
-       _imageIdleTimeout =
-           imageIdleTimeout ?? _StreamIdleGuardClient.defaultIdleTimeout,
-       _imageHeadersStall = imageHeadersStall,
-       _imageBodyStall = imageBodyStall,
-       _clientFactory = clientFactory ?? RhttpClientFactory.create {
+       _revision = revision {
     final configJson = jsonEncode({
       'extraImageHosts': this.registry.extraImageHosts.toList(growable: false),
       'mode': mode.name,
@@ -96,10 +142,10 @@ class NetworkAccessPolicy {
         growable: false,
       ),
       'maxDiagnosticEvents': diagnostics?.maxEvents ?? 64,
-      'imageHeadersTimeoutMs': _imageHeadersTimeout.inMilliseconds,
-      'imageIdleTimeoutMs': _imageIdleTimeout.inMilliseconds,
-      'imageHeadersStallMs': _imageHeadersStall.inMilliseconds,
-      'imageBodyStallMs': _imageBodyStall.inMilliseconds,
+      'imageHeadersTimeoutMs': imageHeadersTimeout.inMilliseconds,
+      'imageIdleTimeoutMs': imageIdleTimeout.inMilliseconds,
+      'imageHeadersStallMs': imageHeadersStall.inMilliseconds,
+      'imageBodyStallMs': imageBodyStall.inMilliseconds,
     });
     final dohHandle = _resolver is DohResolver ? _resolver.nativeHandle : null;
     _native = dohHandle != null
@@ -108,9 +154,12 @@ class NetworkAccessPolicy {
             dohResolver: dohHandle,
           )
         : native.policyNewWithSystem(configJson: configJson);
-    this.diagnostics = diagnostics ?? _NativeNetworkDiagnostics(_native);
+    this.diagnostics = diagnostics ?? NativeNetworkDiagnostics(_native);
     unawaited(_seedImageRouteScores());
   }
+
+  static const defaultImageHeadersTimeout = Duration(seconds: 15);
+  static const defaultImageIdleTimeout = Duration(seconds: 15);
 
   final String echFrontHost;
   final bool bootstrapNoSniEnabled;
@@ -136,13 +185,12 @@ class NetworkAccessPolicy {
   };
 
   final PixivDestinationRegistry registry;
+  final PolicyTransportOverride? _transportOverride;
   final bool _customSeams;
   final SecureResolver _resolver;
   final NetworkDiagnostics? _customDiagnostics;
   late final NetworkDiagnostics diagnostics;
-  final NetworkClientFactory _clientFactory;
   late final native.NativeNetworkPolicy _native;
-  final Map<String, http.Client> _clients = {};
   final DateTime Function() clock;
 
   void Function(String host)? onImageHostExhausted;
@@ -155,8 +203,8 @@ class NetworkAccessPolicy {
 
   Future<void> prepareNativeExit() async {
     _checkUsable();
-    final rhttpReady = RhttpGate.ready;
-    if (rhttpReady != null) await rhttpReady;
+    final ready = NativeRuntimeGate.ready;
+    if (ready != null) await ready;
   }
 
   void drainNativeSideEffects() {
@@ -171,10 +219,6 @@ class NetworkAccessPolicy {
   NetworkMode _mode;
   NetworkRevision _revision;
   bool _reboundFromInitial = false;
-  final Duration _imageHeadersTimeout;
-  final Duration _imageIdleTimeout;
-  final Duration _imageHeadersStall;
-  final Duration _imageBodyStall;
   bool _disposed = false;
   Future<void>? _warmupFuture;
 
@@ -190,8 +234,8 @@ class NetworkAccessPolicy {
       _disposed ? Future<void>.value() : (_warmupFuture ??= _warmUp());
 
   Future<void> _warmUp() async {
-    final rhttpReady = RhttpGate.ready;
-    if (rhttpReady != null) await rhttpReady;
+    final ready = NativeRuntimeGate.ready;
+    if (ready != null) await ready;
     unawaited(_seedPersistedGroupKinds());
     if (!bootstrapNoSniEnabled ||
         fastRouteStore == null ||
@@ -199,25 +243,256 @@ class NetworkAccessPolicy {
       return;
     }
     for (final host in PixivClientIdentity.downloadHosts) {
-      final route = await _originRoute(host);
       if (_disposed) return;
-      if (!usesNativeTransport) {
-        clientFor(PixivDestinationPurpose.image, route, host);
-      }
+      await _ensureNativeOriginsSeeded(host);
     }
   }
 
-  @visibleForTesting
-  bool hasStrictRouteMemory(String host, {DateTime? now}) =>
-      _ctl('has_strict_memory', {'host': host, 'nowMs': _ms(now)})! as bool;
-
-  @visibleForTesting
-  NetworkRouteKind? rememberedRouteKind(String host, {DateTime? now}) {
-    final name =
-        _ctl('remembered_route_kind', {'host': host, 'nowMs': _ms(now)})
-            as String?;
-    return name == null ? null : NetworkRouteKind.values.byName(name);
+  /// Executes an HTTP request end-to-end inside Rust `parfait-net::policy`
+  /// (or through [_transportOverride] in dev loopback / test harnesses),
+  /// flushing persistence side effects to Dart.
+  Future<http.StreamedResponse> executeRequest({
+    required PixivDestination destination,
+    required http.BaseRequest request,
+    NetworkCancelSignal? cancelSignal,
+    bool background = false,
+    ImageRoutePin? pin,
+    ImageRouteTrack? track,
+  }) async {
+    _checkUsable();
+    if (localNetworkBlockedHosts.contains(destination.canonicalHost)) {
+      throw LocalNetworkBlocked(destination.canonicalHost);
+    }
+    if (_transportOverride case final override?) {
+      return _executeViaOverride(override, destination, request);
+    }
+    final isPixivImg = await _prepareNativeExecution(destination);
+    final bodyBytes = request is http.Request
+        ? request.bodyBytes
+        : await request.finalize().toBytes();
+    final reqDto = native.PolicyHttpRequestDto(
+      purpose: purposeToDto(destination.purpose),
+      method: request.method.toUpperCase(),
+      url: destination.uri.toString(),
+      headers: [
+        for (final entry in request.headers.entries)
+          native.TransportHeaderDto(name: entry.key, value: entry.value),
+      ],
+      body: bodyBytes,
+      background: background,
+      pinResuming: isPixivImg && pin != null ? pin.resuming : null,
+      pinAway: isPixivImg ? pin?.away : null,
+      pinRoute: isPixivImg ? pin?.route : null,
+      avoidCandidates: isPixivImg && track != null
+          ? track.avoid.toList(growable: false)
+          : const [],
+    );
+    Object mapError(native.PolicyFfiError err) =>
+        mapPolicyFfiError(err, purpose: destination.purpose);
+    final isCancelled = cancelSignal?.isCancelled ?? false;
+    final whenCancel = cancelSignal?.whenCancel;
+    if (destination.purpose != PixivDestinationPurpose.image) {
+      return native.ParfaitPolicyHttp.executeBuffered(
+        policy: _native,
+        request: request,
+        requestDto: reqDto,
+        isCancelled: isCancelled,
+        whenCancel: whenCancel,
+        onSideEffectsJson: _flushSideEffectsJson,
+        mapError: mapError,
+      );
+    }
+    return native.ParfaitPolicyHttp.executeStream(
+      policy: _native,
+      request: request,
+      requestDto: reqDto,
+      isCancelled: isCancelled,
+      whenCancel: whenCancel,
+      onSideEffectsJson: _flushSideEffectsJson,
+      mapError: mapError,
+      onPinnedRoute: (route) {
+        if (isPixivImg && pin != null && pin.route == null) pin.route = route;
+      },
+      onSentCandidates: (sent) {
+        if (isPixivImg && track != null) track.sent.addAll(sent);
+      },
+    );
   }
+
+  /// Executes a resumable, range-continued streaming transfer over the shared
+  /// Rust `ParfaitNetworkPolicy` pool (`policyExecuteContinuedFetch`).
+  Future<native.PolicyContinuedFetchResponse> executeContinuedFetch({
+    required PixivDestination destination,
+    required Map<String, String> headers,
+    int resumeOffset = 0,
+    Duration? idleTimeout,
+    NetworkCancelSignal? cancelSignal,
+  }) async {
+    _checkUsable();
+    if (localNetworkBlockedHosts.contains(destination.canonicalHost)) {
+      throw LocalNetworkBlocked(destination.canonicalHost);
+    }
+    if (_transportOverride case final override?) {
+      final req = http.Request('GET', destination.uri)
+        ..followRedirects = false
+        ..headers.addAll(headers);
+      if (resumeOffset > 0) req.headers['Range'] = 'bytes=$resumeOffset-';
+      final response = await _executeViaOverride(override, destination, req);
+      final overrideTotal =
+          response.statusCode == 206 &&
+              resumeOffset > 0 &&
+              response.contentLength != null
+          ? resumeOffset + response.contentLength!
+          : response.contentLength;
+      return native.PolicyContinuedFetchResponse(
+        statusCode: response.statusCode,
+        headers: response.headers,
+        contentLength: overrideTotal,
+        resumed: resumeOffset > 0 && response.statusCode == 206,
+        finalUrl: destination.uri,
+        pinnedRoute: null,
+        stream: response.stream,
+        close: () async {
+          try {
+            await response.stream.listen(null).cancel();
+          } on StateError {
+            // Already listened to; subscriber owns teardown.
+          }
+        },
+      );
+    }
+    await _prepareNativeExecution(destination);
+    final reqDto = native.PolicyHttpRequestDto(
+      purpose: purposeToDto(destination.purpose),
+      method: 'GET',
+      url: destination.uri.toString(),
+      headers: [
+        for (final entry in headers.entries)
+          native.TransportHeaderDto(name: entry.key, value: entry.value),
+      ],
+      body: Uint8List(0),
+      background: false,
+      pinResuming: resumeOffset > 0 ? true : null,
+      pinAway: null,
+      pinRoute: null,
+      avoidCandidates: const [],
+    );
+    return native.ParfaitPolicyHttp.executeContinuedFetch(
+      policy: _native,
+      requestDto: reqDto,
+      fallbackUrl: destination.uri,
+      resumeOffset: resumeOffset,
+      idleTimeoutMs: idleTimeout?.inMilliseconds,
+      isCancelled: cancelSignal?.isCancelled ?? false,
+      whenCancel: cancelSignal?.whenCancel,
+      onSideEffectsJson: _flushSideEffectsJson,
+      mapError: (err) => mapPolicyFfiError(err, purpose: destination.purpose),
+    );
+  }
+
+  /// Executes an isolated single-route diagnostic probe (`direct`, `ech`,
+  /// `noSni`, or `dohRealSni`) over Rust `policyProbeRoute` with zero ladder
+  /// fallback and zero mutation to production `PolicyState`.
+  Future<native.PolicyProbeResultDto> probeRoute({
+    required PixivDestinationPurpose purpose,
+    required NetworkRouteKind routeKind,
+    required Uri uri,
+    Map<String, String> headers = const {},
+    Duration timeout = const Duration(seconds: 8),
+    InternetAddress? address,
+    List<int>? echConfig,
+    NetworkCancelSignal? cancelSignal,
+  }) async {
+    _checkUsable();
+    final destination = registry.require(uri, purpose);
+    if (localNetworkBlockedHosts.contains(destination.canonicalHost)) {
+      throw LocalNetworkBlocked(destination.canonicalHost);
+    }
+    await prepareNativeExit();
+    if (!native.ParfaitTransport.isLiveEnabled) {
+      throw StateError('ParfaitTransport.init() has not been called');
+    }
+    return native.ParfaitPolicyHttp.probeRoute(
+      policy: _native,
+      purpose: purposeToDto(purpose),
+      routeKind: routeKind.name,
+      url: destination.uri.toString(),
+      headers: [
+        for (final entry in headers.entries)
+          native.TransportHeaderDto(name: entry.key, value: entry.value),
+      ],
+      timeoutMs: timeout.inMilliseconds,
+      address: address?.address,
+      echConfig: echConfig == null ? null : Uint8List.fromList(echConfig),
+      isCancelled: cancelSignal?.isCancelled ?? false,
+      whenCancel: cancelSignal?.whenCancel,
+      mapError: (err) => mapPolicyFfiError(err, purpose: purpose),
+    );
+  }
+
+  Future<http.StreamedResponse> _executeViaOverride(
+    PolicyTransportOverride override,
+    PixivDestination destination,
+    http.BaseRequest request,
+  ) async {
+    try {
+      final response = await override.send(destination, request);
+      if (response.statusCode >= 300 && response.statusCode < 400) {
+        await response.stream.drain<void>();
+        throw NetworkRedirectException(response.statusCode);
+      }
+      if (!_disposed) {
+        _flushEffectsList(
+          _ctl('remember_route', {
+                'host': destination.canonicalHost,
+                'route': routeToJson(NetworkRoute.direct(_revision)),
+                'purpose': destination.purpose.name,
+                'nowMs': _ms(),
+              })!
+              as List,
+        );
+      }
+      return response;
+    } on Object {
+      if (isImageMirror(destination.purpose, destination.canonicalHost)) {
+        onImageHostExhausted?.call(destination.canonicalHost);
+      }
+      rethrow;
+    }
+  }
+
+  Future<bool> _prepareNativeExecution(PixivDestination destination) async {
+    await prepareNativeExit();
+    if (!native.ParfaitTransport.isLiveEnabled) {
+      throw StateError('ParfaitTransport.init() has not been called');
+    }
+    final isPixivImg = _isPixivImageHost(
+      destination.purpose,
+      destination.canonicalHost,
+    );
+    if (isPixivImg && bootstrapNoSniEnabled && fastRouteStore != null) {
+      await _ensureNativeOriginsSeeded(destination.canonicalHost);
+    }
+    return isPixivImg;
+  }
+
+  Future<void> _ensureNativeOriginsSeeded(String host) async {
+    await _ensureProvenOriginsLoaded();
+    if (!_seededFastRouteHosts.add(host)) return;
+    final saved = await fastRouteStore?.addressFor(host);
+    if (!_disposed && saved != null) {
+      _ctl('seed_fast_route', {'host': host, 'address': saved.address});
+    }
+  }
+
+  Future<void> _ensureProvenOriginsLoaded() => _provenOriginsLoad ??= () async {
+    final proven = (await fastRouteStore?.provenOrigins())?.addresses;
+    if (!_disposed && proven != null && proven.isNotEmpty) {
+      _ctl('remember_proven_origins', {
+        'addresses': [for (final a in proven) a.address],
+      });
+    }
+  }();
 
   Map<String, NetworkRouteKind> effectiveRouteSnapshot({DateTime? now}) {
     final raw =
@@ -300,58 +575,8 @@ class NetworkAccessPolicy {
               rev.value == 0 &&
               rev.networkIdentity == 'initial'));
 
-  http.Client clientFor(
-    PixivDestinationPurpose purpose,
-    NetworkRoute route,
-    String canonicalHost,
-  ) {
-    _checkUsable();
-    if (!_revisionMatches(route.revision)) {
-      throw StateError('network route revision is stale');
-    }
-    final normalized =
-        route.revision.networkIdentity == _revision.networkIdentity
-        ? route
-        : NetworkRoute.remembered(
-            _revision,
-            route.kind,
-            route.address,
-            dnsSource: route.dnsSource,
-            ttl: route.ttl,
-            echConfig: route.echConfig,
-          );
-    final key = '${normalized.key}|$canonicalHost|${purpose.name}';
-    final existing = _clients.remove(key);
-    if (existing != null) return _clients[key] = existing;
-    final inner = _clientFactory(normalized, canonicalHost, purpose);
-    final created = purpose == PixivDestinationPurpose.image
-        ? _StreamIdleGuardClient(
-            inner,
-            headersTimeout: _imageHeadersTimeout,
-            idleTimeout: _imageIdleTimeout,
-            headersStall: _imageHeadersStall,
-            bodyStall: _imageBodyStall,
-            observer: _isPixivImageHost(purpose, canonicalHost)
-                ? _CandidateObserver(this, canonicalHost, normalized)
-                : null,
-          )
-        : inner;
-    _clients[key] = created;
-    while (_clients.length > 32) {
-      _clients.remove(_clients.keys.first)?.close();
-    }
-    return created;
-  }
-
   bool _isPixivImageHost(PixivDestinationPurpose purpose, String host) =>
       _ctl('is_pixiv_image', {'purpose': purpose.name, 'host': host})! as bool;
-
-  String? _candidateKeyFor(NetworkRouteKind kind, InternetAddress? address) =>
-      _ctl('image_candidate_key', {
-            'kind': kind.name,
-            'address': address?.address,
-          })
-          as String?;
 
   Future<ResolvedHost> resolve(
     PixivDestination destination, {
@@ -385,19 +610,6 @@ class NetworkAccessPolicy {
     );
   }
 
-  void policyRecord(
-    PixivDestination destination,
-    NetworkRoute route,
-    Object error,
-    Duration latency,
-  ) => recordFailure(
-    host: destination.canonicalHost,
-    purpose: destination.purpose,
-    route: route,
-    error: error,
-    latency: latency,
-  );
-
   void recordFailure({
     required String host,
     required PixivDestinationPurpose purpose,
@@ -430,44 +642,12 @@ class NetworkAccessPolicy {
     );
   }
 
-  String? _currentCandidate(NetworkRoute route) =>
-      _disposed || !_revisionMatches(route.revision)
-      ? null
-      : _candidateKeyFor(route.kind, route.address);
-
-  void _recordImageSample(
-    NetworkRoute route,
-    ImageRouteSample Function(String candidate, DateTime at) sample,
-  ) {
-    if (_currentCandidate(route) case final candidate?) {
-      recordImageRouteSample(
-        route.revision.networkIdentity,
-        sample(candidate, clock()),
-      );
-    }
-  }
-
   void recordImageRouteSample(String networkIdentity, ImageRouteSample sample) {
     _flushEffectsList(
       _ctl('image_scores_record', {
             'networkIdentity': networkIdentity,
             'sample': sample.toJson(),
             'nowMs': _ms(),
-          })!
-          as List,
-    );
-  }
-
-  void noteImageRouteRanges(
-    String networkIdentity,
-    String candidate, {
-    required bool served,
-  }) {
-    _flushEffectsList(
-      _ctl('image_scores_note_ranges', {
-            'networkIdentity': networkIdentity,
-            'candidate': candidate,
-            'served': served,
           })!
           as List,
     );
@@ -497,34 +677,10 @@ class NetworkAccessPolicy {
     }
   }
 
-  void _imageRouteFailed(String host, NetworkRoute route) => _flushEffectsList(
-    _ctl('image_route_failed', {
-          'host': host,
-          'route': routeToJson(route),
-          'nowMs': _ms(),
-        })!
-        as List,
-  );
-
-  void _imageRouteLoaded(String host, NetworkRoute route) =>
-      _ctl('image_route_loaded', {'host': host, 'route': routeToJson(route)});
-
   void setMode(NetworkMode mode) {
     if (_mode == mode) return;
     _mode = mode;
     _ctl('set_mode', {'mode': mode.name});
-    _closeClients();
-  }
-
-  EchConfigResult? cachedEchConfig() => switch (_resolver) {
-    final DohResolver doh => doh.cachedEchConfig(echFrontHost, _revision),
-    _ => null,
-  };
-
-  void seedEchConfig(String frontHost, EchConfigResult result) {
-    if (_resolver case final DohResolver doh) {
-      doh.seedEchConfig(frontHost, _revision, result);
-    }
   }
 
   NetworkRevision bindInitialNetworkIdentity(String identity) =>
@@ -552,36 +708,18 @@ class NetworkAccessPolicy {
     _revision = next;
     _reboundFromInitial = inPlace;
     if (inPlace) {
-      _rekeyInitialDartState(next.networkIdentity);
-      unawaited(_seedImageRouteScores());
-    } else {
-      if (next.networkIdentity != prevIdentity) {
-        _boardGeneration++;
-        _discovery = ImageRouteDiscovery.initial;
-        unawaited(_seedImageRouteScores());
+      if (_resolver case final DohResolver doh when doh.nativeHandle == null) {
+        doh.rebindInitialIdentity(next.networkIdentity);
       }
-      _closeClients();
+      unawaited(_seedImageRouteScores());
+    } else if (next.networkIdentity != prevIdentity) {
+      _boardGeneration++;
+      _discovery = ImageRouteDiscovery.initial;
+      unawaited(_seedImageRouteScores());
     }
     unawaited(_seedPersistedGroupKinds());
     onRevisionAdvanced?.call(_revision);
     return _revision;
-  }
-
-  void _rekeyInitialDartState(String identity) {
-    const initialPrefix = '0|initial|';
-    final nextPrefix = '0|$identity|';
-    final entries = _clients.entries.toList(growable: false);
-    _clients.clear();
-    for (final MapEntry(:key, :value) in entries) {
-      final reboundKey = key.startsWith(initialPrefix)
-          ? '$nextPrefix${key.substring(initialPrefix.length)}'
-          : key;
-      _clients[reboundKey] = value;
-      if (value is _StreamIdleGuardClient) value.rebindRevision(_revision);
-    }
-    if (_resolver case final DohResolver doh when doh.nativeHandle == null) {
-      doh.rebindInitialIdentity(identity);
-    }
   }
 
   Future<void> _seedPersistedGroupKinds() async {
@@ -648,110 +786,12 @@ class NetworkAccessPolicy {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
-    _closeClients();
+    _transportOverride?.close();
     native.policyDispose(policy: _native);
     await _resolver.dispose();
   }
 
-  void _closeClients() {
-    for (final client in _clients.values.toList(growable: false)) {
-      client.close();
-    }
-    _clients.clear();
-  }
-
   void _checkUsable() {
     if (_disposed) throw StateError('network policy is disposed');
-  }
-}
-
-class _NativeNetworkDiagnostics extends NetworkDiagnostics {
-  _NativeNetworkDiagnostics(this._policy);
-  final native.NativeNetworkPolicy _policy;
-
-  @override
-  List<NetworkDiagnosticEvent> get events {
-    final raw =
-        (native.ParfaitPolicyHttp.control(_policy, 'diagnostics_events')!
-                as List)
-            .cast<Map<String, Object?>>();
-    return List.unmodifiable([
-      for (final e in raw)
-        NetworkDiagnosticEvent(
-          host: e['host']! as String,
-          purpose: PixivDestinationPurpose.values.byName(
-            e['purpose']! as String,
-          ),
-          route: NetworkRouteKind.values.byName(e['route']! as String),
-          ipFamily: NetworkIpFamily.values.byName(e['ipFamily']! as String),
-          dnsSource: DnsSource.values.byName(e['dnsSource']! as String),
-          failure: NetworkFailureKind.values.byName(e['failure']! as String),
-          latency: Duration(milliseconds: (e['latencyMs']! as num).toInt()),
-          revision: NetworkRevision(
-            (e['revisionValue']! as num).toInt(),
-            networkIdentity: e['networkIdentity']! as String,
-          ),
-          capability: e['capability']! as String,
-        ),
-    ]);
-  }
-
-  @override
-  void clear() =>
-      native.ParfaitPolicyHttp.control(_policy, 'diagnostics_clear');
-}
-
-class _CandidateObserver {
-  _CandidateObserver(this._policy, this._host, this._route);
-
-  final NetworkAccessPolicy _policy;
-  final String _host;
-  NetworkRoute _route;
-
-  void rebindRevision(NetworkRevision revision) {
-    _route = NetworkRoute.remembered(
-      revision,
-      _route.kind,
-      _route.address,
-      dnsSource: _route.dnsSource,
-      ttl: _route.ttl,
-      echConfig: _route.echConfig,
-    );
-  }
-
-  void loaded({
-    required Duration headers,
-    required Duration total,
-    required int bytes,
-  }) {
-    _policy._recordImageSample(
-      _route,
-      (candidate, at) => ImageRouteSample.load(
-        candidate,
-        headers: headers,
-        total: total,
-        bytes: bytes,
-        at: at,
-      ),
-    );
-    _policy._imageRouteLoaded(_host, _route);
-  }
-
-  void failed() => _policy._imageRouteFailed(_host, _route);
-
-  void abandoned() {
-    if (_policy._currentCandidate(_route) case final c?) {
-      _policy._ctl('image_scores_release', {'candidate': c});
-    }
-  }
-
-  void answeredRange({required bool served}) {
-    if (_policy._currentCandidate(_route) case final c?) {
-      _policy.noteImageRouteRanges(
-        _route.revision.networkIdentity,
-        c,
-        served: served,
-      );
-    }
   }
 }

@@ -332,7 +332,7 @@ class _PixivNovelRepository implements _NovelRepository {
   Future<void> addMarker(int novelId, int page) async {
     _validateId(novelId, 'novelId');
     _validateId(page, 'page');
-    ensurePostSuccess(
+    _client.ensurePostSuccess(
       await _client.post(
         PixivClientIdentity.appApiBase.replace(path: _markerAddPath),
         body: {'novel_id': '$novelId', 'page': '$page'},
@@ -344,7 +344,7 @@ class _PixivNovelRepository implements _NovelRepository {
   @override
   Future<void> deleteMarker(int novelId) async {
     _validateId(novelId, 'novelId');
-    ensurePostSuccess(
+    _client.ensurePostSuccess(
       await _client.post(
         PixivClientIdentity.appApiBase.replace(path: _markerDeletePath),
         body: {'novel_id': '$novelId'},

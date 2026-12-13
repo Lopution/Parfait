@@ -1,20 +1,24 @@
+import 'dart:async';
+
+import 'package:parfait_native/parfait_native.dart' as native;
+
 import '../../download/download_transport.dart';
 import '../../download/pixiv_download_transport.dart';
 import '../../settings/image_mirror.dart';
-import '../pixiv_client_identity.dart';
 import 'network_contracts.dart';
 import 'network_policy.dart';
 
-/// Streaming Pixiv media transport backed by the same network policy as API,
-/// OAuth and image-cache requests. Redirects remain manual and are validated
-/// by [HttpDownloadTransport] at every hop. The underlying client is the
-/// policy-owned rhttp client for each route and canonical host, so the
-/// download exit shares the exact same decision and pool identity as the
-/// API/image exits.
+/// Streaming Pixiv media transport backed directly by the single shared Rust
+/// `ParfaitNetworkPolicy` pool (`NET-11`, `NET-12`, `NET-15`, `NET-16`).
+///
+/// Both [DownloadManager] and [UgoiraRepository] run over Rust
+/// `policyExecuteContinuedFetch`, sharing warmed connections and streaming
+/// chunks with backpressure directly to disk/SAF/MediaStore sinks without
+/// buffering full files in RAM.
 class PolicyDownloadTransport
     implements
         DownloadTransport,
-        RoutedDownloadTransport,
+        ResumableDownloadTransport,
         DisposableDownloadTransport {
   PolicyDownloadTransport({
     required this.policy,
@@ -22,14 +26,13 @@ class PolicyDownloadTransport
     ImageMirror Function()? readImageMirror,
   }) : _readImageMirror = readImageMirror;
 
-  static const _maxCachedTransports = 32;
+  static final _rangeStart = RegExp(r'^bytes=(\d+)-$');
 
   final NetworkAccessPolicy policy;
 
   /// Downloads follow the same image-source mirror as on-screen loading.
   final ImageMirror imageMirror;
   final ImageMirror Function()? _readImageMirror;
-  final Map<String, HttpDownloadTransport> _transports = {};
 
   ImageMirror get _activeMirror => _readImageMirror?.call() ?? imageMirror;
 
@@ -38,103 +41,106 @@ class PolicyDownloadTransport
     Uri url, {
     required Map<String, String> headers,
     required DownloadCancelToken cancelToken,
-  }) => _open(url, headers, cancelToken, null);
+  }) {
+    final rawRange = headers['Range'] ?? headers['range'];
+    final match = rawRange == null
+        ? null
+        : _rangeStart.firstMatch(rawRange.trim());
+    final resumeOffset = match == null ? 0 : int.parse(match.group(1)!);
+    return openContinued(
+      url,
+      headers: headers,
+      resumeOffset: resumeOffset,
+      cancelToken: cancelToken,
+    );
+  }
 
   @override
-  Future<DownloadResponse> openOn(
+  Future<DownloadResponse> openContinued(
     Uri url, {
     required Map<String, String> headers,
+    required int resumeOffset,
     required DownloadCancelToken cancelToken,
-    required ImageRoutePin pin,
-  }) => _open(url, headers, cancelToken, pin);
-
-  Future<DownloadResponse> _open(
-    Uri url,
-    Map<String, String> headers,
-    DownloadCancelToken cancelToken,
-    ImageRoutePin? pin,
-  ) async {
+  }) async {
+    if (cancelToken.isCancelled) {
+      throw const DownloadCancelledException();
+    }
     final mirror = _activeMirror;
     final destination = policy.registry.require(
       mirror.rewrite(url),
       PixivDestinationPurpose.image,
     );
-    return policy.runLadder<DownloadResponse>(
-      destination: destination,
-      cancelSignal: cancelToken,
-      // A download is a streamed GET with no body; a repeat is safe. The
-      // ladder itself enforces eligibility (transport failures only).
-      canReplay: true,
-      pin: pin,
-      attempt: (route, routeUrl) async {
-        try {
-          return await _transportFor(
-            route,
-            destination.canonicalHost,
-            mirror,
-          ).open(routeUrl, headers: headers, cancelToken: cancelToken);
-        } on DownloadTransportException catch (error, stackTrace) {
-          // The ladder classifies what attempt throws; the transitive
-          // cause carries the real transport error (e.g. SocketException).
-          // When it is fallback-eligible, drive the ladder with the cause
-          // (same observable network class downstream); otherwise keep the
-          // original wrapper so cancellation/HTTP semantics stay intact.
-          final cause = error.cause;
-          if (cause != null &&
-              TransportFailureClassifier.isFallbackEligible(cause)) {
-            Error.throwWithStackTrace(cause, stackTrace);
-          }
-          rethrow;
-        }
-      },
-    );
-  }
-
-  HttpDownloadTransport _transportFor(
-    NetworkRoute route,
-    String canonicalHost,
-    ImageMirror mirror,
-  ) {
-    // Reuse the policy-owned rhttp client.  Its identity includes the
-    // canonical host, route and purpose, so DNS overrides/ECH settings can
-    // never leak between i.pximg.net and s.pximg.net.
-    final client = policy.clientFor(
-      PixivDestinationPurpose.image,
-      route,
-      canonicalHost,
-    );
-    final mirrorKey = mirror.extraHosts.isEmpty
-        ? '-'
-        : mirror.extraHosts.join(',');
-    final key =
-        '$canonicalHost|${route.key}|${PixivDestinationPurpose.image.name}|$mirrorKey';
-    final existing = _transports.remove(key);
-    if (existing != null && identical(existing.httpClient, client)) {
-      return _transports[key] = existing;
+    final native.PolicyContinuedFetchResponse response;
+    try {
+      response = await policy.executeContinuedFetch(
+        destination: destination,
+        headers: headers,
+        resumeOffset: resumeOffset,
+        cancelSignal: cancelToken,
+      );
+    } on NetworkFailureException catch (error) {
+      if (cancelToken.isCancelled ||
+          error.kind == NetworkFailureKind.cancelled) {
+        throw const DownloadCancelledException();
+      }
+      rethrow;
     }
-    final created = HttpDownloadTransport(
-      httpClient: client,
-      // The active mirror's hosts are legal redirect/download targets
-      // alongside the canonical pximg pair.
-      allowedHosts: {
-        ...PixivClientIdentity.downloadHosts,
-        ...mirror.extraHosts,
-      },
-      requireHttps: true,
-    );
-    _transports[key] = created;
-    while (_transports.length > _maxCachedTransports) {
-      _transports.remove(_transports.keys.first);
+    if (cancelToken.isCancelled) {
+      await response.close();
+      throw const DownloadCancelledException();
     }
-    return created;
+    // Rust reports `total_bytes` on a matched 206 `Continued` response;
+    // `DownloadTransferRunner` adds `resumeOffset + contentLength` to compute
+    // total size, while `UgoiraRepository` opens at `resumeOffset == 0` and
+    // sees `total_bytes` directly for its `maxArchiveCompressedBytes` guard.
+    final remainingLength =
+        response.statusCode == 206 &&
+            response.contentLength != null &&
+            resumeOffset > 0
+        ? (response.contentLength! >= resumeOffset
+              ? response.contentLength! - resumeOffset
+              : 0)
+        : response.contentLength;
+    return _PolicyDownloadResponse(
+      response,
+      contentLength: remainingLength,
+      cancelToken: cancelToken,
+    );
   }
 
   @override
-  Future<void> dispose() async {
-    final transports = _transports.values.toList(growable: false);
-    _transports.clear();
-    for (final transport in transports) {
-      await transport.dispose();
-    }
-  }
+  Future<void> dispose() => Future<void>.value();
+}
+
+final class _PolicyDownloadResponse
+    implements DownloadResponse, DownloadResponseMetadata {
+  _PolicyDownloadResponse(
+    this._inner, {
+    required this.contentLength,
+    required DownloadCancelToken cancelToken,
+  }) : stream = _inner.stream.handleError((Object error, StackTrace stack) {
+         if (cancelToken.isCancelled ||
+             (error is NetworkFailureException &&
+                 error.kind == NetworkFailureKind.cancelled)) {
+           throw const DownloadCancelledException();
+         }
+         Error.throwWithStackTrace(error, stack);
+       });
+
+  final native.PolicyContinuedFetchResponse _inner;
+
+  @override
+  int get statusCode => _inner.statusCode;
+
+  @override
+  final int? contentLength;
+
+  @override
+  Map<String, String> get headers => _inner.headers;
+
+  @override
+  final Stream<List<int>> stream;
+
+  @override
+  Future<void> close() => _inner.close();
 }

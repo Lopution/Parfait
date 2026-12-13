@@ -8,7 +8,7 @@ import 'package:parfait_native/parfait_native.dart' as native;
 
 import '../mute/mute_models.dart';
 import '../network/data_worker.dart';
-import '../network/rhttp_gate.dart';
+import '../network/native_runtime_gate.dart';
 import 'action_probability_model.dart';
 import 'recommendation_models.dart';
 import 'recommendation_native_codec.dart';
@@ -16,7 +16,7 @@ import 'recommendation_scorer.dart';
 import 'taste_profile_engine.dart';
 
 Future<void> _ensureNativeReady() =>
-    RhttpGate.ready ?? native.ParfaitNative.init();
+    NativeRuntimeGate.ready ?? native.ParfaitNative.init();
 
 /// Sendable input for [buildTasteProfileTask].
 typedef BuildTasteProfileInput = ({

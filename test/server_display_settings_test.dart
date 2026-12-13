@@ -24,6 +24,7 @@ import 'helpers/fake_account.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/restricted_compat_support.dart' show FakeResolver;
 import 'helpers/localized_app.dart';
+
 import 'package:fake_async/fake_async.dart';
 
 /// Maps `METHOD /path` to a response; a null entry yields 404 and a thrown
@@ -74,7 +75,9 @@ Future<(ProviderContainer, _ApiScript)> _world(
         PixivNetworkFactory(
           NetworkAccessPolicy(
             resolver: FakeResolver([InternetAddress('93.184.216.34')]),
-            clientFactory: (route, host, purpose) => script.asClient(),
+            transportOverride: PolicyTransportOverride.client(
+              script.asClient(),
+            ),
           ),
         ),
       ),

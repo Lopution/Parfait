@@ -139,11 +139,20 @@ class UgoiraRepository {
       if (cancelToken?.isCancelled ?? false) {
         throw const ApiCancelled();
       }
-      response = await _transport.open(
-        metadata.zipUrl,
-        headers: PixivHeaders.image(userAgent: true),
-        cancelToken: transferCancel,
-      );
+      final headers = PixivHeaders.image(userAgent: true);
+      final transport = _transport;
+      response = await (transport is ResumableDownloadTransport
+          ? (transport as ResumableDownloadTransport).openContinued(
+              metadata.zipUrl,
+              headers: headers,
+              resumeOffset: 0,
+              cancelToken: transferCancel,
+            )
+          : transport.open(
+              metadata.zipUrl,
+              headers: headers,
+              cancelToken: transferCancel,
+            ));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw DownloadTransportException(
           'ugoira ZIP returned HTTP ${response.statusCode}',
