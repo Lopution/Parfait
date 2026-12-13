@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -251,6 +252,7 @@ class _LocalNovelTile extends ConsumerWidget {
             value: _LocalNovelAction.delete,
             icon: AppIcons.trash,
             label: context.l10n.localNovelsDelete,
+            destructive: true,
           ),
         ],
         onSelected: (_, action) => switch (action) {

@@ -380,7 +380,11 @@ void main() {
         findsOneWidget,
       );
 
-      // RankingDateBar exposes direct date picking alongside back-to-latest.
+      // RankingDateBar exposes direct date picking alongside back-to-latest
+      // and wraps cleanly at 2.0x text scale on 360dp phones.
+      setViewSize(tester, const Size(360, 800));
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       var picked = 0;
       await tester.pumpWidget(
         localizedApp(
@@ -390,6 +394,11 @@ void main() {
             onBackToLatest: () {},
           ),
         ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.textContaining('2026')).width,
+        greaterThanOrEqualTo(200),
       );
       await tester.tap(find.text('选择日期'));
       expect(picked, 1);

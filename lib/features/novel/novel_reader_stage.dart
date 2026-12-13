@@ -894,7 +894,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                             : context.l10n.novelTranslatePage,
                         highlighted: bilingual,
                         onPressed: toggleBilingual,
-                        foregroundColor: foreground,
+                        foregroundColor: bilingual ? null : foreground,
                         icon: bilingual && translatingPage
                             ? null
                             : AppIcons.translate,
@@ -939,9 +939,9 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         palette.foreground ?? ParfaitTheme.colorsOf(context).textPrimary;
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        ParfaitSpacing.md,
+        _stableInsets.left + ParfaitSpacing.md,
         0,
-        ParfaitSpacing.md,
+        _stableInsets.right + ParfaitSpacing.md,
         _stableInsets.bottom + ParfaitSpacing.sm,
       ),
       child: ParfaitSurface(
@@ -968,49 +968,49 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                   prevId: novel.seriesPrevId,
                   nextId: novel.seriesNextId,
                 ),
-              // The readout sits on the bar's centre line, whatever the
-              // controls on either side.
-              SizedBox(
-                height: ParfaitSpacing.touchMin,
-                child: NavigationToolbar(
-                  middleSpacing: 0,
-                  leading: ParfaitButton.iconCircle(
-                    tooltip: l10n.novelDecreaseFont,
-                    onPressed: () => _applySettings(
-                      _settings.copyWith(fontSize: _settings.fontSize - 1),
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: ParfaitSpacing.touchMin,
+                ),
+                child: Row(
+                  children: [
+                    ParfaitButton.iconCircle(
+                      tooltip: l10n.novelDecreaseFont,
+                      onPressed: () => _applySettings(
+                        _settings.copyWith(fontSize: _settings.fontSize - 1),
+                      ),
+                      foregroundColor: foreground,
+                      icon: AppIcons.textDecrease,
                     ),
-                    foregroundColor: foreground,
-                    icon: AppIcons.textDecrease,
-                  ),
-                  middle: NovelReaderProgressPill(
-                    label:
-                        '${_displayPage + 1}/$_pageCount · ${percent.round()}%',
-                    semanticsLabel: l10n.novelReadingProgress,
-                    foreground: foreground,
-                    outlineAlpha: novelReaderPillOutlineAlpha,
-                    onTap: () => _showProgressSheet(context),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ParfaitButton.iconCircle(
-                        tooltip: l10n.novelIncreaseFont,
-                        onPressed: () => _applySettings(
-                          _settings.copyWith(fontSize: _settings.fontSize + 1),
+                    Expanded(
+                      child: Center(
+                        child: NovelReaderProgressPill(
+                          label:
+                              '${_displayPage + 1}/$_pageCount · ${percent.round()}%',
+                          semanticsLabel: l10n.novelReadingProgress,
+                          foreground: foreground,
+                          outlineAlpha: novelReaderPillOutlineAlpha,
+                          onTap: () => _showProgressSheet(context),
                         ),
+                      ),
+                    ),
+                    ParfaitButton.iconCircle(
+                      tooltip: l10n.novelIncreaseFont,
+                      onPressed: () => _applySettings(
+                        _settings.copyWith(fontSize: _settings.fontSize + 1),
+                      ),
+                      foregroundColor: foreground,
+                      icon: AppIcons.textIncrease,
+                    ),
+                    Builder(
+                      builder: (anchorContext) => ParfaitButton.iconCircle(
+                        tooltip: l10n.novelReaderSettings,
+                        onPressed: () => _showReaderSettings(anchorContext),
                         foregroundColor: foreground,
-                        icon: AppIcons.textIncrease,
+                        icon: AppIcons.filter,
                       ),
-                      Builder(
-                        builder: (anchorContext) => ParfaitButton.iconCircle(
-                          tooltip: l10n.novelReaderSettings,
-                          onPressed: () => _showReaderSettings(anchorContext),
-                          foregroundColor: foreground,
-                          icon: AppIcons.filter,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -1072,7 +1072,6 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   void _showInfoSheet(BuildContext context) {
     final title = widget.spec.infoTooltip;
     _showReaderSideSheet(
-      isScrollControlled: true,
       builder: (sheetContext) {
         if (!useWideOverlay(sheetContext)) {
           return widget.spec.infoSheet(sheetContext);

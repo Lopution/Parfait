@@ -155,17 +155,14 @@ class NovelReaderFooterStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final endInset = bookLeft != null ? ParfaitSpacing.sm : stableInsets.right;
+    final right = bookLeft != null ? ParfaitSpacing.sm : stableInsets.right;
     return Positioned(
       left: 0,
       right: bookLeft == null ? 0 : null,
       width: bookLeft,
       bottom: _footerBottomOffset + stableInsets.bottom,
       child: Padding(
-        padding: EdgeInsetsDirectional.only(
-          start: stableInsets.left,
-          end: endInset,
-        ),
+        padding: EdgeInsets.only(left: stableInsets.left, right: right),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final style = NovelLayoutStyle(fontSize: fontSize);
@@ -180,24 +177,30 @@ class NovelReaderFooterStrip extends StatelessWidget {
                     textScaler: textScaler,
                   );
             final centerOnSpine = isSpread && bookLeft == null;
+            Text line(String text) => Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: hintStyle,
+            );
             final hint = IgnorePointer(
               child: MergeSemantics(
-                child: Row(
-                  mainAxisSize: isPointer ? MainAxisSize.min : MainAxisSize.max,
-                  mainAxisAlignment: centerOnSpine
-                      ? MainAxisAlignment.center
-                      : MainAxisAlignment.start,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: hintStyle,
+                child: LayoutBuilder(
+                  builder: (_, box) => Row(
+                    mainAxisSize: isPointer
+                        ? MainAxisSize.min
+                        : MainAxisSize.max,
+                    mainAxisAlignment: centerOnSpine
+                        ? MainAxisAlignment.center
+                        : MainAxisAlignment.start,
+                    children: [
+                      Flexible(child: line(title)),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: box.maxWidth),
+                        child: line(suffix),
                       ),
-                    ),
-                    Text(suffix, maxLines: 1, style: hintStyle),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
