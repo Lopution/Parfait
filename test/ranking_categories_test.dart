@@ -382,12 +382,18 @@ void main() {
 
       // RankingDateBar exposes direct date picking alongside back-to-latest
       // and wraps cleanly at 2.0x text scale on 360dp phones.
+      await loadLayoutFonts();
       setViewSize(tester, const Size(360, 800));
       tester.platformDispatcher.textScaleFactorTestValue = 2.0;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       var picked = 0;
       await tester.pumpWidget(
         localizedApp(
+          theme: replicaTheme(
+            Brightness.light,
+            fontFamily: layoutFontFamily,
+            fontFamilyFallback: layoutFontFallback,
+          ),
           body: RankingDateBar(
             date: DateTime(2026, 1, 10),
             onPickDate: () => picked += 1,

@@ -64,6 +64,7 @@ class RankingDateBar extends StatelessWidget {
         ),
         child: Wrap(
           alignment: WrapAlignment.spaceBetween,
+          runAlignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: ParfaitSpacing.sm,
           children: [

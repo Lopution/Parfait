@@ -244,10 +244,20 @@ void main() {
       );
       await pumpNovelLayout(tester);
 
+      Future<void> settleBilingualLayout() async {
+        // Chunked novel layout yields via Future.delayed(Duration.zero) on a
+        // 4ms wall-clock budget; drain both visible-page and lookahead
+        // relayouts deterministically even under concurrent CPU contention.
+        await tester.pumpAndSettle();
+        await pumpNovelLayout(tester);
+        await pumpNovelLayout(tester);
+        await tester.pumpAndSettle();
+      }
+
       await tester.tapAt(const Offset(400, 300));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('翻译本页'));
-      await tester.pumpAndSettle();
+      await settleBilingualLayout();
 
       // The opening page, then the page ahead — never the whole book.
       expect(engine.sources.first, 'paragraph 0');
@@ -262,12 +272,12 @@ void main() {
       final translated = engine.sources.length;
 
       await tester.tapAt(const Offset(780, 300));
-      await tester.pumpAndSettle();
+      await settleBilingualLayout();
       expect(engine.sources.length, greaterThan(translated));
       expect(find.textContaining('译 '), findsWidgets);
 
       await tester.tap(find.byTooltip('收起翻译'));
-      await tester.pumpAndSettle();
+      await settleBilingualLayout();
       expect(find.textContaining('译 '), findsNothing);
     },
   );
