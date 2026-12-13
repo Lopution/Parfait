@@ -5,6 +5,7 @@ pub mod continued_fetch;
 pub mod diagnostics;
 pub mod idle_guard;
 pub mod ladder;
+pub mod probe;
 pub mod state;
 
 pub use continued_fetch::{
@@ -22,6 +23,7 @@ pub use ladder::{
     PolicyBufferedOutcome, PolicyContinuationOpener, PolicyContinuedOutcome, PolicyHttpRequest,
     PolicyStreamOutcome, ROUTE_MEMORY_TTL_MS,
 };
+pub use probe::{PolicyProbeOutcome, PolicyProbeRequest};
 pub use state::{
     classify_resolver_error, classify_transport_error, fallback_tiers_for, image_candidate_key,
     is_group_preference, is_pixiv_image, is_retry_eligible, purpose_name, route_group_for,
