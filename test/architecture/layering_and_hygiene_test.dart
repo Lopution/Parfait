@@ -94,7 +94,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/features/novel/novel_layout.dart': 1725,
   'lib/features/novel/novel_reader.dart': 1224,
   'lib/features/novel/novel_reader_stage.dart': 1127,
-  'lib/features/profile/profile_header_delegate.dart': 1118,
+  'lib/features/profile/profile_header_delegate.dart': 1117,
   'lib/features/profile/user_page.dart': 1082,
   'lib/features/search/search_filter_sheet.dart': 902,
   'lib/features/settings/settings_page.dart': 930,
@@ -683,7 +683,7 @@ void main() {
       unapproved,
       isEmpty,
       reason:
-          'Use PlatformCaps / Theme.of(context).platform instead of raw '
+          'Use PlatformCaps / ParfaitTheme.platformOf(context) instead of raw '
           'Platform.is* or defaultTargetPlatform outside adapter dirs:\n'
           '${unapproved.join('\n')}',
     );

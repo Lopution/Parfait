@@ -71,10 +71,7 @@ class MutedCover extends StatelessWidget {
                       reasonLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 12,
-                      ),
+                      style: ParfaitTheme.typographyOf(context).bodySmall,
                     ),
                   ),
                 ],

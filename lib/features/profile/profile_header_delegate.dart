@@ -938,7 +938,7 @@ class _CollapsedProfile extends StatelessWidget {
     return Row(
       children: [
         const SizedBox(width: ParfaitSpacing.sm),
-        const SizedBox(width: 48, height: 48),
+        const SizedBox.square(dimension: ParfaitSpacing.touchMin),
         Expanded(
           child: Text(
             key: const ValueKey('profile-toolbar-title'),
@@ -951,7 +951,7 @@ class _CollapsedProfile extends StatelessWidget {
             ).typography.titleMedium.copyWith(fontWeight: FontWeight.w600),
           ),
         ),
-        const SizedBox(width: 48, height: 48),
+        const SizedBox.square(dimension: ParfaitSpacing.touchMin),
         const SizedBox(width: ParfaitSpacing.sm),
       ],
     );
