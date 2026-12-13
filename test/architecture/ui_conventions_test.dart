@@ -146,16 +146,18 @@ final _spacingCall = RegExp(
   r'(?<!\w)(?:EdgeInsets(?:Directional)?\.(?:all|symmetric|only|fromLTRB|fromSTEB)|'
   r'(?:Border)?Radius(?:Directional)?\.(?:circular|only|vertical|horizontal|elliptical))\(',
 );
-final _sizedBoxCall = RegExp(r'(?<!\w)SizedBox\(');
-final _sizedBoxDim = RegExp(r'\b(?:width|height)\s*:\s*(\d+\.?\d*)(?![\w.])');
+final _sizedBoxCall = RegExp(r'(?<!\w)SizedBox(?:\.square)?\(');
+final _sizedBoxDim = RegExp(
+  r'\b(?:width|height|dimension)\s*:\s*(\d+\.?\d*)(?![\w.])',
+);
 final _fontSizeLiteral = RegExp(r'\bfontSize\s*:\s*(\d+\.?\d*)(?![\w.])');
 final _numberLiteral = RegExp(r'(?<![\w.])(\d+\.?\d*)(?![\w.])');
 const _spacingAllowList = <String, int>{
   'lib/app/ui/controls/parfait_slider.dart': 1, // _trackHeight / 2 capsule cap
 };
 
-/// Structural geometry `SizedBox(width:/height:)` allowlist (1dp hairlines,
-/// fixed icon/cover/toolbar/swatch frames; never layout gaps).
+/// Structural geometry `SizedBox(width:/height:/dimension:)` allowlist (1dp
+/// hairlines, fixed icon/cover/toolbar/swatch frames; never layout gaps).
 const _sizedBoxAllowList = <String, int>{
   'lib/app/startup_gate.dart': 2, // 8x8 GPU pipeline warmup patch
   'lib/app/ui/chrome/parfait_top_bar.dart': 1, // 40x40 back button hit box
@@ -164,8 +166,9 @@ const _sizedBoxAllowList = <String, int>{
   'lib/app/ui/overlays/parfait_sheet.dart': 1, // 34x4 sheet grab handle
   'lib/app/widgets/master_detail_workspace.dart': 3, // 1dp pane hairlines
   'lib/app/widgets/ranking_category_sheet.dart': 1, // 32x44 hide button slot
+  'lib/app/widgets/settings/theme_custom_color_sheet.dart': 3, // swatches/dot
   'lib/app/widgets/settings/theme_preview_cards.dart': 1, // 56x36 mini preview
-  'lib/app/widgets/settings/theme_studio_preview.dart': 1, // 22x12 mini switch
+  'lib/app/widgets/settings/theme_studio_preview.dart': 2, // switch + 8dp dot
   // 96dp skeleton text bone
   'lib/features/illust/detail/comments_preview_section.dart': 1,
   'lib/features/illust/detail/related_illusts_section.dart': 1, // 22x22 spinner
@@ -173,10 +176,18 @@ const _sizedBoxAllowList = <String, int>{
   'lib/features/novel/novel_reader.dart': 2, // 1dp spine & page-break rules
   'lib/features/novel/novel_reader_stage.dart': 3, // 56dp toolbar + 1dp rule
   'lib/features/novel/novel_series_page.dart': 1, // 68x88 novel cover frame
+  // 40dp source badge box
+  'lib/features/search/reverse_image_html_results_view.dart': 1,
+  // 44dp query image thumbnail
+  'lib/features/search/reverse_image_search_widgets.dart': 1,
   'lib/features/search/search_filter_sheet.dart': 1, // 48dp range label slot
+  // 58dp account avatar box
+  'lib/features/settings/pages/account_settings_page.dart': 1,
   // 16x16 spinner container
   'lib/features/settings/pages/recommendation_profile_page.dart': 1,
-  'lib/features/settings/pages/theme_settings_page.dart': 3, // mini swatches
+  'lib/features/settings/pages/theme_settings_page.dart': 4, // mini swatches
+  // 24dp spinner slot
+  'lib/features/settings/settings_page_scaffold.dart': 1,
 };
 
 /// Structural `fontSize:` literal allowlist outside token definitions.
@@ -288,16 +299,8 @@ String _stripArguments(String src, RegExp call) {
   var cursor = 0;
   for (final m in call.allMatches(src)) {
     if (m.start < cursor) continue;
-    out.write(src.substring(cursor, m.end));
-    var depth = 1;
-    var i = m.end;
-    while (i < src.length && depth > 0) {
-      if (src[i] == '(') depth++;
-      if (src[i] == ')') depth--;
-      i++;
-    }
-    out.write(')');
-    cursor = i;
+    out.write('${src.substring(cursor, m.end)})');
+    cursor = m.end - 1 + _balancedBlock(src, m.end - 1).length;
   }
   out.write(src.substring(cursor));
   return out.toString();
@@ -321,18 +324,20 @@ Map<String, int> _rawMotionReads(
   return counts;
 }
 
-bool _violatesSpacing(String src, int openParen) {
-  var depth = 1;
-  var i = openParen;
-  while (i < src.length && depth > 0) {
-    final c = src[i];
-    if (c == '(') depth++;
-    if (c == ')') depth--;
-    i++;
+String _balancedBlock(String src, int open) {
+  final openChar = src[open];
+  final closeChar = openChar == '{' ? '}' : ')';
+  var depth = 0;
+  for (var i = open; i < src.length; i++) {
+    if (src[i] == openChar) depth++;
+    if (src[i] == closeChar && --depth == 0) return src.substring(open, i + 1);
   }
-  final args = src.substring(openParen, i - 1);
-  return _numberLiteral.allMatches(args).any((m) => double.parse(m[0]!) != 0);
+  return src.substring(open);
 }
+
+bool _violatesSpacing(String src, int openParen) => _numberLiteral
+    .allMatches(_balancedBlock(src, openParen - 1))
+    .any((m) => double.parse(m[0]!) != 0);
 
 void main() {
   final libRaw = ArchSourceCache.libRaw();
@@ -662,7 +667,7 @@ void main() {
   });
 
   test('spacing and radius literals use ParfaitSpacing/ParfaitShape', () {
-    final violations = <String>[];
+    final spacingCounts = <String, int>{};
     final sizedBoxCounts = <String, int>{};
     final fontSizeCounts = <String, int>{};
     for (final MapEntry(key: file, value: src) in ArchSourceCache.under(
@@ -673,20 +678,11 @@ void main() {
           file.startsWith('lib/app/ui/tokens/')) {
         continue;
       }
-      var hits = 0;
-      for (final m in _spacingCall.allMatches(src)) {
-        if (_violatesSpacing(src, m.end)) {
-          hits++;
-          final line = src.substring(0, m.start).split('\n').length;
-          violations.add('  $file:$line');
-        }
-      }
-      final allowed = _spacingAllowList[file] ?? 0;
-      if (hits <= allowed) {
-        violations.removeRange(violations.length - hits, violations.length);
-      } else if (allowed > 0) {
-        violations.add('  $file: $hits sites exceed allow-list $allowed');
-      }
+      final hits = _spacingCall
+          .allMatches(src)
+          .where((m) => _violatesSpacing(src, m.end))
+          .length;
+      if (hits > 0) spacingCounts[file] = hits;
       var sbHits = 0;
       for (final m in _sizedBoxCall.allMatches(src)) {
         final args = _topLevelArguments(src, m.end);
@@ -701,19 +697,20 @@ void main() {
       if (fsHits > 0) fontSizeCounts[file] = fsHits;
     }
     expect(
-      violations,
-      isEmpty,
+      spacingCounts,
+      _spacingAllowList,
       reason:
           'THEME-12 spacing/radius literals must resolve to '
           'ParfaitSpacing/ParfaitShape; file-specific exceptions go in '
-          '_spacingAllowList with a reason:\n${violations.join('\n')}',
+          '_spacingAllowList with a reason',
     );
     expect(
       sizedBoxCounts,
       _sizedBoxAllowList,
       reason:
-          'THEME-12 SizedBox(width:/height:) gaps must use ParfaitSpacing; '
-          'structural geometry exceptions go in _sizedBoxAllowList',
+          'THEME-12 SizedBox(width:/height:/dimension:) gaps must use '
+          'ParfaitSpacing; structural geometry exceptions go in '
+          '_sizedBoxAllowList',
     );
     expect(
       fontSizeCounts,
@@ -948,31 +945,47 @@ void main() {
           f != 'lib/app/app.dart' &&
           f != 'lib/app/ui/theme/material_host_adapter.dart',
     );
-    final overlayHost = RegExp(r'\b(?:RawDialogRoute|OverlayEntry)\s*[<(]');
-    final popupDecl = RegExp(r'\bextends\s+(?:PopupRoute|RawDialogRoute)\b');
+    final hostRe = RegExp(
+      r'\b(RawDialogRoute|OverlayEntry)\s*(?:<[^>]*>)?\s*\(',
+    );
+    final popupRe = RegExp(r'\bextends\s+(?:PopupRoute|RawDialogRoute)\b');
+    final themesRe = RegExp(r'\bCapturedThemes\s+\w+');
+    final pushRe = RegExp(
+      r'(?:Navigator(?:\.(?:maybe)?of\([^)]*\))?\??|\b\w*[Nn]avigator\w*)'
+      r'\.push\s*(?:<[^>]*>)?\s*\(',
+    );
+    final captureRe = RegExp(r'\bInheritedTheme\.capture\s*\(');
     final missingCapture = <String>[];
-    for (final MapEntry(key: file, value: src) in ArchSourceCache.under(
-      libNoComments,
-      ['lib/app'],
-    )) {
-      final hasCapture = src.contains('InheritedTheme.capture(');
-      final hasWrap = src.contains('.wrap(');
-      if (overlayHost.hasMatch(src) && (!hasCapture || !hasWrap)) {
-        missingCapture.add('$file (RawDialogRoute/OverlayEntry)');
+    for (final MapEntry(key: file, value: raw) in libNoComments.entries) {
+      if (!hostRe.hasMatch(raw) && !popupRe.hasMatch(raw)) continue;
+      final src = stripDartComments(raw, blankStrings: true);
+      for (final m in popupRe.allMatches(src)) {
+        final brace = src.indexOf('{', m.end);
+        final body = brace < 0 ? '' : _balancedBlock(src, brace);
+        if (!themesRe.hasMatch(body) || !body.contains('.wrap(')) {
+          missingCapture.add('$file (PopupRoute class body)');
+        }
       }
-      if (popupDecl.hasMatch(src) &&
-          !(hasCapture && hasWrap) &&
-          !(src.contains('final CapturedThemes ') &&
-              src.contains('required this.themes') &&
-              hasWrap)) {
-        missingCapture.add('$file (PopupRoute)');
+      final hosts = hostRe.allMatches(src).toList();
+      for (final m in hosts) {
+        if (!_balancedBlock(src, m.end - 1).contains('.wrap(')) {
+          missingCapture.add('$file (${m[1]})');
+        }
+      }
+      final overlays = hosts.where((m) => m[1] == 'OverlayEntry').length;
+      final dialogs = hosts.length - overlays;
+      final pushes = pushRe.allMatches(src).length;
+      final needed = overlays + (pushes > dialogs ? pushes : dialogs);
+      final captures = captureRe.allMatches(src).length;
+      if (captures < needed) {
+        missingCapture.add('$file ($captures/$needed captures)');
       }
     }
     expect(
       missingCapture,
       isEmpty,
       reason:
-          'THEME-01 overlay/popup routes under lib/app/ must capture and wrap '
+          'THEME-01 overlay/popup routes must capture and wrap '
           'InheritedThemes via InheritedTheme.capture:\n'
           '${missingCapture.join('\n')}',
     );
