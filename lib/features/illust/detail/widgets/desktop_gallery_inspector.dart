@@ -49,7 +49,9 @@ class DesktopGalleryInspector extends StatelessWidget {
         key: const Key('desktop-gallery-inspector'),
         decoration: BoxDecoration(
           color: colors.surfaces.pageGrouped,
-          border: BorderDirectional(start: BorderSide(color: colors.divider)),
+          border: BorderDirectional(
+            start: BorderSide(color: colors.neutralHairline),
+          ),
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {

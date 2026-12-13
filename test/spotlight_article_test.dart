@@ -370,12 +370,32 @@ void main() {
     final router = await pumpArticle(tester);
 
     expect(find.text('特辑标题'), findsNWidgets(2));
+    final bodyTitle = tester.widget<Text>(
+      find.descendant(of: find.byType(ListView), matching: find.text('特辑标题')),
+    );
+    expect(
+      bodyTitle.style?.fontSize,
+      ParfaitTheme.of(
+        tester.element(find.byType(ListView)),
+      ).typography.workTitle.fontSize,
+    );
     expect(find.text('小节标题'), findsOneWidget);
     // Images hold a square until decoded; the work sits below them.
     await tester.scrollUntilVisible(
       find.text('作品标题'),
       200,
       scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      tester
+          .getSize(
+            find.ancestor(
+              of: find.text('作品标题'),
+              matching: find.byType(ParfaitTappable),
+            ),
+          )
+          .height,
+      greaterThanOrEqualTo(48),
     );
     await tester.scrollUntilVisible(
       find.textContaining('作品链接'),

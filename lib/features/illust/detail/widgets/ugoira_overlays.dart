@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../../../app/icons/app_icons.dart';
 import '../../../../app/icons/ui_icons.dart';
 import '../../../../app/ui/ui.dart';
+import '../../../../app/widgets/artwork_controls.dart';
 import '../../../../app/widgets/errors/error_details.dart';
 import '../../../../core/errors/error_category.dart';
 import '../../../../core/ugoira/ugoira_providers.dart';
@@ -62,12 +63,12 @@ class UgoiraErrorOverlay extends StatelessWidget {
                     if (failure.categorized)
                       Text(
                         errorCategoryText(context, categorizeError(error)),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: ParfaitTheme.colorsOf(
-                            context,
-                          ).onImageControl.withAlpha(204),
-                        ),
+                        style: ParfaitTheme.of(context).typography.bodySmall
+                            .copyWith(
+                              color: ParfaitTheme.colorsOf(
+                                context,
+                              ).onImageControl.withAlpha(204),
+                            ),
                       ),
                     FailureReport(action: failure.message, error: error),
                   ],
@@ -105,58 +106,71 @@ class UgoiraExportButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final phase = exportState?.phase;
-    if (exportState?.isActive == true) {
-      final progress = exportState!.progress;
-      final tooltip = phase == UgoiraExportPhase.preparing
-          ? l10n.ugoiraPreparingExport
-          : l10n.ugoiraExporting(((progress ?? 0) * 100).round());
-      final colors = ParfaitTheme.colorsOf(context);
-      return ParfaitSurface(
-        color: colors.surfaces.pageGallery,
-        borderRadius: ParfaitShape.pill,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ParfaitTooltip(
-              message: tooltip,
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: ParfaitSpacing.md,
-                  end: ParfaitSpacing.xs,
-                ),
-                child: ParfaitSpinner(
-                  size: 20,
-                  value: progress == null || progress == 0 ? null : progress,
-                  strokeWidth: 2,
-                ),
+    // Over the artwork: pin a dark scheme so active spinner, failed/succeeded
+    // semantic glyphs, tooltips, and hover/focus states stay readable on the
+    // dark floating pill regardless of app brightness.
+    return ParfaitThemeScope.dark(
+      context: context,
+      child: Builder(
+        builder: (context) {
+          final colors = ParfaitTheme.colorsOf(context);
+          if (exportState?.isActive == true) {
+            final progress = exportState!.progress;
+            final tooltip = phase == UgoiraExportPhase.preparing
+                ? l10n.ugoiraPreparingExport
+                : l10n.ugoiraExporting(((progress ?? 0) * 100).round());
+            return ArtworkControls.pill(
+              context: context,
+              darkSurface: true,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ParfaitTooltip(
+                    message: tooltip,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: ParfaitSpacing.md,
+                        end: ParfaitSpacing.xs,
+                      ),
+                      child: ParfaitSpinner(
+                        size: 20,
+                        value: progress == null || progress == 0
+                            ? null
+                            : progress,
+                        strokeWidth: 2,
+                        color: colors.onImageControl,
+                        trackColor: colors.onImageControl.withValues(
+                          alpha: 0.28,
+                        ),
+                      ),
+                    ),
+                  ),
+                  ParfaitButton.iconCircle(
+                    tooltip: l10n.cancel,
+                    onPressed: onCancel,
+                    icon: UiIcons.close,
+                    iconSize: 18,
+                    foregroundColor: colors.onImageControl,
+                  ),
+                ],
               ),
-            ),
-            ParfaitButton.iconCircle(
-              tooltip: l10n.cancel,
-              onPressed: onCancel,
-              icon: UiIcons.close,
-              iconSize: 18,
-            ),
-          ],
-        ),
-      );
-    }
+            );
+          }
 
-    final colors = ParfaitTheme.colorsOf(context);
-    final failed = phase == UgoiraExportPhase.failed;
-    final succeeded = phase == UgoiraExportPhase.succeeded;
-    return ParfaitSurface(
-      color: colors.surfaces.pageGallery,
-      borderRadius: ParfaitShape.pill,
-      child: ParfaitButton.iconCircle(
-        tooltip: failed ? l10n.retry : l10n.ugoiraSaveGif,
-        onPressed: onExport,
-        icon: failed
-            ? UiIcons.errorOutline
-            : (succeeded ? AppIcons.downloadDone : AppIcons.download),
-        foregroundColor: failed
-            ? colors.danger
-            : (succeeded ? colors.accentGraphic : colors.textPrimary),
+          final failed = phase == UgoiraExportPhase.failed;
+          final succeeded = phase == UgoiraExportPhase.succeeded;
+          return ParfaitButton.iconCircle(
+            floating: true,
+            tooltip: failed ? l10n.retry : l10n.ugoiraSaveGif,
+            onPressed: onExport,
+            icon: failed
+                ? UiIcons.errorOutline
+                : (succeeded ? AppIcons.downloadDone : AppIcons.download),
+            foregroundColor: failed
+                ? colors.danger
+                : (succeeded ? colors.accentGraphic : colors.onImageControl),
+          );
+        },
       ),
     );
   }

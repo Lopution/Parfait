@@ -7,6 +7,8 @@ import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/navigation/viewer_session.dart';
 import 'package:parfait/app/pixiv_image.dart';
 import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/author_row.dart';
+import 'package:parfait/app/widgets/author_summary.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
 import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_task.dart';
@@ -19,6 +21,7 @@ import 'helpers/image_network.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/parfait_finders.dart';
 import 'helpers/prompt_host.dart';
+import 'helpers/view_size.dart';
 import 'helpers/waits.dart';
 
 double _scale(WidgetTester tester) => tester
@@ -69,10 +72,11 @@ void main() {
     Future<ProviderContainer> pumpWorldViewer(
       WidgetTester tester, {
       List<String>? requestLog,
+      int userId = 99,
     }) async {
       final (container, _, _) = await makeWorld(requestLog: requestLog);
       final entity = parseIllust(
-        illustJson(42, pageCount: 2, withMetaPages: true),
+        illustJson(42, pageCount: 2, withMetaPages: true, userId: userId),
       );
       await tester.pumpWidget(
         localizedApp(
@@ -151,6 +155,48 @@ void main() {
       expect(find.text('2 / 2'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('viewer-page-1')).hitTestable(),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a light app keeps the viewer and its info dark; a turned '
+        'phone gets the handled sheet, a tablet the side sheet', (
+      tester,
+    ) async {
+      bool dark(Finder finder) =>
+          ParfaitTheme.of(tester.element(finder)).isDark;
+      Future<void> openInfo(Size size, {int userId = 99}) async {
+        setViewSize(tester, size);
+        await pumpWorldViewer(tester, userId: userId);
+        await tester.tap(find.byIcon(AppIcons.info));
+        await tester.pumpAndSettle();
+      }
+
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await openInfo(const Size(844, 390));
+      expect(dark(find.byType(PageView)), isTrue);
+      expect(find.byKey(const Key('viewer-info-panel')), findsNothing);
+      expect(
+        tester.widget<ParfaitSheet>(find.byType(ParfaitSheet)).showDragHandle,
+        isTrue,
+      );
+      expect(dark(find.byIcon(AppIcons.externalLink)), isTrue);
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+
+      await openInfo(const Size(700, 1000));
+      expect(find.byType(ParfaitSheet), findsNothing);
+      expect(dark(find.byIcon(AppIcons.externalLink)), isTrue);
+
+      await openInfo(const Size(1000, 700), userId: 0);
+      final panel = find.byKey(const Key('viewer-info-panel'));
+      expect(panel, findsOneWidget);
+      expect(
+        find.descendant(of: panel, matching: find.byType(AuthorRow)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: panel, matching: find.byType(AuthorSummary)),
         findsOneWidget,
       );
     });

@@ -223,7 +223,7 @@ class _SpotlightArticlePageState extends ConsumerState<SpotlightArticlePage> {
                       padding: const EdgeInsets.only(bottom: ParfaitSpacing.sm),
                       child: Text(
                         body.title,
-                        style: ParfaitTheme.of(context).typography.displayLarge,
+                        style: ParfaitTheme.of(context).typography.workTitle,
                       ),
                     ),
                   if (body.description != null)
@@ -511,12 +511,14 @@ class _SpotlightIllustCardView extends StatelessWidget {
                 onTap: () => openIllust(context, card.illustId),
               ),
             ),
-          const SizedBox(height: ParfaitSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.xs),
           ParfaitTappable(
             borderRadius: ParfaitShape.badge,
+            minSize: const Size(0, ParfaitSpacing.touchMin),
             onTap: () => openIllust(context, card.illustId),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xxs),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              heightFactor: 1,
               child: Text(
                 card.title,
                 style: typography.titleSmall,

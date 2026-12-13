@@ -105,7 +105,7 @@ const _grandfatheredFileLineCaps = <String, int>{
 const _grandfatheredLibraryLineCaps = <String, int>{
   'lib/app/motion/hero_transition.dart': 1636,
   'lib/core/network/compat/network_policy.dart': 1992,
-  'lib/features/illust/viewer/image_viewer_page.dart': 2248,
+  'lib/features/illust/viewer/image_viewer_page.dart': 2231,
   'lib/features/novel/novel_reader.dart': 1708,
   'lib/features/novel/novel_reader_stage.dart': 1777,
   'lib/features/profile/user_page.dart': 1297,

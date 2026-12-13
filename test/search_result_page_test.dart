@@ -281,4 +281,25 @@ void main() {
       expect(find.textContaining('刷新失败'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    '600dp header stacks tabs below search capsule so all three tabs stay readable at 1.3x',
+    (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _pumpRouter(
+        tester,
+        initialLocation: '/search/results?q=cat&type=illust',
+        view: const Size(600, 800),
+      );
+      expect(tester.takeException(), isNull);
+      final fieldRect = tester.getRect(find.byType(SearchFieldButton));
+      final tabRect = tester.getRect(find.byType(ParfaitTabBar));
+      expect(tabRect.top, greaterThanOrEqualTo(fieldRect.bottom));
+      expect(tabRect.width, greaterThanOrEqualTo(380));
+      for (final label in const ['插画 & 漫画', '小说', '用户']) {
+        expect(_tab(label), findsOneWidget);
+      }
+    },
+  );
 }

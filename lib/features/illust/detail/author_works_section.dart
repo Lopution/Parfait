@@ -103,10 +103,12 @@ class _StripBody extends ConsumerWidget {
     final muted = parfait.typography.bodyMedium.copyWith(
       color: parfait.colors.textSecondary,
     );
+    // A trailing text button's label, not its 8dp padding, ends on the
+    // margin (LAYOUT-15).
     Widget note(String text, {Widget? action}) => Padding(
       padding: EdgeInsetsDirectional.only(
         start: ParfaitSpacing.lg,
-        end: action == null ? ParfaitSpacing.lg : ParfaitSpacing.xs,
+        end: ParfaitSpacing.lg - (action == null ? 0 : ParfaitSpacing.sm),
       ),
       child: Row(
         children: [

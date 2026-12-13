@@ -9,7 +9,6 @@ import '../../../app/person_avatar.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/widgets/author_badge.dart';
 import '../../../app/widgets/comment_text.dart';
-import '../../../app/widgets/edge_icon_buttons.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/skeleton/func_skeleton.dart';
 import '../../../core/auth/account_store.dart';
@@ -178,12 +177,12 @@ class _PreviewBody extends ConsumerWidget {
       onRetry: () =>
           ref.read(commentFeedProvider(query).notifier).retryInitial(),
       child: Padding(
-        // A note row ends in a text button: its label, not its 12dp
+        // A note row ends in a text button: its label, not its 8dp
         // padding, ends on the margin (LAYOUT-15).
         padding: kind == _PreviewKind.error
             ? const EdgeInsetsDirectional.only(
                 start: ParfaitSpacing.lg,
-                end: ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
+                end: ParfaitSpacing.lg - ParfaitSpacing.sm,
               )
             : const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
         child: switch (kind) {
@@ -255,8 +254,11 @@ class _CommentEntry extends ConsumerWidget {
     );
     return ParfaitSurface(
       key: const Key('illust-comment-entry'),
-      // A step above the page ground, so the pill reads as a control.
-      color: colors.surfaces.inset,
+      // A step above the page ground, so the pill reads as a control: on
+      // the grouped inspector canvas that step is `group`, not `inset`.
+      color: SurfaceScope.canvasOf(context) == SurfaceCanvas.grouped
+          ? colors.surfaces.group
+          : colors.surfaces.inset,
       borderRadius: ParfaitShape.pill,
       clipContent: true,
       child: Row(

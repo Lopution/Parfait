@@ -314,14 +314,11 @@ class DetailEmbeddedInspectorHeader extends ConsumerWidget {
               ),
               if (author.id != ownUserId) ...[
                 const SizedBox(width: ParfaitSpacing.xs),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 112),
-                  child: FollowSwitchButton(
-                    userId: author.id,
-                    userName: author.name,
-                    userAccount: author.account,
-                    compact: true,
-                  ),
+                FollowSwitchButton(
+                  userId: author.id,
+                  userName: author.name,
+                  userAccount: author.account,
+                  compact: true,
                 ),
               ],
               if (onOpenFullStage != null)
@@ -399,7 +396,7 @@ class DetailInspectorActionRow extends ConsumerWidget {
         const SizedBox(width: ParfaitSpacing.sm),
         DecoratedBox(
           decoration: BoxDecoration(
-            color: colors.surfaces.pageGrouped,
+            color: colors.surfaces.group,
             borderRadius: ParfaitShape.pill,
             border: Border.all(color: colors.neutralHairline),
           ),

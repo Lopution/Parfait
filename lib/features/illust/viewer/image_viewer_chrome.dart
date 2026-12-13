@@ -218,36 +218,22 @@ class _ViewerInfoPanel extends StatelessWidget {
               pad(Text(entity.title, style: typography.titleMedium)),
               const SizedBox(height: ParfaitSpacing.sm),
               pad(
-                ParfaitTappable(
-                  borderRadius: ParfaitShape.control,
-                  onTap: entity.user.id > 0 ? onOpenAuthor : null,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: ParfaitSpacing.xs,
-                    ),
-                    child: Row(
-                      children: [
-                        SelectionContainer.disabled(
-                          child: PersonAvatar(
-                            imageUrl: entity.user.profileImageUrl,
-                            radius: 16,
-                          ),
+                entity.user.id > 0
+                    ? AuthorRow(
+                        userId: entity.user.id,
+                        name: entity.user.name,
+                        avatarUrl: entity.user.profileImageUrl,
+                        onTap: onOpenAuthor,
+                      )
+                    : AuthorSummary(
+                        name: entity.user.name,
+                        imageUrl: entity.user.profileImageUrl,
+                        avatarRadius: 16,
+                        compact: true,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: ParfaitSpacing.xs,
                         ),
-                        const SizedBox(width: ParfaitSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            entity.user.name,
-                            style: typography.bodyMedium.copyWith(
-                              color: colors.accentText,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                      ),
               ),
               const SizedBox(height: ParfaitSpacing.xs),
               pad(
@@ -280,16 +266,21 @@ class _ViewerInfoPanel extends StatelessWidget {
               ],
             ],
           );
+          // The panel docks at the end edge; its start side meets the stage.
+          final rtl = Directionality.of(context) == TextDirection.rtl;
           return SizedBox(
             key: const Key('viewer-info-panel'),
             width: width,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.surfaces.pageGrouped,
-                border: Border(left: BorderSide(color: colors.neutralHairline)),
+                border: BorderDirectional(
+                  start: BorderSide(color: colors.neutralHairline),
+                ),
               ),
               child: SafeArea(
-                left: false,
+                left: rtl,
+                right: !rtl,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

@@ -21,7 +21,6 @@ import '../../../app/navigation/route_animation.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/navigation/viewer_session.dart';
 import '../../../app/motion/hero_transition.dart';
-import '../../../app/person_avatar.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/scroll_behavior.dart';
 import '../../../app/widgets/bookmark_switch_button.dart';
@@ -38,6 +37,8 @@ import 'image_viewer_actions.dart';
 import '../../../app/system_ui.dart';
 import '../../../l10n/lookup.dart';
 import '../../../app/widgets/artwork_controls.dart';
+import '../../../app/widgets/author_row.dart';
+import '../../../app/widgets/author_summary.dart';
 import '../../../app/widgets/entity_row.dart' show EntityBadge;
 import '../../../app/widgets/tag_chips.dart' show TagChip, TagChips;
 import '../../../app/widgets/feed/feed_states.dart' show FeedLoading;
@@ -62,7 +63,7 @@ part 'image_viewer_chrome.dart';
 /// Fullscreen horizontal viewer replicating beta56 ImageScalePage
 /// (R3): `n / total` counter in the top bar, horizontal paging, per-page zoom clamped to
 /// 0.9–6.0, initial page restored, swiping suspended while zoomed.
-class ImageViewerPage extends ConsumerStatefulWidget {
+class ImageViewerPage extends StatelessWidget {
   const ImageViewerPage({
     super.key,
     required this.urls,
@@ -121,11 +122,25 @@ class ImageViewerPage extends ConsumerStatefulWidget {
       viewerPreviewDecodeWidth(context);
 
   @override
-  ConsumerState<ImageViewerPage> createState() => _ImageViewerPageState();
+  Widget build(BuildContext context) =>
+      ParfaitThemeScope.dark(context: context, child: _ImageViewerStage(this));
 }
 
-class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
+/// The viewer inside [ImageViewerPage]'s dark scope: its sheets, menus and
+/// tooltips open from a context that already carries the dark theme.
+class _ImageViewerStage extends ConsumerStatefulWidget {
+  const _ImageViewerStage(this.viewer);
+
+  final ImageViewerPage viewer;
+
+  @override
+  ConsumerState<_ImageViewerStage> createState() => _ImageViewerStageState();
+}
+
+class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     with SingleTickerProviderStateMixin {
+  ImageViewerPage get _viewer => widget.viewer;
+
   late PageController _pageController;
   late final AnimationController _zoomController;
   final _transformations = <int, TransformationController>{};
@@ -182,7 +197,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   ModalRoute<dynamic>? _observedRoute;
   Animation<double>? _observedAnimation;
 
-  int get _pageCount => _pagesOf(widget);
+  int get _pageCount => _pagesOf(_viewer);
 
   static int _pagesOf(ImageViewerPage viewer) =>
       viewer.loading && viewer.initialPage >= viewer.urls.length
@@ -199,7 +214,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
     // "1 / 0" and let the placeholder body render (R6: no crash).
     _activePage = _pageCount == 0
         ? 0
-        : widget.initialPage.clamp(0, _pageCount - 1);
+        : _viewer.initialPage.clamp(0, _pageCount - 1);
     _pageController = PageController(initialPage: _activePage);
     _zoomController = AnimationController(vsync: this)
       ..addListener(_applyZoomFrame)
@@ -217,7 +232,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
 
   void _maybePrefetchInitial() {
     if (_initialPrefetched || !mounted || _pageCount == 0) return;
-    if (widget.prefetchUrlForPage == null) return;
+    if (_viewer.prefetchUrlForPage == null) return;
     if (_observedAnimation?.status == AnimationStatus.forward) return;
     _initialPrefetched = true;
     WidgetsBinding.instance.addPostFrameCallback(
@@ -270,17 +285,17 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   }
 
   @override
-  void didUpdateWidget(covariant ImageViewerPage oldWidget) {
+  void didUpdateWidget(covariant _ImageViewerStage oldWidget) {
     super.didUpdateWidget(oldWidget);
     // The pages arrived: the pager was never built, so it opens on the
     // page asked for instead of the one initState clamped to.
-    if (_pagesOf(oldWidget) > 0 || _pageCount == 0) {
-      if (oldWidget.prefetchUrlForPage == null) _maybePrefetchInitial();
+    if (_pagesOf(oldWidget.viewer) > 0 || _pageCount == 0) {
+      if (oldWidget.viewer.prefetchUrlForPage == null) _maybePrefetchInitial();
       return;
     }
     _targetZoomMatrices.clear();
     _transformationFor(_activePage).removeListener(_onTransformed);
-    _activePage = widget.initialPage.clamp(0, _pageCount - 1);
+    _activePage = _viewer.initialPage.clamp(0, _pageCount - 1);
     _transformationFor(_activePage).addListener(_onTransformed);
     _pageController
       ..removeListener(_onPageChanged)
@@ -302,7 +317,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
     _downloadEvents ??= ref.read(downloadManagerProvider).events.listen((
       event,
     ) {
-      if (mounted && event.snapshot.illustId == widget.entity?.id) {
+      if (mounted && event.snapshot.illustId == _viewer.entity?.id) {
         setState(() {});
       }
     });
@@ -340,7 +355,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
         _activePage = page;
         _transformationFor(_activePage).addListener(_onTransformed);
       });
-      widget.onPageChanged?.call(page);
+      _viewer.onPageChanged?.call(page);
       _prefetchNeighbours(page);
     }
   }
@@ -350,7 +365,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   /// requested tier streams in. Best-effort — errors are swallowed by
   /// [PixivImage.preload] itself resolving through the shared provider.
   void _prefetchNeighbours(int page) {
-    final urlFor = widget.prefetchUrlForPage;
+    final urlFor = _viewer.prefetchUrlForPage;
     if (urlFor == null || !mounted) return;
     final container = ProviderScope.containerOf(context, listen: false);
     final neighbours = <int, String>{
@@ -370,7 +385,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
         PixivImage.preload(
           context,
           url,
-          tierKey: widget.tierKeyForPage?.call(neighbour),
+          tierKey: _viewer.tierKeyForPage?.call(neighbour),
           tier: IllustImageTier.medium,
           memCacheWidth: previewWidth,
         ).catchError((_) => ImagePreloadResult.failed),
@@ -396,7 +411,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   /// cannot trigger a chain of full-size decodes; a viewer opened without
   /// an entity has no thumbnails and warms nothing.
   void _prefetchScrubWindow(int page) {
-    final entity = widget.entity;
+    final entity = _viewer.entity;
     if (!mounted || entity == null) return;
     final urls = <int, String>{};
     for (final candidate in [page - 1, page, page + 1]) {
@@ -635,7 +650,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   /// counter's label changing under it trips the semantics flush
   /// (`node.built`).
   Future<void> _openPageSheet() async {
-    final entity = widget.entity;
+    final entity = _viewer.entity;
     TransitionRoute<int>? sheetRoute;
     final page = await showAppAdaptiveDialog<int>(
       context: context,
@@ -650,7 +665,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
             // The square tier when the work is known; a cold deep link only
             // has the viewer URLs, decoded at the cell size.
             thumbnailFor: (page) =>
-                entity?.squareUrlAt(page) ?? widget.urls[page],
+                entity?.squareUrlAt(page) ?? _viewer.urls[page],
             onSelected: (page) => Navigator.of(sheetContext).pop(page),
           ),
         );
@@ -662,11 +677,16 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
     _pageController.jumpToPage(page);
   }
 
-  bool _isWideInfoLayout(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= AppBreakpoints.expanded;
+  /// A turned phone (wide but short) keeps the bottom sheet: a docked
+  /// panel beside the stage would be crushed.
+  bool _isWideInfoLayout(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return size.width >= AppBreakpoints.expanded &&
+        size.height >= AppBreakpoints.compactHeight;
+  }
 
   bool _wideInfoPanelOpen(BuildContext context) =>
-      _infoPanelOpen && widget.entity != null && _isWideInfoLayout(context);
+      _infoPanelOpen && _viewer.entity != null && _isWideInfoLayout(context);
 
   void _openFromInfoPanel(Future<void> Function(BuildContext context) open) {
     final navContext = Navigator.of(context).context;
@@ -677,21 +697,17 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
 
   /// Info sheet — the viewer stays put; meta (title/author/date/id/pages)
   /// plus the same save-all / open-detail actions as the detail page.
-  /// On wide layouts (`>= 840dp`), toggles the docked right panel instead.
+  /// On wide layouts ([_isWideInfoLayout]), toggles the docked panel instead.
   void _showInfo(IllustEntity entity) {
     if (_isWideInfoLayout(context)) {
       setState(() => _infoPanelOpen = !_infoPanelOpen);
       return;
     }
-    final darkParfait = ParfaitThemeData.resolve(
-      brightness: Brightness.dark,
-      platform: ParfaitTheme.of(context).platform,
-    );
     unawaited(
       showAppAdaptiveSideSheet<void>(
         context: context,
         width: 380,
-        backgroundColor: darkParfait.colors.surfaces.pageGrouped,
+        showDragHandle: !useWideOverlay(context),
         builder: (sheetContext) {
           final l10n = context.l10n;
           // Same date treatment as the detail page's InfoBlock: the ISO
@@ -701,33 +717,13 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
           final dateText = createDate == null
               ? null
               : AppFormat.date(context, createDate);
-          return ParfaitThemeScope.dark(
-            context: sheetContext,
-            elevated: true,
-            child: SafeArea(
+          return SafeArea(
+            top: useWideOverlay(sheetContext),
+            child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (!useWideOverlay(sheetContext))
-                    Padding(
-                      padding: const EdgeInsets.only(
-                        top: ParfaitSpacing.md,
-                        bottom: ParfaitSpacing.xs,
-                      ),
-                      child: Center(
-                        child: Container(
-                          width: 32,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: darkParfait.colors.textSecondary.withValues(
-                              alpha: 0.4,
-                            ),
-                            borderRadius: ParfaitShape.pill,
-                          ),
-                        ),
-                      ),
-                    ),
                   ParfaitRow(
                     title: Text(entity.title),
                     subtitle: Text(
@@ -766,7 +762,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   }
 
   void _openContextMenu(TapUpDetails details, IllustPageSaveState? saveState) {
-    final entity = widget.entity;
+    final entity = _viewer.entity;
     final zoomed = _activeZoomed;
     unawaited(
       showDisplayActions(
@@ -819,17 +815,10 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
       (_transformationFor(_activePage).value.getMaxScaleOnAxis()) >
       1.0 + precisionErrorTolerance;
 
-  /// The stage is black whatever the app's theme: under a light one, a
-  /// status view takes the dark theme to stay readable.
-  static Widget _onStage(BuildContext context, Widget child) =>
-      ParfaitTheme.of(context).isDark
-      ? child
-      : ParfaitThemeScope.dark(context: context, child: child);
-
   @override
   Widget build(BuildContext context) {
     String text(String key) => l10nLookup(context.l10n, key);
-    final entity = widget.entity;
+    final entity = _viewer.entity;
     if (entity != null) _ensureDownloadListener();
     // The save action mirrors the detail-page badge semantics through the
     // same controller: in-flight disables the button, done/error keep
@@ -865,7 +854,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
             // downward. Back and the back gesture fade the viewer out.
             slidesOut: () =>
                 _dismissedByDrag &&
-                widget.heroTagForPage?.call(_activePage) == null,
+                _viewer.heroTagForPage?.call(_activePage) == null,
             child: DragToDismiss(
               enabled: !_activeZoomed,
               allowPointer: (event) => event.pointer != _scrubPointer,
@@ -899,10 +888,10 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                                 // outside the stage's taps, its retry answers at
                                 // once instead of after the double-tap timeout.
                                 child: _pageCount == 0
-                                    ? widget.loading
+                                    ? _viewer.loading
                                           ? const FeedLoading()
-                                          : widget.failure != null
-                                          ? _onStage(context, widget.failure!)
+                                          : _viewer.failure != null
+                                          ? _viewer.failure!
                                           : Center(
                                               child: Text(
                                                 text('viewerNoImages'),
@@ -1024,7 +1013,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   Map<ShortcutActivator, VoidCallback> _shortcuts() =>
       buildImageViewerShortcuts(
         context,
-        entity: widget.entity,
+        entity: _viewer.entity,
         activePage: () => _activePage,
         onPageBackward: _pageBackward,
         onPageForward: _pageForward,
@@ -1107,13 +1096,13 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   }
 
   void _saveActivePageIfAny() {
-    final entity = widget.entity;
+    final entity = _viewer.entity;
     if (entity == null || _pageCount == 0) return;
     unawaited(_saveActivePage(entity));
   }
 
   void _showInfoIfAny() {
-    final entity = widget.entity;
+    final entity = _viewer.entity;
     if (entity == null || _pageCount == 0) return;
     _showInfo(entity);
   }
@@ -1161,13 +1150,13 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
   Widget _buildPage(BuildContext context, int page) {
     return Builder(
       builder: (context) {
-        final heroTag = widget.heroTagForPage?.call(page);
+        final heroTag = _viewer.heroTagForPage?.call(page);
         final decodeWidth = _fullDecode.contains(page)
             ? null
             : ImageViewerPage.previewDecodeWidth(context);
         // Every page hands over between its decodes: the preview paints
         // while the whole file decodes, with or without a Hero.
-        final transitionKey = heroTag ?? (#viewerPage, widget.urls[page]);
+        final transitionKey = heroTag ?? (#viewerPage, _viewer.urls[page]);
         // Screen readers get a per-page image node ("第 n 页，共 N 页") —
         // without it the media surface announces nothing (PRD R4 a11y).
         final viewer = Semantics(
@@ -1196,12 +1185,12 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                   // placeholder while the requested tier resolves, so a
                   // large->original hand-off never shows a grey box.
                   child: PixivImage(
-                    url: widget.urls[page],
+                    url: _viewer.urls[page],
                     fit: BoxFit.contain,
                     memCacheWidth: decodeWidth,
                     transitionKey: transitionKey,
-                    tierKey: widget.tierKeyForPage?.call(page),
-                    tier: widget.tier,
+                    tierKey: _viewer.tierKeyForPage?.call(page),
+                    tier: _viewer.tier,
                     // The stage is already black — the default container
                     // tier would flash a grey box under the artwork.
                     placeholderColor: const Color(0x00000000),
@@ -1239,12 +1228,12 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
             // the flash seen when popping back to the detail page.
             popChild: SizedBox.expand(
               child: PixivImage(
-                url: widget.urls[page],
+                url: _viewer.urls[page],
                 fit: BoxFit.contain,
                 memCacheWidth: decodeWidth,
                 transitionKey: heroTag,
-                tierKey: widget.tierKeyForPage?.call(page),
-                tier: widget.tier,
+                tierKey: _viewer.tierKeyForPage?.call(page),
+                tier: _viewer.tier,
                 placeholderColor: const Color(0x00000000),
               ),
             ),
@@ -1312,7 +1301,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
 
   /// Bottom chrome: fit / save / share / info in a floating dark capsule.
   Widget _buildBottomBar(BuildContext context, IllustPageSaveState? saveState) {
-    final entity = widget.entity;
+    final entity = _viewer.entity;
     final l10n = context.l10n;
     final hasPages = _pageCount > 0;
     final theme = ParfaitTheme.of(context);
@@ -1342,7 +1331,7 @@ class _ImageViewerPageState extends ConsumerState<ImageViewerPage>
                 onHoverPageChanged: _onScrubberHoverChanged,
                 pageLabel: (page) =>
                     context.l10n.viewerPageLabel(page + 1, _pageCount),
-                thumbnailUrl: (page) => widget.entity?.squareUrlAt(page),
+                thumbnailUrl: (page) => _viewer.entity?.squareUrlAt(page),
               ),
             ),
           Padding(

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/navigation/keyboard_back.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/prompt_host.dart';
 import 'package:parfait/app/widgets/search_field_button.dart';
 import 'package:parfait/core/settings/preference_keys.dart';
@@ -170,4 +171,29 @@ void main() {
     expect(find.byType(SearchInputPage), findsOneWidget);
     expect(router.state.uri.path, '/recommended/search/input');
   });
+
+  testWidgets(
+    'panel clamps inside safe-area cutouts and IME inset under elevated SurfaceScope',
+    (tester) async {
+      await _pump(tester);
+      await _openDocked(tester);
+      const cutouts = FakeViewPadding(left: 44, top: 24, right: 44, bottom: 20);
+      tester.view.padding = cutouts;
+      tester.view.viewPadding = cutouts;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(tester.takeException(), isNull);
+
+      final rect = tester.getRect(find.byType(DockedSearchPanel));
+      expect(rect.left, greaterThanOrEqualTo(44 + 12));
+      expect(rect.right, lessThanOrEqualTo(1280 - 44 - 12));
+      expect(rect.top, greaterThanOrEqualTo(24 + ParfaitSpacing.xs));
+      expect(rect.bottom, lessThanOrEqualTo(800 - 300 - 12));
+
+      final engineContext = tester.element(find.byType(SearchInputEngine));
+      expect(SurfaceScope.isElevatedOf(engineContext), isTrue);
+      expect(SurfaceScope.levelOf(engineContext), SurfaceLevel.floating);
+    },
+  );
 }

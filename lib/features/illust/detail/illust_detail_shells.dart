@@ -402,23 +402,28 @@ class IllustDetailEmbeddedInspectorShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = ParfaitTheme.colorsOf(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(color: colors.surfaces.inset),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!downloadMode) ...[
-                SelectionContainer.disabled(child: header),
-                ParfaitDivider(color: colors.neutralHairline),
+    // A grouped canvas like the inspector frame: cards inside step up to
+    // `group` instead of sinking into an inset-on-inset blank.
+    return SurfaceScope(
+      canvas: SurfaceCanvas.grouped,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: colors.surfaces.pageGrouped),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!downloadMode) ...[
+                  SelectionContainer.disabled(child: header),
+                  ParfaitDivider(color: colors.neutralHairline),
+                ],
+                Expanded(child: body),
               ],
-              Expanded(child: body),
-            ],
-          ),
-          ?composerLayer,
-        ],
+            ),
+            ?composerLayer,
+          ],
+        ),
       ),
     );
   }
@@ -465,7 +470,7 @@ PreferredSizeWidget buildIllustDetailInspectorAppBar(
   return AppTopBar(
     automaticallyImplyLeading: false,
     titleSpacing: ParfaitSpacing.lg,
-    backgroundColor: ParfaitTheme.colorsOf(context).surfaces.inset,
+    backgroundColor: ParfaitTheme.colorsOf(context).surfaces.pageGrouped,
     title: SelectionContainer.disabled(
       child: Text(
         l10n.illustDetailTitle,

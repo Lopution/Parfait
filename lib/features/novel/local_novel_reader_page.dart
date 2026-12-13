@@ -152,7 +152,8 @@ class _LocalNovelInfoSheet extends StatelessWidget {
     final l10n = context.l10n;
     final desktop = useWideOverlay(context);
     return SafeArea(
-      child: Padding(
+      top: desktop,
+      child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           ParfaitSpacing.xl,
           desktop ? ParfaitSpacing.xl : 0,

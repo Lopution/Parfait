@@ -33,6 +33,15 @@ const _gridMainAxisSpacing = ParfaitSpacing.sm;
 /// line up with the text, the comments and the author's works above.
 const _gridPadding = EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg);
 
+/// A row ending in a text button: its label, not its 8dp padding, ends on
+/// the margin (LAYOUT-15).
+const _actionRowPadding = EdgeInsetsDirectional.fromSTEB(
+  ParfaitSpacing.lg,
+  0,
+  ParfaitSpacing.lg - ParfaitSpacing.sm,
+  ParfaitSpacing.lg,
+);
+
 class RelatedIllustsSlivers extends ConsumerStatefulWidget {
   const RelatedIllustsSlivers({super.key, required this.illustId});
 
@@ -104,12 +113,7 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
           children: [
             DetailSectionHeader(title: context.l10n.relatedWorks),
             Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                ParfaitSpacing.lg,
-                0,
-                ParfaitSpacing.xs,
-                ParfaitSpacing.lg,
-              ),
+              padding: _actionRowPadding,
               child: _errorRow(context, error, controller.refresh),
             ),
           ],
@@ -174,12 +178,7 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
           _LoadMoreFooter(state: state, onLoadMore: onLoadMore)
         else
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              ParfaitSpacing.lg,
-              0,
-              ParfaitSpacing.xs,
-              ParfaitSpacing.lg,
-            ),
+            padding: _actionRowPadding,
             child: state.showLoadMoreError
                 ? _errorRow(context, state.loadMoreError, onLoadMore)
                 : Row(

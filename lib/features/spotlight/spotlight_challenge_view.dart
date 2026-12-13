@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_states.dart';
-import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/web_navigation_guard.dart';
 import '../../core/platform/android_intent_channel.dart';
 import '../../core/platform/dev_webview_environment.dart';
@@ -287,11 +286,11 @@ class _SpotlightChallengeViewState
         ColoredBox(
           color: ParfaitTheme.of(context).colors.surfaces.group,
           child: Padding(
-            // The last label, not its padding, ends on the margin.
+            // The last label, not its 8dp quiet padding, ends on the margin.
             padding: const EdgeInsetsDirectional.fromSTEB(
               ParfaitSpacing.lg,
               ParfaitSpacing.sm,
-              ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
+              ParfaitSpacing.sm,
               ParfaitSpacing.sm,
             ),
             child: LayoutBuilder(

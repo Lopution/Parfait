@@ -369,7 +369,7 @@ class _DetailImagePagerState extends State<DetailImagePager>
     required VoidCallback onPressed,
   }) {
     final icon = isNext ? UiIcons.chevronRight : UiIcons.chevronLeft;
-    final isDark = ParfaitTheme.of(context).isDark;
+    final colors = ParfaitTheme.colorsOf(context);
     return PositionedDirectional(
       start: isNext ? null : ParfaitSpacing.sm,
       end: isNext ? ParfaitSpacing.sm : null,
@@ -380,9 +380,11 @@ class _DetailImagePagerState extends State<DetailImagePager>
           opacity: _hovered ? 1.0 : 0.0,
           duration: MotionTokens.resolve(context, MotionTokens.stateFade),
           curve: MotionTokens.stateFadeCurve,
+          // Unboxed white glyph with a dark drop halo so the chevron reads on
+          // white and black artwork without occluding it with a disc.
           child: ArtworkControls(
-            glyph: isDark ? const Color(0xFFFFFFFF) : null,
-            halo: isDark ? const Color(0xCC000000) : null,
+            glyph: colors.onImageControl,
+            halo: const Color(0xFF000000),
             child: ParfaitButton.iconCircle(
               key: Key(isNext ? 'detail-pager-next' : 'detail-pager-prev'),
               tooltip: tooltip,
@@ -409,6 +411,10 @@ class _DetailFilmstrip extends StatelessWidget {
 
   static const double _thumbExtent = 36;
 
+  /// A thumb with its padding and active outline, inside the strip's inset.
+  static const double _stripHeight =
+      _thumbExtent + ParfaitSpacing.xxs * 2 + ParfaitSpacing.xs * 2 + 3;
+
   final IllustEntity entity;
   final int count;
   final int currentPage;
@@ -431,7 +437,7 @@ class _DetailFilmstrip extends StatelessWidget {
         : colors.surfaces.group.withValues(alpha: 0.92);
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: _thumbExtent + 12),
+        constraints: const BoxConstraints(maxHeight: _stripHeight),
         child: ParfaitSurface(
           key: const Key('detail-stage-filmstrip'),
           color: stripBg,
@@ -447,11 +453,7 @@ class _DetailFilmstrip extends StatelessWidget {
                           3) +
                   math.max(0, count - 1) * ParfaitSpacing.xs +
                   ParfaitSpacing.xs * 2,
-              maxHeight:
-                  _DetailFilmstrip._thumbExtent +
-                  ParfaitSpacing.xxs * 2 +
-                  ParfaitSpacing.xs * 2 +
-                  3,
+              maxHeight: _DetailFilmstrip._stripHeight,
             ),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
@@ -512,14 +514,12 @@ class _FilmstripThumb extends StatelessWidget {
                 child: SizedBox.square(
                   dimension: _DetailFilmstrip._thumbExtent,
                   child: DecoratedBox(
+                    // A neutral dark veil on the other pages: a foreground
+                    // paint, no per-thumb opacity layer.
                     position: DecorationPosition.foreground,
                     decoration: active
                         ? const BoxDecoration()
-                        : BoxDecoration(
-                            color: colors.surfaces.floating.withValues(
-                              alpha: 0.35,
-                            ),
-                          ),
+                        : const BoxDecoration(color: Color(0x59000000)),
                     child: PixivImage.avatar(
                       url,
                       size: _DetailFilmstrip._thumbExtent,

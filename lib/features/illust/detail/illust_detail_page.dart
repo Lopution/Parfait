@@ -84,8 +84,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
     with TickerProviderStateMixin {
   final IllustDetailScrollController _scroll = IllustDetailScrollController();
 
-  /// Page indexes selected in the explicit download-selection mode;
-  /// `null` means the mode is off.
+  /// Pages picked in download-selection mode; `null` when the mode is off.
   Set<int>? _selectedPages;
 
   /// The floating action bar's presence (1 shown).
@@ -754,14 +753,17 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
             );
     }
 
-    final page = FadeTransition(
-      key: const ValueKey('detail-layout-fade'),
-      opacity: _layoutFadeOpacity,
-      child: layoutBody,
-    );
     return IllustDetailHistoryScope(
       entity: entity,
-      child: DetailKeyboardShortcuts(entity: entity, child: page),
+      child: DetailKeyboardShortcuts(
+        entity: entity,
+        activePage: () => _scroll.imageIndex,
+        child: FadeTransition(
+          key: const ValueKey('detail-layout-fade'),
+          opacity: _layoutFadeOpacity,
+          child: layoutBody,
+        ),
+      ),
     );
   }
 
