@@ -19,6 +19,7 @@ import 'helpers/image_network.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/parfait_finders.dart';
 import 'helpers/prompt_host.dart';
+import 'helpers/view_size.dart';
 import 'helpers/waits.dart';
 
 double _scale(WidgetTester tester) => tester
@@ -153,6 +154,33 @@ void main() {
         find.byKey(const ValueKey('viewer-page-1')).hitTestable(),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a light app keeps the viewer and its info dark; a turned '
+        'phone gets the handled sheet, a tablet the side sheet', (
+      tester,
+    ) async {
+      bool dark(Finder finder) =>
+          ParfaitTheme.of(tester.element(finder)).isDark;
+      Future<void> openInfo(Size size) async {
+        setViewSize(tester, size);
+        await pumpWorldViewer(tester);
+        await tester.tap(find.byIcon(AppIcons.info));
+        await tester.pumpAndSettle();
+      }
+
+      await openInfo(const Size(844, 390));
+      expect(dark(find.byType(PageView)), isTrue);
+      expect(find.byKey(const Key('viewer-info-panel')), findsNothing);
+      expect(
+        tester.widget<ParfaitSheet>(find.byType(ParfaitSheet)).showDragHandle,
+        isTrue,
+      );
+      expect(dark(find.byIcon(AppIcons.externalLink)), isTrue);
+
+      await openInfo(const Size(700, 1000));
+      expect(find.byType(ParfaitSheet), findsNothing);
+      expect(dark(find.byIcon(AppIcons.externalLink)), isTrue);
     });
 
     testWidgets('the save action submits the active page', (tester) async {

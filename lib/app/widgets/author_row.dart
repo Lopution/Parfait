@@ -19,6 +19,7 @@ class AuthorRow extends StatelessWidget {
     required this.userId,
     required this.name,
     this.avatarUrl,
+    this.onTap,
   });
 
   /// Minimum height of the tap target (Material's 48dp touch target).
@@ -31,9 +32,12 @@ class AuthorRow extends StatelessWidget {
   final String name;
   final String? avatarUrl;
 
+  /// Replaces opening the profile, for a host that must leave first.
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
-    void open() => openUser(context, userId);
+    final open = onTap ?? () => openUser(context, userId);
     return Semantics(
       container: true,
       button: true,

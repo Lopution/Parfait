@@ -127,7 +127,7 @@ class _DetailActionBarState extends State<DetailActionBar> {
               child: ParfaitDivider.vertical(
                 width: ParfaitSpacing.sm,
                 thickness: 1,
-                color: colors.divider,
+                color: colors.neutralHairline,
               ),
             ),
             BookmarkSwitchButton(

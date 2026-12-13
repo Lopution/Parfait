@@ -192,6 +192,7 @@ class _CollapsePill extends StatelessWidget {
       key: const Key('illust-collapse-pages-floating'),
       onTap: onPressed,
       borderRadius: ParfaitShape.pill,
+      minHitSize: const Size.square(ParfaitSpacing.touchMin),
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: colors.imageControl,

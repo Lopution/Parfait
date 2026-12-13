@@ -27,11 +27,15 @@ class DetailSectionHeader extends StatelessWidget {
     final actionLabel = this.actionLabel;
     return Padding(
       // The action's label or glyph, not its target, ends on the margin
-      // (LAYOUT-15): a text button and an icon button both pad 12dp.
-      padding: const EdgeInsetsDirectional.fromSTEB(
+      // (LAYOUT-15): the compact text button pads its label 6dp, an icon
+      // button its glyph 12dp.
+      padding: EdgeInsetsDirectional.fromSTEB(
         ParfaitSpacing.lg,
         ParfaitSpacing.lg,
-        ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
+        ParfaitSpacing.lg -
+            (actionLabel != null
+                ? ParfaitSpacing.xs + ParfaitSpacing.xxs
+                : EdgeIconButtons.glyphInset),
         ParfaitSpacing.xs,
       ),
       child: ConstrainedBox(

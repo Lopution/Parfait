@@ -399,9 +399,9 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                 child: ImageLoadProgressOverlay(progress: _progress),
               ),
             if (downloadMode && !isPagePlaceholder)
-              Positioned(
+              PositionedDirectional(
                 top: 20 + widget.overlayTopInset,
-                right: 20,
+                end: 20,
                 child: _DownloadBadge(
                   state: state,
                   selected: widget.selected,
@@ -420,9 +420,9 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                           ParfaitTheme.of(context).platform,
                         )) ==
                     InputModality.pointer)
-              Positioned(
+              PositionedDirectional(
                 bottom: 16,
-                right: 16,
+                end: 16,
                 child: _HoverQuickActionsBadge(
                   state: state,
                   onSave: _quickSavePage,
@@ -990,7 +990,8 @@ class _DownloadBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = ParfaitTheme.colorsOf(context);
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final child = switch ((state, selected)) {
       (IllustPageSaveState.downloading, _) => const ParfaitSpinner(size: 30),
       (_, true) => Icon(
@@ -1021,9 +1022,12 @@ class _DownloadBadge extends StatelessWidget {
           label: label,
           child: Container(
             padding: const EdgeInsets.all(ParfaitSpacing.sm),
-            decoration: BoxDecoration(
+            decoration: ShapeDecoration(
               color: colors.surfaces.pageGallery,
-              borderRadius: ParfaitShape.pill,
+              shape: ParfaitShape.superellipse(ParfaitShape.pill),
+              shadows: parfait.isDark
+                  ? ParfaitElevation.floatingDark
+                  : ParfaitElevation.groupLight,
             ),
             child: StateIconSwitcher(
               value: child is Icon ? child.icon! : state,

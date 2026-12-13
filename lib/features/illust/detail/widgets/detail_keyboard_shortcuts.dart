@@ -18,16 +18,21 @@ import '../../illust_actions.dart';
 /// - `B`: toggle bookmark
 /// - `Shift+B`: open bookmark create/edit sheet
 /// - `Ctrl/Cmd+S`: download all pages
-/// - `Ctrl/Cmd+C`: copy page 1 original image (desktop clipboard, skipped while
-///   a text field or `SelectableRegion` owns focus so text copying works)
+/// - `Ctrl/Cmd+C`: copy the active page's original image (desktop clipboard,
+///   skipped while a text field or `SelectableRegion` owns focus so text
+///   copying works)
 class DetailKeyboardShortcuts extends ConsumerStatefulWidget {
   const DetailKeyboardShortcuts({
     super.key,
     required this.entity,
+    required this.activePage,
     required this.child,
   });
 
   final IllustEntity entity;
+
+  /// The page the reader is on, read when the copy shortcut fires.
+  final ValueGetter<int> activePage;
   final Widget child;
 
   @override
@@ -102,7 +107,7 @@ class _DetailKeyboardShortcutsState
             context,
             ProviderScope.containerOf(context),
             widget.entity,
-            pageIndex: 0,
+            pageIndex: widget.activePage(),
           ),
         );
         return true;

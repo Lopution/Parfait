@@ -230,9 +230,20 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
                   borderRadius: ParfaitShape.dialog,
                   boxShadow: ParfaitElevation.dialogFor(theme.brightness),
                 ),
-                child: ClipRSuperellipse(
-                  borderRadius: ParfaitShape.dialog,
-                  child: framedChild,
+                // The hairline paints over the clipped card in a separate
+                // foreground pass; the shadow keeps its BoxDecoration path.
+                child: DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: ShapeDecoration(
+                    shape: ParfaitShape.superellipse(
+                      ParfaitShape.dialog,
+                      side: BorderSide(color: theme.colors.neutralHairline),
+                    ),
+                  ),
+                  child: ClipRSuperellipse(
+                    borderRadius: ParfaitShape.dialog,
+                    child: framedChild,
+                  ),
                 ),
               ),
             ),

@@ -7,6 +7,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 import 'package:parfait/app/motion/hero_transition.dart';
 import 'package:parfait/app/person_avatar.dart';
 import 'package:parfait/app/pixiv_image.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/caption_rich_text.dart';
 import 'package:parfait/app/widgets/inline_translation.dart';
 import 'package:parfait/app/widgets/tag_chips.dart';
@@ -14,6 +15,7 @@ import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/platform/android_intent_channel.dart';
 import 'package:parfait/features/illust/detail/illust_detail_page.dart';
 import 'package:parfait/features/illust/detail/illust_detail_pager_page.dart';
+import 'package:parfait/features/illust/detail/illust_detail_scroll.dart';
 import 'package:parfait/features/illust/detail/widgets/detail_page_counter.dart';
 import 'package:parfait/features/illust/detail/widgets/illust_detail_skeleton.dart';
 import 'package:parfait/features/illust/detail/widgets/info_block.dart';
@@ -28,6 +30,7 @@ import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/recording_haptics.dart';
 import 'helpers/recording_outbound_url_opener.dart';
+import 'helpers/view_size.dart';
 
 Future<void> _scrollTo(WidgetTester tester, Finder target) => tester
     .scrollUntilVisible(target, 300, scrollable: find.byType(Scrollable).first);
@@ -425,5 +428,56 @@ void main() {
         expect(find.text('完成'), findsNothing);
       },
     );
+  });
+
+  group('embedded inspector and two-pane continuity', () {
+    testWidgets(
+      'the inspector lifts its comment entry off the grouped canvas',
+      (tester) async {
+        final (container, _, _) = await makeWorld();
+        setViewSize(tester, const Size(420, 900));
+        container.read(illustStoreProvider).mergeAll([
+          parseIllust(illustJson(42, pageCount: 2, withMetaPages: true)),
+        ]);
+        await tester.pumpWidget(
+          localizedApp(
+            container: container,
+            builder: promptHostBuilder,
+            home: const IllustDetailPage(illustId: 42, embeddedInspector: true),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final entry = find.byKey(const Key('illust-comment-entry'));
+        await _scrollTo(tester, entry);
+        final surfaces = ParfaitTheme.colorsOf(tester.element(entry)).surfaces;
+        expect(tester.widget<ParfaitSurface>(entry).color, surfaces.group);
+        expect(surfaces.group, isNot(surfaces.pageGrouped));
+      },
+    );
+
+    testWidgets('the narrow info offset outlives the anchor scrolling out', (
+      tester,
+    ) async {
+      final scroll = IllustDetailScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: ListView.builder(
+            controller: scroll.narrowScroll,
+            itemExtent: 100,
+            itemCount: 100,
+            itemBuilder: (_, i) =>
+                SizedBox(key: i == 5 ? scroll.infoAnchorKey : null),
+          ),
+        ),
+      );
+      scroll.narrowScroll.jumpTo(100);
+      await tester.pump();
+      expect(scroll.narrowInfoStartOffset, 500);
+      scroll.narrowScroll.jumpTo(5000);
+      await tester.pump();
+      expect(scroll.captureNarrowMetaOffset(0), 4500);
+    });
   });
 }

@@ -361,8 +361,8 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                       // Always-visible GIF export entry backed by the app-level
                       // controller: works on demand before playback starts and
                       // exposes live progress + cancel across detail re-entries.
-                      Positioned(
-                        right: 7,
+                      PositionedDirectional(
+                        end: 7,
                         bottom: 7,
                         child: UgoiraExportButton(
                           exportState: exportState,

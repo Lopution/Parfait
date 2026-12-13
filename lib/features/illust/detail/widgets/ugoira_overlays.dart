@@ -62,12 +62,12 @@ class UgoiraErrorOverlay extends StatelessWidget {
                     if (failure.categorized)
                       Text(
                         errorCategoryText(context, categorizeError(error)),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: ParfaitTheme.colorsOf(
-                            context,
-                          ).onImageControl.withAlpha(204),
-                        ),
+                        style: ParfaitTheme.of(context).typography.bodySmall
+                            .copyWith(
+                              color: ParfaitTheme.colorsOf(
+                                context,
+                              ).onImageControl.withAlpha(204),
+                            ),
                       ),
                     FailureReport(action: failure.message, error: error),
                   ],
@@ -105,14 +105,15 @@ class UgoiraExportButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final phase = exportState?.phase;
+    // Over the artwork: the translucent dark image-control pill.
+    final colors = ParfaitTheme.colorsOf(context);
     if (exportState?.isActive == true) {
       final progress = exportState!.progress;
       final tooltip = phase == UgoiraExportPhase.preparing
           ? l10n.ugoiraPreparingExport
           : l10n.ugoiraExporting(((progress ?? 0) * 100).round());
-      final colors = ParfaitTheme.colorsOf(context);
       return ParfaitSurface(
-        color: colors.surfaces.pageGallery,
+        color: colors.imageControl,
         borderRadius: ParfaitShape.pill,
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -136,17 +137,17 @@ class UgoiraExportButton extends StatelessWidget {
               onPressed: onCancel,
               icon: UiIcons.close,
               iconSize: 18,
+              foregroundColor: colors.onImageControl,
             ),
           ],
         ),
       );
     }
 
-    final colors = ParfaitTheme.colorsOf(context);
     final failed = phase == UgoiraExportPhase.failed;
     final succeeded = phase == UgoiraExportPhase.succeeded;
     return ParfaitSurface(
-      color: colors.surfaces.pageGallery,
+      color: colors.imageControl,
       borderRadius: ParfaitShape.pill,
       child: ParfaitButton.iconCircle(
         tooltip: failed ? l10n.retry : l10n.ugoiraSaveGif,
@@ -156,7 +157,7 @@ class UgoiraExportButton extends StatelessWidget {
             : (succeeded ? AppIcons.downloadDone : AppIcons.download),
         foregroundColor: failed
             ? colors.danger
-            : (succeeded ? colors.accentGraphic : colors.textPrimary),
+            : (succeeded ? colors.accentGraphic : colors.onImageControl),
       ),
     );
   }

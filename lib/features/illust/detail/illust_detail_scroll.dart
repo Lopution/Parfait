@@ -140,7 +140,8 @@ class IllustDetailScrollController {
   IllustDetailScrollController() {
     narrowScroll
       ..addListener(updateImmersion)
-      ..addListener(schedulePagesToggleCheck);
+      ..addListener(schedulePagesToggleCheck)
+      ..addListener(_scheduleNarrowInfoOffset);
     metaScroll.addListener(_onMetaScrollChanged);
   }
 
@@ -172,6 +173,7 @@ class IllustDetailScrollController {
   bool _disposed = false;
   bool _pagesToggleCheckScheduled = false;
   bool _metricsSyncScheduled = false;
+  bool _infoOffsetScheduled = false;
   bool _revealScheduled = false;
   bool _revealingNarrow = false;
 
@@ -310,6 +312,19 @@ class IllustDetailScrollController {
     }
     topVisiblePage.value = top;
     if (top != null && !_revealingNarrow) imageIndex = top;
+  }
+
+  /// Records the info anchor's offset once each scrolled frame is laid out
+  /// (a listener measuring at once would see the previous frame's layout),
+  /// so a resize into two panes after the anchor scrolled out of the lazy
+  /// list still knows where it was.
+  void _scheduleNarrowInfoOffset() {
+    if (_infoOffsetScheduled || _disposed) return;
+    _infoOffsetScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _infoOffsetScheduled = false;
+      if (!_disposed) updateNarrowInfoStartOffset();
+    });
   }
 
   void updateNarrowInfoStartOffset([double? topChromeOverride]) {
