@@ -7,6 +7,7 @@ import 'package:parfait/core/errors/error_category.dart';
 import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart';
 import 'package:parfait/core/network/compat/network_policy.dart';
+import 'package:parfait/core/network/compat/pixiv_network_factory.dart';
 import 'package:parfait/core/network/local_network_address.dart';
 import 'package:parfait/core/platform/local_network.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
@@ -140,19 +141,18 @@ void main() {
     final policy = NetworkAccessPolicy(
       registry: PixivDestinationRegistry(extraImageHosts: {'nas.home.example'}),
       localNetworkBlockedHosts: blocked.read(),
-      clientFactory: (_, _, _) => throw StateError('connected'),
+      transportOverride: PolicyTransportOverride.delegate((_, _) {
+        connected = true;
+        throw StateError('connected');
+      }),
     );
     addTearDown(policy.dispose);
+    final client = PixivPolicyHttpClient(
+      policy: policy,
+      purpose: PixivDestinationPurpose.image,
+    );
     await expectLater(
-      policy.runLadder<void>(
-        destination: policy.registry.require(
-          Uri.parse('https://nas.home.example/img/1.jpg'),
-          PixivDestinationPurpose.image,
-        ),
-        cancelSignal: null,
-        canReplay: true,
-        attempt: (_, _) => connected = true,
-      ),
+      client.get(Uri.parse('https://nas.home.example/img/1.jpg')),
       throwsA(isA<LocalNetworkBlocked>()),
     );
     expect(connected, isFalse);

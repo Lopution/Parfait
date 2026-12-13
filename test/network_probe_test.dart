@@ -318,6 +318,33 @@ void main() {
     expect(ech.ok, isFalse);
     expect(ech.detail, contains('unexpected type'));
   });
+
+  test(
+    'HttpProbeResponse surfaces IP, DNS source, ECH, and latency in step details',
+    () async {
+      final report = await _sniResetProbe(
+        echConfigLookup: () async => EchConfigResult(
+          echConfig: Uint8List.fromList([1, 2, 3]),
+          ttl: const Duration(seconds: 30),
+          frontAddresses: [InternetAddress('104.18.10.118')],
+        ),
+        echRequest: (uri, address, config) async => const HttpProbeResponse(
+          200,
+          elapsedMs: 42,
+          resolvedIp: '104.18.10.118',
+          dnsSource: DnsSource.doh,
+          echUsed: true,
+        ),
+      );
+      final ech = report.steps.firstWhere((s) => s.name == 'ech');
+      expect(ech.ok, isTrue);
+      expect(ech.detail, contains('HTTP 200'));
+      expect(ech.detail, contains('ip=104.18.10.118'));
+      expect(ech.detail, contains('dns=doh'));
+      expect(ech.detail, contains('ech=true'));
+      expect(ech.detail, contains('42ms'));
+    },
+  );
 }
 
 /// A probe whose real-SNI handshake is reset, so the ECH and empty-SNI layers

@@ -51,15 +51,15 @@ abstract class DownloadTransport {
   });
 }
 
-/// Optional for transports that route pixiv's images: every range of one
-/// transfer opened with the same [ImageRoutePin] takes the route its first
-/// range took. Fakes do not need to implement it.
-abstract interface class RoutedDownloadTransport {
-  Future<DownloadResponse> openOn(
+/// Optional for transports that own native range-continued streaming
+/// ([PolicyDownloadTransport] backed by Rust `execute_continued_fetch`).
+/// Fakes do not need to implement it.
+abstract interface class ResumableDownloadTransport {
+  Future<DownloadResponse> openContinued(
     Uri url, {
     required Map<String, String> headers,
+    required int resumeOffset,
     required DownloadCancelToken cancelToken,
-    required ImageRoutePin pin,
   });
 }
 

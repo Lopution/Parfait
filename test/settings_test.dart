@@ -45,18 +45,21 @@ import 'helpers/image_network.dart';
 import 'helpers/restricted_compat_support.dart' show FakeResolver;
 import 'helpers/settings_world.dart';
 import 'helpers/prompt_host.dart';
+
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:go_router/go_router.dart';
 import 'package:parfait/core/network/data_worker.dart';
 import 'package:parfait/app/app.dart';
+
 import 'helpers/localized_app.dart';
 import 'helpers/platform_channels.dart';
 import 'helpers/view_size.dart';
 import 'helpers/pixiv_router.dart';
 import 'helpers/test_preferences.dart';
 import 'helpers/waits.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 
 class _TransferClipboard implements TransferClipboard {
@@ -631,7 +634,7 @@ void main() {
           extraImageHosts: {'proxy.example.com'},
         ),
         resolver: FakeResolver([InternetAddress('93.184.216.34')]),
-        clientFactory: (route, canonicalHost, _) => backend,
+        transportOverride: PolicyTransportOverride.client(backend),
       );
       await _pumpNetworkSettings(
         tester,
@@ -687,8 +690,9 @@ void main() {
             pixivNetworkFactoryProvider.overrideWithValue(
               PixivNetworkFactory(
                 NetworkAccessPolicy(
-                  clientFactory: (_, _, _) =>
-                      MockClient((_) async => http.Response('{}', 200)),
+                  transportOverride: PolicyTransportOverride.client(
+                    MockClient((_) async => http.Response('{}', 200)),
+                  ),
                 ),
               ),
             ),

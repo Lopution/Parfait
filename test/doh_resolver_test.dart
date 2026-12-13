@@ -370,7 +370,6 @@ void main() {
       final server = _FakeDohServer(address: '1.1.1.1');
       final policy = NetworkAccessPolicy(
         dohEndpoints: ['https://1.1.1.1/dns-query'],
-        clientFactory: (route, canonicalHost, _) => _RouteAwareClient(route),
       );
       // Inject a scripted doh client via a custom resolver instead: the
       // policy itself uses its own DohResolver; to observe the resolver we
@@ -699,7 +698,7 @@ void main() {
           PixivDestinationPurpose.image,
         );
         await expectLater(
-          policy.executeNativeRequest(
+          policy.executeRequest(
             destination: dest,
             request: http.Request('GET', dest.uri),
             cancelSignal: null,
@@ -736,7 +735,7 @@ void main() {
 
         await policy.dispose();
         await expectLater(
-          policy.executeNativeRequest(
+          policy.executeRequest(
             destination: dest,
             request: http.Request('GET', dest.uri),
             cancelSignal: null,
@@ -771,17 +770,6 @@ class _TestCancelSignal implements NetworkCancelSignal {
 
   @override
   Future<void> get whenCancel => _completer.future;
-}
-
-class _RouteAwareClient extends http.BaseClient {
-  _RouteAwareClient(this.route);
-
-  final NetworkRoute route;
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    throw StateError('unexpected real send in policy test');
-  }
 }
 
 class _HugeClient extends http.BaseClient {

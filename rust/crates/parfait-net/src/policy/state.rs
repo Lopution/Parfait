@@ -450,7 +450,7 @@ pub fn transport_config_for(
     })
 }
 
-/// Structured, secret-free policy error taxonomy (`NET-02`, `NET-06`, `NET-13`, `NET-17`).
+/// Structured, secret-free policy error taxonomy (`NET-02`, `NET-06`, `NET-13`, `NET-15`, `NET-17`).
 #[derive(Clone, PartialEq, Eq)]
 pub enum PolicyError {
     Disposed,
@@ -461,6 +461,7 @@ pub enum PolicyError {
     NoImageFront,
     Redirect(u16),
     InvalidRoute(String),
+    ContinuedFetchMismatch(String),
     Transport(NetworkFailureKind, String),
 }
 
@@ -477,6 +478,9 @@ impl fmt::Debug for PolicyError {
             Self::NoImageFront => f.write_str("NoImageFront"),
             Self::Redirect(code) => f.debug_tuple("Redirect").field(code).finish(),
             Self::InvalidRoute(msg) => f.debug_tuple("InvalidRoute").field(msg).finish(),
+            Self::ContinuedFetchMismatch(msg) => {
+                f.debug_tuple("ContinuedFetchMismatch").field(msg).finish()
+            }
             Self::Transport(kind, msg) => {
                 f.debug_tuple("Transport").field(kind).field(msg).finish()
             }
@@ -495,6 +499,7 @@ impl fmt::Display for PolicyError {
             Self::NoImageFront => f.write_str("NoImageFront"),
             Self::Redirect(code) => write!(f, "NetworkRedirectException(HTTP {code})"),
             Self::InvalidRoute(msg) => f.write_str(msg),
+            Self::ContinuedFetchMismatch(msg) => write!(f, "ContinuedFetchMismatch: {msg}"),
             Self::Transport(kind, msg) => write!(f, "NetworkFailure({kind:?}): {msg}"),
         }
     }
@@ -513,7 +518,8 @@ impl PolicyError {
             | Self::DestinationNotAllowed(_)
             | Self::NoOtherImageRoute
             | Self::NoImageFront
-            | Self::InvalidRoute(_) => NetworkFailureKind::Unknown,
+            | Self::InvalidRoute(_)
+            | Self::ContinuedFetchMismatch(_) => NetworkFailureKind::Unknown,
         }
     }
 }
@@ -1310,7 +1316,7 @@ impl PolicyState {
         }
     }
 
-    fn is_allowed_origin_ip(&self, ip: IpAddr) -> bool {
+    pub(crate) fn is_allowed_origin_ip(&self, ip: IpAddr) -> bool {
         #[cfg(feature = "test-roots")]
         if self.test_tls_port_override.is_some() && ip.is_loopback() {
             return true;

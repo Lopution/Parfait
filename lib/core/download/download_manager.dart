@@ -78,7 +78,7 @@ class DownloadManager {
   Future<File?> Function(Uri url)? get cacheLookup => _rt.cacheLookup;
 
   /// Whether a download whose body stops continues from the received byte
-  /// on a new connection (`ContinuedFetch`).
+  /// on a new connection inside Rust `execute_continued_fetch`.
   bool get continueStalls => _rt.continueStalls;
   DownloadTargetExecutor? get customExecutor => _rt.customExecutor;
   Duration get progressThrottle => _rt.progressThrottle;

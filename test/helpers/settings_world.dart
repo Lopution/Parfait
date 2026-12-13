@@ -126,5 +126,5 @@ class RecordingClient extends http.BaseClient {
 NetworkAccessPolicy stubNetworkPolicy() => NetworkAccessPolicy(
   registry: PixivDestinationRegistry(),
   resolver: FakeResolver([InternetAddress('93.184.216.34')]),
-  clientFactory: (route, canonicalHost, _) => RecordingClient(),
+  transportOverride: PolicyTransportOverride.client(RecordingClient()),
 );

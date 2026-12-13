@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'helpers/download_world.dart'
     show FakeTransport, ScriptedResponse, okResponse, recoveryRecord;
 import 'helpers/waits.dart';
+
 import 'package:parfait/core/download/download_destination.dart';
 import 'package:parfait/core/download/download_manager.dart';
 import 'package:parfait/core/download/download_request.dart';
@@ -33,11 +34,11 @@ const _mib = 1 << 20;
 Uint8List _bytes(int size) =>
     Uint8List.fromList([for (var i = 0; i < size; i++) i * 31 % 251]);
 
-/// A CDN serving [data] from memory: a `Range` request gets a 206 with
-/// `Content-Range`, anything else (or every request when [honorRange] is
-/// false) the whole file. Body chunks from [holdFrom] on wait for
-/// [release].
-class _RangeTransport implements DownloadTransport, RoutedDownloadTransport {
+/// A CDN serving [data] from memory: `openContinued` serves a 206 from
+/// `resumeOffset` (or throws [ContinuedFetchMismatch] when total/offset is
+/// invalid, matching Rust `execute_continued_fetch_from`), or 200 when
+/// [honorRange] is false. Body chunks from [holdFrom] on wait for [release].
+class _RangeTransport implements DownloadTransport, ResumableDownloadTransport {
   _RangeTransport(
     this.data, {
     this.honorRange = true,
@@ -46,29 +47,23 @@ class _RangeTransport implements DownloadTransport, RoutedDownloadTransport {
     this.failOnceAt,
   });
 
-  static final _rangePattern = RegExp(r'^bytes=(\d+)-(\d*)$');
-
   final Uint8List data;
   final bool honorRange;
 
-  /// False answers `Content-Range: bytes a-b/*`.
+  /// False simulates `Content-Range: bytes a-b/*` (rejected by Rust).
   final bool reportTotal;
 
-  /// Misreports the served range's start by this many bytes.
+  /// Non-zero simulates a mismatched range start (rejected by Rust).
   final int shiftStart;
 
   /// The first body to reach this byte fails there, as a reset connection.
   int? failOnceAt;
   final opens = <Map<String, String>>[];
-
-  /// The route pin of each [openOn].
-  final pins = <ImageRoutePin>[];
+  final resumeOffsets = <int>[];
   int? holdFrom;
   var _hold = Completer<void>();
   var live = 0;
   var peakLive = 0;
-
-  List<String> get ranges => [for (final headers in opens) ?headers['Range']];
 
   void release() {
     holdFrom = null;
@@ -77,14 +72,28 @@ class _RangeTransport implements DownloadTransport, RoutedDownloadTransport {
   }
 
   @override
-  Future<DownloadResponse> openOn(
+  Future<DownloadResponse> openContinued(
     Uri url, {
     required Map<String, String> headers,
+    required int resumeOffset,
     required DownloadCancelToken cancelToken,
-    required ImageRoutePin pin,
-  }) {
-    pins.add(pin);
-    return open(url, headers: headers, cancelToken: cancelToken);
+  }) async {
+    opens.add(Map.of(headers));
+    resumeOffsets.add(resumeOffset);
+    if (!honorRange) {
+      return _Served(this, 200, 0, data.length, const {}, cancelToken);
+    }
+    if (!reportTotal || shiftStart != 0) {
+      throw ContinuedFetchMismatch(
+        'asked bytes=$resumeOffset-, got bytes '
+        '${resumeOffset + shiftStart}-${data.length - 1}/'
+        '${reportTotal ? data.length : '*'}',
+      );
+    }
+    return _Served(this, 206, resumeOffset, data.length, {
+      'content-range': 'bytes $resumeOffset-${data.length - 1}/${data.length}',
+      'etag': '"v1"',
+    }, cancelToken);
   }
 
   @override
@@ -92,23 +101,12 @@ class _RangeTransport implements DownloadTransport, RoutedDownloadTransport {
     Uri url, {
     required Map<String, String> headers,
     required DownloadCancelToken cancelToken,
-  }) async {
-    opens.add(Map.of(headers));
-    final match = _rangePattern.firstMatch(headers['Range'] ?? '');
-    if (!honorRange || match == null) {
-      return _Served(this, 200, 0, data.length, const {}, cancelToken);
-    }
-    final start = int.parse(match.group(1)!);
-    final last = math.min(
-      int.tryParse(match.group(2)!) ?? data.length - 1,
-      data.length - 1,
-    );
-    final total = reportTotal ? '${data.length}' : '*';
-    return _Served(this, 206, start, last + 1, {
-      'content-range': 'bytes ${start + shiftStart}-$last/$total',
-      'etag': '"v1"',
-    }, cancelToken);
-  }
+  }) => openContinued(
+    url,
+    headers: headers,
+    resumeOffset: 0,
+    cancelToken: cancelToken,
+  );
 }
 
 class _Served implements DownloadResponse, DownloadResponseMetadata {
@@ -732,31 +730,35 @@ void main() {
       final done = manager.taskById(task.id)!;
       expect(done.totalBytes, transport.data.length);
       expect(done.receivedBytes, transport.data.length);
-      expect(transport.ranges, ['bytes=0-']);
+      expect(transport.resumeOffsets, [0]);
       expect(transport.peakLive, 1);
-      expect(transport.pins.single.resuming, isFalse);
       // Progress follows the bytes written and never goes back.
       expect(shown, orderedEquals([...shown]..sort()));
       expect(shown.last, greaterThan(4 * _mib));
       expect(transport.live, 0);
     });
 
-    test('a dropped connection continues from the received byte, on the '
-        'same route', () async {
+    test('a dropped continued stream preserves its anchor and retries from the '
+        'stored offset', () async {
       final transport = _RangeTransport(
         _bytes(3 * _mib),
         failOnceAt: _mib + 256 * 1024,
       );
       final manager = managerFor(transport);
       final task = manager.submit(_request());
-      await until(manager, task.id, DownloadStatus.succeeded);
+      await until(manager, task.id, DownloadStatus.failed);
+
+      final failed = manager.taskById(task.id)!;
+      expect(failed.failureKind, DownloadFailureKind.network);
+      expect(failed.resumeAnchor?.storedBytes, _mib + 256 * 1024);
+
+      final retried = manager.retry(task.id)!;
+      await until(manager, retried.id, DownloadStatus.succeeded);
 
       expect(stored(), transport.data);
-      expect(transport.ranges, ['bytes=0-', 'bytes=${_mib + 256 * 1024}-']);
-      expect(transport.opens.last['If-Range'], '"v1"');
-      expect(transport.pins.toSet(), hasLength(1));
+      expect(transport.resumeOffsets, [0, _mib + 256 * 1024]);
       expect(transport.peakLive, 1);
-      expect(manager.taskById(task.id)!.receivedBytes, 3 * _mib);
+      expect(manager.taskById(retried.id)!.receivedBytes, 3 * _mib);
     });
 
     test('a retry after pause continues from the anchor', () async {
@@ -775,15 +777,14 @@ void main() {
 
       transport
         ..opens.clear()
-        ..pins.clear()
+        ..resumeOffsets.clear()
         ..peakLive = 0
         ..release();
       final retried = manager.retry(task.id)!;
       await until(manager, retried.id, DownloadStatus.succeeded);
 
       expect(stored(), transport.data);
-      expect(transport.ranges, ['bytes=${3 * _mib}-']);
-      expect(transport.pins.single.resuming, isTrue);
+      expect(transport.resumeOffsets, [3 * _mib]);
       expect(transport.peakLive, 1);
       expect(
         manager.taskById(retried.id)!.receivedBytes,

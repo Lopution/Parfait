@@ -9,8 +9,7 @@ use parfait_core::auth::oauth::{
     oauth_status_rejects_credential, parse_oauth_token_response, OAuthTokenResult,
 };
 use parfait_core::auth::pkce::{
-    compute_challenge, generate_verifier_from_bytes, parse_pixiv_account_callback, PixivCallback,
-    VERIFIER_LENGTH,
+    compute_challenge, generate_verifier_with_entropy, parse_pixiv_account_callback, PixivCallback,
 };
 use parfait_core::net::destination::{
     NetworkFailureKind, PixivDestinationPurpose, PixivDestinationRegistry,
@@ -404,16 +403,13 @@ impl OAuthService {
 
     /// Creates the one-and-only PKCE session and authorize URL (`S256`).
     pub fn begin_session(&self) -> Result<OAuthBeginResult, OAuthError> {
-        let mut verifier_bytes = [0u8; VERIFIER_LENGTH];
-        let mut state_bytes = [0u8; VERIFIER_LENGTH];
-        aws_lc_rs::rand::fill(&mut verifier_bytes)
-            .map_err(|_| OAuthError::session("OS randomness unavailable"))?;
-        aws_lc_rs::rand::fill(&mut state_bytes)
-            .map_err(|_| OAuthError::session("OS randomness unavailable"))?;
-
-        let verifier = generate_verifier_from_bytes(&verifier_bytes);
+        let verifier = generate_verifier_with_entropy(|buf| {
+            aws_lc_rs::rand::fill(buf).map_err(|_| OAuthError::session("OS randomness unavailable"))
+        })?;
         let challenge = compute_challenge(&verifier);
-        let state_val = generate_verifier_from_bytes(&state_bytes);
+        let state_val = generate_verifier_with_entropy(|buf| {
+            aws_lc_rs::rand::fill(buf).map_err(|_| OAuthError::session("OS randomness unavailable"))
+        })?;
         let now_us = system_now_us();
         let ttl_us = self.session_ttl.as_micros().min(i64::MAX as u128) as i64;
         let seq = self.session_counter.fetch_add(1, Ordering::Relaxed);
@@ -640,7 +636,7 @@ impl OAuthService {
                     headers: prepared.headers,
                     body: prepared.body,
                 },
-                self.exchange_timeout,
+                Some(self.exchange_timeout),
                 cancel,
             )
             .await

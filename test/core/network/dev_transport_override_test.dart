@@ -31,16 +31,16 @@ Future<void> _tolerant(Future<void> Function() body) async {
 
 void main() {
   test(
-    'loopbackNetworkClientFactory rewrites URLs to /__pixiv__/<host><path> with headers',
+    'LoopbackPolicyTransport rewrites URLs to /__pixiv__/<host><path> with headers',
     () => _tolerant(() async {
       final seen =
           <({String host, String purpose, String path, String query})>[];
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final origin = Uri.parse('http://127.0.0.1:${server.port}');
-      final factory = loopbackNetworkClientFactory(origin);
+      final transport = LoopbackPolicyTransport(origin);
       final policy = NetworkAccessPolicy(
         mode: NetworkMode.directOnly,
-        clientFactory: factory,
+        transportOverride: transport,
       );
       final client = PixivPolicyHttpClient(
         policy: policy,
@@ -145,7 +145,7 @@ void main() {
   );
 
   test(
-    'loopbackNetworkClientFactory forwards streamed request errors without unhandled zone exceptions',
+    'LoopbackPolicyTransport forwards streamed request errors without unhandled zone exceptions',
     () => _tolerant(() async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((req) async {
@@ -154,10 +154,9 @@ void main() {
       });
 
       final origin = Uri.parse('http://127.0.0.1:${server.port}');
-      final factory = loopbackNetworkClientFactory(origin);
-      final client = factory(
-        NetworkRoute.direct(const NetworkRevision(0)),
-        'app-api.pixiv.net',
+      final transport = LoopbackPolicyTransport(origin);
+      final destination = PixivDestinationRegistry().require(
+        Uri.parse('https://app-api.pixiv.net/v1/upload'),
         PixivDestinationPurpose.appApi,
       );
       final streamed = http.StreamedRequest(
@@ -168,9 +167,12 @@ void main() {
       unawaited(streamed.sink.close());
 
       try {
-        await expectLater(client.send(streamed), throwsA(isA<StateError>()));
+        await expectLater(
+          transport.send(destination, streamed),
+          throwsA(isA<StateError>()),
+        );
       } finally {
-        client.close();
+        transport.close();
         await server.close(force: true);
       }
     }),

@@ -2,10 +2,11 @@ library parfait_native;
 
 export 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
+
 export 'src/image_pipeline.dart' show ParfaitImagePipelineBridge;
 export 'src/parfait_native.dart' show ParfaitNative;
 export 'src/pixiv.dart' show ParfaitPixivBridge;
-export 'src/policy.dart' show ParfaitPolicyHttp;
+export 'src/policy.dart' show ParfaitPolicyHttp, PolicyContinuedFetchResponse;
 export 'src/transport.dart'
     show
         ParfaitHttpClient,
@@ -137,6 +138,7 @@ export 'src/rust/api/policy.dart'
         PolicyFailureKindDto,
         PolicyFfiError,
         PolicyHttpRequestDto,
+        PolicyProbeResultDto,
         PolicyStreamEventDto,
         PolicyStreamEventKindDto,
         ResolvedHostDto,
@@ -148,9 +150,11 @@ export 'src/rust/api/policy.dart'
         policyDohResolve,
         policyDohResolverNew,
         policyExecuteBuffered,
+        policyExecuteContinuedFetch,
         policyExecuteStream,
         policyNewWithDoh,
         policyNewWithSystem,
+        policyProbeRoute,
         policySystemResolve;
 export 'src/rust/api/recommend.dart'
     show

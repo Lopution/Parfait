@@ -393,6 +393,17 @@ class NoOtherImageRoute implements Exception {
   String toString() => 'NoOtherImageRoute';
 }
 
+/// A continuation answered with something other than the rest of the same
+/// file. Never retried: appending it would produce a mixed file.
+class ContinuedFetchMismatch implements Exception {
+  const ContinuedFetchMismatch(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'ContinuedFetchMismatch: $message';
+}
+
 class NetworkFailure {
   const NetworkFailure(this.kind, {this.cause});
 

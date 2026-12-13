@@ -165,35 +165,48 @@ class AutoImageSource {
     Duration timeout,
   ) async {
     final stopwatch = Stopwatch()..start();
+    final probeCancel = _AutoRaceCancelSignal();
+    final timeoutTimer = Timer(timeout, probeCancel.cancel);
+    if (cancelSignal != null) {
+      if (cancelSignal.isCancelled) {
+        probeCancel.cancel();
+      } else {
+        unawaited(
+          cancelSignal.whenCancel.then(
+            (_) => probeCancel.cancel(),
+            onError: (_) {},
+          ),
+        );
+      }
+    }
     try {
       final destination = policy.registry.require(
         Uri.https(host, probePath),
         PixivDestinationPurpose.image,
       );
       var bytes = 0;
+      final request = http.Request('GET', destination.uri)
+        ..headers.addAll(PixivHeaders.image())
+        ..followRedirects = false;
       final response = await policy
-          .runLadder<http.StreamedResponse>(
+          .executeRequest(
             destination: destination,
-            cancelSignal: cancelSignal,
-            canReplay: true,
-            attempt: (route, routeUrl) async {
-              final client = policy.clientFor(
-                PixivDestinationPurpose.image,
-                route,
-                destination.canonicalHost,
-              );
-              final request = http.Request('GET', routeUrl)
-                ..headers.addAll(PixivHeaders.image());
-              return client.send(request).timeout(timeout);
-            },
+            request: request,
+            cancelSignal: probeCancel,
           )
           .timeout(timeout);
       try {
+        void cancelUnconsumedBody() => unawaited(
+          response.stream
+              .listen(null, onError: (Object _) {})
+              .cancel()
+              .catchError((Object _) {}),
+        );
         // A non-200 answer (mirror offline, auth wall, captive portal) is
-        // not a reachable source — drain-and-rank treated it as one and a
-        // dead host could win whenever no candidate produced a measurement.
+        // not a reachable source — cancel immediately instead of draining
+        // large error pages or leaving a paused native stream behind.
         if (response.statusCode != 200) {
-          await response.stream.drain<void>();
+          cancelUnconsumedBody();
           return null;
         }
         // One total deadline for the body, not a per-chunk one: a host
@@ -202,7 +215,10 @@ class AutoImageSource {
         // is cancelled (closing the connection) and the bytes received so
         // far are the measurement — a slow host still ranks, just low.
         final remaining = timeout - stopwatch.elapsed;
-        if (remaining <= Duration.zero) return null;
+        if (remaining <= Duration.zero) {
+          cancelUnconsumedBody();
+          return null;
+        }
         final done = Completer<void>();
         late final StreamSubscription<List<int>> sub;
         sub = response.stream.listen(
@@ -238,6 +254,9 @@ class AutoImageSource {
       return _ProbeSample(host, bps);
     } on Object {
       return null;
+    } finally {
+      timeoutTimer.cancel();
+      probeCancel.cancel();
     }
   }
 }

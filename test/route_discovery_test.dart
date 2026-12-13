@@ -1,10 +1,8 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
 import 'package:parfait/core/image/image_worker.dart';
 import 'package:parfait/core/network/compat/image_route_discovery.dart';
 import 'package:parfait/core/network/compat/image_route_score_store.dart';
@@ -12,42 +10,14 @@ import 'package:parfait/core/network/compat/image_route_scores.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart';
 import 'package:parfait/core/network/compat/network_fast_route_store.dart';
 import 'package:parfait/core/network/compat/network_policy.dart';
-import 'package:parfait/core/network/compat/pixiv_network_factory.dart';
 import 'package:parfait/core/network/compat/proven_origins.dart';
 import 'package:parfait_native/parfait_native.dart' as native;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 
 import 'helpers/image_network.dart';
-import 'helpers/restricted_compat_support.dart';
 import 'helpers/test_preferences.dart';
 import 'helpers/waits.dart';
-
-/// An origin whose image answers 200 and then breaks off mid-body.
-class _BrokenBody extends http.BaseClient {
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async =>
-      http.StreamedResponse(_body(), 200);
-
-  static Stream<List<int>> _body() async* {
-    yield Uint8List(1024);
-    throw const SocketException('reset');
-  }
-}
-
-/// An origin that answers [statuses] in turn, then 503.
-class _Statuses extends http.BaseClient {
-  _Statuses(this.statuses);
-
-  final List<int> statuses;
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async =>
-      http.StreamedResponse(
-        Stream.value(utf8.encode('jpg')),
-        statuses.isEmpty ? 503 : statuses.removeAt(0),
-      );
-}
 
 final _lax1 = InternetAddress('104.18.10.118');
 final _lax2 = InternetAddress('104.18.11.118');
@@ -85,14 +55,6 @@ List<InternetAddress> _samplePrefixes(
 Map<String, Object?> _scoresJson(Map<String, ImageRouteScore> scores) => {
   for (final MapEntry(:key, :value) in scores.entries) key: value.toJson(),
 };
-
-Future<PixivFastRouteStore> _seededOriginStore(ProvenOrigins origins) async {
-  installPreferencesForTest(InMemorySharedPreferencesAsync.empty());
-  final store = PixivFastRouteStore(preferences: SharedPreferencesAsync());
-  store.proveOrigins(origins);
-  await pumpEventQueue();
-  return PixivFastRouteStore(preferences: SharedPreferencesAsync());
-}
 
 void main() {
   test('the sample spreads over Cloudflare\'s prefixes by size', () {
@@ -412,30 +374,38 @@ void main() {
     final store = ImageRouteScoreStore(preferences: SharedPreferencesAsync());
     store.discovered('unicom', state);
     await store.flush();
-    final sent = <String>[];
     final probePolicy = NetworkAccessPolicy(
       revision: const NetworkRevision(0, networkIdentity: 'unicom'),
       imageRouteScoreStore: store,
-      resolver: FakeEchResolver(
-        [InternetAddress('1.2.3.80')],
-        frontAddresses: [_lax1, _lax2],
-      ),
-      clientFactory: (route, _, _) => RouteLogClient(
-        route,
-        sent,
-        route.address == addresses[0]
-            ? FakeClient()
-            : FakeClient(failure: const SocketException('refused')),
-      ),
     );
     addTearDown(probePolicy.dispose);
     await pumpEventQueue();
-    final resp = await PixivPolicyHttpClient(
-      policy: probePolicy,
-      purpose: PixivDestinationPurpose.image,
-    ).send(ImageRequest('GET', _thumbnail));
-    await resp.stream.drain<void>();
-    expect(sent, contains(addresses[0].address));
+    final at = DateTime.now();
+    probePolicy
+      ..recordImageRouteSample(
+        'unicom',
+        ImageRouteSample.load(
+          echCandidate(_lax1),
+          headers: const Duration(milliseconds: 200),
+          total: const Duration(milliseconds: 500),
+          bytes: 100 * 1024,
+          at: at,
+        ),
+      )
+      ..recordImageRouteSample(
+        'unicom',
+        ImageRouteSample.load(
+          echCandidate(addresses[0]),
+          headers: const Duration(milliseconds: 200),
+          total: const Duration(milliseconds: 500),
+          bytes: 100 * 1024,
+          at: at,
+        ),
+      );
+    expect(
+      probePolicy.imageRouteDiscovery.fronts.map((f) => f.address),
+      contains(addresses[0]),
+    );
     expect(
       probePolicy.imageRouteStandings().map((s) => s.colo),
       containsAll(['LAX', 'HKG']),
@@ -522,33 +492,18 @@ void main() {
     );
     expect(await restarted.discoveryFor('cafe'), isNull);
 
-    final sent = <String>[];
     final policy = NetworkAccessPolicy(
       revision: const NetworkRevision(0, networkIdentity: 'unicom'),
       imageRouteScoreStore: restarted,
-      resolver: FakeEchResolver(
-        [InternetAddress('1.2.3.80')],
-        frontAddresses: [_lax1, _lax2],
-      ),
-      clientFactory: (route, _, _) => RouteLogClient(
-        route,
-        sent,
-        route.address == kept
-            ? FakeClient()
-            : FakeClient(failure: const SocketException('refused')),
-      ),
     );
     addTearDown(policy.dispose);
     await pumpEventQueue();
     expect(policy.imageRouteDiscovery.lastRunAt, DateTime(2026, 11, 4));
-
-    final response = await PixivPolicyHttpClient(
-      policy: policy,
-      purpose: PixivDestinationPurpose.image,
-    ).send(ImageRequest('GET', _thumbnail));
-    await response.stream.drain<void>();
-    // The kept front took the seed's place.
-    expect(sent, [_lax1.address, _lax2.address, kept.address]);
+    expect(policy.imageRouteDiscovery.frontsAfter([_lax1, _lax2]), [
+      _lax1,
+      _lax2,
+      kept,
+    ]);
   });
 
   group('origin refresh', () {
@@ -655,119 +610,6 @@ void main() {
         second.address,
       ]);
       expect(loaded.refreshedAt.year, isNot(1970));
-    });
-
-    for (final (failure, origin) in <(String, http.Client Function())>[
-      ('is refused', () => FakeClient(failure: const SocketException('x'))),
-      ('breaks off its body', _BrokenBody.new),
-      ('answers 503', () => FakeClient(statusCode: 503, body: '')),
-    ]) {
-      test(
-        'a proven address from a new worker\'s config is tried after the '
-        'last served one, and is skipped once it $failure three loads in '
-        'a row, even after an origin refresh; a built-in one never is',
-        () async {
-          final originsCfg = ProvenOrigins([
-            served,
-          ], refreshedAt: DateTime(2026, 11, 4));
-          final nativeJson = ImageWorkerConfig(
-            imageSource: 'i.pximg.net',
-            mode: 'automatic',
-            networkIdentity: 'unicom',
-            echFrontHost: 'cloudflare-ech.com',
-            dohEndpoints: const [],
-            bootstrapNoSniEnabled: true,
-            provenOrigins: originsCfg,
-          ).toNativeConfigJson('/tmp/cache');
-          final restoredOrigins = ProvenOrigins.fromJson(
-            jsonDecode(jsonEncode(nativeJson['initialProvenOrigins'])),
-          )!;
-          final store = await _seededOriginStore(restoredOrigins);
-
-          final sent = <String>[];
-          final policy = NetworkAccessPolicy(
-            resolver: FakeResolver([InternetAddress('1.2.3.4')]),
-            bootstrapNoSniEnabled: true,
-            fastRouteStore: store,
-            clientFactory: (route, _, _) => RouteLogClient(
-              route,
-              sent,
-              route.kind == NetworkRouteKind.bootstrapNoSni
-                  ? origin()
-                  : FakeClient(failure: const SocketException('refused')),
-            ),
-          );
-          final client = PixivPolicyHttpClient(
-            policy: policy,
-            purpose: PixivDestinationPurpose.image,
-          );
-          addTearDown(policy.dispose);
-          await pumpEventQueue();
-          Future<void> load() async {
-            final status = await client
-                .get(_thumbnail)
-                .then((r) => r.statusCode, onError: (Object _) => 0);
-            expect(status, isNot(200));
-          }
-
-          final book = PixivFastRouteStore.originAddresses.length + 1;
-          // Three turns of the book, then one without the skipped address.
-          for (var i = 0; i < 4 * book - 1; i++) {
-            await load();
-          }
-          final origins = sent.where((a) => a.startsWith('210.140.139.'));
-          final bootstrap =
-              PixivFastRouteStore.bootstrap['i.pximg.net']!.address;
-          expect(origins.take(2), [bootstrap, served.address]);
-          expect(origins.where((a) => a == served.address), hasLength(3));
-          expect(origins.where((a) => a == bootstrap), hasLength(4));
-
-          // An origin refresh that ends in the same addresses does not bring
-          // the skipped one back.
-          policy.rememberProvenOrigins(
-            ProvenOrigins([served], refreshedAt: DateTime(2026, 11, 5)),
-          );
-          for (var i = 0; i < book; i++) {
-            await load();
-          }
-          expect(sent.where((a) => a == served.address), hasLength(3));
-        },
-      );
-    }
-
-    test('a whole image from a proven address between its failures starts '
-        'its count again', () async {
-      final statuses = [503, 503, 200];
-      final store = await _seededOriginStore(
-        ProvenOrigins([served], refreshedAt: DateTime(2026, 11, 4)),
-      );
-      final sent = <String>[];
-      final policy = NetworkAccessPolicy(
-        resolver: FakeResolver([InternetAddress('1.2.3.4')]),
-        bootstrapNoSniEnabled: true,
-        fastRouteStore: store,
-        clientFactory: (route, _, _) => RouteLogClient(
-          route,
-          sent,
-          route.kind != NetworkRouteKind.bootstrapNoSni
-              ? FakeClient(failure: const SocketException('refused'))
-              : route.address == served
-              ? _Statuses(statuses)
-              : FakeClient(statusCode: 503, body: ''),
-        ),
-      );
-      final client = PixivPolicyHttpClient(
-        policy: policy,
-        purpose: PixivDestinationPurpose.image,
-      );
-      addTearDown(policy.dispose);
-      await pumpEventQueue();
-      final book = PixivFastRouteStore.originAddresses.length + 1;
-      for (var i = 0; i < 8 * book; i++) {
-        await client.get(_thumbnail);
-      }
-      // Two failures, a whole image, then three more before the skip.
-      expect(sent.where((a) => a == served.address), hasLength(6));
     });
 
     test('the worker sends its proven origins home, and a config sent '

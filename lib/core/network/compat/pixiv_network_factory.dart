@@ -32,12 +32,8 @@ class ImageRequest extends http.Request with http.Abortable {
   final ImageRouteTrack? track;
 }
 
-/// A policy-aware `package:http` client. The business request is the route
-/// attempt: selection never pays for a separate probe. A
-/// retryable undelivered failure walks the remaining unused kinds (ECH
-/// first on a cold start; pixiv's image hosts by score). The request is
-/// freshly cloned for each attempt because package:http requests are
-/// single-use after finalize().
+/// A policy-aware `package:http` client backed by the single Rust
+/// [NetworkAccessPolicy] transport pool (`NET-11`, `NET-12`).
 class PixivPolicyHttpClient extends http.BaseClient {
   PixivPolicyHttpClient({
     required this.policy,
@@ -55,57 +51,20 @@ class PixivPolicyHttpClient extends http.BaseClient {
   final Uri Function(Uri url)? urlRewriter;
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
     final targetUrl = urlRewriter?.call(request.url) ?? request.url;
     final destination = policy.registry.require(targetUrl, purpose);
     final retargeted = identical(targetUrl, request.url)
         ? request
         : _cloneWithUrl(request, targetUrl);
     retargeted.followRedirects = false;
-    final cancelSignal = _RequestCancelSignal.from(request);
-    if (retargeted is http.Request && policy.usesNativeTransport) {
-      return policy.executeNativeRequest(
-        destination: destination,
-        request: retargeted,
-        cancelSignal: cancelSignal,
-        background: request is ImageRequest && request.background,
-        pin: request is ImageRequest ? request.pin : null,
-        track: request is ImageRequest ? request.track : null,
-      );
-    }
-    final replayFactory = _safeReplayFactory(retargeted);
-    return policy.runLadder<http.StreamedResponse>(
+    return policy.executeRequest(
       destination: destination,
-      cancelSignal: cancelSignal,
-      // canReplay carries operation idempotency, not cloneability: GET/HEAD
-      // may retry on timeout too, while POST-family retries only when the
-      // failure proves the request never reached the server.
-      canReplay: request.method == 'GET' || request.method == 'HEAD',
-      // A cold image host pays each candidate tier's timeout in series;
-      // racing the top two turns that into one round trip for the waterfall's
-      // first paint. The policy still keeps pixiv's own image hosts serial,
-      // ordered by their scores. API/OAuth stays serial — duplicate reads
-      // are free for the CDN, not for the app backend.
-      raceWhenCold:
-          purpose == PixivDestinationPurpose.image &&
-          (request.method == 'GET' || request.method == 'HEAD'),
+      request: retargeted,
+      cancelSignal: _RequestCancelSignal.from(request),
       background: request is ImageRequest && request.background,
       pin: request is ImageRequest ? request.pin : null,
       track: request is ImageRequest ? request.track : null,
-      attempt: (route, url) async {
-        // A clone is created for each attempt. package:http requests are
-        // single-use after finalize(), so reusing one object would turn the
-        // allowed retry into a local "already finalized" failure.
-        final outbound = replayFactory?.call() ?? retargeted;
-        final response = await policy
-            .clientFor(purpose, route, destination.canonicalHost)
-            .send(outbound);
-        if (response.statusCode >= 300 && response.statusCode < 400) {
-          await response.stream.drain<void>();
-          throw NetworkRedirectException(response.statusCode);
-        }
-        return response;
-      },
     );
   }
 
@@ -136,16 +95,6 @@ class PixivPolicyHttpClient extends http.BaseClient {
       ..maxRedirects = request.maxRedirects
       ..persistentConnection = request.persistentConnection
       ..bodyBytes = body;
-  }
-
-  /// Builds a fresh clone for every attempt, so any request shape —
-  /// including POST bodies such as the OAuth token exchange — can be
-  /// re-sent on each unused kind the ladder still walks.
-  static http.BaseRequest Function()? _safeReplayFactory(
-    http.BaseRequest request,
-  ) {
-    if (request is! http.Request) return null;
-    return () => _cloneWithUrl(request, request.url);
   }
 }
 
@@ -211,11 +160,8 @@ class PixivNetworkFactory {
   PixivPolicyHttpClient get oauthClient =>
       client(PixivDestinationPurpose.oauth);
 
-  /// Eagerly constructs the shared API/OAuth/image clients and their fast
-  /// route pools. It is idempotent so callers can safely trigger it from the
-  /// app lifecycle and from headless widget startup. Best effort: a failure
-  /// (the native transport not loading, an unreadable route store) is
-  /// logged, and the requests that need the transport report it.
+  /// Eagerly constructs the shared API/OAuth/image clients and seeds persisted
+  /// route state. Best effort: a failure is logged and surfaced by callers.
   Future<void> warmUp() {
     return _warmupFuture ??= () async {
       try {

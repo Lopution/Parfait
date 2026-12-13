@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:parfait_native/parfait_native.dart' as native;
 
-import '../network/rhttp_gate.dart';
+import '../network/native_runtime_gate.dart';
 import 'image_input.dart';
 
 /// Shrinks a large picked image before it is uploaded, instead of turning
@@ -74,7 +74,7 @@ abstract final class ReverseImageDownscale {
       rgba.offsetInBytes,
       rgba.lengthInBytes,
     );
-    await (RhttpGate.ready ?? native.ParfaitNative.init());
+    await (NativeRuntimeGate.ready ?? native.ParfaitNative.init());
     final jpeg = await native.mediaEncodeJpegRgba(
       width: width,
       height: height,
