@@ -4,7 +4,25 @@ use std::fmt;
 
 use serde_json::Value;
 
-use crate::host::CredentialRecord;
+/// Per-account OAuth tokens and optional web session cookie.
+///
+/// `Debug` intentionally redacts all secret fields (`ERR-06`).
+#[derive(Clone, PartialEq, Eq)]
+pub struct CredentialRecord {
+    pub access_token: String,
+    pub refresh_token: String,
+    pub cookie: Option<String>,
+}
+
+impl fmt::Debug for CredentialRecord {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CredentialRecord")
+            .field("access_token", &"<redacted>")
+            .field("refresh_token", &"<redacted>")
+            .field("has_cookie", &self.cookie.is_some())
+            .finish()
+    }
+}
 
 /// Returns true for HTTP responses that must trigger single-flight token refresh (`NET-08`).
 ///
@@ -174,5 +192,20 @@ mod tests {
             Some("https://img/170.jpg")
         );
         assert!(parsed.profile.is_premium);
+    }
+
+    #[test]
+    fn credential_record_debug_redacts_secrets() {
+        let record = CredentialRecord {
+            access_token: "super-secret-access".to_owned(),
+            refresh_token: "super-secret-refresh".to_owned(),
+            cookie: Some("PHPSESSID=123_secret".to_owned()),
+        };
+        let rendered = format!("{record:?}");
+        assert!(!rendered.contains("super-secret-access"));
+        assert!(!rendered.contains("super-secret-refresh"));
+        assert!(!rendered.contains("PHPSESSID"));
+        assert!(rendered.contains("<redacted>"));
+        assert!(rendered.contains("has_cookie: true"));
     }
 }

@@ -4,10 +4,11 @@
 //! - OAuth lifecycle + PKCE + request signing + response parsing multiplex over
 //!   `pixiv_oauth_control_sync`; live OAuth exchange/refresh runs natively via
 //!   `pixiv_oauth_execute` over shared `NativeNetworkPolicy`.
-//! - Pixiv App API cooldowns + signed headers multiplex over
-//!   `pixiv_client_control_sync`; live API requests run natively via
-//!   `pixiv_client_execute` with Rust GET coalescing keyed by
-//!   `(url, access_token, accept_language)` and `NET-13` redacted `Debug`.
+//! - Pixiv App API cooldowns, signed headers, and POST JSON response validation
+//!   multiplex over `pixiv_client_control_sync`; live API requests run natively
+//!   via `pixiv_client_execute` (returning raw status/headers/body) with Rust
+//!   GET coalescing keyed by `(url, access_token, accept_language)` and
+//!   `NET-13` redacted `Debug`.
 
 use std::fmt;
 use std::sync::Arc;
@@ -17,9 +18,9 @@ use flutter_rust_bridge::frb;
 use parfait_core::auth::oauth::OAuthTokenResult;
 use parfait_core::net::destination::NetworkFailureKind;
 use parfait_net::pixiv::{
-    sanitize_error_body_detail, system_now_ms, OAuthError, OAuthErrorKind, OAuthService,
-    OAuthServiceConfig, OAuthTokenRequest, PixivApiError, PixivClientCore, PixivHttpClientConfig,
-    RedirectDecision,
+    sanitize_error_body_detail, system_now_ms, validate_post_response_json, OAuthError,
+    OAuthErrorKind, OAuthService, OAuthServiceConfig, OAuthTokenRequest, PixivApiError,
+    PixivClientCore, PixivHttpClientConfig, PixivPostValidationError, RedirectDecision,
 };
 use serde::{Deserialize, Serialize};
 
@@ -425,6 +426,12 @@ enum ClientControlReq {
         #[serde(rename = "bodyUtf8")]
         body_utf8: String,
     },
+    ValidatePostResponse {
+        #[serde(rename = "statusCode")]
+        status_code: u16,
+        #[serde(default)]
+        body: String,
+    },
     SetLanguageTag {
         #[serde(rename = "languageTag")]
         language_tag: String,
@@ -659,6 +666,27 @@ pub fn pixiv_client_control_sync(
             let detail = sanitize_error_body_detail(body_utf8.as_bytes());
             to_json_string(&serde_json::json!({ "detail": detail }))
         }
+        ClientControlReq::ValidatePostResponse { status_code, body } => {
+            match validate_post_response_json(status_code, body.as_bytes()) {
+                Ok(()) => Ok(r#"{"ok":true}"#.to_owned()),
+                Err(PixivPostValidationError::Http {
+                    status_code,
+                    detail,
+                }) => to_json_string(&serde_json::json!({
+                    "ok": false,
+                    "errorKind": "http",
+                    "statusCode": status_code,
+                    "detail": detail,
+                })),
+                Err(PixivPostValidationError::Parse(message)) => {
+                    to_json_string(&serde_json::json!({
+                        "ok": false,
+                        "errorKind": "parse",
+                        "message": message,
+                    }))
+                }
+            }
+        }
         ClientControlReq::SetLanguageTag { language_tag } => {
             client.inner.set_language_tag(language_tag);
             Ok(r#"{"ok":true}"#.to_owned())
@@ -818,6 +846,131 @@ mod tests {
         let disposed_again = pixiv_client_control_sync(&client, r#"{"op":"dispose"}"#.to_owned())
             .expect("dispose twice");
         assert!(disposed_again.contains("\"ok\":true"));
+    }
+
+    #[test]
+    fn client_control_sync_validates_post_responses_with_exact_contract() {
+        let client = pixiv_client_new("{}".to_owned()).expect("client");
+
+        for req in [
+            r#"{"op":"validate_post_response","statusCode":200,"body":""}"#,
+            r#"{"op":"validate_post_response","statusCode":204}"#,
+            r#"{"op":"validate_post_response","statusCode":200,"body":"{}"}"#,
+            r#"{"op":"validate_post_response","statusCode":200,"body":"[]"}"#,
+            r#"{"op":"validate_post_response","statusCode":200,"body":"{\"is_success\":true}"}"#,
+            r#"{"op":"validate_post_response","statusCode":200,"body":"{\"error\":null}"}"#,
+        ] {
+            let raw = pixiv_client_control_sync(&client, req.to_owned()).expect(req);
+            let val: serde_json::Value = serde_json::from_str(&raw).expect("json");
+            assert_eq!(val, serde_json::json!({"ok": true}), "req={req}");
+        }
+
+        // Non-2xx status fails with http errorKind and null detail.
+        let raw_500 = pixiv_client_control_sync(
+            &client,
+            r#"{"op":"validate_post_response","statusCode":500,"body":"{}"}"#.to_owned(),
+        )
+        .expect("500");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&raw_500).unwrap(),
+            serde_json::json!({
+                "ok": false,
+                "errorKind": "http",
+                "statusCode": 500,
+                "detail": null,
+            })
+        );
+
+        // is_success == false extracts message (string, empty string, null, or omitted).
+        for (body, expected_detail) in [
+            (
+                r#"{"is_success":false,"message":"denied"}"#,
+                serde_json::json!("denied"),
+            ),
+            (
+                r#"{"is_success":false,"message":""}"#,
+                serde_json::json!(""),
+            ),
+            (
+                r#"{"is_success":false,"message":null}"#,
+                serde_json::Value::Null,
+            ),
+            (r#"{"is_success":false}"#, serde_json::Value::Null),
+            (
+                r#"{"is_success":false,"message":42}"#,
+                serde_json::json!("42"),
+            ),
+        ] {
+            let req = serde_json::json!({
+                "op": "validate_post_response",
+                "statusCode": 200,
+                "body": body,
+            })
+            .to_string();
+            let raw = pixiv_client_control_sync(&client, req).expect(body);
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&raw).unwrap(),
+                serde_json::json!({
+                    "ok": false,
+                    "errorKind": "http",
+                    "statusCode": 200,
+                    "detail": expected_detail,
+                }),
+                "body={body}"
+            );
+        }
+
+        // Non-null error field extracts detail string or compact JSON.
+        let raw_err_str = pixiv_client_control_sync(
+            &client,
+            serde_json::json!({
+                "op": "validate_post_response",
+                "statusCode": 200,
+                "body": r#"{"error":"boom"}"#,
+            })
+            .to_string(),
+        )
+        .expect("error string");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&raw_err_str).unwrap(),
+            serde_json::json!({
+                "ok": false,
+                "errorKind": "http",
+                "statusCode": 200,
+                "detail": "boom",
+            })
+        );
+
+        let raw_err_obj = pixiv_client_control_sync(
+            &client,
+            serde_json::json!({
+                "op": "validate_post_response",
+                "statusCode": 200,
+                "body": r#"{"error":{"user_message":"bad"}}"#,
+            })
+            .to_string(),
+        )
+        .expect("error obj");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&raw_err_obj).unwrap(),
+            serde_json::json!({
+                "ok": false,
+                "errorKind": "http",
+                "statusCode": 200,
+                "detail": r#"{"user_message":"bad"}"#,
+            })
+        );
+
+        // Non-JSON non-empty body fails with parse errorKind.
+        let raw_parse = pixiv_client_control_sync(
+            &client,
+            r#"{"op":"validate_post_response","statusCode":200,"body":"not-json"}"#.to_owned(),
+        )
+        .expect("parse error");
+        let parsed: serde_json::Value = serde_json::from_str(&raw_parse).unwrap();
+        assert_eq!(parsed["ok"], serde_json::json!(false));
+        assert_eq!(parsed["errorKind"], serde_json::json!("parse"));
+        assert!(parsed["message"].as_str().is_some_and(|s| !s.is_empty()));
     }
 
     #[test]

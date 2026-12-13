@@ -11,15 +11,60 @@ pub const VERIFIER_CHARSET: &[u8] =
 
 pub const VERIFIER_LENGTH: usize = 64;
 
-/// Deterministically maps 64 caller-supplied random bytes into a valid RFC 7636
-/// code verifier of length [`VERIFIER_LENGTH`].
-pub fn generate_verifier_from_bytes(random_bytes: &[u8; VERIFIER_LENGTH]) -> String {
+/// Upper bound (exclusive) for unbiased rejection sampling over `u8` into
+/// [`VERIFIER_CHARSET`] (`66 * 3 = 198`, rejecting bytes `198..=255`).
+pub const VERIFIER_REJECTION_LIMIT: u8 =
+    ((256 / VERIFIER_CHARSET.len()) * VERIFIER_CHARSET.len()) as u8;
+
+const _: () = {
+    assert!(VERIFIER_CHARSET.len() == 66);
+    assert!(VERIFIER_REJECTION_LIMIT == 198);
+};
+
+/// Generates a [`VERIFIER_LENGTH`]-character RFC 7636 code verifier by pulling
+/// bytes from `next_byte` with unbiased rejection sampling
+/// (`b < VERIFIER_REJECTION_LIMIT`).
+///
+/// Any byte `>= VERIFIER_REJECTION_LIMIT` is discarded and another byte is
+/// drawn so every character in [`VERIFIER_CHARSET`] has equal probability.
+pub fn generate_verifier_from_byte_source<E, F>(mut next_byte: F) -> Result<String, E>
+where
+    F: FnMut() -> Result<u8, E>,
+{
     let mut out = String::with_capacity(VERIFIER_LENGTH);
-    for &b in random_bytes {
-        let idx = usize::from(b) % VERIFIER_CHARSET.len();
-        out.push(char::from(VERIFIER_CHARSET[idx]));
+    while out.len() < VERIFIER_LENGTH {
+        let b = next_byte()?;
+        if b < VERIFIER_REJECTION_LIMIT {
+            let idx = usize::from(b) % VERIFIER_CHARSET.len();
+            out.push(char::from(VERIFIER_CHARSET[idx]));
+        }
     }
-    out
+    Ok(out)
+}
+
+/// Generates a [`VERIFIER_LENGTH`]-character RFC 7636 code verifier using
+/// unbiased rejection sampling over a streaming chunk-filling entropy source.
+///
+/// Refills an internal scratch buffer via `fill_entropy` as many times as
+/// needed until [`VERIFIER_LENGTH`] unbiased characters have been collected,
+/// propagating any entropy-source failure immediately.
+pub fn generate_verifier_with_entropy<E, F>(mut fill_entropy: F) -> Result<String, E>
+where
+    F: FnMut(&mut [u8]) -> Result<(), E>,
+{
+    // With 198/256 (~77.3%) acceptance, 96 bytes yields ~74.25 accepted chars
+    // on average, so a single CSPRNG call satisfies 64 chars >99% of the time.
+    let mut buf = [0u8; 96];
+    let mut pos = buf.len();
+    generate_verifier_from_byte_source(|| {
+        if pos == buf.len() {
+            fill_entropy(&mut buf)?;
+            pos = 0;
+        }
+        let b = buf[pos];
+        pos += 1;
+        Ok(b)
+    })
 }
 
 /// Computes the RFC 7636 S256 challenge: `base64url(SHA-256(ascii(verifier)))` without padding.
@@ -174,14 +219,117 @@ mod tests {
     }
 
     #[test]
-    fn generates_valid_64_char_verifier_from_bytes() {
-        let mut seed = [0u8; VERIFIER_LENGTH];
-        for (i, b) in seed.iter_mut().enumerate() {
-            *b = (i as u8).wrapping_mul(37);
+    fn rejection_sampling_discards_biased_tail_and_refills() {
+        // Interleave rejected bytes (198..=255) with accepted bytes (0..64).
+        let mut stream = Vec::new();
+        for i in 0..VERIFIER_LENGTH {
+            stream.push(VERIFIER_REJECTION_LIMIT + (i as u8 % (256 - 198) as u8));
+            stream.push(255);
+            stream.push(i as u8);
         }
-        let v = generate_verifier_from_bytes(&seed);
-        assert_eq!(v.len(), VERIFIER_LENGTH);
-        assert!(v.bytes().all(|b| VERIFIER_CHARSET.contains(&b)));
+        let mut iter = stream.into_iter();
+        let verifier =
+            generate_verifier_from_byte_source(|| iter.next().ok_or("exhausted")).unwrap();
+
+        assert_eq!(verifier.len(), VERIFIER_LENGTH);
+        let expected: String = VERIFIER_CHARSET[..VERIFIER_LENGTH]
+            .iter()
+            .map(|&b| char::from(b))
+            .collect();
+        assert_eq!(verifier, expected);
+        assert_eq!(iter.next(), None);
+    }
+
+    #[test]
+    fn rejection_sampling_is_exact_uniform_over_full_u8_domain() {
+        // 32 full passes of 0..=255 yield 32 * 198 = 6336 accepted bytes = 99 verifiers,
+        // and each of the 66 charset characters must occur exactly 32 * 3 = 96 times.
+        let mut counts = [0usize; 66];
+        let mut next_u8: usize = 0;
+        let passes = 32usize;
+        let verifier_count = (passes * usize::from(VERIFIER_REJECTION_LIMIT)) / VERIFIER_LENGTH;
+        assert_eq!(verifier_count, 99);
+
+        for _ in 0..verifier_count {
+            let v = generate_verifier_from_byte_source(|| -> Result<u8, ()> {
+                let b = (next_u8 % 256) as u8;
+                next_u8 += 1;
+                Ok(b)
+            })
+            .unwrap();
+            assert_eq!(v.len(), VERIFIER_LENGTH);
+            for b in v.bytes() {
+                let idx = VERIFIER_CHARSET
+                    .iter()
+                    .position(|&c| c == b)
+                    .expect("valid RFC 7636 verifier char");
+                counts[idx] += 1;
+            }
+        }
+
+        // Exact consumption across 32 passes proves every 198..=255 byte was rejected.
+        // The last pass ends after byte 197 (since 198..=255 are never pulled once
+        // the 99th verifier hits 64 chars).
+        assert_eq!(
+            next_u8,
+            (passes - 1) * 256 + usize::from(VERIFIER_REJECTION_LIMIT)
+        );
+        for (idx, &count) in counts.iter().enumerate() {
+            assert_eq!(
+                count,
+                passes * 3,
+                "charset index {idx} ({}) count mismatch",
+                char::from(VERIFIER_CHARSET[idx])
+            );
+        }
+    }
+
+    #[test]
+    fn entropy_refill_loops_across_rejected_chunks_and_propagates_errors() {
+        let mut calls = 0usize;
+        let verifier = generate_verifier_with_entropy(|buf| -> Result<(), &'static str> {
+            calls += 1;
+            match calls {
+                1 => buf.fill(255),
+                2 => {
+                    for (i, slot) in buf.iter_mut().enumerate() {
+                        *slot = VERIFIER_REJECTION_LIMIT + (i as u8 % 58);
+                    }
+                }
+                3 => {
+                    for (i, slot) in buf.iter_mut().enumerate() {
+                        *slot = (i as u8) % VERIFIER_REJECTION_LIMIT;
+                    }
+                }
+                _ => return Err("unexpected refill"),
+            }
+            Ok(())
+        })
+        .unwrap();
+
+        assert_eq!(calls, 3);
+        assert_eq!(verifier.len(), VERIFIER_LENGTH);
+        assert!(verifier.bytes().all(|b| VERIFIER_CHARSET.contains(&b)));
+        let expected: String = VERIFIER_CHARSET[..VERIFIER_LENGTH]
+            .iter()
+            .map(|&b| char::from(b))
+            .collect();
+        assert_eq!(verifier, expected);
+
+        // Entropy failure on a refill after all-rejected first chunk propagates cleanly.
+        let mut fail_calls = 0usize;
+        let err = generate_verifier_with_entropy(|buf| -> Result<(), &'static str> {
+            fail_calls += 1;
+            if fail_calls == 1 {
+                buf.fill(200);
+                Ok(())
+            } else {
+                Err("rng unavailable")
+            }
+        })
+        .unwrap_err();
+        assert_eq!(fail_calls, 2);
+        assert_eq!(err, "rng unavailable");
     }
 
     #[test]
