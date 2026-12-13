@@ -8,9 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:parfait/app/ui/primitives/parfait_tappable.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
-import 'package:parfait/app/ui/theme/parfait_theme_data.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/novel/novel_store.dart';
@@ -30,6 +29,7 @@ import 'helpers/prompt_host.dart';
 import 'helpers/test_preferences.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/novel_reader_harness.dart';
+import 'helpers/view_size.dart';
 import 'helpers/waits.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
@@ -634,6 +634,26 @@ void main() {
     expect(tester.getTopLeft(line('PAGE3 begins')).dy, lessThan(100));
     expect(await places.read('account', 1), place);
   });
+
+  testWidgets(
+    'mobile info sheet uses ParfaitSheet without nested DraggableScrollableSheet',
+    (tester) async {
+      setViewSize(tester, const Size(390, 844));
+      final container = await _apiContainer();
+      await _mountReader(tester, container);
+      await tester.tapAt(const Offset(195, 422));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(AppIcons.info));
+      await tester.pumpAndSettle();
+      expect(find.byType(DraggableScrollableSheet), findsNothing);
+      expect(
+        tester
+            .widget<ParfaitSheet>(find.byType(ParfaitSheet))
+            .isScrollControlled,
+        isFalse,
+      );
+    },
+  );
 }
 
 /// Host page that pushes [NovelPage], so an explicit back has a route to

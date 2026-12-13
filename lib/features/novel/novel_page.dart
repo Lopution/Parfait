@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -284,7 +285,6 @@ class NovelPage extends ConsumerWidget {
 
     Widget buildInfoList(
       BuildContext listContext, {
-      ScrollController? controller,
       required double topPadding,
       required double bottomPadding,
     }) {
@@ -292,7 +292,6 @@ class NovelPage extends ConsumerWidget {
         horizontal: ParfaitSpacing.xl,
       );
       return ListView(
-        controller: controller,
         padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
         children: [
           Padding(
@@ -402,16 +401,10 @@ class NovelPage extends ConsumerWidget {
       );
     }
     final bottomSafe = MediaQuery.paddingOf(sheetContext).bottom;
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.5,
-      maxChildSize: 0.9,
-      builder: (context, controller) => buildInfoList(
-        context,
-        controller: controller,
-        topPadding: 0,
-        bottomPadding: ParfaitSpacing.xl + bottomSafe,
-      ),
+    return buildInfoList(
+      sheetContext,
+      topPadding: 0,
+      bottomPadding: ParfaitSpacing.xl + bottomSafe,
     );
   }
 }

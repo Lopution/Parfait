@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/haptics/app_haptics.dart';
 import '../../app/layout/sliver_width_builder.dart';
-import '../../app/motion/press_scale.dart';
 import '../../app/motion/state_fade.dart';
 import '../../app/navigation/home_shell_metrics.dart';
 import '../../app/navigation/route_facade.dart';
@@ -17,7 +16,6 @@ import '../../app/ui/ui.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/display_actions.dart';
-import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/illust_card.dart';
 import '../../app/widgets/feed/spotlight_article_card.dart';
@@ -381,10 +379,10 @@ class _SpotlightSection extends ConsumerWidget {
       error: error,
       onRetry: retry,
       child: Padding(
-        // The retry label, not its padding, ends on the margin.
+        // The retry label, not its 8dp quiet padding, ends on the margin.
         padding: const EdgeInsetsDirectional.only(
           start: ParfaitSpacing.lg,
-          end: ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
+          end: ParfaitSpacing.sm,
         ),
         child: Row(
           children: [
@@ -639,77 +637,75 @@ class _TrendingTagTile extends ConsumerWidget {
         novelFilters: ref.read(searchNovelFiltersProvider),
       ),
     );
-    return PressScale(
-      child: Semantics(
-        button: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onSecondaryTapUp: openWork == null
-              ? null
-              : (details) => unawaited(
-                  showDisplayActions(
-                    context,
-                    position: details.globalPosition,
-                    onLongPress: openWork,
-                    actions: [
-                      DisplayAction(
-                        icon: AppIcons.externalLink,
-                        label: context.l10n.downloadOpenWork,
-                        onSelected: openWork,
-                      ),
-                    ],
-                  ),
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onSecondaryTapUp: openWork == null
+            ? null
+            : (details) => unawaited(
+                showDisplayActions(
+                  context,
+                  position: details.globalPosition,
+                  onLongPress: openWork,
+                  actions: [
+                    DisplayAction(
+                      icon: AppIcons.externalLink,
+                      label: context.l10n.downloadOpenWork,
+                      onSelected: openWork,
+                    ),
+                  ],
                 ),
-          child: ParfaitSurface(
-            color: colors.surfaces.inset,
+              ),
+        child: ParfaitSurface(
+          color: colors.surfaces.inset,
+          borderRadius: ParfaitShape.artwork,
+          clipContent: true,
+          child: ParfaitTappable(
             borderRadius: ParfaitShape.artwork,
-            clipContent: true,
-            child: ParfaitTappable(
-              borderRadius: ParfaitShape.artwork,
-              semanticButton: false,
-              onTap: searchTag,
-              onLongPress: openWork,
-              child: representative == null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(ParfaitSpacing.sm),
-                        child: label,
+            semanticButton: false,
+            onTap: searchTag,
+            onLongPress: openWork,
+            child: representative == null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(ParfaitSpacing.sm),
+                      child: label,
+                    ),
+                  )
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PixivImage.feed(
+                        representative.imageUrls.squareMedium,
+                        layoutWidth: tileWidth,
+                        fit: BoxFit.cover,
                       ),
-                    )
-                  : Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        PixivImage.feed(
-                          representative.imageUrls.squareMedium,
-                          layoutWidth: tileWidth,
-                          fit: BoxFit.cover,
-                        ),
-                        const Align(
-                          alignment: Alignment.bottomCenter,
-                          child: FractionallySizedBox(
-                            widthFactor: 1,
-                            heightFactor: _scrimFraction,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [Color(0x00000000), _scrimColor],
-                                ),
+                      const Align(
+                        alignment: Alignment.bottomCenter,
+                        child: FractionallySizedBox(
+                          widthFactor: 1,
+                          heightFactor: _scrimFraction,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Color(0x00000000), _scrimColor],
                               ),
                             ),
                           ),
                         ),
-                        Align(
-                          alignment: Alignment.bottomLeft,
-                          child: Padding(
-                            padding: const EdgeInsets.all(ParfaitSpacing.sm),
-                            child: label,
-                          ),
+                      ),
+                      Align(
+                        alignment: Alignment.bottomLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.all(ParfaitSpacing.sm),
+                          child: label,
                         ),
-                      ],
-                    ),
-            ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),

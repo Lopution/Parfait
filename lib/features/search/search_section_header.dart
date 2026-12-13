@@ -29,7 +29,7 @@ class SearchSectionHeader extends StatelessWidget {
       child: Padding(
         padding: EdgeInsetsDirectional.only(
           start: ParfaitSpacing.lg,
-          end: trailing != null ? ParfaitSpacing.xs : ParfaitSpacing.lg,
+          end: trailing != null ? ParfaitSpacing.sm : ParfaitSpacing.lg,
         ),
         child: Row(
           children: [

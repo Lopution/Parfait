@@ -318,12 +318,15 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
       tapHint: context.l10n.searchModifyQuery,
       onTap: () => _editQuery(fieldContext),
     );
-    // On wide tablet headers without DesktopCommandBar, lead with the query
-    // capsule before the tabs and keep the filter button at the trailing edge
-    // so opening the 400dp right-hand filter drawer never covers the query.
+    // On wide headers without DesktopCommandBar, inline the query capsule
+    // beside the three tabs only once the content area fits the full search
+    // field (`>= 840dp`); narrower tablets stack tabs in `bottom` so all
+    // three labels stay readable at 1.3x without crowding.
     final wide = PageHeader.isWide(context);
     final hasCommandBar = DesktopCommandBarScope.isActiveOf(context);
     final hideWideSearchControls = wide && hasCommandBar;
+    final inlineHeader =
+        hideWideSearchControls || (wide && PageHeader.fitsSearchField(context));
     final showGalleryControls = _selectedType == SearchResultType.illust;
     final impliesDismissal =
         ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
@@ -346,7 +349,7 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
           resizeToAvoidBottomInset: false,
           appBar: AppTopBar(
             titleSpacing: 0,
-            title: !wide
+            title: !inlineHeader
                 ? Builder(builder: keywordField)
                 : hideWideSearchControls
                 ? tabBar
@@ -365,7 +368,7 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
                       Expanded(child: tabBar),
                     ],
                   ),
-            bottom: wide ? null : tabBar,
+            bottom: inlineHeader ? null : tabBar,
             actions: [
               if (hasCommandBar)
                 DesktopGalleryControls(visible: showGalleryControls),
@@ -375,12 +378,12 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
                 if (filterButton != null)
                   Padding(
                     padding: EdgeInsetsDirectional.only(
-                      end: wide ? ParfaitSpacing.xs : 0,
+                      end: inlineHeader ? ParfaitSpacing.xs : 0,
                     ),
                     child: filterButton,
                   )
-                else if (!wide)
-                  // Reserve the trailing 48dp slot on compact headers so the
+                else if (!inlineHeader)
+                  // Reserve the trailing 48dp slot on stacked headers so the
                   // stadium query pill keeps its exact width across tab switches.
                   const SizedBox(width: ParfaitSpacing.touchMin),
             ],
