@@ -7,9 +7,9 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'transport.dart';
 
-// These functions are ignored because they are not marked as `pub`: `default_serves_ranges`, `diagnostic_to_json`, `dns_source_name`, `encode_json`, `encode_side_effects`, `failure_kind_name`, `into_policy_request`, `invalid`, `ip_family_name`, `parse_dns_source`, `parse_failure_kind`, `parse_mode`, `parse_policy_config`, `parse_purpose`, `parse_route_kind`, `purpose_name`, `route_from_json`, `route_to_json`, `side_effects_to_json`
+// These functions are ignored because they are not marked as `pub`: `default_serves_ranges`, `diagnostic_to_json`, `dns_source_name`, `encode_json`, `encode_side_effects`, `failure_kind_name`, `headers_to_dtos`, `into_policy_request`, `invalid`, `ip_family_name`, `map_continued_fetch_error`, `parse_content_length_header`, `parse_dns_source`, `parse_failure_kind`, `parse_mode`, `parse_policy_config`, `parse_purpose`, `parse_route_kind`, `purpose_name`, `route_from_json`, `route_to_json`, `side_effects_to_json`, `stream_chunk_event`, `stream_done_event`, `stream_error_event`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `DiagnosticEventJson`, `DohConfigJson`, `DohControlRequest`, `EchJson`, `PolicyConfigJson`, `PolicyControlRequest`, `RouteJson`, `SampleJson`, `ScoreEntryJson`, `SideEffectJson`, `StandingJson`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 NativeDohResolver policyDohResolverNew({required String configJson}) => RustLib
     .instance
@@ -113,6 +113,51 @@ Stream<PolicyStreamEventDto> policyExecuteStream({
   cancelToken: cancelToken,
 );
 
+/// Executes a resumable, range-continued streaming transfer over `policy`.
+///
+/// Emits a `Head` event upfront with `status_code`, `headers`, `content_length`
+/// (`total_bytes` from `Content-Range` on a matched 206, or `Content-Length` on
+/// a plain response), `resumed` (`true` iff `resume_offset > 0` and the server
+/// returned a matching 206), `pinned_route` (candidate key or route kind), and
+/// `final_url`, followed by `Chunk` events and a terminal `Done` or `Error` event.
+Stream<PolicyStreamEventDto> policyExecuteContinuedFetch({
+  required NativeNetworkPolicy policy,
+  required PolicyHttpRequestDto request,
+  required BigInt resumeOffset,
+  BigInt? idleTimeoutMs,
+  required NativeCancelToken cancelToken,
+}) => RustLib.instance.api.crateApiPolicyPolicyExecuteContinuedFetch(
+  policy: policy,
+  request: request,
+  resumeOffset: resumeOffset,
+  idleTimeoutMs: idleTimeoutMs,
+  cancelToken: cancelToken,
+);
+
+/// Executes an isolated single-route diagnostic probe (`direct`, `ech`, `noSni`,
+/// or `dohRealSni`) without ladder fallback and without mutating `PolicyState`.
+Future<PolicyProbeResultDto> policyProbeRoute({
+  required NativeNetworkPolicy policy,
+  required PolicyDestinationPurposeDto purpose,
+  required String routeKind,
+  required String url,
+  required List<TransportHeaderDto> headers,
+  required BigInt timeoutMs,
+  String? address,
+  Uint8List? echConfig,
+  required NativeCancelToken cancelToken,
+}) => RustLib.instance.api.crateApiPolicyPolicyProbeRoute(
+  policy: policy,
+  purpose: purpose,
+  routeKind: routeKind,
+  url: url,
+  headers: headers,
+  timeoutMs: timeoutMs,
+  address: address,
+  echConfig: echConfig,
+  cancelToken: cancelToken,
+);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeDohResolver>>
 abstract class NativeDohResolver implements RustOpaqueInterface {}
 
@@ -198,6 +243,7 @@ enum PolicyErrorKindDto {
   noImageFront,
   redirect,
   invalidRoute,
+  continuedFetchMismatch,
   invalidName,
   invalidEndpoint,
   cancelled,
@@ -312,10 +358,56 @@ class PolicyHttpRequestDto {
           avoidCandidates == other.avoidCandidates;
 }
 
+class PolicyProbeResultDto {
+  final int? statusCode;
+  final BigInt elapsedMs;
+  final String? resolvedIp;
+  final PolicyDnsSourceDto dnsSource;
+  final bool echUsed;
+  final PolicyFailureKindDto? failureKind;
+  final String? errorMessage;
+
+  const PolicyProbeResultDto({
+    this.statusCode,
+    required this.elapsedMs,
+    this.resolvedIp,
+    required this.dnsSource,
+    required this.echUsed,
+    this.failureKind,
+    this.errorMessage,
+  });
+
+  @override
+  int get hashCode =>
+      statusCode.hashCode ^
+      elapsedMs.hashCode ^
+      resolvedIp.hashCode ^
+      dnsSource.hashCode ^
+      echUsed.hashCode ^
+      failureKind.hashCode ^
+      errorMessage.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PolicyProbeResultDto &&
+          runtimeType == other.runtimeType &&
+          statusCode == other.statusCode &&
+          elapsedMs == other.elapsedMs &&
+          resolvedIp == other.resolvedIp &&
+          dnsSource == other.dnsSource &&
+          echUsed == other.echUsed &&
+          failureKind == other.failureKind &&
+          errorMessage == other.errorMessage;
+}
+
 class PolicyStreamEventDto {
   final PolicyStreamEventKindDto kind;
   final int? statusCode;
   final List<TransportHeaderDto>? headers;
+  final BigInt? contentLength;
+  final bool? resumed;
+  final String? finalUrl;
   final Uint8List? chunk;
   final String? pinnedRoute;
   final List<String>? sentCandidates;
@@ -326,6 +418,9 @@ class PolicyStreamEventDto {
     required this.kind,
     this.statusCode,
     this.headers,
+    this.contentLength,
+    this.resumed,
+    this.finalUrl,
     this.chunk,
     this.pinnedRoute,
     this.sentCandidates,
@@ -338,6 +433,9 @@ class PolicyStreamEventDto {
       kind.hashCode ^
       statusCode.hashCode ^
       headers.hashCode ^
+      contentLength.hashCode ^
+      resumed.hashCode ^
+      finalUrl.hashCode ^
       chunk.hashCode ^
       pinnedRoute.hashCode ^
       sentCandidates.hashCode ^
@@ -352,6 +450,9 @@ class PolicyStreamEventDto {
           kind == other.kind &&
           statusCode == other.statusCode &&
           headers == other.headers &&
+          contentLength == other.contentLength &&
+          resumed == other.resumed &&
+          finalUrl == other.finalUrl &&
           chunk == other.chunk &&
           pinnedRoute == other.pinnedRoute &&
           sentCandidates == other.sentCandidates &&
