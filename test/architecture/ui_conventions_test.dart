@@ -140,19 +140,67 @@ const _rawMotionTokenCensus = <String, int>{
   'lib/app/widgets/settings/settings_anchor.dart': 1,
 };
 
-// ── Spacing & radius tokens ─────────────────────────────────────────────────
+// ── Spacing, radius, SizedBox & fontSize tokens ─────────────────────────────
 
 final _spacingCall = RegExp(
-  r'(?<!\w)(?:EdgeInsets\.(?:all|symmetric|only|fromLTRB)|(?:Border)?Radius\.circular)\(',
+  r'(?<!\w)(?:EdgeInsets(?:Directional)?\.(?:all|symmetric|only|fromLTRB|fromSTEB)|'
+  r'(?:Border)?Radius(?:Directional)?\.(?:circular|only|vertical|horizontal|elliptical))\(',
 );
+final _sizedBoxCall = RegExp(r'(?<!\w)SizedBox\(');
+final _sizedBoxDim = RegExp(r'\b(?:width|height)\s*:\s*(\d+\.?\d*)(?![\w.])');
+final _fontSizeLiteral = RegExp(r'\bfontSize\s*:\s*(\d+\.?\d*)(?![\w.])');
 final _numberLiteral = RegExp(r'(?<![\w.])(\d+\.?\d*)(?![\w.])');
-const _spacingAllowList = <String, int>{};
+const _spacingAllowList = <String, int>{
+  'lib/app/ui/controls/parfait_slider.dart': 1, // _trackHeight / 2 capsule cap
+};
+
+/// Structural geometry `SizedBox(width:/height:)` allowlist (1dp hairlines,
+/// fixed icon/cover/toolbar/swatch frames; never layout gaps).
+const _sizedBoxAllowList = <String, int>{
+  'lib/app/startup_gate.dart': 2, // 8x8 GPU pipeline warmup patch
+  'lib/app/ui/chrome/parfait_top_bar.dart': 1, // 40x40 back button hit box
+  'lib/app/ui/controls/parfait_calendar.dart': 2, // 40/36dp calendar day cells
+  'lib/app/ui/overlays/parfait_menu_overlay.dart': 1, // 18dp checkmark slot
+  'lib/app/ui/overlays/parfait_sheet.dart': 1, // 34x4 sheet grab handle
+  'lib/app/widgets/master_detail_workspace.dart': 3, // 1dp pane hairlines
+  'lib/app/widgets/ranking_category_sheet.dart': 1, // 32x44 hide button slot
+  'lib/app/widgets/settings/theme_preview_cards.dart': 1, // 56x36 mini preview
+  'lib/app/widgets/settings/theme_studio_preview.dart': 1, // 22x12 mini switch
+  // 96dp skeleton text bone
+  'lib/features/illust/detail/comments_preview_section.dart': 1,
+  'lib/features/illust/detail/related_illusts_section.dart': 1, // 22x22 spinner
+  'lib/features/illust/detail/ugoira_viewer.dart': 1, // 3dp scrubber bar
+  'lib/features/novel/novel_reader.dart': 2, // 1dp spine & page-break rules
+  'lib/features/novel/novel_reader_stage.dart': 3, // 56dp toolbar + 1dp rule
+  'lib/features/novel/novel_series_page.dart': 1, // 68x88 novel cover frame
+  'lib/features/search/search_filter_sheet.dart': 1, // 48dp range label slot
+  // 16x16 spinner container
+  'lib/features/settings/pages/recommendation_profile_page.dart': 1,
+  'lib/features/settings/pages/theme_settings_page.dart': 3, // mini swatches
+};
+
+/// Structural `fontSize:` literal allowlist outside token definitions.
+const _fontSizeAllowList = <String, int>{
+  'lib/app/ui/chrome/parfait_top_bar.dart': 3, // collapsing large-title stops
+  'lib/app/ui/controls/parfait_text_field.dart': 1, // 0.01 error-line sentinel
+};
+
+/// Terminal `lib/app/ui/` host/input allowlist for raw Material widgets
+/// (mirrors `_material_ratchet.dart`; zero blanket `lib/app/ui/` exemption).
+const _retiredMaterialUiAllowList = <String, Set<String>>{
+  'lib/app/ui/controls/parfait_text_field.dart': {
+    'InputDecoration(',
+    'Material(',
+  },
+  'lib/app/ui/theme/material_host_adapter.dart': {'Material('},
+};
 
 // ── Settings rows, segmented buttons, top bar ───────────────────────────────
 
 const _listTileAllowList = <String, int>{};
 
-/// Retired Material widgets forbidden across `lib/` outside `lib/app/ui/`.
+/// Retired Material widgets forbidden across `lib/` outside
+/// `_retiredMaterialUiAllowList`.
 final _retiredMaterialWidgets = RegExp(
   r'(?<![A-Za-z0-9_])(?:'
   r'Material|IconButton|TextButton|FilledButton|ElevatedButton|OutlinedButton|'
@@ -484,11 +532,12 @@ void main() {
 
   test('motion durations live only in MotionTokens (pinned census)', () {
     final counts = <String, int>{};
+    final pattern = RegExp(r'Duration\s*\(\s*milliseconds', multiLine: true);
     for (final MapEntry(key: file, value: src) in ArchSourceCache.under(
-      libRaw,
+      libNoComments,
       ['lib/app', 'lib/features'],
     )) {
-      final n = RegExp(r'Duration\(milliseconds').allMatches(src).length;
+      final n = pattern.allMatches(src).length;
       if (n > 0) counts[file] = n;
     }
     expect(
@@ -614,6 +663,8 @@ void main() {
 
   test('spacing and radius literals use ParfaitSpacing/ParfaitShape', () {
     final violations = <String>[];
+    final sizedBoxCounts = <String, int>{};
+    final fontSizeCounts = <String, int>{};
     for (final MapEntry(key: file, value: src) in ArchSourceCache.under(
       libNoComments,
       ['lib/app', 'lib/features'],
@@ -636,6 +687,18 @@ void main() {
       } else if (allowed > 0) {
         violations.add('  $file: $hits sites exceed allow-list $allowed');
       }
+      var sbHits = 0;
+      for (final m in _sizedBoxCall.allMatches(src)) {
+        final args = _topLevelArguments(src, m.end);
+        if (_sizedBoxDim
+            .allMatches(args)
+            .any((d) => double.parse(d[1]!) != 0)) {
+          sbHits++;
+        }
+      }
+      if (sbHits > 0) sizedBoxCounts[file] = sbHits;
+      final fsHits = _fontSizeLiteral.allMatches(src).length;
+      if (fsHits > 0) fontSizeCounts[file] = fsHits;
     }
     expect(
       violations,
@@ -644,6 +707,20 @@ void main() {
           'THEME-12 spacing/radius literals must resolve to '
           'ParfaitSpacing/ParfaitShape; file-specific exceptions go in '
           '_spacingAllowList with a reason:\n${violations.join('\n')}',
+    );
+    expect(
+      sizedBoxCounts,
+      _sizedBoxAllowList,
+      reason:
+          'THEME-12 SizedBox(width:/height:) gaps must use ParfaitSpacing; '
+          'structural geometry exceptions go in _sizedBoxAllowList',
+    );
+    expect(
+      fontSizeCounts,
+      _fontSizeAllowList,
+      reason:
+          'THEME-12 fontSize literals must come from ParfaitTypography; '
+          'structural exceptions go in _fontSizeAllowList',
     );
   });
 
@@ -809,37 +886,95 @@ void main() {
     );
   });
 
-  test('retired Material widgets stay banned outside lib/app/ui/', () {
-    final violations = <String>[];
-    for (final MapEntry(key: file, value: src) in libNoComments.entries) {
-      if (file.startsWith('lib/app/ui/')) continue;
-      final matches = _retiredMaterialWidgets
-          .allMatches(src)
-          .map((m) => m.group(0)!.trim())
-          .toSet();
-      if (matches.isNotEmpty) {
-        violations.add('$file: ${matches.join(', ')}');
+  test(
+    'retired Material widgets stay banned outside terminal UI allowlist',
+    () {
+      final violations = <String>[];
+      for (final MapEntry(key: file, value: src) in libNoComments.entries) {
+        final allowed = _retiredMaterialUiAllowList[file] ?? const <String>{};
+        final matches = _retiredMaterialWidgets
+            .allMatches(src)
+            .map((m) => m.group(0)!.trim())
+            .toSet();
+        final extra = matches.difference(allowed);
+        if (extra.isNotEmpty) violations.add('$file: ${extra.join(', ')}');
+        final unused = allowed.difference(matches);
+        if (unused.isNotEmpty) {
+          violations.add('$file: stale allowlist ${unused.join(', ')}');
+        }
+        if (RegExp(r'(?<![A-Za-z0-9_])Colors\.').hasMatch(src)) {
+          violations.add('$file: Colors.');
+        }
+        if (!file.startsWith('lib/l10n/app_localizations') &&
+            src.contains('MaterialLocalizations')) {
+          violations.add('$file: MaterialLocalizations');
+        }
+        if (RegExp(r'(?<![A-Za-z0-9_])TabController\b').hasMatch(src)) {
+          violations.add('$file: TabController');
+        }
+        if (src.contains('package:smooth_sheets')) {
+          violations.add('$file: package:smooth_sheets');
+        }
       }
-      if (RegExp(r'(?<![A-Za-z0-9_])Colors\.').hasMatch(src)) {
-        violations.add('$file: Colors.');
+      expect(
+        violations,
+        isEmpty,
+        reason:
+            'Retired Material widgets must stay inside '
+            '_retiredMaterialUiAllowList (and shrink unused entries):\n'
+            '${violations.join('\n')}',
+      );
+    },
+  );
+
+  test('retired tokens, host boundaries, and overlay theme capture hold', () {
+    expectNoFiles(
+      libRaw,
+      RegExp(r'\b(?:FuncShape|FuncSpacing|FuncTokens|DangerFilledButton)\b'),
+      'THEME-01/12 retired Func*/DangerFilledButton symbols — use Parfait*',
+    );
+    expectNoFiles(
+      libNoComments,
+      'material_host_adapter.dart',
+      'THEME-01 lib/features/** must not import material_host_adapter.dart',
+      where: (f) => f.startsWith('lib/features/'),
+    );
+    expectNoFiles(
+      libNoComments,
+      RegExp(r'\bTheme\.(?:maybe)?[Oo]f\s*\('),
+      'THEME-01 Theme.of(context) is locked to app.dart and '
+      'material_host_adapter.dart — read ParfaitTheme.of(context)',
+      where: (f) =>
+          f != 'lib/app/app.dart' &&
+          f != 'lib/app/ui/theme/material_host_adapter.dart',
+    );
+    final overlayHost = RegExp(r'\b(?:RawDialogRoute|OverlayEntry)\s*[<(]');
+    final popupDecl = RegExp(r'\bextends\s+(?:PopupRoute|RawDialogRoute)\b');
+    final missingCapture = <String>[];
+    for (final MapEntry(key: file, value: src) in ArchSourceCache.under(
+      libNoComments,
+      ['lib/app'],
+    )) {
+      final hasCapture = src.contains('InheritedTheme.capture(');
+      final hasWrap = src.contains('.wrap(');
+      if (overlayHost.hasMatch(src) && (!hasCapture || !hasWrap)) {
+        missingCapture.add('$file (RawDialogRoute/OverlayEntry)');
       }
-      if (!file.startsWith('lib/l10n/app_localizations') &&
-          src.contains('MaterialLocalizations')) {
-        violations.add('$file: MaterialLocalizations');
-      }
-      if (RegExp(r'(?<![A-Za-z0-9_])TabController\b').hasMatch(src)) {
-        violations.add('$file: TabController');
-      }
-      if (src.contains('package:smooth_sheets')) {
-        violations.add('$file: package:smooth_sheets');
+      if (popupDecl.hasMatch(src) &&
+          !(hasCapture && hasWrap) &&
+          !(src.contains('final CapturedThemes ') &&
+              src.contains('required this.themes') &&
+              hasWrap)) {
+        missingCapture.add('$file (PopupRoute)');
       }
     }
     expect(
-      violations,
+      missingCapture,
       isEmpty,
       reason:
-          'Retired Material widgets must not reappear outside lib/app/ui/ — '
-          'use Parfait* primitives:\n${violations.join('\n')}',
+          'THEME-01 overlay/popup routes under lib/app/ must capture and wrap '
+          'InheritedThemes via InheritedTheme.capture:\n'
+          '${missingCapture.join('\n')}',
     );
   });
 

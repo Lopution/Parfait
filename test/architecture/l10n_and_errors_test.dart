@@ -25,14 +25,19 @@ const _dataDateFormats = <String>{
 const _primaryOwners = <String>{
   'lib/app/ui/tokens/parfait_palette.dart',
   'lib/app/ui/tokens/parfait_color_engine.dart',
-  'lib/app/ui/theme/material_host_adapter.dart',
   'lib/features/settings/pages/theme_settings_page.dart',
 };
 
 final _dateFormat = RegExp(r'\bDateFormat\b');
 final _dateInterpolation = RegExp(r'\$\{[^}]*\.(?:year|month|day)\}');
 final _numberFormat = RegExp(r'\bNumberFormat\b');
-final _brandPrimary = RegExp(r'\bParfaitPaletteSeeds\.\w+\b');
+final _brandPrimary = RegExp(
+  r'\bParfaitPaletteSeeds\.\w+\b'
+  r'|0xFF(?:E55392|ED699F|E077A6|A83B68|EBA6C6)\b'
+  r'|(?:TextStyle|typography\.\w+\.copyWith)\([^;]{0,160}\bcolor\s*:\s*[^,;]*\baccentFill\b',
+  caseSensitive: false,
+  dotAll: true,
+);
 final _labelMeasure = RegExp(r'\bLabelFit\.(group|measureLabel)\(');
 final _identifier = RegExp(r'^[A-Za-z_]\w*$');
 final _clause = RegExp(r'^(?:for|if)\s*\(');
@@ -283,8 +288,9 @@ void main() {
       violations,
       isEmpty,
       reason:
-          'THEME-04 read ParfaitTheme.colorsOf(context).accent* so user and '
-          'system palettes apply:\n${violations.join('\n')}',
+          'THEME-04/THEME-18 read ParfaitTheme.colorsOf(context).accentText '
+          '(text/icons) or accentFill (fills only) — never hardcode brand '
+          'seeds/hexes or paint text with accentFill:\n${violations.join('\n')}',
     );
   });
 

@@ -87,7 +87,7 @@ reviewed: 2026-12-04
 - **Why:** The Scaffold path anchored to geometry the floating shell bar
   does not have and read the polluted accessibility flag; pure-widgets banners
   keep notification chrome unified off Material.
-- **Check:** `test/architecture/ui_conventions_test.dart` "prompts have exactly one host" "retired Material widgets stay banned outside lib/app/ui/"
+- **Check:** `test/architecture/ui_conventions_test.dart` "prompts have exactly one host" "retired Material widgets stay banned outside terminal UI allowlist"
 - **Code:** `lib/app/widgets/prompt_host.dart`, `lib/app/widgets/app_snack_bar.dart`, `lib/app/ui/overlays/parfait_banner.dart`
 
 ### FB-05 Prompt lifetime, dwell and placement

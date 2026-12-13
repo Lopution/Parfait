@@ -3,7 +3,7 @@ prefix: SET
 applies_to:
   - lib/app/widgets/settings/**
   - lib/features/settings/**
-reviewed: 2026-12-04
+reviewed: 2026-12-13
 ---
 
 # Settings pages and the Me tab
@@ -17,34 +17,8 @@ reviewed: 2026-12-04
 ## Rows and groups
 
 ### SET-01 Rows sit in a unified SettingsGroup card, never Divider
-- **Rule:** Settings rows go inside `SettingsGroup`, which wraps non-empty
-  children inside one unified `SettingsCard` (`ParfaitSurface` backed by
-  `RoundedSuperellipseBorder` at `ParfaitShape.group`: borderless group surface
-  over the light `SurfaceScope(canvas: SurfaceCanvas.grouped)` canvas,
-  `SurfaceLevel.group` in dark mode, and hairline-outlined outside grouped
-  canvases; `SettingsPaperScope` is retired) and separates
-  adjacent active rows with an animated `1dp` inset `neutralHairline`
-  (`EdgeInsetsDirectional.only(start: ParfaitSpacing.lg)`), never a Material
-  `Divider` and never a hand-built group container (`BottomBarSettingsPage`'s
-  reorderable list still draws one `SettingsCard` per draggable item
-  `SettingsGroup.rowGap` apart). Inside a wide `MasterDetailWorkspace` left
-  index pane (`MasterDetailIndexScope`), `SettingsGroup` flattens into cardless
-  sidebar sections (no `SettingsCard` border/fill or inset row dividers) and
-  `SettingsTile` renders compact rounded (`ParfaitShape.control`) navigation rows
-  with neutral/elevated selected backgrounds and accent active text/icon. A note
-  on one row is that row's subtitle; a note on the whole group,
-  or on content without a subtitle (a slider, a form), is the group `footer`.
-  So is an empty group's line saying it is empty: never a card of its own.
-  Notes on how to use a setting are not written (PAGE-20). On one page either
-  every group has a title or none does. A leaving `Removable` row stops
-  counting from the exit's first frame so its hairline closes smoothly.
-  `SettingsChoiceTile` exposes the chosen option through `ParfaitRow`
-  selection semantics (`hasSelectedState: true`) so screen readers announce
-  selection without deprecated radios.
-- **Why:** One inset grouped card with 1dp hairlines keeps settings and the Me
-  dashboard calm across desktop and mobile without stacked thick card slabs.
-  Notes set apart from their row and a page with one titled group read as
-  unrelated. An empty group's note on a card read as a row to press.
+- **Rule:** Settings rows live inside `SettingsGroup` (`horizontalPadding` overrides default `ParfaitSpacing.lg`, or `ParfaitSpacing.sm + ParfaitSpacing.xxs` inside `MasterDetailIndexScope`), wrapping non-empty children in one `SettingsCard` (`ParfaitSurface` at `ParfaitShape.group`: borderless `SurfaceLevel.group` over light `SurfaceCanvas.grouped` or dark mode, `colors.divider` hairline elsewhere; `SettingsPaperScope` is retired) with animated `0.75dp` inset `colors.divider` hairlines (`EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg)`), never Material `Divider` (`BottomBarSettingsPage` uses per-item `SettingsCard`s spaced by `SettingsGroup.rowGap`). Inside `MasterDetailIndexScope`, groups flatten to cardless sidebar sections with compact `ParfaitShape.control` `SettingsTile` rows. Per-row notes use `subtitle`; group notes and empty-group copy use `footer` off the cards (no how-to notes, PAGE-20). Group titles are all-or-none per page; exiting `Removable` rows drop their hairline on frame 1; `SettingsChoiceTile` publishes `ParfaitRow` selection semantics (`hasSelectedState: true`).
+- **Why:** Unified grouped cards with fine hairlines keep settings and Me calm without thick stacked slabs or misleading empty cards.
 - **Check:** `test/architecture/ui_conventions_test.dart` "SettingsSection is gone from lib/" "SettingsPaperScope is retired in favor of SurfaceScope"; `test/muted_items_page_test.dart` "an empty group says it is empty, off the cards"; `test/settings_test.dart` "SettingsChoiceTile exposes ListTile.selected semantics to screen readers"
 - **Code:** `lib/app/widgets/settings/settings_group.dart`, `lib/app/widgets/settings/settings_choice_tile.dart`, `lib/app/ui/containers/parfait_row.dart`, `lib/app/ui/theme/surface_scope.dart`
 
@@ -59,7 +33,7 @@ reviewed: 2026-12-04
   (no warning red) and failed counts in `MeDashboardPage` `trailingText`. Selected `SettingsTile`s step their overlay alpha
   across default/focused (0.12), hovered (0.16) and pressed (0.20), and
   `AccountSettingsPage` keeps the selected account's ID subtitle on
-  `onSurfaceVariant`.
+  `colors.textSecondary`.
 - **Why:** Multi-hue 40dp icon discs made Settings and Me read like noisy rainbow
   lists and clashed with monochrome workspace navigation; bare 22dp glyphs with
   `*Filled` selection states and trailing counts align hierarchy across mobile
@@ -86,7 +60,7 @@ reviewed: 2026-12-04
   `ParfaitRow` directly.
 - **Why:** Hand-built Material `ListTile` rows drifted from the shared look,
   surface hierarchy, and haptics.
-- **Check:** `test/architecture/ui_conventions_test.dart` "hand-written ListTile rows match the design whitelist" "retired Material widgets stay banned outside lib/app/ui/"
+- **Check:** `test/architecture/ui_conventions_test.dart` "hand-written ListTile rows match the design whitelist" "retired Material widgets stay banned outside terminal UI allowlist"
 - **Code:** `lib/app/widgets/settings`, `lib/app/ui/containers/parfait_row.dart`
 
 ### SET-04 A setting needs a real consumer
@@ -125,8 +99,10 @@ reviewed: 2026-12-04
   only where `Setting.available` says so: the row and its search entry alike.
   When `MasterDetailWorkspace.canDisplay` holds (`HomeShellChrome.contentSizeOf`
   `>= 840x480` and `viewport.width >= viewport.height * 0.75`), `/settings/all`
-  and leaf settings routes wrapped in `SettingsAdaptiveHost` stay inside
-  `MasterDetailWorkspace`: a 280dp `surfaceContainerLow` index pane (`52dp` top
+  and leaf settings routes wrapped in `SettingsAdaptiveHost` (which preserves
+  unsaved leaf drafts across wide↔narrow 840dp resizes via a persistent
+  `GlobalKey` handed to `SettingsPage.initialLeafPage`) stay inside
+  `MasterDetailWorkspace`: a 280dp `surfaces.pageGrouped` index pane (`52dp` top
   header with `1dp` `neutralHairline`, `showChevron: false` rows, and vertical
   `ScrollEdgeFade(axis: Axis.vertical, fadeExtent: ParfaitSpacing.lg)` over
   `masterBody`) and a `1dp`
@@ -146,8 +122,8 @@ reviewed: 2026-12-04
   Material You system colors and SAF pickers); and unified `280dp`
   master-detail hosting keeps deep-linked settings pages coherent beside the
   collapsed shell rail without double headers, orphaned single-column sheets,
-  or silently discarded form drafts on category switch or outer back.
-- **Check:** `test/settings_search_test.dart` "every catalog entry is on its page" "Setting.available and ThemeSettingsPage adapt haptics and system colors on iOS"; `test/navigation_router_test.dart` "every SettingsPageRef path resolves in GoRouter, including novel destination"; `test/settings_master_detail_test.dart` "wide desktop uses master-detail with nested navigation; below 840dp stays single column" "wide settings prompts confirmDiscardDraft on category switch and outer pop for dirty root and child forms"
+  or silently discarded form drafts on category switch, resize, or outer back.
+- **Check:** `test/settings_search_test.dart` "every catalog entry is on its page" "Setting.available and ThemeSettingsPage adapt haptics and system colors on iOS"; `test/navigation_router_test.dart` "every SettingsPageRef path resolves in GoRouter, including novel destination"; `test/settings_master_detail_test.dart` "wide desktop uses master-detail with nested navigation; below 840dp stays single column" "wide settings prompts confirmDiscardDraft on category switch and outer pop for dirty root and child forms" "SettingsAdaptiveHost preserves unsaved leaf drafts across 840dp resize and guards dirty didUpdateWidget switches"
 - **Code:** `lib/app/widgets/master_detail_workspace.dart`, `lib/app/navigation/route_branches.dart`, `lib/features/settings/settings_catalog.dart`, `lib/features/settings/settings_page.dart`, `lib/features/settings/settings_helpers.dart`, `lib/features/settings/pages/motion_settings_page.dart`, `lib/features/settings/pages/theme_settings_page.dart`, `lib/features/settings/pages/download_destination_page.dart`
 
 ## Me tab
@@ -157,7 +133,7 @@ reviewed: 2026-12-04
   shows an `AppIcons.settings` shortcut (`settingsTitle` tooltip) in
   `AppTopBar.actions` (omitted when `DesktopCommandBarScope` owns chrome)
   while keeping the bottom `设置` row (`SET-08`). First comes the atmospheric
-  account header (a `ParfaitShape.group` card on `surfaceContainer` layered with
+  account header (a `ParfaitShape.group` card on `SurfaceLevel.group` layered with
   an `AmbientWash` backdrop tinted from the user's cover/work image at
   `decodeWidth: 96`, containing `PersonCard` at 52dp avatar, name with neutral
   "Premium" pill, user ID, and trailing manage icon button — or one sign-in
