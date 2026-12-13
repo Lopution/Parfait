@@ -380,21 +380,17 @@ class _DetailImagePagerState extends State<DetailImagePager>
           opacity: _hovered ? 1.0 : 0.0,
           duration: MotionTokens.resolve(context, MotionTokens.stateFade),
           curve: MotionTokens.stateFadeCurve,
-          // The same translucent dark disc as the viewer's page arrows, so
-          // the chevron reads on white and black artwork in either theme.
-          child: ParfaitSurface(
-            color: colors.imageControl,
-            borderRadius: ParfaitShape.pill,
-            child: ArtworkControls(
-              glyph: colors.onImageControl,
-              halo: const Color(0xFF000000),
-              child: ParfaitButton.iconCircle(
-                key: Key(isNext ? 'detail-pager-next' : 'detail-pager-prev'),
-                tooltip: tooltip,
-                onPressed: onPressed,
-                icon: icon,
-                iconSize: 28,
-              ),
+          // Unboxed white glyph with a dark drop halo so the chevron reads on
+          // white and black artwork without occluding it with a disc.
+          child: ArtworkControls(
+            glyph: colors.onImageControl,
+            halo: const Color(0xFF000000),
+            child: ParfaitButton.iconCircle(
+              key: Key(isNext ? 'detail-pager-next' : 'detail-pager-prev'),
+              tooltip: tooltip,
+              onPressed: onPressed,
+              icon: icon,
+              iconSize: 28,
             ),
           ),
         ),

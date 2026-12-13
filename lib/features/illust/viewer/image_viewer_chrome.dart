@@ -218,12 +218,22 @@ class _ViewerInfoPanel extends StatelessWidget {
               pad(Text(entity.title, style: typography.titleMedium)),
               const SizedBox(height: ParfaitSpacing.sm),
               pad(
-                AuthorRow(
-                  userId: entity.user.id,
-                  name: entity.user.name,
-                  avatarUrl: entity.user.profileImageUrl,
-                  onTap: onOpenAuthor,
-                ),
+                entity.user.id > 0
+                    ? AuthorRow(
+                        userId: entity.user.id,
+                        name: entity.user.name,
+                        avatarUrl: entity.user.profileImageUrl,
+                        onTap: onOpenAuthor,
+                      )
+                    : AuthorSummary(
+                        name: entity.user.name,
+                        imageUrl: entity.user.profileImageUrl,
+                        avatarRadius: 16,
+                        compact: true,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: ParfaitSpacing.xs,
+                        ),
+                      ),
               ),
               const SizedBox(height: ParfaitSpacing.xs),
               pad(

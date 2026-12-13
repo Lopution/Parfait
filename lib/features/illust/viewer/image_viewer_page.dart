@@ -38,6 +38,7 @@ import '../../../app/system_ui.dart';
 import '../../../l10n/lookup.dart';
 import '../../../app/widgets/artwork_controls.dart';
 import '../../../app/widgets/author_row.dart';
+import '../../../app/widgets/author_summary.dart';
 import '../../../app/widgets/entity_row.dart' show EntityBadge;
 import '../../../app/widgets/tag_chips.dart' show TagChip, TagChips;
 import '../../../app/widgets/feed/feed_states.dart' show FeedLoading;
@@ -717,39 +718,42 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
               ? null
               : AppFormat.date(context, createDate);
           return SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ParfaitRow(
-                  title: Text(entity.title),
-                  subtitle: Text(
-                    '${entity.user.name}'
-                    '${dateText == null ? '' : ' · $dateText'}'
-                    ' · #${entity.id} · '
-                    '${l10n.illustPagesTotal(entity.pageCount)}',
+            top: useWideOverlay(sheetContext),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ParfaitRow(
+                    title: Text(entity.title),
+                    subtitle: Text(
+                      '${entity.user.name}'
+                      '${dateText == null ? '' : ' · $dateText'}'
+                      ' · #${entity.id} · '
+                      '${l10n.illustPagesTotal(entity.pageCount)}',
+                    ),
                   ),
-                ),
-                const ParfaitDivider(),
-                ParfaitRow(
-                  leading: const Icon(AppIcons.download),
-                  title: Text(l10n.downloadAll),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    unawaited(_downloadAll(entity));
-                  },
-                ),
-                ParfaitRow(
-                  leading: const Icon(AppIcons.externalLink),
-                  title: Text(l10n.viewerOpenDetail),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    // The viewer is opened from this work's detail page;
-                    // closing it reveals the existing detail route below.
-                    Navigator.of(context).pop();
-                  },
-                ),
-              ],
+                  const ParfaitDivider(),
+                  ParfaitRow(
+                    leading: const Icon(AppIcons.download),
+                    title: Text(l10n.downloadAll),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_downloadAll(entity));
+                    },
+                  ),
+                  ParfaitRow(
+                    leading: const Icon(AppIcons.externalLink),
+                    title: Text(l10n.viewerOpenDetail),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      // The viewer is opened from this work's detail page;
+                      // closing it reveals the existing detail route below.
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                ],
+              ),
             ),
           );
         },
