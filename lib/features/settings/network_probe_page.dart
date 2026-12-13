@@ -58,7 +58,10 @@ String _probeStepLine(BuildContext context, NetworkProbeStep step) {
 /// 最小请求。结果决定 Phase 2（省 SNI native 传输）是否需要存在，因此
 /// 报告必须可复制、逐层可观察。
 class NetworkProbePage extends ConsumerStatefulWidget {
-  const NetworkProbePage({super.key});
+  const NetworkProbePage({super.key, @visibleForTesting this.systemLookup});
+
+  @visibleForTesting
+  final Future<List<InternetAddress>> Function(String host)? systemLookup;
 
   @override
   ConsumerState<NetworkProbePage> createState() => _NetworkProbePageState();
@@ -96,17 +99,16 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
   bool _running = false;
   _ProbeCancelSignal? _activeCancel;
 
-  NetworkAccessPolicy get _policy => ref.read(networkAccessPolicyProvider);
-
   @override
   void dispose() {
     _activeCancel?.cancel();
     super.dispose();
   }
 
-  Future<NetworkProbeEnvironment> _probeEnvironment() async {
+  Future<NetworkProbeEnvironment> _probeEnvironment(
+    NetworkAccessPolicy policy,
+  ) async {
     // Read providers before the await: the page may be gone afterwards.
-    final policy = _policy;
     final dohEndpoints = ref.read(dohEnabledProvider)
         ? List<String>.from(ref.read(dohEndpointsProvider))
         : const <String>[];
@@ -126,16 +128,23 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
     if (_running) return;
     _activeCancel?.cancel();
     final cancel = _activeCancel = _ProbeCancelSignal();
+    // Snapshot all provider values before the first await so dispose() mid-run
+    // never touches `ref` after unmount.
+    final policy = ref.read(networkAccessPolicyProvider);
+    final targets = _targets;
     setState(() {
       _running = true;
       _finished.clear();
       _errors.clear();
     });
     try {
-      final environment = await _probeEnvironment();
+      final environment = await _probeEnvironment(policy);
+      if (!mounted || cancel.isCancelled) return;
       await Future.wait([
-        for (final target in _targets)
-          _runOne(target, environment, cancel).catchError((Object error) {
+        for (final target in targets)
+          _runOne(policy, target, environment, cancel).catchError((
+            Object error,
+          ) {
             log('probe ${target.host} failed: $error');
             if (mounted) {
               setState(() => _errors[target.host] = error);
@@ -149,6 +158,7 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
   }
 
   Future<HttpProbeResponse> _probeRoute({
+    required NetworkAccessPolicy policy,
     required PixivDestinationPurpose purpose,
     required NetworkRouteKind routeKind,
     required Uri uri,
@@ -157,8 +167,11 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
     InternetAddress? address,
     List<int>? echConfig,
   }) async {
+    if (cancelSignal.isCancelled) {
+      throw NetworkProbeLayerException('$label cancelled');
+    }
     try {
-      final res = await _policy.probeRoute(
+      final res = await policy.probeRoute(
         purpose: purpose,
         routeKind: routeKind,
         uri: uri,
@@ -194,22 +207,25 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
   }
 
   Future<void> _runOne(
+    NetworkAccessPolicy policy,
     ({String host, PixivDestinationPurpose purpose}) target,
     NetworkProbeEnvironment environment,
     NetworkCancelSignal cancelSignal,
   ) async {
-    final resolver = _policy.resolver;
+    final resolver = policy.resolver;
     final report = await NetworkProbe.run(
       host: target.host,
       purpose: target.purpose,
-      registry: _policy.registry,
+      registry: policy.registry,
       dohResolver: resolver,
-      revision: _policy.revision,
+      revision: policy.revision,
       cancelSignal: cancelSignal,
+      systemLookup: widget.systemLookup,
       timeoutPerLayer: const Duration(seconds: 8),
       // Isolated single-route probes over Rust `policy_probe_route`: zero
       // ladder fallback and zero mutation to production `PolicyState`.
       minimalRequest: (uri) => _probeRoute(
+        policy: policy,
         purpose: target.purpose,
         routeKind: NetworkRouteKind.direct,
         uri: uri,
@@ -218,10 +234,15 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
       ),
       echConfigLookup: resolver is EchConfigResolver
           ? () async {
+              if (cancelSignal.isCancelled) {
+                throw const NetworkProbeLayerException(
+                  'ECH config lookup cancelled',
+                );
+              }
               try {
                 return await (resolver as EchConfigResolver).lookupEchConfig(
-                  _policy.echFrontHost,
-                  revision: _policy.revision,
+                  policy.echFrontHost,
+                  revision: policy.revision,
                   cancelSignal: cancelSignal,
                 );
               } on Object catch (error) {
@@ -251,6 +272,7 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
                 .firstOrNull ??
             address;
         return _probeRoute(
+          policy: policy,
           purpose: target.purpose,
           routeKind: NetworkRouteKind.ech,
           uri: uri,
@@ -263,6 +285,7 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
         );
       },
       httpNoSniRequest: (uri, address) => _probeRoute(
+        policy: policy,
         purpose: target.purpose,
         routeKind: NetworkRouteKind.noSni,
         uri: uri,

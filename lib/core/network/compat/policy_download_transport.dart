@@ -13,8 +13,10 @@ import 'network_policy.dart';
 ///
 /// Both [DownloadManager] and [UgoiraRepository] run over Rust
 /// `policyExecuteContinuedFetch`, sharing warmed connections and streaming
-/// chunks with backpressure directly to disk/SAF/MediaStore sinks without
-/// buffering full files in RAM.
+/// chunks incrementally over FRB `StreamSink` to disk/SAF/MediaStore sinks
+/// (avoiding Dart-side full-body buffering before handing to the sink, while
+/// `StreamSubscription.pause` buffers on the Dart side until resumed or
+/// cancelled).
 class PolicyDownloadTransport
     implements
         DownloadTransport,

@@ -1845,21 +1845,10 @@ impl ParfaitNetworkPolicy {
         cancel: Option<CancellationToken>,
         drain_effects: bool,
     ) -> Result<PolicyContinuedOutcome, PolicyError> {
-        if resume_offset > 0 {
-            req.headers
-                .retain(|(k, _)| !k.eq_ignore_ascii_case("range"));
-            req.headers
-                .push(("range".to_owned(), format!("bytes={resume_offset}-")));
-        } else {
-            let has_range = req
-                .headers
-                .iter()
-                .any(|(k, _)| k.eq_ignore_ascii_case("range"));
-            if !has_range {
-                req.headers
-                    .push(("range".to_owned(), "bytes=0-".to_owned()));
-            }
-        }
+        req.headers
+            .retain(|(k, _)| !k.eq_ignore_ascii_case("range"));
+        req.headers
+            .push(("range".to_owned(), format!("bytes={resume_offset}-")));
         let base_headers: Vec<(String, String)> = req
             .headers
             .iter()

@@ -12,6 +12,7 @@ import 'package:parfait/core/network/compat/network_policy.dart';
 import 'package:parfait/core/network/compat/pixiv_network_factory.dart';
 import 'package:parfait/core/network/compat/policy_download_transport.dart';
 import 'package:parfait/core/settings/image_mirror.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 
@@ -397,4 +398,109 @@ void main() {
     expect(snapshot.keys, contains(apiUri.host));
     expect(snapshot[apiUri.host], isNotNull);
   });
+
+  test(
+    'ParfaitPolicyHttp stream cancel after Head before listen frees native handles without unhandled errors',
+    () async {
+      final nativePolicy = native.policyNewWithSystem(
+        configJson: jsonEncode({
+          'mode': 'automatic',
+          'revisionValue': 0,
+          'networkIdentity': 'test',
+          'echFrontHost': 'cloudflare-ech.com',
+          'bootstrapNoSniEnabled': false,
+          'maxDiagnosticEvents': 8,
+          'imageHeadersTimeoutMs': 5000,
+          'imageIdleTimeoutMs': 5000,
+          'imageHeadersStallMs': 5000,
+          'imageBodyStallMs': 5000,
+        }),
+      );
+      addTearDown(() => native.policyDispose(policy: nativePolicy));
+      final uncaught = <Object>[];
+
+      await runZonedGuarded(() async {
+        // 1. Cancel fires after Head arrives while body.stream has no listener.
+        var sourceCancelled = false;
+        var drained = 0;
+        native.NativeCancelToken? capturedToken;
+        final cancel = Completer<void>();
+        final events = StreamController<native.PolicyStreamEventDto>(
+          onCancel: () => sourceCancelled = true,
+        );
+        addTearDown(() {
+          if (!events.isClosed) unawaited(events.close());
+        });
+        final responseFuture =
+            native.ParfaitPolicyHttp.openPolicyStreamForTesting(
+              policy: nativePolicy,
+              fallbackUrl: Uri.parse('https://i.pximg.net/a.jpg'),
+              isCancelled: false,
+              whenCancel: cancel.future,
+              onSideEffectsJson: (_) => drained++,
+              mapError: (e) => StateError('mapped:${e.failureKind?.name}'),
+              openEvents: (token) {
+                capturedToken = token;
+                return events.stream;
+              },
+            );
+        events.add(
+          const native.PolicyStreamEventDto(
+            kind: native.PolicyStreamEventKindDto.head,
+            statusCode: 200,
+          ),
+        );
+        final response = await responseFuture;
+        expect(response.statusCode, 200);
+        expect(events.isPaused, isTrue);
+        expect(sourceCancelled, isFalse);
+        expect(capturedToken!.isDisposed, isFalse);
+
+        // Cancel without ever attaching a listener to response.stream.
+        cancel.complete();
+        await Future<void>.delayed(Duration.zero);
+        expect(sourceCancelled, isTrue);
+        expect(capturedToken!.isDisposed, isTrue);
+        expect(drained, 1);
+
+        // 2. Cancel fires before Head arrives: Head never pauses or leaks.
+        var preHeadCancelled = false;
+        var preHeadDrained = 0;
+        native.NativeCancelToken? preHeadToken;
+        final preCancel = Completer<void>();
+        final preEvents = StreamController<native.PolicyStreamEventDto>(
+          onCancel: () => preHeadCancelled = true,
+        );
+        addTearDown(() {
+          if (!preEvents.isClosed) unawaited(preEvents.close());
+        });
+        final preFuture = native.ParfaitPolicyHttp.openPolicyStreamForTesting(
+          policy: nativePolicy,
+          fallbackUrl: Uri.parse('https://i.pximg.net/b.jpg'),
+          isCancelled: false,
+          whenCancel: preCancel.future,
+          onSideEffectsJson: (_) => preHeadDrained++,
+          mapError: (e) => StateError('mapped:${e.failureKind?.name}'),
+          openEvents: (token) {
+            preHeadToken = token;
+            return preEvents.stream;
+          },
+        );
+        preCancel.complete();
+        await Future<void>.delayed(Duration.zero);
+        preEvents.add(
+          const native.PolicyStreamEventDto(
+            kind: native.PolicyStreamEventKindDto.head,
+            statusCode: 200,
+          ),
+        );
+        await expectLater(preFuture, throwsA(isA<StateError>()));
+        await Future<void>.delayed(Duration.zero);
+        expect(preHeadCancelled, isTrue);
+        expect(preHeadToken!.isDisposed, isTrue);
+        expect(preHeadDrained, 1);
+      }, (error, _) => uncaught.add(error));
+      expect(uncaught, isEmpty);
+    },
+  );
 }

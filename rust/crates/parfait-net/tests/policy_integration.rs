@@ -3185,4 +3185,91 @@ mod parity_and_probe {
 
         server.abort();
     }
+
+    #[tokio::test(start_paused = true)]
+    async fn probe_route_ech_front_lookup_timeout_reports_timeout_not_cancelled() {
+        struct HangingEchResolver {
+            resolve_calls: AtomicUsize,
+        }
+
+        impl SecureResolver for HangingEchResolver {
+            fn resolve(
+                &self,
+                host: String,
+                revision: NetworkRevision,
+                _cancel: Option<CancellationToken>,
+            ) -> parfait_net::resolver::BoxFuture<
+                '_,
+                Result<parfait_net::resolver::ResolvedHost, parfait_net::resolver::ResolverError>,
+            > {
+                self.resolve_calls.fetch_add(1, Ordering::AcqRel);
+                Box::pin(async move {
+                    Ok(parfait_net::resolver::ResolvedHost {
+                        host,
+                        addresses: vec![IpAddr::V4(Ipv4Addr::new(104, 18, 10, 118))],
+                        dns_source: DnsSource::Doh,
+                        revision,
+                        ttl: Duration::from_secs(60),
+                    })
+                })
+            }
+
+            fn supports_ech(&self) -> bool {
+                true
+            }
+
+            fn lookup_ech_config(
+                &self,
+                _front_host: String,
+                _revision: NetworkRevision,
+                _cancel: Option<CancellationToken>,
+            ) -> parfait_net::resolver::BoxFuture<
+                '_,
+                Result<
+                    parfait_net::resolver::EchConfigResult,
+                    parfait_net::resolver::ResolverError,
+                >,
+            > {
+                Box::pin(async {
+                    std::future::pending::<()>().await;
+                    unreachable!()
+                })
+            }
+        }
+
+        let resolver = Arc::new(HangingEchResolver {
+            resolve_calls: AtomicUsize::new(0),
+        });
+        let policy = Arc::new(ParfaitNetworkPolicy::new(
+            PolicyConfig::default(),
+            resolver.clone(),
+        ));
+
+        // With `start_paused = true`, `tokio::time::timeout` expires while
+        // `std::time::Instant::elapsed()` is still < budget, deterministically
+        // exercising the timer-wheel skew path in `resolve_probe_ech_front`.
+        let outcome = policy
+            .probe_route(
+                PolicyProbeRequest {
+                    purpose: PixivDestinationPurpose::AppApi,
+                    route_kind: NetworkRouteKind::Ech,
+                    url: "https://app-api.pixiv.net/v1/illust/prime".into(),
+                    headers: vec![],
+                    timeout: Duration::from_millis(50),
+                    address: None,
+                    ech_config: Some(vec![0xde, 0xad, 0xbe, 0xef]),
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(outcome.status_code, None);
+        assert_eq!(outcome.failure_kind, Some(NetworkFailureKind::Timeout));
+        assert_eq!(outcome.dns_source, DnsSource::Doh);
+        assert_eq!(
+            resolver.resolve_calls.load(Ordering::Acquire),
+            0,
+            "ECH front timeout must return Timeout immediately without falling through into resolve_front_for_probe"
+        );
+    }
 }

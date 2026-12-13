@@ -339,12 +339,20 @@ void main() {
       client.ensurePostSuccess(http.Response('{"is_success":true}', 200));
       client.ensurePostSuccess(http.Response('[1,2,3]', 201));
 
-      // Non-2xx fails as ApiHttpError with null detail.
+      // Non-2xx fails as ApiHttpError with null detail (including invalid UTF-8).
       expect(
         () => client.ensurePostSuccess(http.Response('{"error":"x"}', 500)),
         throwsA(
           isA<ApiHttpError>()
               .having((e) => e.statusCode, 'statusCode', 500)
+              .having((e) => e.detail, 'detail', isNull),
+        ),
+      );
+      expect(
+        () => client.ensurePostSuccess(http.Response.bytes([0xFF, 0xFE], 502)),
+        throwsA(
+          isA<ApiHttpError>()
+              .having((e) => e.statusCode, 'statusCode', 502)
               .having((e) => e.detail, 'detail', isNull),
         ),
       );

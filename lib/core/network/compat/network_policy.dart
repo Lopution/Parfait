@@ -336,7 +336,10 @@ class NetworkAccessPolicy {
       final req = http.Request('GET', destination.uri)
         ..followRedirects = false
         ..headers.addAll(headers);
-      if (resumeOffset > 0) req.headers['Range'] = 'bytes=$resumeOffset-';
+      if (resumeOffset > 0) {
+        req.headers.removeWhere((k, _) => k.toLowerCase() == 'range');
+        req.headers['Range'] = 'bytes=$resumeOffset-';
+      }
       final response = await _executeViaOverride(override, destination, req);
       final overrideTotal =
           response.statusCode == 206 &&

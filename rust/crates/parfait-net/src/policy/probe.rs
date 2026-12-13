@@ -454,14 +454,25 @@ impl ParfaitNetworkPolicy {
             ctx.revision.clone(),
             Some(cancel.clone()),
         );
-        if let Ok(ech) = await_with_budget(fut, budget, cancel).await {
-            if let Some(front) = ech
-                .front_addresses
-                .into_iter()
-                .find(|ip| ctx.is_allowed_ip(*ip))
-            {
-                return Ok((front, DnsSource::Doh));
+        match await_with_budget(fut, budget, cancel).await {
+            Ok(ech) => {
+                if let Some(front) = ech
+                    .front_addresses
+                    .into_iter()
+                    .find(|ip| ctx.is_allowed_ip(*ip))
+                {
+                    return Ok((front, DnsSource::Doh));
+                }
             }
+            Err(err)
+                if matches!(
+                    err.kind,
+                    NetworkFailureKind::Cancelled | NetworkFailureKind::Timeout
+                ) =>
+            {
+                return Err(err.with_source(DnsSource::Doh));
+            }
+            Err(_) => {}
         }
         let Some(rem) = budget.checked_sub(started.elapsed()) else {
             return Err(ProbeFailure::new(

@@ -569,16 +569,15 @@ class PixivHttpClient {
   /// (`is_success: false`, or an `error`), delegated to Rust
   /// `validate_post_response_json`.
   void ensurePostSuccess(http.Response response) {
-    final String body;
-    try {
-      body = utf8.decode(response.bodyBytes);
-    } on FormatException catch (error) {
-      throw ApiParseError(error);
+    final args = <String, Object?>{'statusCode': response.statusCode};
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      try {
+        args['body'] = utf8.decode(response.bodyBytes);
+      } on FormatException catch (error) {
+        throw ApiParseError(error);
+      }
     }
-    final res = _ctl('validate_post_response', {
-      'statusCode': response.statusCode,
-      'body': body,
-    });
+    final res = _ctl('validate_post_response', args);
     if (res['ok'] == true) return;
     if (res['errorKind'] == 'parse') {
       throw ApiParseError(

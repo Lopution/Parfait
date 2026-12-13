@@ -196,11 +196,17 @@ class AutoImageSource {
           )
           .timeout(timeout);
       try {
+        void cancelUnconsumedBody() => unawaited(
+          response.stream
+              .listen(null, onError: (Object _) {})
+              .cancel()
+              .catchError((Object _) {}),
+        );
         // A non-200 answer (mirror offline, auth wall, captive portal) is
-        // not a reachable source — drain-and-rank treated it as one and a
-        // dead host could win whenever no candidate produced a measurement.
+        // not a reachable source — cancel immediately instead of draining
+        // large error pages or leaving a paused native stream behind.
         if (response.statusCode != 200) {
-          await response.stream.drain<void>();
+          cancelUnconsumedBody();
           return null;
         }
         // One total deadline for the body, not a per-chunk one: a host
@@ -209,7 +215,10 @@ class AutoImageSource {
         // is cancelled (closing the connection) and the bytes received so
         // far are the measurement — a slow host still ranks, just low.
         final remaining = timeout - stopwatch.elapsed;
-        if (remaining <= Duration.zero) return null;
+        if (remaining <= Duration.zero) {
+          cancelUnconsumedBody();
+          return null;
+        }
         final done = Completer<void>();
         late final StreamSubscription<List<int>> sub;
         sub = response.stream.listen(

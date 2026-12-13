@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:meta/meta.dart';
 
 import 'rust/api/policy.dart';
 import 'rust/api/transport.dart';
@@ -133,8 +134,10 @@ abstract final class ParfaitPolicyHttp {
   }
 
   /// Executes a streaming native policy request (image/download), resolving
-  /// once headers arrive and pausing the native stream until a consumer listens
-  /// so an unlistened response cannot buffer chunks unboundedly.
+  /// once headers arrive and streaming chunks incrementally over FRB
+  /// `StreamSink` (avoiding Dart-side full-body buffering before handing to a
+  /// consumer, while `StreamSubscription.pause` buffers on the Dart side until
+  /// a consumer listens, resumes, or cancels).
   static Future<http.StreamedResponse> executeStream({
     required NativeNetworkPolicy policy,
     required http.BaseRequest request,
@@ -237,6 +240,32 @@ abstract final class ParfaitPolicyHttp {
     }
   }
 
+  /// Exposes [_openPolicyStream] for deterministic unit testing of cancel and
+  /// pause lifecycle edges without real network I/O.
+  @visibleForTesting
+  static Future<PolicyContinuedFetchResponse> openPolicyStreamForTesting({
+    required NativeNetworkPolicy policy,
+    required Uri fallbackUrl,
+    required bool isCancelled,
+    Future<void>? whenCancel,
+    required void Function(String sideEffectsJson) onSideEffectsJson,
+    required Object Function(PolicyFfiError error) mapError,
+    required Stream<PolicyStreamEventDto> Function(NativeCancelToken token)
+    openEvents,
+    void Function(String route)? onPinnedRoute,
+    void Function(List<String> candidates)? onSentCandidates,
+  }) => _openPolicyStream(
+    policy: policy,
+    fallbackUrl: fallbackUrl,
+    isCancelled: isCancelled,
+    whenCancel: whenCancel,
+    onSideEffectsJson: onSideEffectsJson,
+    mapError: mapError,
+    openEvents: openEvents,
+    onPinnedRoute: onPinnedRoute,
+    onSentCandidates: onSentCandidates,
+  );
+
   static Future<PolicyContinuedFetchResponse> _openPolicyStream({
     required NativeNetworkPolicy policy,
     required Uri fallbackUrl,
@@ -253,6 +282,16 @@ abstract final class ParfaitPolicyHttp {
     final headCompleter = Completer<PolicyContinuedFetchResponse>();
     var released = false;
     var bodyCancelled = false;
+    var cancelSignalled = isCancelled;
+
+    Object cancelledError() => mapError(
+      const PolicyFfiError(
+        kind: PolicyErrorKindDto.transport,
+        failureKind: PolicyFailureKindDto.cancelled,
+        message: 'request cancelled',
+      ),
+    );
+
     void cancelNative() {
       if (!released) transportCancelTokenCancel(token: cancel.token);
     }
@@ -269,6 +308,41 @@ abstract final class ParfaitPolicyHttp {
     StreamSubscription<PolicyStreamEventDto>? sub;
     late final StreamController<List<int>> body;
 
+    void cancelSubAndFinish() {
+      final s = sub;
+      if (s == null) {
+        finish();
+      } else {
+        unawaited(s.cancel().catchError((Object _) {}).whenComplete(finish));
+      }
+    }
+
+    void abortUnlistened() {
+      if (!headCompleter.isCompleted ||
+          body.hasListener ||
+          bodyCancelled ||
+          body.isClosed ||
+          released) {
+        return;
+      }
+      bodyCancelled = true;
+      cancelNative();
+      cancelSubAndFinish();
+      if (!body.isClosed) {
+        body.addError(cancelledError());
+        unawaited(body.close());
+      }
+    }
+
+    if (!cancelSignalled && whenCancel != null) {
+      unawaited(
+        whenCancel.then((_) {
+          cancelSignalled = true;
+          abortUnlistened();
+        }, onError: (_) {}),
+      );
+    }
+
     Future<void> closeResponse() async {
       if (bodyCancelled) return;
       bodyCancelled = true;
@@ -283,20 +357,19 @@ abstract final class ParfaitPolicyHttp {
 
     body = StreamController<List<int>>(
       onListen: () {
-        if (sub?.isPaused ?? false) sub?.resume();
+        if (!bodyCancelled && (sub?.isPaused ?? false)) sub?.resume();
       },
-      onPause: () => sub?.pause(),
-      onResume: () => sub?.resume(),
+      onPause: () {
+        if (!bodyCancelled) sub?.pause();
+      },
+      onResume: () {
+        if (!bodyCancelled) sub?.resume();
+      },
       onCancel: () {
         if (bodyCancelled) return;
         bodyCancelled = true;
         cancelNative();
-        final s = sub;
-        if (s == null) {
-          finish();
-        } else {
-          unawaited(s.cancel().catchError((Object _) {}).whenComplete(finish));
-        }
+        cancelSubAndFinish();
       },
     );
 
@@ -312,6 +385,14 @@ abstract final class ParfaitPolicyHttp {
             }
             final headers = foldHeaders(event.headers ?? const []);
             if (!headCompleter.isCompleted) {
+              if (cancelSignalled) {
+                bodyCancelled = true;
+                cancelNative();
+                cancelSubAndFinish();
+                headCompleter.completeError(cancelledError());
+                if (!body.isClosed) unawaited(body.close());
+                return;
+              }
               headCompleter.complete(
                 PolicyContinuedFetchResponse(
                   statusCode: event.statusCode ?? 200,
