@@ -3906,4 +3906,39 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recommendationProfileLoadFailed => '加载推荐画像失败';
+
+  @override
+  String get networkOfflineBanner => '当前离线';
+
+  @override
+  String networkOfflineWithPending(int count) {
+    return '当前离线 · $count 项待同步';
+  }
+
+  @override
+  String get feedSlowLoadingHint => '加载较慢，可检查网络设置';
+
+  @override
+  String get startupTakingLong => '启动较慢，正在准备本地数据…';
+
+  @override
+  String get secretShow => '显示';
+
+  @override
+  String get secretHide => '隐藏';
+
+  @override
+  String get mutedTagEmpty => '请输入要屏蔽的标签';
+
+  @override
+  String get mutedTagAlreadyExists => '该标签已在屏蔽列表中';
+
+  @override
+  String get themeCustomColorHue => '色相';
+
+  @override
+  String get themeCustomColorSaturation => '饱和度';
+
+  @override
+  String get themeCustomColorBrightness => '明度';
 }

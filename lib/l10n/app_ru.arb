@@ -1699,5 +1699,23 @@
   "recommendationClearConfirmBody": "Удалит веса интересов, скрытые рекомендации и локальный кэш этого аккаунта. Закладки и история останутся.",
   "recommendationClearDone": "Данные рекомендаций очищены",
   "recommendationClearFailed": "Не удалось очистить данные",
-  "recommendationProfileLoadFailed": "Не удалось загрузить профиль"
+  "recommendationProfileLoadFailed": "Не удалось загрузить профиль",
+  "networkOfflineBanner": "Нет сети",
+  "networkOfflineWithPending": "Нет сети · в очереди: {count}",
+  "@networkOfflineWithPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedSlowLoadingHint": "Загрузка идёт медленно — проверьте сеть",
+  "startupTakingLong": "Запуск занимает больше времени…",
+  "secretShow": "Показать",
+  "secretHide": "Скрыть",
+  "mutedTagEmpty": "Введите тег для скрытия",
+  "mutedTagAlreadyExists": "Тег уже скрыт",
+  "themeCustomColorHue": "Оттенок",
+  "themeCustomColorSaturation": "Насыщенность",
+  "themeCustomColorBrightness": "Яркость"
 }

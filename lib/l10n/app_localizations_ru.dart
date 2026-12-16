@@ -4032,4 +4032,39 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get recommendationProfileLoadFailed => 'Не удалось загрузить профиль';
+
+  @override
+  String get networkOfflineBanner => 'Нет сети';
+
+  @override
+  String networkOfflineWithPending(int count) {
+    return 'Нет сети · в очереди: $count';
+  }
+
+  @override
+  String get feedSlowLoadingHint => 'Загрузка идёт медленно — проверьте сеть';
+
+  @override
+  String get startupTakingLong => 'Запуск занимает больше времени…';
+
+  @override
+  String get secretShow => 'Показать';
+
+  @override
+  String get secretHide => 'Скрыть';
+
+  @override
+  String get mutedTagEmpty => 'Введите тег для скрытия';
+
+  @override
+  String get mutedTagAlreadyExists => 'Тег уже скрыт';
+
+  @override
+  String get themeCustomColorHue => 'Оттенок';
+
+  @override
+  String get themeCustomColorSaturation => 'Насыщенность';
+
+  @override
+  String get themeCustomColorBrightness => 'Яркость';
 }

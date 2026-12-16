@@ -1706,5 +1706,23 @@
   "recommendationClearConfirmBody": "Removes taste weights, not-interested items, and local caches for this account. Bookmarks and history stay untouched.",
   "recommendationClearDone": "Recommendation data cleared",
   "recommendationClearFailed": "Couldn't clear recommendation data",
-  "recommendationProfileLoadFailed": "Couldn't load taste profile"
+  "recommendationProfileLoadFailed": "Couldn't load taste profile",
+  "networkOfflineBanner": "Offline",
+  "networkOfflineWithPending": "Offline · {count} pending",
+  "@networkOfflineWithPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedSlowLoadingHint": "Taking longer than usual — check network settings",
+  "startupTakingLong": "Starting up slowly…",
+  "secretShow": "Show",
+  "secretHide": "Hide",
+  "mutedTagEmpty": "Enter a tag to mute",
+  "mutedTagAlreadyExists": "Tag is already muted",
+  "themeCustomColorHue": "Hue",
+  "themeCustomColorSaturation": "Saturation",
+  "themeCustomColorBrightness": "Brightness"
 }
