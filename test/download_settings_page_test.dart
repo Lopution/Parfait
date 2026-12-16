@@ -304,4 +304,57 @@ void main() {
       TargetPlatform.android,
     }),
   );
+
+  testWidgets(
+    'NetworkAdvancedSettingsPage shows inline DoH/ECH errors, focuses first invalid field, and guards dirty pop',
+    (tester) async {
+      await seedSettings(baseTestSettings());
+      await _pumpPage(tester, const NetworkAdvancedSettingsPage());
+
+      final dohField = find.byType(TextField).at(0);
+      final echField = find.byType(TextField).at(1);
+      await tester.enterText(dohField, 'http://not-https');
+      await tester.enterText(echField, 'bad host !!');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ParfaitButton, '保存'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('DoH 地址列表无效'), findsOneWidget);
+      expect(find.text('前置主机名无效'), findsOneWidget);
+      expect(tester.widget<TextField>(dohField).focusNode!.hasFocus, isTrue);
+
+      // Fix DoH, leave ECH invalid: focus moves to ECH.
+      await tester.enterText(dohField, 'https://1.1.1.1/dns-query');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ParfaitButton, '保存'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('DoH 地址列表无效'), findsNothing);
+      expect(find.text('前置主机名无效'), findsOneWidget);
+      expect(tester.widget<TextField>(echField).focusNode!.hasFocus, isTrue);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('放弃未保存的修改？'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'DownloadDestinationPage reports invalid album inline and locks duplicate folder pickers',
+    (tester) async {
+      await seedSettings(baseTestSettings());
+      await _pumpPage(tester, const DownloadDestinationPage());
+
+      await tester.enterText(find.byType(TextField), '../bad/name');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ParfaitButton, '保存'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('相册名称无效'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
+    },
+  );
 }

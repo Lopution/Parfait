@@ -131,4 +131,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('bad-tag'), findsOneWidget);
   });
+
+  testWidgets(
+    'empty and duplicate tag submits show inline feedback and focus',
+    (tester) async {
+      await _pump(tester);
+      final addButton = find.byTooltip('添加');
+
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+      expect(find.text('请输入要屏蔽的标签'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
+
+      await tester.enterText(find.byType(TextField), 'bad-tag');
+      await tester.pump();
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+      expect(find.text('该标签已在屏蔽列表中'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
+    },
+  );
 }

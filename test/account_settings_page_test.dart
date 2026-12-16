@@ -14,6 +14,7 @@ import 'helpers/settings_world.dart';
 import 'helpers/test_preferences.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/feed/feed_states.dart' show FeedEmpty;
 
 void main() {
   for (final closed in [false, true]) {
@@ -89,4 +90,24 @@ void main() {
       },
     );
   }
+
+  testWidgets('empty account list renders unified FeedEmpty with add action', (
+    tester,
+  ) async {
+    await seedAccounts(const []);
+    await seedSettings(baseTestSettings());
+    await tester.pumpWidget(
+      localizedApp(
+        overrides: [
+          credentialStoreProvider.overrideWithValue(FakeCredentialStore()),
+        ],
+        builder: promptHostBuilder,
+        home: const AccountSettingsPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(FeedEmpty), findsOneWidget);
+    expect(find.text('暂无账号'), findsOneWidget);
+    expect(find.widgetWithText(ParfaitButton, '添加账号'), findsOneWidget);
+  });
 }

@@ -244,4 +244,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TranslationCredentialsPage), findsNothing);
   });
+
+  testWidgets(
+    'secret toggle reveals obscured key and invalid submit focuses first invalid field',
+    (tester) async {
+      final store = _FakeStore();
+      await tester.pumpWidget(_app(store));
+      await tester.pump();
+
+      TextField fieldAt(int i) =>
+          tester.widget<TextField>(find.byType(TextField).at(i));
+      expect(fieldAt(0).enableSuggestions, isTrue);
+      expect(fieldAt(1).obscureText, isTrue);
+
+      await tester.tap(find.byTooltip('Show'));
+      await tester.pump();
+      expect(fieldAt(1).obscureText, isFalse);
+      expect(find.byTooltip('Hide'), findsOneWidget);
+
+      await tester.tap(find.text('Save to secure storage'));
+      await tester.pumpAndSettle();
+      expect(fieldAt(0).focusNode!.hasFocus, isTrue);
+      expect(
+        find.text('Incomplete input or endpoint is not HTTPS'),
+        findsWidgets,
+      );
+    },
+  );
 }

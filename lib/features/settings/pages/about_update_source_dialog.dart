@@ -55,7 +55,8 @@ class _AboutUpdateSourceDialog extends ConsumerStatefulWidget {
 }
 
 class _AboutUpdateSourceDialogState
-    extends ConsumerState<_AboutUpdateSourceDialog> {
+    extends ConsumerState<_AboutUpdateSourceDialog>
+    with SettingsBusyMixin {
   late final TextEditingController _customController;
   late final FocusNode _customFocusNode;
   final Map<String, UpdateSourceProbeResult> _probeResults = {};
@@ -85,31 +86,35 @@ class _AboutUpdateSourceDialogState
     super.dispose();
   }
 
-  Future<void> _selectAndClose(String source) async {
+  Future<void> _select(String source, {bool close = true}) => runBusy(() async {
     final saved = await persistSettings(
       context,
       () => ref.read(settingsProvider.notifier).selectUpdateSource(source),
     );
-    if (saved && mounted) Navigator.pop(context);
-  }
+    if (close && saved && mounted) Navigator.pop(context);
+  });
 
   Future<void> _saveCustom() async {
+    if (isBusy) return;
     final normalized = UpdateMirror.normalizePrefix(_customController.text);
     if (normalized == null) {
-      setState(
-        () => _customError = context.l10n.aboutUpdateSourceCustomInvalid,
-      );
+      final message = context.l10n.aboutUpdateSourceCustomInvalid;
+      setState(() => _customError = message);
+      reportFieldError(context, _customFocusNode, message);
       return;
     }
     setState(() => _customError = null);
-    final saved = await persistSettings(
-      context,
-      () => ref.read(settingsProvider.notifier).selectUpdateSource(normalized),
-    );
-    if (!saved || !mounted) return;
-    _customDirty = false;
-    showAppSnackBar(context, context.l10n.saved);
-    Navigator.pop(context);
+    await runBusy(() async {
+      final saved = await persistSettings(
+        context,
+        () =>
+            ref.read(settingsProvider.notifier).selectUpdateSource(normalized),
+      );
+      if (!saved || !mounted) return;
+      _customDirty = false;
+      showAppSnackBar(context, context.l10n.saved);
+      Navigator.pop(context);
+    });
   }
 
   Future<void> _runProbe() async {
@@ -197,126 +202,117 @@ class _AboutUpdateSourceDialogState
       _customController.text = savedCustom;
     }
     final isCustom = UpdateMirror.isCustomSetting(activeSource);
-    return ParfaitDialog(
-      title: Row(
-        children: [
-          Expanded(child: Text(l10n.aboutUpdateSource)),
-          ParfaitButton.quiet(
-            compact: true,
-            onPressed: _probing ? null : _runProbe,
-            icon: _probing ? null : AppIcons.network,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (_probing) ...[
-                  const ParfaitSpinner(size: 16, strokeWidth: 2),
-                  const SizedBox(width: ParfaitSpacing.xs),
-                ],
-                Text(
-                  _probing
-                      ? l10n.aboutUpdateSourceTesting
-                      : l10n.aboutUpdateSourceTest,
-                ),
-              ],
+    return PopScope(
+      canPop: !isBusy,
+      child: ParfaitDialog(
+        title: Row(
+          children: [
+            Expanded(child: Text(l10n.aboutUpdateSource)),
+            ParfaitButton.quiet(
+              compact: true,
+              loading: _probing,
+              onPressed: isBusy ? null : _runProbe,
+              icon: AppIcons.network,
+              child: Text(l10n.aboutUpdateSourceTest),
             ),
-          ),
-        ],
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            l10n.aboutUpdateSourceNotice,
-            style: theme.typography.bodySmall.copyWith(
-              color: theme.colors.textSecondary,
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.aboutUpdateSourceNotice,
+              style: theme.typography.bodySmall.copyWith(
+                color: theme.colors.textSecondary,
+              ),
             ),
-          ),
-          const SizedBox(height: ParfaitSpacing.sm),
-          SettingsChoiceTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(l10n.aboutUpdateSourceAuto),
-            subtitle: Text(l10n.aboutUpdateSourceAutoHint),
-            selected: activeSource == UpdateMirror.autoValue,
-            onTap: () => unawaited(_selectAndClose(UpdateMirror.autoValue)),
-          ),
-          SettingsChoiceTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(l10n.aboutUpdateSourceDirect),
-            subtitle: _probeStatusSubtitle(context, UpdateMirror.directValue),
-            selected: activeSource == UpdateMirror.directValue,
-            onTap: () => unawaited(_selectAndClose(UpdateMirror.directValue)),
-          ),
-          for (final prefix in UpdateMirror.builtInPrefixes)
+            const SizedBox(height: ParfaitSpacing.sm),
             SettingsChoiceTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(UpdateMirror.displayHost(prefix)),
-              subtitle: _probeStatusSubtitle(context, prefix),
-              selected: activeSource == prefix,
-              onTap: () => unawaited(_selectAndClose(prefix)),
+              title: Text(l10n.aboutUpdateSourceAuto),
+              subtitle: Text(l10n.aboutUpdateSourceAutoHint),
+              selected: activeSource == UpdateMirror.autoValue,
+              onTap: isBusy
+                  ? null
+                  : () => unawaited(_select(UpdateMirror.autoValue)),
             ),
-          SettingsChoiceTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(l10n.aboutUpdateSourceCustom),
-            subtitle: _customSubtitle(context, savedCustom),
-            selected: isCustom,
-            onTap: () {
-              setState(() => _showCustomEditor = true);
-              if (savedCustom != null && !isCustom) {
-                unawaited(
-                  persistSettings(
-                    context,
-                    () => ref
-                        .read(settingsProvider.notifier)
-                        .selectUpdateSource(savedCustom),
-                  ),
-                );
-              } else {
-                _customFocusNode.requestFocus();
-              }
-            },
-          ),
-          Reveal(
-            child: _showCustomEditor || isCustom
-                ? Padding(
-                    padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ParfaitTextField(
-                          controller: _customController,
-                          focusNode: _customFocusNode,
-                          keyboardType: TextInputType.url,
-                          labelText: l10n.aboutUpdateSourceCustom,
-                          helperText: l10n.aboutUpdateSourceCustomHint,
-                          errorText: _customError,
-                          onChanged: (_) => setState(() {
-                            _customDirty = true;
-                            if (_customError != null) _customError = null;
-                          }),
-                          onSubmitted: (_) => unawaited(_saveCustom()),
-                        ),
-                        const SizedBox(height: ParfaitSpacing.sm),
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: ParfaitButton.primary(
-                            onPressed: _saveCustom,
-                            child: Text(l10n.save),
+            SettingsChoiceTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.aboutUpdateSourceDirect),
+              subtitle: _probeStatusSubtitle(context, UpdateMirror.directValue),
+              selected: activeSource == UpdateMirror.directValue,
+              onTap: isBusy
+                  ? null
+                  : () => unawaited(_select(UpdateMirror.directValue)),
+            ),
+            for (final prefix in UpdateMirror.builtInPrefixes)
+              SettingsChoiceTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(UpdateMirror.displayHost(prefix)),
+                subtitle: _probeStatusSubtitle(context, prefix),
+                selected: activeSource == prefix,
+                onTap: isBusy ? null : () => unawaited(_select(prefix)),
+              ),
+            SettingsChoiceTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.aboutUpdateSourceCustom),
+              subtitle: _customSubtitle(context, savedCustom),
+              selected: isCustom,
+              onTap: isBusy
+                  ? null
+                  : () {
+                      setState(() => _showCustomEditor = true);
+                      if (savedCustom != null && !isCustom) {
+                        unawaited(_select(savedCustom, close: false));
+                      } else {
+                        _customFocusNode.requestFocus();
+                      }
+                    },
+            ),
+            Reveal(
+              child: _showCustomEditor || isCustom
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ParfaitTextField(
+                            controller: _customController,
+                            focusNode: _customFocusNode,
+                            keyboardType: TextInputType.url,
+                            labelText: l10n.aboutUpdateSourceCustom,
+                            helperText: l10n.aboutUpdateSourceCustomHint,
+                            errorText: _customError,
+                            onChanged: (_) => setState(() {
+                              _customDirty = true;
+                              if (_customError != null) _customError = null;
+                            }),
+                            onSubmitted: (_) => unawaited(_saveCustom()),
                           ),
-                        ),
-                      ],
-                    ),
-                  )
-                : null,
+                          const SizedBox(height: ParfaitSpacing.sm),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: ParfaitButton.primary(
+                              loading: isBusy,
+                              onPressed: _saveCustom,
+                              child: Text(l10n.save),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : null,
+            ),
+          ],
+        ),
+        actions: [
+          ParfaitButton.quiet(
+            onPressed: isBusy ? null : () => Navigator.pop(context),
+            child: Text(context.l10n.closeButtonTooltip),
           ),
         ],
       ),
-      actions: [
-        ParfaitButton.quiet(
-          onPressed: () => Navigator.pop(context),
-          child: Text(context.l10n.closeButtonTooltip),
-        ),
-      ],
     );
   }
 }

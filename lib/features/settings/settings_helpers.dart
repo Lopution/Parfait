@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/layout/content_widths.dart';
+import '../../app/layout/form_factor.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/func_page.dart';
 import '../../app/ui/ui.dart';
@@ -14,8 +15,10 @@ import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/scroll_edge_fade.dart';
 import '../../app/widgets/settings_load_error.dart';
+import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../core/download/download_destination.dart';
 import '../../core/download/naming_rule.dart';
+import '../../core/platform/platform_caps.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../l10n/context.dart';
@@ -97,14 +100,8 @@ class SettingsDraftRegistry extends ChangeNotifier {
 
   void setDirty(Object token, bool dirty) {
     final before = _dirtyTokens.isNotEmpty;
-    if (dirty) {
-      _dirtyTokens.add(token);
-    } else {
-      _dirtyTokens.remove(token);
-    }
-    if (before != _dirtyTokens.isNotEmpty) {
-      _scheduleNotify();
-    }
+    dirty ? _dirtyTokens.add(token) : _dirtyTokens.remove(token);
+    if (before != _dirtyTokens.isNotEmpty) _scheduleNotify();
   }
 
   void unregister(Object token) => setDirty(token, false);
@@ -264,11 +261,52 @@ VoidCallback persistSettingTap(
       ),
     );
 
-/// Whether [platform] is a desktop OS (Windows, macOS, Linux).
-bool isDesktopPlatform(TargetPlatform platform) =>
-    platform == TargetPlatform.windows ||
-    platform == TargetPlatform.macOS ||
-    platform == TargetPlatform.linux;
+/// Resolves [PlatformCaps] for [context], honoring [WindowEnvironmentOverride].
+PlatformCaps settingsPlatformCaps(BuildContext context) =>
+    PlatformCaps.fromTargetPlatform(FormFactor.targetPlatformOf(context));
+
+/// Scrolls to, focuses, and announces a single invalid form field.
+void reportFieldError(BuildContext context, FocusNode node, String message) =>
+    unawaited(revealFormError(context, focusNode: node, announcement: message));
+
+/// Shared re-entry lock for settings forms, pickers, and dialogs.
+mixin SettingsBusyMixin<T extends StatefulWidget> on State<T> {
+  Object? _busyTag;
+
+  bool get isBusy => _busyTag != null;
+  bool isBusyWith(Object tag) => _busyTag == tag;
+
+  void setBusyTag(Object tag) {
+    if (mounted) setState(() => _busyTag = tag);
+  }
+
+  Future<R?> runBusy<R>(
+    Future<R> Function() action, {
+    Object tag = true,
+  }) async {
+    if (isBusy) return null;
+    setState(() => _busyTag = tag);
+    try {
+      return await action();
+    } finally {
+      if (mounted) setState(() => _busyTag = null);
+    }
+  }
+}
+
+/// Standard vertical [ListView] wrapped in [SmoothWheelScroll] for settings
+/// and Me dashboard lists.
+Widget settingsScrollList({
+  required List<Widget> children,
+  double topPadding = ParfaitSpacing.sm,
+}) => SmoothWheelScroll(
+  builder: (_, controller, physics) => ListView(
+    controller: controller,
+    physics: physics,
+    padding: EdgeInsets.only(top: topPadding, bottom: ParfaitSpacing.xl),
+    children: children,
+  ),
+);
 
 /// The dirty-leave dialog: 取消 keeps editing, the filled button discards
 /// the draft. Keys are shared with the profile edit flow so the wording
@@ -353,9 +391,8 @@ class SettingsDetailStackObserver extends NavigatorObserver {
 
   final VoidCallback onChanged;
 
-  void _notify() {
-    WidgetsBinding.instance.addPostFrameCallback((_) => onChanged());
-  }
+  void _notify() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => onChanged());
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
@@ -393,95 +430,87 @@ String languageDisplayName(String tag) {
   return tag;
 }
 
-String themeModeLabel(BuildContext context, int themeCode) {
-  return switch (themeCode) {
-    AppSettings.darkTheme => context.l10n.dark,
-    AppSettings.lightTheme => context.l10n.light,
-    _ => context.l10n.system,
-  };
-}
+String themeModeLabel(BuildContext context, int themeCode) =>
+    switch (themeCode) {
+      AppSettings.darkTheme => context.l10n.dark,
+      AppSettings.lightTheme => context.l10n.light,
+      _ => context.l10n.system,
+    };
 
-String imageSourceLabel(BuildContext context, ImageSourceMode mode) {
-  return switch (mode) {
-    ImageSourceMode.auto => context.l10n.imageSourceAuto,
-    ImageSourceMode.normal => context.l10n.imageSourceNormal,
-    ImageSourceMode.pixivCat => context.l10n.imageSourcePixivCat,
-    ImageSourceMode.pixivRe => context.l10n.imageSourcePixivRe,
-    ImageSourceMode.pixivNl => context.l10n.imageSourcePixivNl,
-    ImageSourceMode.custom => context.l10n.imageSourceCustom,
-  };
-}
+String imageSourceLabel(BuildContext context, ImageSourceMode mode) =>
+    switch (mode) {
+      ImageSourceMode.auto => context.l10n.imageSourceAuto,
+      ImageSourceMode.normal => context.l10n.imageSourceNormal,
+      ImageSourceMode.pixivCat => context.l10n.imageSourcePixivCat,
+      ImageSourceMode.pixivRe => context.l10n.imageSourcePixivRe,
+      ImageSourceMode.pixivNl => context.l10n.imageSourcePixivNl,
+      ImageSourceMode.custom => context.l10n.imageSourceCustom,
+    };
 
-String animationSpeedLabel(BuildContext context, AnimationSpeed speed) {
-  return switch (speed) {
-    AnimationSpeed.fast => context.l10n.animationSpeedFast,
-    AnimationSpeed.normal => context.l10n.animationSpeedNormal,
-    AnimationSpeed.slow => context.l10n.animationSpeedSlow,
-  };
-}
+String animationSpeedLabel(BuildContext context, AnimationSpeed speed) =>
+    switch (speed) {
+      AnimationSpeed.fast => context.l10n.animationSpeedFast,
+      AnimationSpeed.normal => context.l10n.animationSpeedNormal,
+      AnimationSpeed.slow => context.l10n.animationSpeedSlow,
+    };
 
-String networkModeLabel(BuildContext context, NetworkMode mode) {
-  return switch (mode) {
-    NetworkMode.automatic => context.l10n.networkModeAutomatic,
-    NetworkMode.compatPrefer => context.l10n.networkModeCompatPrefer,
-    NetworkMode.directOnly => context.l10n.networkModeDirectOnly,
-  };
-}
+String networkModeLabel(BuildContext context, NetworkMode mode) =>
+    switch (mode) {
+      NetworkMode.automatic => context.l10n.networkModeAutomatic,
+      NetworkMode.compatPrefer => context.l10n.networkModeCompatPrefer,
+      NetworkMode.directOnly => context.l10n.networkModeDirectOnly,
+    };
 
 String translationProviderLabel(
   BuildContext context,
   TranslationProvider provider,
-) {
-  return switch (provider) {
-    TranslationProvider.disabled => context.l10n.translateDisabled,
-    TranslationProvider.baidu => context.l10n.translateBaidu,
-    TranslationProvider.translationLlm => context.l10n.translateLlm,
-    TranslationProvider.google => context.l10n.translateGoogle,
-    TranslationProvider.indexTranslate => context.l10n.translateIndex,
-  };
-}
+) => switch (provider) {
+  TranslationProvider.disabled => context.l10n.translateDisabled,
+  TranslationProvider.baidu => context.l10n.translateBaidu,
+  TranslationProvider.translationLlm => context.l10n.translateLlm,
+  TranslationProvider.google => context.l10n.translateGoogle,
+  TranslationProvider.indexTranslate => context.l10n.translateIndex,
+};
 
-String namingPresetLabel(BuildContext context, NamingPreset preset) {
-  return switch (preset) {
-    NamingPreset.id => context.l10n.namingPresetId,
-    NamingPreset.artistTitleId => context.l10n.namingPresetArtistTitleId,
-    NamingPreset.titleId => context.l10n.namingPresetTitleId,
-    NamingPreset.custom => context.l10n.namingPresetCustom,
-  };
-}
+String namingPresetLabel(BuildContext context, NamingPreset preset) =>
+    switch (preset) {
+      NamingPreset.id => context.l10n.namingPresetId,
+      NamingPreset.artistTitleId => context.l10n.namingPresetArtistTitleId,
+      NamingPreset.titleId => context.l10n.namingPresetTitleId,
+      NamingPreset.custom => context.l10n.namingPresetCustom,
+    };
 
 String downloadSubfolderModeLabel(
   BuildContext context,
   DownloadSubfolderMode mode,
-) {
-  return switch (mode) {
-    DownloadSubfolderMode.none => context.l10n.downloadSubfolderNone,
-    DownloadSubfolderMode.byArtist => context.l10n.downloadSubfolderByArtist,
-    DownloadSubfolderMode.byArtistAndSeries =>
-      context.l10n.downloadSubfolderByArtistAndSeries,
-  };
-}
+) => switch (mode) {
+  DownloadSubfolderMode.none => context.l10n.downloadSubfolderNone,
+  DownloadSubfolderMode.byArtist => context.l10n.downloadSubfolderByArtist,
+  DownloadSubfolderMode.byArtistAndSeries =>
+    context.l10n.downloadSubfolderByArtistAndSeries,
+};
 
 String downloadDestinationLabel(
   BuildContext context,
   DownloadDestination destination,
 ) {
-  final isDesktop = isDesktopPlatform(ParfaitTheme.of(context).platform);
+  final l10n = context.l10n;
+  final isDesktop = settingsPlatformCaps(context).isDesktop;
   return switch (destination.kind) {
     DownloadDestinationKind.pixivAlbum =>
       (isDesktop
-              ? context.l10n.saveLocationDesktopDefaultFolder
-              : context.l10n.saveLocationPixivAlbum)
+              ? l10n.saveLocationDesktopDefaultFolder
+              : l10n.saveLocationPixivAlbum)
           .replaceFirst('（默认）', '（\u2060默\u2060认\u2060）'),
     DownloadDestinationKind.customAlbum =>
-      '${isDesktop ? context.l10n.saveLocationDesktopCustomSubfolder : context.l10n.saveLocationCustomAlbum} '
+      '${isDesktop ? l10n.saveLocationDesktopCustomSubfolder : l10n.saveLocationCustomAlbum} '
           '(${destination.customAlbumName})',
     DownloadDestinationKind.safFolder => switch (destination.safTreeUri) {
-      final uri? when uri.isNotEmpty => safTreeDisplayName(context.l10n, uri),
+      final uri? when uri.isNotEmpty => safTreeDisplayName(l10n, uri),
       _ =>
         isDesktop
-            ? context.l10n.saveLocationDesktopCustomFolder
-            : context.l10n.saveLocationSafFolder,
+            ? l10n.saveLocationDesktopCustomFolder
+            : l10n.saveLocationSafFolder,
     },
   };
 }
@@ -501,7 +530,7 @@ String novelExportDefaultLabel(
   BuildContext context, {
   required DownloadDestination globalDestination,
 }) {
-  final isDesktop = isDesktopPlatform(ParfaitTheme.of(context).platform);
+  final isDesktop = settingsPlatformCaps(context).isDesktop;
   if (isDesktop || globalDestination.isSafFolder) {
     return context.l10n.novelExportFollowSummary(
       downloadDestinationLabel(context, globalDestination),
@@ -520,7 +549,7 @@ Route<void> buildSettingsDetailRoute(
   bool instant = false,
   bool fadeOnly = false,
 }) {
-  if (!fadeOnly && ParfaitTheme.of(context).platform == TargetPlatform.iOS) {
+  if (!fadeOnly && settingsPlatformCaps(context).usesEdgeBackSwipe) {
     return (instant
             ? FuncPage<void>(
                 name: location,

@@ -53,7 +53,8 @@ class AccountSettingsPage extends ConsumerStatefulWidget {
       _AccountSettingsPageState();
 }
 
-class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
+class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage>
+    with SettingsBusyMixin {
   final _removals = RemovalController();
 
   @override
@@ -62,67 +63,58 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
     super.dispose();
   }
 
-  /// Id of the account a switch is committing to, or null when idle.
   /// `switchAccount` is an action write (metadata save + network session
   /// reset), not an instant toggle — the target row spins and every row's
   /// tap/remove affordances disable while it runs so a second switch or a
   /// remove cannot race the commit.
-  String? _switchingTo;
-  bool _removing = false;
-  bool get _busy => _switchingTo != null || _removing;
-
-  Future<void> _switchTo(Account account) async {
-    if (_busy) return;
-    setState(() => _switchingTo = account.id);
-    try {
-      await persistSettings(
-        context,
-        () => ref.read(accountStoreProvider.notifier).switchAccount(account.id),
-      );
-    } finally {
-      if (mounted) setState(() => _switchingTo = null);
-    }
-  }
+  Future<void> _switchTo(Account account) => runBusy(
+    tag: account.id,
+    () => persistSettings(
+      context,
+      () => ref.read(accountStoreProvider.notifier).switchAccount(account.id),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = ParfaitTheme.colorsOf(context);
     final accounts = ref.watch(accountStoreProvider);
+    Widget loadError(Object error) => SettingsLoadError(
+      error: error,
+      onRetry: () => ref.read(accountStoreProvider.notifier).reload(),
+      messageKey: 'accountReadFailed',
+    );
     return SettingsPageScaffold(
-      title: context.l10n.accountManagement,
+      title: l10n.accountManagement,
       wrapNarrowBody: false,
       actions: [
         ParfaitButton.iconCircle(
-          tooltip: context.l10n.addAccount,
+          tooltip: l10n.addAccount,
           icon: UiIcons.add,
           onPressed: () => openLogin(context),
         ),
       ],
       body: accounts.when(
         loading: () => const FeedLoading(),
-        error: (error, _) => SettingsLoadError(
-          error: error,
-          onRetry: () => ref.read(accountStoreProvider.notifier).reload(),
-          messageKey: 'accountReadFailed',
-        ),
+        error: (error, _) => loadError(error),
         data: (state) => state.status == AccountStatus.failure
-            ? SettingsLoadError(
-                error: state.error ?? StateError('account state unavailable'),
-                onRetry: () => ref.read(accountStoreProvider.notifier).reload(),
-                messageKey: 'accountReadFailed',
-              )
+            ? loadError(state.error ?? StateError('account state unavailable'))
             : state.accounts.isEmpty
-            ? Center(child: Text(context.l10n.noAccounts))
+            ? FeedEmpty(
+                icon: AppIcons.user,
+                title: l10n.noAccounts,
+                actionLabel: l10n.addAccount,
+                actionIcon: UiIcons.add,
+                onAction: () => unawaited(openLogin(context)),
+              )
             : settingsNarrowBody(
                 RemovalScope(
                   controller: _removals,
-                  child: ListView(
-                    padding: const EdgeInsets.only(
-                      top: ParfaitSpacing.sm,
-                      bottom: ParfaitSpacing.xl,
-                    ),
+                  child: settingsScrollList(
                     children: [
                       SettingsGroup(
-                        title: Text(context.l10n.accountSignedIn),
+                        title: Text(l10n.accountSignedIn),
                         children: [
                           for (final account in state.accounts)
                             Removable(
@@ -138,31 +130,26 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    if (_switchingTo == account.id)
+                                    if (isBusyWith(account.id))
                                       SettingsRowSpinner(
-                                        semanticsLabel:
-                                            context.l10n.accountSwitching,
+                                        semanticsLabel: l10n.accountSwitching,
                                       )
                                     else if (state.currentId == account.id)
                                       Icon(
                                         UiIcons.check,
-                                        color: ParfaitTheme.of(
-                                          context,
-                                        ).colors.accentGraphic,
+                                        color: colors.accentGraphic,
                                       ),
                                     ParfaitButton.iconCircle(
-                                      tooltip: context.l10n.removeAccount,
-                                      foregroundColor: ParfaitTheme.of(
-                                        context,
-                                      ).colors.danger,
+                                      tooltip: l10n.removeAccount,
+                                      foregroundColor: colors.danger,
                                       icon: AppIcons.trash,
-                                      onPressed: !_busy
+                                      onPressed: !isBusy
                                           ? () => _confirmRemove(account)
                                           : null,
                                     ),
                                   ],
                                 ),
-                                onTap: state.currentId == account.id || _busy
+                                onTap: state.currentId == account.id || isBusy
                                     ? null
                                     : () => _switchTo(account),
                               ),
@@ -185,37 +172,32 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
     );
   }
 
-  Future<void> _confirmRemove(Account account) async {
-    if (_busy) return;
-    setState(() => _removing = true);
-    try {
-      final remove = await showAppConfirmDialog(
-        context,
-        title: context.l10n.removeAccount,
-        content: context.l10n.removeAccountConfirm,
-        confirmLabel: context.l10n.removeAccount,
-        destructive: true,
-      );
-      if (!remove || !mounted) return;
-      // The row leaves first; a failed save brings it back. Confirmed is
-      // confirmed: a page closed mid-exit still removes, and its failure
-      // still reaches the prompt host taken here.
-      final store = ref.read(accountStoreProvider.notifier);
-      final reportFailure = deferErrorSnackBar(
-        context,
-        action: context.l10n.settingsWriteFailed,
-      );
-      await _removals.playExit([account.id]);
-      try {
-        await store.removeAccount(account.id);
-      } on Object catch (error, stack) {
-        reportFailure(error, stack);
-        if (mounted) _removals.restore([account.id]);
-      }
-    } finally {
-      if (mounted) setState(() => _removing = false);
-    }
-  }
+  Future<void> _confirmRemove(Account account) =>
+      runBusy(tag: #remove, () async {
+        final remove = await showAppConfirmDialog(
+          context,
+          title: context.l10n.removeAccount,
+          content: context.l10n.removeAccountConfirm,
+          confirmLabel: context.l10n.removeAccount,
+          destructive: true,
+        );
+        if (!remove || !mounted) return;
+        // The row leaves first; a failed save brings it back. Confirmed is
+        // confirmed: a page closed mid-exit still removes, and its failure
+        // still reaches the prompt host taken here.
+        final store = ref.read(accountStoreProvider.notifier);
+        final reportFailure = deferErrorSnackBar(
+          context,
+          action: context.l10n.settingsWriteFailed,
+        );
+        await _removals.playExit([account.id]);
+        try {
+          await store.removeAccount(account.id);
+        } on Object catch (error, stack) {
+          reportFailure(error, stack);
+          if (mounted) _removals.restore([account.id]);
+        }
+      });
 
   /// Credential export is destructive-adjacent (plaintext tokens on the
   /// system clipboard): the entry is a visible tile, and this dialog carries
@@ -321,20 +303,19 @@ class _ServerDisplaySection extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     Future<void> Function(ServerDisplaySettingsController) action,
-  ) {
-    return persistSettings(
-      context,
-      () => action(ref.read(serverDisplaySettingsProvider.notifier)),
-      failureMessageKey: 'serverDisplayWriteFailed',
-    );
-  }
+  ) => persistSettings(
+    context,
+    () => action(ref.read(serverDisplaySettingsProvider.notifier)),
+    failureMessageKey: 'serverDisplayWriteFailed',
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final settings = ref.watch(serverDisplaySettingsProvider);
     return SettingsGroup(
       setting: Setting.serverDisplay,
-      title: Text(context.l10n.serverDisplaySettings),
+      title: Text(l10n.serverDisplaySettings),
       children: settings.when(
         loading: () => const [
           SettingsGroupContent(child: Center(child: ParfaitSpinner())),
@@ -342,39 +323,35 @@ class _ServerDisplaySection extends ConsumerWidget {
         error: (error, _) => [
           SettingsActionTile(
             icon: UiIcons.errorOutline,
-            title: Text(context.l10n.serverDisplayLoadFailed),
+            title: Text(l10n.serverDisplayLoadFailed),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(errorCategoryText(context, categorizeError(error))),
                 FailureReport(
-                  action: context.l10n.serverDisplayLoadFailed,
+                  action: l10n.serverDisplayLoadFailed,
                   error: error,
                 ),
               ],
             ),
             trailing: ParfaitButton.quiet(
               onPressed: () => ref.invalidate(serverDisplaySettingsProvider),
-              child: Text(context.l10n.retry),
+              child: Text(l10n.retry),
             ),
           ),
         ],
         data: (value) => [
           SettingsControl(
-            title: Text(context.l10n.serverShowAi),
+            title: Text(l10n.serverShowAi),
             value: value.showAi,
-            onChanged: (v) =>
-                _write(context, ref, (controller) => controller.setShowAi(v)),
+            onChanged: (v) => _write(context, ref, (c) => c.setShowAi(v)),
           ),
           SettingsControl(
-            title: Text(context.l10n.serverRestrictedMode),
+            title: Text(l10n.serverRestrictedMode),
             value: value.restrictedMode,
-            onChanged: (v) => _write(
-              context,
-              ref,
-              (controller) => controller.setRestrictedMode(v),
-            ),
+            onChanged: (v) =>
+                _write(context, ref, (c) => c.setRestrictedMode(v)),
           ),
         ],
       ),

@@ -75,7 +75,7 @@ int _lineCount(String src) {
 /// plus 20-line slack. New files must stay `<= 800` lines; entries must be
 /// removed as files are modularized below 800 lines.
 const _grandfatheredFileLineCaps = <String, int>{
-  'lib/app/motion/app_overlays.dart': 833,
+  'lib/app/motion/app_overlays.dart': 825,
   'lib/app/motion/hero_transition.dart': 1184,
   'lib/app/navigation/func_page.dart': 1443,
   'lib/app/pixiv_image.dart': 1281,
@@ -124,13 +124,11 @@ const _platformProbeAllowedDirs = <String>[
 
 /// Shrinking allow-list of files outside platform-adapter directories that
 /// legitimately read `Platform.is*` or `defaultTargetPlatform`.
-const _platformProbeAllowList = <String>{
-  'lib/app/motion/app_overlays.dart',
-  'lib/app/scroll_behavior.dart',
-  'lib/app/widgets/display_actions.dart',
-  'lib/features/settings/pages/motion_settings_page.dart',
-  'lib/features/settings/settings_catalog.dart',
-};
+const _platformProbeAllowList = <String>{'lib/app/scroll_behavior.dart'};
+
+final _featureTargetPlatformBranch = RegExp(
+  r'\bTargetPlatform\.(?:android|iOS|macOS|windows|linux|fuchsia)\b',
+);
 
 // ── Test hygiene rules ──────────────────────────────────────────────────────
 
@@ -691,6 +689,21 @@ void main() {
       reason:
           'Remove cleaned files from _platformProbeAllowList so the ratchet '
           'tightens:\n${stale.join('\n')}',
+    );
+
+    final featureTargetPlatformHits = <String>[
+      for (final MapEntry(key: path, value: src) in libNoComments.entries)
+        if (path.startsWith('lib/features/') &&
+            !_isGeneratedLibFile(path) &&
+            _featureTargetPlatformBranch.hasMatch(src))
+          path,
+    ]..sort();
+    expect(
+      featureTargetPlatformHits,
+      isEmpty,
+      reason:
+          'Use PlatformCaps instead of raw TargetPlatform.<os> branches in '
+          'lib/features/:\n${featureTargetPlatformHits.join('\n')}',
     );
   });
 

@@ -110,26 +110,24 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
     fadeOnly: true,
   );
 
-  Widget _buildWideDetail(_MeSection section) {
-    return switch (section) {
-      _MeSection.bookmarks => const MeBookmarksPane(
-        filterBarBuilder: profileFilterBar,
-        illustFeedBuilder: profileIllustFeed,
-        novelFeedBuilder: profileNovelFeed,
-      ),
-      _MeSection.following => const MeFollowingPane(
-        filterBarBuilder: profileFilterBar,
-        userFeedBuilder: profileUserFeed,
-      ),
-      _MeSection.watchlist => const WatchlistPage(),
-      _MeSection.novelMarkers => const NovelMarkersPage(),
-      _MeSection.history => const HistoryPage(),
-      _MeSection.watchLater => const WatchLaterPage(),
-      _MeSection.localNovels => const LocalNovelsPage(),
-      _MeSection.downloads => const DownloadTasksPage(),
-      _MeSection.recommendationProfile => const RecommendationProfilePage(),
-    };
-  }
+  Widget _buildWideDetail(_MeSection section) => switch (section) {
+    _MeSection.bookmarks => const MeBookmarksPane(
+      filterBarBuilder: profileFilterBar,
+      illustFeedBuilder: profileIllustFeed,
+      novelFeedBuilder: profileNovelFeed,
+    ),
+    _MeSection.following => const MeFollowingPane(
+      filterBarBuilder: profileFilterBar,
+      userFeedBuilder: profileUserFeed,
+    ),
+    _MeSection.watchlist => const WatchlistPage(),
+    _MeSection.novelMarkers => const NovelMarkersPage(),
+    _MeSection.history => const HistoryPage(),
+    _MeSection.watchLater => const WatchLaterPage(),
+    _MeSection.localNovels => const LocalNovelsPage(),
+    _MeSection.downloads => const DownloadTasksPage(),
+    _MeSection.recommendationProfile => const RecommendationProfilePage(),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -240,11 +238,7 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
     }
     final state = accounts.value;
     return settingsNarrowBody(
-      ListView(
-        padding: const EdgeInsets.only(
-          top: ParfaitSpacing.sm,
-          bottom: ParfaitSpacing.xl,
-        ),
+      settingsScrollList(
         children: [
           MeAccountHeader(account: state?.current, detail: detail),
           MeRecentHistory(key: _historyKey, showEmptyCard: true),
@@ -318,11 +312,8 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
           account: state?.current,
           detail: detail,
         ),
-        masterBody: ListView(
-          padding: const EdgeInsets.only(
-            top: ParfaitSpacing.xs,
-            bottom: ParfaitSpacing.xl,
-          ),
+        masterBody: settingsScrollList(
+          topPadding: ParfaitSpacing.xs,
           children: [
             _MeNavGroups(
               signedIn: signedIn,
