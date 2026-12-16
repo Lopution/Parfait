@@ -33,11 +33,6 @@ class ParfaitBannerCard extends StatelessWidget {
   /// Stable key attached to the banner's action button for widget tests.
   static const actionKey = ValueKey<String>('ParfaitBanner.action');
 
-  static const _verticalPadding = 12.0;
-  static const _horizontalPadding = ParfaitSpacing.lg;
-  static const _actionMargin = ParfaitSpacing.sm;
-  static const _actionOverflowThreshold = 0.25;
-
   final String message;
   final PromptKind kind;
   final String? actionLabel;
@@ -63,51 +58,37 @@ class ParfaitBannerCard extends StatelessWidget {
       PromptKind.error => (colors.danger, UiIcons.errorOutline),
     };
 
-    final backgroundColor = colors.textPrimary;
-    final foregroundColor = colors.surfaces.pageGallery;
+    final bg = colors.textPrimary;
+    final fg = colors.surfaces.pageGallery;
     final tint = rawTint == null
         ? null
-        : ensureReadableAccent(rawTint, backgroundColor, goLighter: !dark);
+        : ensureReadableAccent(rawTint, bg, goLighter: !dark);
     final actionColor =
         tint ??
         ensureReadableAccent(
           dark ? colors.accentText : colors.accentGraphic,
-          backgroundColor,
+          bg,
           goLighter: !dark,
         );
-
-    final contentTextStyle = theme.typography.bodyMedium.copyWith(
-      color: foregroundColor,
-      fontWeight: FontWeight.w500,
-    );
-
     final messageWidget = Padding(
       padding: EdgeInsets.symmetric(
         vertical: compact
             ? ParfaitSpacing.sm + ParfaitSpacing.xxs
-            : _verticalPadding,
+            : ParfaitSpacing.md,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        spacing: ParfaitSpacing.sm,
         children: [
-          if (icon != null && tint != null) ...[
-            Icon(icon, size: 17, color: tint),
-            const SizedBox(width: ParfaitSpacing.sm),
-          ],
-          Expanded(
-            child: DefaultTextStyle(
-              style: contentTextStyle,
-              child: Text(message),
-            ),
-          ),
+          if (icon != null && tint != null) Icon(icon, size: 17, color: tint),
+          Expanded(child: Text(message)),
         ],
       ),
     );
-
     final button = actionLabel == null
         ? null
         : Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _actionMargin),
+            padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.sm),
             child: ParfaitButton.quiet(
               key: actionKey,
               foregroundColor: actionColor,
@@ -116,11 +97,13 @@ class ParfaitBannerCard extends StatelessWidget {
               child: Text(actionLabel!),
             ),
           );
-
     final surface = DefaultTextStyle(
-      style: contentTextStyle,
+      style: theme.typography.bodyMedium.copyWith(
+        color: fg,
+        fontWeight: FontWeight.w500,
+      ),
       child: ParfaitSurface(
-        color: backgroundColor,
+        color: bg,
         borderRadius: ParfaitShape.card,
         borderSide: BorderSide(
           color: tint != null
@@ -130,49 +113,11 @@ class ParfaitBannerCard extends StatelessWidget {
         shadows: dark
             ? ParfaitElevation.floatingDark
             : ParfaitElevation.floatingLight,
-        child: Padding(
-          padding: EdgeInsetsDirectional.only(
-            start: _horizontalPadding,
-            end: button == null ? _horizontalPadding : ParfaitSpacing.xs,
-          ),
-          child: button == null
-              ? messageWidget
-              : LayoutBuilder(
-                  builder: (context, constraints) =>
-                      _actionOverflows(
-                        context,
-                        actionLabel!,
-                        constraints.maxWidth,
-                      )
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsetsDirectional.only(
-                                end: _horizontalPadding,
-                              ),
-                              child: messageWidget,
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: _actionMargin,
-                              ),
-                              child: Align(
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: button,
-                              ),
-                            ),
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            Expanded(child: messageWidget),
-                            button,
-                          ],
-                        ),
-                ),
+        padding: EdgeInsetsDirectional.only(
+          start: ParfaitSpacing.lg,
+          end: button == null ? ParfaitSpacing.lg : ParfaitSpacing.xs,
         ),
+        child: _buildCardBody(context, messageWidget, button),
       ),
     );
 
@@ -194,6 +139,43 @@ class ParfaitBannerCard extends StatelessWidget {
     );
   }
 
+  Widget _buildCardBody(
+    BuildContext context,
+    Widget messageWidget,
+    Widget? button,
+  ) {
+    if (button == null) return messageWidget;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!_actionOverflows(context, actionLabel!, constraints.maxWidth)) {
+          return Row(
+            children: [
+              Expanded(child: messageWidget),
+              button,
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: ParfaitSpacing.lg),
+              child: messageWidget,
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: ParfaitSpacing.sm),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: button,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   bool _actionOverflows(BuildContext context, String label, double width) {
     final painter = TextPainter(
       text: TextSpan(
@@ -204,9 +186,10 @@ class ParfaitBannerCard extends StatelessWidget {
       textDirection: Directionality.of(context),
       maxLines: 1,
     )..layout();
-    final actionWidth = painter.width + 2 * _horizontalPadding + _actionMargin;
+    final actionWidth =
+        painter.width + 2 * ParfaitSpacing.lg + ParfaitSpacing.sm;
     painter.dispose();
-    return actionWidth / width > _actionOverflowThreshold;
+    return actionWidth / width > 0.25;
   }
 }
 
@@ -234,12 +217,8 @@ class ParfaitBannerStack extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const SizedBox(height: ParfaitSpacing.sm),
-            children[i],
-          ],
-        ],
+        spacing: ParfaitSpacing.sm,
+        children: children,
       ),
     );
   }
@@ -252,41 +231,98 @@ class ParfaitInlineBanner extends StatelessWidget {
     this.leading,
     required this.content,
     this.actions = const <Widget>[],
+    this.kind = PromptKind.info,
+    this.liveRegion,
   });
 
   final Widget? leading;
   final Widget content;
   final List<Widget> actions;
+  final PromptKind kind;
+  final bool? liveRegion;
 
   @override
   Widget build(BuildContext context) {
     final colors = ParfaitTheme.colorsOf(context);
-    return DecoratedBox(
+    final leadingColor = switch (kind) {
+      PromptKind.info => colors.textSecondary,
+      PromptKind.success => colors.success,
+      PromptKind.warning => colors.warning,
+      PromptKind.error => colors.danger,
+    };
+    final messageRow = Row(
+      spacing: ParfaitSpacing.md,
+      children: [
+        if (leading != null)
+          IconTheme.merge(
+            data: IconThemeData(color: leadingColor, size: 20),
+            child: leading!,
+          ),
+        Expanded(child: content),
+      ],
+    );
+    final body = actions.isEmpty
+        ? messageRow
+        : LayoutBuilder(
+            builder: (c, box) => _layoutWithActions(c, box, messageRow),
+          );
+    final banner = DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surfaces.group,
         border: Border(bottom: BorderSide(color: colors.divider)),
       ),
       child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(
+        padding: EdgeInsetsDirectional.fromSTEB(
           ParfaitSpacing.lg,
           ParfaitSpacing.xs,
-          ParfaitSpacing.xs,
+          actions.isEmpty ? ParfaitSpacing.lg : ParfaitSpacing.xs,
           ParfaitSpacing.xs,
         ),
-        child: Row(
-          children: [
-            if (leading != null) ...[
-              IconTheme.merge(
-                data: IconThemeData(color: colors.textSecondary, size: 20),
-                child: leading!,
-              ),
-              const SizedBox(width: ParfaitSpacing.md),
-            ],
-            Expanded(child: content),
-            ...actions,
-          ],
-        ),
+        child: body,
       ),
     );
+    final announce =
+        liveRegion ?? (kind == PromptKind.error || kind == PromptKind.warning);
+    return announce
+        ? Semantics(container: true, liveRegion: true, child: banner)
+        : banner;
+  }
+
+  Widget _layoutWithActions(
+    BuildContext context,
+    BoxConstraints constraints,
+    Widget messageRow,
+  ) {
+    final stack =
+        constraints.maxWidth < 360 ||
+        MediaQuery.textScalerOf(context).scale(14) / 14 >= 1.25;
+    return !stack
+        ? Row(
+            children: [
+              Expanded(child: messageRow),
+              ...actions,
+            ],
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  end: ParfaitSpacing.md,
+                ),
+                child: messageRow,
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: ParfaitSpacing.xs,
+                  runSpacing: ParfaitSpacing.xs,
+                  children: actions,
+                ),
+              ),
+            ],
+          );
   }
 }

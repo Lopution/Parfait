@@ -90,18 +90,18 @@ class ParfaitBackButton extends StatelessWidget {
         onPressed: handler,
       );
     }
-    final colors = ParfaitTheme.colorsOf(context);
-    final fg = color ?? IconTheme.of(context).color ?? colors.textPrimary;
+    final fg =
+        color ??
+        IconTheme.of(context).color ??
+        ParfaitTheme.colorsOf(context).textPrimary;
     return ParfaitTappable(
       onTap: handler,
-      semanticLabel: tip,
       borderRadius: ParfaitShape.pill,
-      minHitSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
+      minHitSize: const Size.square(ParfaitSpacing.touchMin),
       child: ParfaitTooltip(
         message: tip,
-        child: SizedBox(
-          width: 40,
-          height: 40,
+        child: SizedBox.square(
+          dimension: 40,
           child: Center(child: Icon(UiIcons.arrowBack, size: 22, color: fg)),
         ),
       ),
@@ -165,45 +165,38 @@ class ScrollEdgeShadow extends StatelessWidget {
               tween: Tween<double>(end: visible ? 1.0 : 0.0),
               duration: duration,
               curve: curve,
-              builder: (context, t, _) {
-                final active = t > 0.001;
-                final scaledShadows = !active
-                    ? const <BoxShadow>[]
-                    : t >= 0.999
-                    ? shadows
-                    : [
-                        for (final s in shadows)
-                          s.copyWith(
-                            color: s.color.withValues(alpha: s.color.a * t),
-                          ),
-                      ];
-                return Stack(
-                  fit: StackFit.expand,
-                  clipBehavior: Clip.none,
-                  children: [
-                    LiftableShadow(
-                      shadows: scaledShadows,
-                      visible: visible && active,
-                    ),
-                    if (active)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: -1,
-                        height: 1,
-                        child: ColoredBox(
-                          color: colors.divider.withValues(
-                            alpha: colors.divider.a * t,
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
+              builder: (_, t, _) => _buildEdge(colors.divider, shadows, t),
             ),
           ),
         ),
         child,
+      ],
+    );
+  }
+
+  Widget _buildEdge(Color divider, List<BoxShadow> shadows, double t) {
+    final active = t > 0.001;
+    final scaled = !active
+        ? const <BoxShadow>[]
+        : t >= 0.999
+        ? shadows
+        : [
+            for (final s in shadows)
+              s.copyWith(color: s.color.withValues(alpha: s.color.a * t)),
+          ];
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        LiftableShadow(shadows: scaled, visible: visible && active),
+        if (active)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: -1,
+            height: 1,
+            child: ColoredBox(color: divider.withValues(alpha: divider.a * t)),
+          ),
       ],
     );
   }
@@ -313,12 +306,13 @@ class ParfaitTopBar extends StatefulWidget
         (implyBack &&
             (ModalRoute.of(context)?.impliesAppBarDismissal ?? false));
     final width = MediaQuery.maybeWidthOf(context) ?? 400.0;
-    final textScaler =
+    final scaler =
         MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
-    if (!hasLeading && !_compactInlineBlocked(width, textScaler, hasActions)) {
-      return _largeSingleRowHeight + extensionHeight;
-    }
-    return toolbar + _largeRowHeight(textScaler) + extensionHeight;
+    final bodyHeight =
+        !hasLeading && !_compactInlineBlocked(width, scaler, hasActions)
+        ? _largeSingleRowHeight
+        : toolbar + _largeRowHeight(scaler);
+    return bodyHeight + extensionHeight;
   }
 
   bool get occludesContent => (immersion?.value ?? 1) > 0;
@@ -376,73 +370,55 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         !widget.notificationPredicate(notification)) {
       return;
     }
-    final metrics = notification.metrics;
-    final scrolled = switch (metrics.axisDirection) {
-      AxisDirection.down => metrics.extentBefore > 0,
-      AxisDirection.up => metrics.extentAfter > 0,
+    final m = notification.metrics;
+    _scrolledUnder.value = switch (m.axisDirection) {
+      AxisDirection.down => m.extentBefore > 0,
+      AxisDirection.up => m.extentAfter > 0,
       AxisDirection.left || AxisDirection.right => _scrolledUnder.value,
     };
-    _scrolledUnder.value = scrolled;
-    if (widget.largeTitle && metrics.axis == Axis.vertical) {
-      final extent = metrics.axisDirection == AxisDirection.up
-          ? metrics.extentAfter
-          : metrics.extentBefore;
-      final raw = (extent / ParfaitTopBar._largeTitleExtraHeight).clamp(
-        0.0,
-        1.0,
-      );
-      // Quantize to 4 discrete steps (0, 0.25, 0.5, 0.75, 1.0) so scrolling
-      // populates at most 5 glyph sizes while always committing endpoints.
-      final quantized = raw <= 0.0
-          ? 0.0
-          : raw >= 1.0
-          ? 1.0
-          : (raw * 4).round() / 4.0;
-      if (quantized != _largeTitleCollapse.value) {
-        _largeTitleCollapse.value = quantized;
-      }
+    if (!widget.largeTitle || m.axis != Axis.vertical) return;
+    final extent = m.axisDirection == AxisDirection.up
+        ? m.extentAfter
+        : m.extentBefore;
+    final raw = (extent / ParfaitTopBar._largeTitleExtraHeight).clamp(0.0, 1.0);
+    // Quantize to 4 discrete steps (0, 0.25, 0.5, 0.75, 1.0) so scrolling
+    // populates at most 5 glyph sizes while always committing endpoints.
+    final quantized = raw <= 0 || raw >= 1 ? raw : (raw * 4).round() / 4.0;
+    if (quantized != _largeTitleCollapse.value) {
+      _largeTitleCollapse.value = quantized;
     }
   }
 
-  static Brightness _estimateBrightness(Color color) {
-    return color.computeLuminance() > 0.35 ? Brightness.light : Brightness.dark;
-  }
+  static Brightness _estimateBrightness(Color color) =>
+      color.computeLuminance() > 0.35 ? Brightness.light : Brightness.dark;
 
   @override
-  Widget build(BuildContext context) {
-    return LiftableBar(
-      child: AnimatedSwitcher(
-        duration: MotionTokens.resolve(context, MotionTokens.chrome),
-        switchInCurve: MotionTokens.chromeCurve,
-        switchOutCurve: MotionTokens.chromeCurve,
-        child: KeyedSubtree(
-          key: ValueKey(widget.backgroundColor),
-          child: _buildLayout(context),
+  Widget build(BuildContext context) => LiftableBar(
+    child: AnimatedSwitcher(
+      duration: MotionTokens.resolve(context, MotionTokens.chrome),
+      switchInCurve: MotionTokens.chromeCurve,
+      switchOutCurve: MotionTokens.chromeCurve,
+      child: KeyedSubtree(
+        key: ValueKey(widget.backgroundColor),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final embedded = EmbeddedHeaderScope.isActiveOf(context);
+            final width = widget.contentWidth;
+            final free = width == null
+                ? 0.0
+                : math.max(0.0, constraints.maxWidth - width);
+            return _buildChrome(
+              context,
+              maxWidth: constraints.maxWidth,
+              startInset: embedded ? 0.0 : free / 2,
+              endInset: embedded ? free : free / 2,
+              embedded: embedded,
+            );
+          },
         ),
       ),
-    );
-  }
-
-  Widget _buildLayout(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final embedded = EmbeddedHeaderScope.isActiveOf(context);
-        final width = widget.contentWidth;
-        final free = width == null
-            ? 0.0
-            : (constraints.maxWidth - width).clamp(0.0, double.infinity);
-        final startInset = embedded ? 0.0 : free / 2;
-        final endInset = embedded ? free : free / 2;
-        return _buildChrome(
-          context,
-          maxWidth: constraints.maxWidth,
-          startInset: startInset,
-          endInset: endInset,
-          embedded: embedded,
-        );
-      },
-    );
-  }
+    ),
+  );
 
   Widget _buildChrome(
     BuildContext context, {
@@ -494,21 +470,11 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         ? ParfaitTopBar._largeSingleRowHeight
         : toolbarHeight;
 
-    Widget? trailingWidget;
-    if (hasActions) {
-      if (widget.floatingActions && rawActions.length >= 2) {
-        trailingWidget = ParfaitTonalButtonGroup(
-          floating: true,
-          children: rawActions,
-        );
-      } else {
-        trailingWidget = Row(
-          mainAxisSize: MainAxisSize.min,
-          children: rawActions,
-        );
-      }
-    }
-
+    final trailingWidget = !hasActions
+        ? null
+        : widget.floatingActions && rawActions.length >= 2
+        ? ParfaitTonalButtonGroup(floating: true, children: rawActions)
+        : Row(mainAxisSize: MainAxisSize.min, children: rawActions);
     final titleStyle = flatWorkspace && widget.backgroundColor == null
         ? theme.typography.titleLarge.copyWith(
             fontWeight: FontWeight.w700,
@@ -520,50 +486,48 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
             color: foreground,
           );
     final largeTitleStyle = theme.typography.displayLarge.copyWith(
-      fontSize: inlineLargeTitle && rawActions != null && rawActions.isNotEmpty
-          ? 22
-          : 24,
+      fontSize: inlineLargeTitle && hasActions ? 22 : 24,
       fontWeight: FontWeight.w700,
       color: foreground,
     );
-    final inlineCollapsedStyle = titleStyle.copyWith(fontSize: 18);
-    final twoRowCollapsedStyle = largeTitleStyle.copyWith(fontSize: 20);
     final namesRoute = switch (FormFactor.targetPlatformOf(context)) {
       TargetPlatform.iOS || TargetPlatform.macOS => null,
       _ => true,
     };
 
     Widget? headerTitle;
-    if (widget.title != null) {
-      final styledTitle = DefaultTextStyle.merge(
+    if (widget.title case final title?) {
+      final styled = DefaultTextStyle.merge(
         style: titleStyle,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        child: widget.title!,
+        child: title,
       );
-      final semanticTitle = Semantics(
+      final semantic = Semantics(
         header: true,
         namesRoute: namesRoute,
-        child: styledTitle,
+        child: styled,
       );
       headerTitle = widget.tabsBesideTitle && widget.bottom != null
           ? Row(
+              spacing: ParfaitSpacing.lgPlus,
               children: [
-                Flexible(child: semanticTitle),
-                const SizedBox(width: ParfaitSpacing.lgPlus),
+                Flexible(child: semantic),
                 Expanded(child: widget.bottom!),
               ],
             )
           : widget.titleIsTabs
-          ? styledTitle
-          : semanticTitle;
+          ? styled
+          : semantic;
     }
 
-    final startGap = leading != null
-        ? (widget.titleSpacing ?? ParfaitSpacing.xs)
-        : embedded
-        ? (widget.titleSpacing ?? ParfaitSpacing.lgPlus)
-        : (widget.titleSpacing ?? ParfaitSpacing.lg);
+    final startGap =
+        widget.titleSpacing ??
+        (leading != null
+            ? ParfaitSpacing.xs
+            : embedded
+            ? ParfaitSpacing.lgPlus
+            : ParfaitSpacing.lg);
     final endPadding = endInset > 0
         ? endInset
         : (hasActions && !widget.floatingActions
@@ -576,7 +540,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
     Widget collapsingTitle(TextStyle expanded, TextStyle collapsed) =>
         ValueListenableBuilder<double>(
           valueListenable: _largeTitleCollapse,
-          builder: (context, collapse, _) => Semantics(
+          builder: (_, collapse, _) => Semantics(
             header: true,
             namesRoute: namesRoute,
             child: DefaultTextStyle.merge(
@@ -587,6 +551,18 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
             ),
           ),
         );
+
+    Widget titleSlot(Widget headerTitle) => inlineLargeTitle
+        ? collapsingTitle(largeTitleStyle, titleStyle.copyWith(fontSize: 18))
+        : twoRowLargeTitle
+        ? const SizedBox.shrink()
+        : widget.immersion == null
+        ? headerTitle
+        : ValueListenableBuilder<double>(
+            valueListenable: widget.immersion!,
+            child: headerTitle,
+            builder: (_, v, c) => Opacity(opacity: v.clamp(0.0, 1.0), child: c),
+          );
 
     final toolbarRow = ConstrainedBox(
       constraints: BoxConstraints(minHeight: effectiveToolbarHeight),
@@ -604,20 +580,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
                 Expanded(
                   child: Padding(
                     padding: EdgeInsetsDirectional.only(start: startGap),
-                    child: inlineLargeTitle
-                        ? collapsingTitle(largeTitleStyle, inlineCollapsedStyle)
-                        : twoRowLargeTitle
-                        ? const SizedBox.shrink()
-                        : widget.immersion != null
-                        ? ValueListenableBuilder<double>(
-                            valueListenable: widget.immersion!,
-                            child: headerTitle,
-                            builder: (_, value, child) => Opacity(
-                              opacity: value.clamp(0.0, 1.0),
-                              child: child,
-                            ),
-                          )
-                        : headerTitle,
+                    child: titleSlot(headerTitle),
                   ),
                 )
               else
@@ -633,54 +596,52 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       ),
     );
 
-    final largeRow = !twoRowLargeTitle
-        ? null
-        : SizedBox(
-            height: ParfaitTopBar._largeRowHeight(textScaler),
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(
-                start: (startInset > 0 ? startInset : 0.0) + ParfaitSpacing.lg,
-                end: endPadding + ParfaitSpacing.sm,
-              ),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: collapsingTitle(largeTitleStyle, twoRowCollapsedStyle),
-              ),
-            ),
-          );
-
     final barColumn = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(height: topPadding),
         toolbarRow,
-        ?largeRow,
+        if (twoRowLargeTitle)
+          SizedBox(
+            height: ParfaitTopBar._largeRowHeight(textScaler),
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: math.max(0.0, startInset) + ParfaitSpacing.lg,
+                end: endPadding + ParfaitSpacing.sm,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: collapsingTitle(
+                  largeTitleStyle,
+                  largeTitleStyle.copyWith(fontSize: 20),
+                ),
+              ),
+            ),
+          ),
         if (!widget.tabsBesideTitle && widget.bottom != null) widget.bottom!,
       ],
     );
 
     Widget wrapBackdrop(double drawn, Widget content) {
       final immersed = drawn < 1.0;
-      final bgColor = immersed
-          ? surface.withValues(alpha: surface.a * drawn)
-          : surface;
-      Widget body = DecoratedBox(
-        decoration: BoxDecoration(
-          color: bgColor,
-          border: flatWorkspace
-              ? Border(bottom: BorderSide(color: colors.divider))
-              : null,
-        ),
-        child: content,
-      );
-      body = ValueListenableBuilder<bool>(
+      Widget body = ValueListenableBuilder<bool>(
         valueListenable: _scrolledUnder,
-        builder: (context, scrolledUnder, child) => ScrollEdgeShadow(
-          visible: scrolledUnder && !immersed && !flatWorkspace,
+        builder: (_, scrolled, child) => ScrollEdgeShadow(
+          visible: scrolled && !immersed && !flatWorkspace,
           child: child!,
         ),
-        child: body,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: immersed
+                ? surface.withValues(alpha: surface.a * drawn)
+                : surface,
+            border: flatWorkspace
+                ? Border(bottom: BorderSide(color: colors.divider))
+                : null,
+          ),
+          child: content,
+        ),
       );
       if (widget.immersion != null || widget.backgroundColor != null) {
         body = FuncSystemBars(
@@ -694,19 +655,18 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       return body;
     }
 
-    final Widget barBody = widget.immersion == null
+    final barBody = widget.immersion == null
         ? wrapBackdrop(1.0, barColumn)
         : ValueListenableBuilder<double>(
             valueListenable: widget.immersion!,
             child: barColumn,
-            builder: (_, value, child) =>
-                wrapBackdrop(value.clamp(0.0, 1.0), child!),
+            builder: (_, v, c) => wrapBackdrop(v.clamp(0.0, 1.0), c!),
           );
-
-    if (widget.entrance == null) return barBody;
-    return HeroChrome(
-      holdable: () => !widget.occludesContent,
-      child: FadeTransition(opacity: widget.entrance!, child: barBody),
-    );
+    return widget.entrance == null
+        ? barBody
+        : HeroChrome(
+            holdable: () => !widget.occludesContent,
+            child: FadeTransition(opacity: widget.entrance!, child: barBody),
+          );
   }
 }

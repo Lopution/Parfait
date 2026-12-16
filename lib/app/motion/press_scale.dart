@@ -11,8 +11,9 @@ import 'motion_tokens.dart';
 /// run the [MotionSpring.spatialFast] spring from the current scale and
 /// velocity, so a quick press-release-press never jumps. Passive wrapper —
 /// no gestures are consumed, so it composes over the child's own
-/// InkWell/GestureDetector. Under reduced motion the scale snaps. The
-/// press-feedback setting ([MotionScope.pressFeedbackOf]) turns it off.
+/// InkWell/GestureDetector. Under reduced motion it degrades to calm opacity
+/// feedback without scaling. The press-feedback setting
+/// ([MotionScope.pressFeedbackOf]) turns it off.
 ///
 /// Release uses a raw [Listener] rather than a tap recognizer: a recognizer's
 /// `onTapDown` waits on the `kPressTimeout` deadline or an arena win (up to
@@ -55,18 +56,18 @@ class _PressScaleState extends State<PressScale>
   AnimationController? _scale;
   var _pressed = false;
   var _active = false;
+  var _motion = true;
   Offset? _downPosition;
   Timer? _pressDelay;
   ScrollableState? _verticalScrollable;
   ScrollableState? _horizontalScrollable;
 
   AnimationController _ensureScale() {
-    final existing = _scale;
-    if (existing != null) return existing;
-    final created = AnimationController.unbounded(vsync: this, value: 1);
-    _scale = created;
-    _proxy.parent = created;
-    return created;
+    if (_scale case final existing?) return existing;
+    return _scale = _proxy.parent = AnimationController.unbounded(
+      vsync: this,
+      value: 1,
+    );
   }
 
   @override
@@ -74,6 +75,7 @@ class _PressScaleState extends State<PressScale>
     super.didChangeDependencies();
     _verticalScrollable = Scrollable.maybeOf(context, axis: Axis.vertical);
     _horizontalScrollable = Scrollable.maybeOf(context, axis: Axis.horizontal);
+    _motion = MotionTokens.enabled(context);
     _syncActive();
     if (_pressed || (_scale?.value ?? 1.0) != 1.0) _drive();
   }
@@ -123,24 +125,26 @@ class _PressScaleState extends State<PressScale>
   /// suddenly grows" pop.
   void _drive() {
     if (!_active) return;
-    final target = _pressed && tickersEnabled ? widget.scale : 1.0;
-    if (_scale == null && target == 1.0) return;
-    final controller = _ensureScale();
     final spring = tickersEnabled
         ? MotionTokens.spring(context, MotionSpring.spatialFast)
         : null;
     if (spring == null) {
-      controller.value = target;
+      _scale?.stop();
+      _scale?.value = 1.0;
+      if (mounted) setState(() {});
       return;
     }
-    // Snap: a card left at 0.9998 keeps a non-identity transform.
-    controller.animateWith(
-      SpringSimulation(
-        spring,
-        controller.value,
-        target,
-        controller.velocity,
-        snapToEnd: true,
+    final target = _pressed ? widget.scale : 1.0;
+    if (_scale == null && target == 1.0) return;
+    unawaited(
+      _ensureScale().animateWith(
+        SpringSimulation(
+          spring,
+          _scale!.value,
+          target,
+          _scale!.velocity,
+          snapToEnd: true,
+        ),
       ),
     );
   }
@@ -187,9 +191,7 @@ class _PressScaleState extends State<PressScale>
     return delta.abs() > computeHitSlop(kind, settings);
   }
 
-  void _onPointerEnd(PointerEvent event) => _release();
-
-  void _release() {
+  void _release([PointerEvent? _]) {
     // The pointer stream outlives the widget when the press itself tore
     // it down (a long press that swaps the list it was in): the up event
     // still reaches this Listener after dispose.
@@ -202,12 +204,16 @@ class _PressScaleState extends State<PressScale>
   @override
   Widget build(BuildContext context) {
     if (!_active) return widget.child;
+    final reducedPressed = !_motion && _pressed && tickersEnabled;
     return Listener(
       onPointerDown: _onPointerDown,
       onPointerMove: _onPointerMove,
-      onPointerUp: _onPointerEnd,
-      onPointerCancel: _onPointerEnd,
-      child: ScaleTransition(scale: _proxy, child: widget.child),
+      onPointerUp: _release,
+      onPointerCancel: _release,
+      child: Opacity(
+        opacity: reducedPressed ? 0.84 : 1.0,
+        child: ScaleTransition(scale: _proxy, child: widget.child),
+      ),
     );
   }
 }
