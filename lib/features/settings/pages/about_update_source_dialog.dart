@@ -104,7 +104,7 @@ class _AboutUpdateSourceDialogState
       return;
     }
     setState(() => _customError = null);
-    await runBusy(() async {
+    await runBusy(tag: #saveCustom, () async {
       final saved = await persistSettings(
         context,
         () =>
@@ -294,8 +294,8 @@ class _AboutUpdateSourceDialogState
                           Align(
                             alignment: AlignmentDirectional.centerEnd,
                             child: ParfaitButton.primary(
-                              loading: isBusy,
-                              onPressed: _saveCustom,
+                              loading: isBusyWith(#saveCustom),
+                              onPressed: isBusy ? null : _saveCustom,
                               child: Text(l10n.save),
                             ),
                           ),

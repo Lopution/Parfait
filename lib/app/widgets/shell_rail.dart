@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -8,7 +9,6 @@ import '../../l10n/context.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
 import '../layout/form_factor.dart';
-import '../motion/motion_tokens.dart';
 import '../ui/ui.dart';
 import '../window/desktop_command_bar_scope.dart';
 import '../window/desktop_title_bar.dart';
@@ -24,8 +24,8 @@ import 'smooth_wheel_scroll.dart';
 /// 600dp wide and on large touch screens when expanded.
 ///
 /// Keeps navigation items and the collapse toggle mounted across [expanded]
-/// transitions so keyboard and accessibility focus stay intact while width
-/// animates smoothly.
+/// transitions so keyboard and accessibility focus stay intact while the host
+/// animates width smoothly.
 ///
 /// The destinations read as tabs ("Recommended, tab 1 of 5"), as on the bottom
 /// bar; the shortcuts are plain buttons outside that group.
@@ -117,12 +117,8 @@ class _ShellRailState extends State<ShellRail> {
     final expanded = widget.expanded;
     final targetWidth = expanded ? ShellRail.expandedWidth : ShellRail.width;
     return ParfaitDesktopSidebarSurface(
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: targetWidth),
-        duration: MotionTokens.resolve(context, MotionTokens.chrome),
-        curve: MotionTokens.chromeCurve,
-        builder: (context, animatedWidth, child) =>
-            SizedBox(width: animatedWidth, child: child),
+      child: SizedBox(
+        width: targetWidth,
         child: ClipRect(
           child: SafeArea(
             left: !rtl,
@@ -133,6 +129,7 @@ class _ShellRailState extends State<ShellRail> {
               maxScaleFactor: 1.3,
               child: LayoutBuilder(
                 builder: (context, constraints) {
+                  final w = math.max(constraints.maxWidth, targetWidth);
                   final innerMinHeight =
                       (constraints.maxHeight - ParfaitSpacing.sm * 2).clamp(
                         0.0,
@@ -151,8 +148,8 @@ class _ShellRailState extends State<ShellRail> {
                             ),
                             child: OverflowBox(
                               alignment: AlignmentDirectional.topStart,
-                              minWidth: targetWidth,
-                              maxWidth: targetWidth,
+                              minWidth: w,
+                              maxWidth: w,
                               fit: OverflowBoxFit.deferToChild,
                               child: Padding(
                                 padding: EdgeInsets.symmetric(

@@ -5,16 +5,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/actionqueue/action_bootstrap.dart';
 import '../../core/log.dart';
 import '../../core/navigation/home_destination.dart';
-import '../../core/network/network_restore_signal.dart';
 import '../../core/platform/app_root_pipeline_owner.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/appearance_providers.dart';
 import '../../core/settings/settings_controller.dart';
-import '../../l10n/context.dart';
-import '../icons/app_icons.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../ui/ui.dart';
@@ -28,6 +24,7 @@ import '../navigation/forward_history.dart';
 import '../navigation/home_shell_metrics.dart';
 import '../navigation/route_facade.dart';
 import 'func_bottom_nav.dart';
+import 'offline_status_pill.dart';
 import 'prompt_anchor.dart';
 import 're_tap_scroll.dart';
 import 'settings/persist_settings.dart';
@@ -717,9 +714,9 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
                   onLensScrubEnd: _onLensScrubEnd,
                 ),
               ),
-            const Align(
-              alignment: Alignment.topCenter,
-              child: _OfflineStatusPill(),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: OfflineStatusPill(currentBranch: _current),
             ),
           ],
         ),
@@ -798,79 +795,4 @@ class _HomeBranchScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_HomeBranchScope oldWidget) =>
       channel != oldWidget.channel;
-}
-
-class _OfflineStatusPill extends ConsumerWidget {
-  const _OfflineStatusPill();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final offline = ref.watch(networkIsOfflineProvider);
-    final pending = offline
-        ? (ref.watch(actionQueuePendingCountProvider).value ?? 0)
-        : 0;
-    final l10n = offline ? context.maybeL10n : null;
-    final label = l10n == null
-        ? null
-        : pending > 0
-        ? l10n.networkOfflineWithPending(pending)
-        : l10n.networkOfflineBanner;
-    Widget child = const SizedBox.shrink();
-    if (label != null) {
-      final theme = ParfaitTheme.of(context);
-      final c = theme.colors;
-      child = Semantics(
-        key: const ValueKey('home-offline-banner'),
-        liveRegion: true,
-        child: ParfaitTappable(
-          semanticLabel: label,
-          borderRadius: ParfaitShape.pill,
-          minHitSize: const Size(0, ParfaitSpacing.touchMin),
-          onTap: () => unawaited(
-            GoRouter.maybeOf(context)?.push<void>('/settings/network'),
-          ),
-          child: ParfaitSurface(
-            color: c.surfaces.floating,
-            borderRadius: ParfaitShape.pill,
-            borderSide: BorderSide(color: c.neutralHairline),
-            shadows: theme.isDark
-                ? ParfaitElevation.floatingDark
-                : ParfaitElevation.floatingLight,
-            padding: const EdgeInsets.symmetric(
-              horizontal: ParfaitSpacing.md,
-              vertical: ParfaitSpacing.xs,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(AppIcons.cloudOff, size: 15, color: c.warning),
-                const SizedBox(width: ParfaitSpacing.xs),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.typography.labelMedium.copyWith(
-                      color: c.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    return Padding(
-      padding: EdgeInsets.only(
-        top: MediaQuery.paddingOf(context).top + ParfaitSpacing.xs,
-        left: ParfaitSpacing.lg,
-        right: ParfaitSpacing.lg,
-      ),
-      child: AnimatedSwitcher(
-        duration: MotionTokens.resolve(context, MotionTokens.stateFade),
-        child: child,
-      ),
-    );
-  }
 }

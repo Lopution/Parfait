@@ -12,6 +12,7 @@ import 'package:parfait/app/navigation/forward_history.dart';
 import 'package:parfait/app/navigation/home_shell_metrics.dart';
 import 'package:parfait/app/navigation/keyboard_back.dart';
 import 'package:parfait/app/touch_exploration_scope.dart';
+import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/app/widgets/fit_label.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
@@ -892,40 +893,62 @@ void main() {
   );
 
   testWidgets(
-    'offline status pill surfaces pending queue count and routes to network settings',
+    'offline status pill surfaces pending queue count, avoids bar overlap and double-announce, and routes to network settings',
     (tester) async {
-      setViewSize(tester, const Size(390, 844));
-      final router = pixivRouter('/recommended');
-      final container = ProviderContainer.test(
-        overrides: [
-          ...await signedInAccountOverrides(),
-          actionQueuePendingCountProvider.overrideWith((_) => Stream.value(2)),
-        ],
-      );
-      await tester.pumpWidget(
-        localizedRouterApp(
-          router,
-          container: container,
-          builder: (context, child) => promptHostBuilder(context, child),
-        ),
-      );
-      await tester.pump();
-      expect(find.byKey(const ValueKey('home-offline-banner')), findsNothing);
+      final semantics = tester.ensureSemantics();
+      try {
+        setViewSize(tester, const Size(390, 844));
+        final router = pixivRouter('/recommended');
+        final container = ProviderContainer.test(
+          overrides: [
+            ...await signedInAccountOverrides(),
+            actionQueuePendingCountProvider.overrideWith(
+              (_) => Stream.value(2),
+            ),
+          ],
+        );
+        await tester.pumpWidget(
+          localizedRouterApp(
+            router,
+            container: container,
+            builder: (context, child) => promptHostBuilder(context, child),
+          ),
+        );
+        await tester.pump();
+        expect(find.byKey(const ValueKey('home-offline-banner')), findsNothing);
 
-      container
-          .read(networkRestoreSignalProvider.notifier)
-          .observe(offlineNetworkIdentity);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      final banner = find.byKey(const ValueKey('home-offline-banner'));
-      expect(banner, findsOneWidget);
-      expect(find.text('当前离线 · 2 项待同步'), findsOneWidget);
-      expect(tester.widget<Semantics>(banner).properties.liveRegion, isTrue);
+        container
+            .read(networkRestoreSignalProvider.notifier)
+            .observe(offlineNetworkIdentity);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        final banner = find.byKey(const ValueKey('home-offline-banner'));
+        expect(banner, findsOneWidget);
+        final labelFinder = find.descendant(
+          of: banner,
+          matching: find.text('当前离线 · 2 项待同步'),
+        );
+        expect(labelFinder, findsOneWidget);
+        final pillText = tester.widget<Text>(labelFinder);
+        expect(pillText.maxLines, isNull);
+        expect(pillText.overflow, isNull);
+        final bannerNode = tester.getSemantics(banner);
+        expect(bannerNode.label, '当前离线 · 2 项待同步');
+        expect(bannerNode.flagsCollection.isLiveRegion, isTrue);
 
-      await tester.tap(banner);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(router.state.uri.path, '/settings/network');
+        final bannerRect = tester.getRect(banner);
+        final topBarRect = tester.getRect(find.byType(AppTopBar));
+        final navRect = tester.getRect(find.byType(FuncBottomNav));
+        expect(bannerRect.top, greaterThanOrEqualTo(topBarRect.bottom));
+        expect(bannerRect.bottom, lessThanOrEqualTo(navRect.top));
+
+        await tester.tap(banner);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(router.state.uri.path, '/settings/network');
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 }

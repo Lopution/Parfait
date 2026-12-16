@@ -337,7 +337,7 @@ class _TranslationCredentialsPageState
             focusNode: _focusNodes[index],
             obscureText: index == 1 && _obscureSecret,
             autocorrect: false,
-            enableSuggestions: !(index == 1 && _obscureSecret),
+            enableSuggestions: false,
             keyboardType: !widget.baidu && index == 0
                 ? TextInputType.url
                 : null,

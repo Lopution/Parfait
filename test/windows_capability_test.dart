@@ -148,7 +148,7 @@ void main() {
       }
     });
 
-    test('fromTargetPlatform exposes Wave 2 semantic gates and shortcuts', () {
+    test('fromTargetPlatform exposes PlatformCaps semantic capabilities', () {
       for (final (
             platform,
             customPath,

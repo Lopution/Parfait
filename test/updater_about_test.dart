@@ -232,6 +232,9 @@ void main() {
       await tester.pump();
       expect(preferences.writes, beforeWrites + 1);
       expect(find.byType(ParfaitDialog), findsOneWidget);
+      final customSave = tester.widget<ParfaitButton>(_btn('保存'));
+      expect(customSave.loading, isFalse);
+      expect(customSave.onPressed, isNull);
 
       saving.complete();
       await tester.pumpAndSettle();

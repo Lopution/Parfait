@@ -165,6 +165,12 @@ void main() {
     expect(find.byType(ParfaitSpinner), findsNothing);
     await tester.pump(PixivImage.handshakeDelay);
     expect(find.byType(ParfaitSpinner), findsOneWidget);
+    expect(
+      tester
+          .widget<ParfaitSpinner>(find.byType(ParfaitSpinner))
+          .excludeFromSemantics,
+      isTrue,
+    );
     await unmountPastReleaseGrace(tester);
   });
 }

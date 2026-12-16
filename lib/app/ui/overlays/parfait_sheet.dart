@@ -92,7 +92,9 @@ class ParfaitSheetState extends State<ParfaitSheet>
     if (_expanded.value != next) _expanded.value = next;
   }
 
-  void _toggleExpanded() => setExpanded(_expandController.value < 0.5);
+  void _toggleExpanded() {
+    if (!_popping) setExpanded(_expandController.value < 0.5);
+  }
 
   @override
   void dispose() {
@@ -260,8 +262,11 @@ class ParfaitSheetState extends State<ParfaitSheet>
 
   /// Programmatically moves the sheet between floating (`false`) and
   /// edge-docked (`true`) detents.
-  void setExpanded(bool expanded) =>
+  void setExpanded(bool expanded) {
+    if (!_popping) {
       _springTo(_expandController, expanded && _canExpand ? 1.0 : 0.0);
+    }
+  }
 
   Widget _buildDragHandle(ParfaitColorTokens colors) {
     final pill = ValueListenableBuilder<bool>(

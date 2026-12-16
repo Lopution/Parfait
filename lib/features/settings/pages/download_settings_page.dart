@@ -14,7 +14,6 @@ import '../../../app/widgets/settings/settings_menu_tile.dart';
 import '../../../app/widgets/settings/settings_tile.dart';
 import '../../../core/download/caption_exporter.dart';
 import '../../../core/download/naming_rule.dart';
-import '../../../core/platform/platform_caps.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../core/settings/settings_enums.dart';
 import '../../../l10n/app_localizations.dart';
@@ -84,16 +83,13 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage>
         _templateController.text = namingRule.template ?? '';
       }
       final destination = settings.downloadDestination;
-      final uiCaps = settingsPlatformCaps(context);
-      final caps = ref.watch(platformCapsProvider);
+      final caps = settingsPlatformCaps(context);
       final captionFitsHere = captionFits(
         destination,
         isAndroid: caps.supportsMediaStore,
         isIOS: caps.supportsPhotoLibrary,
       );
-      final showSubfolders =
-          Setting.downloadSubfolderMode.available &&
-          uiCaps.supportsDownloadSubfolder;
+      final showSubfolders = caps.supportsDownloadSubfolder;
       return [
         SettingsGroup(
           title: Text(context.l10n.downloadGroupTasks),
@@ -195,8 +191,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage>
             ),
           ],
         ),
-        if (SettingsPageRef.novelExportDestination.available &&
-            uiCaps.supportsCustomDownloadPath)
+        if (caps.supportsCustomDownloadPath)
           SettingsGroup(
             title: Text(context.l10n.downloadGroupNovels),
             children: [
@@ -261,6 +256,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage>
                 : null,
             maxLength: _templateMaxLength,
             onChanged: (_) => setState(() => _templateDirty = true),
+            onSubmitted: (_) => unawaited(_saveTemplate()),
           ),
           _variableChips(context),
           Text(

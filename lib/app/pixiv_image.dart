@@ -1192,6 +1192,7 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
                         color: ParfaitTheme.colorsOf(
                           context,
                         ).textSecondary.withValues(alpha: 0.55),
+                        excludeFromSemantics: true,
                       ),
                     ),
             ),

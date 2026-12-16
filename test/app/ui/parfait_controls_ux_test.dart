@@ -72,14 +72,36 @@ void main() {
         expect(iconNode.tooltip, 'Clear');
         expect(iconNode.label, isEmpty);
 
-        rebuild(() => loading = true);
-        await tester.pump();
-        expect(tester.getSize(primary), idleSize);
-        expect(find.byType(ParfaitSpinner), findsNWidgets(2));
         final primaryTap = find.descendant(
           of: primary,
           matching: find.byType(ParfaitTappable),
         );
+        final iconTap = find.descendant(
+          of: iconBtn,
+          matching: find.byType(ParfaitTappable),
+        );
+        FocusNode focusOf(Finder tappable) => Focus.of(
+          tester.element(
+            find.descendant(
+              of: tappable,
+              matching: find.byType(GestureDetector),
+            ),
+          ),
+        );
+        final primaryState = tester.state(primaryTap);
+        final primaryFocus = focusOf(primaryTap);
+        final iconState = tester.state(iconTap);
+        final iconFocus = focusOf(iconTap);
+
+        rebuild(() => loading = true);
+        await tester.pump();
+        await tester.pump();
+        expect(tester.getSize(primary), idleSize);
+        expect(find.byType(ParfaitSpinner), findsNWidgets(2));
+        expect(tester.state(primaryTap), same(primaryState));
+        expect(focusOf(primaryTap), same(primaryFocus));
+        expect(tester.state(iconTap), same(iconState));
+        expect(focusOf(iconTap), same(iconFocus));
         expect(
           tester.getSemantics(primaryTap),
           matchesSemantics(
@@ -97,6 +119,13 @@ void main() {
         await tester.pump();
         expect(taps, 0);
         expect(iconTaps, 0);
+
+        rebuild(() => loading = false);
+        await tester.pump();
+        expect(tester.state(primaryTap), same(primaryState));
+        expect(focusOf(primaryTap), same(primaryFocus));
+        expect(tester.state(iconTap), same(iconState));
+        expect(focusOf(iconTap), same(iconFocus));
       } finally {
         semantics.dispose();
       }
@@ -425,6 +454,13 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pumpAndSettle();
         expect(sheet.expandProgress, 0.0);
+
+        // Dismissing blocks programmatic or handle re-expand while popping.
+        await tester.fling(expandHandle, const Offset(0, 320), 1200);
+        sheet.setExpanded(true);
+        expect(sheet.expandProgress, 0.0);
+        await tester.pumpAndSettle();
+        expect(find.byType(ParfaitSheet), findsNothing);
       } finally {
         semantics.dispose();
       }

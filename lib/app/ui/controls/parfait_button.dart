@@ -192,7 +192,7 @@ class ParfaitButton extends StatelessWidget {
           minHitSize: const Size.square(ParfaitSpacing.touchMin),
           child: ParfaitTooltip(message: tooltip, child: circle),
         );
-        return loading ? _loadingSemantics(context, tappable) : tappable;
+        return _loadingSemantics(context, loading, tappable);
       },
     );
   }
@@ -295,18 +295,21 @@ class ParfaitButton extends StatelessWidget {
             : padded,
       ),
     );
-    Widget button = ParfaitTappable(
-      onTap: interactive ? onPressed : null,
-      enabled: interactive,
-      scaleOnPress: true,
-      borderRadius: radius,
-      minHitSize: Size(
-        math.max(visualMin.width, ParfaitSpacing.touchMin),
-        math.max(visualMin.height, ParfaitSpacing.touchMin),
+    final button = _loadingSemantics(
+      context,
+      loading,
+      ParfaitTappable(
+        onTap: interactive ? onPressed : null,
+        enabled: interactive,
+        scaleOnPress: true,
+        borderRadius: radius,
+        minHitSize: Size(
+          math.max(visualMin.width, ParfaitSpacing.touchMin),
+          math.max(visualMin.height, ParfaitSpacing.touchMin),
+        ),
+        child: surface,
       ),
-      child: surface,
     );
-    if (loading) button = _loadingSemantics(context, button);
     return expand
         ? button
         : Center(widthFactor: 1, heightFactor: 1, child: button);
@@ -333,13 +336,16 @@ Widget _buttonSpinner(double size, Color fg) => ParfaitSpinner(
   excludeFromSemantics: true,
 );
 
-Widget _loadingSemantics(BuildContext context, Widget child) => MergeSemantics(
-  child: Semantics(
-    value: context.maybeL10n?.contentLoading ?? 'Loading',
-    liveRegion: true,
-    child: child,
-  ),
-);
+Widget _loadingSemantics(BuildContext context, bool loading, Widget child) =>
+    MergeSemantics(
+      child: Semantics(
+        value: loading
+            ? (context.maybeL10n?.contentLoading ?? 'Loading')
+            : null,
+        liveRegion: loading ? true : null,
+        child: child,
+      ),
+    );
 
 Widget _pillSurface(
   ParfaitThemeData theme, {

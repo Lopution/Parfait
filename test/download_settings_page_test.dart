@@ -253,6 +253,16 @@ void main() {
         (await storedSettings().load()).downloadSubfolderMode,
         DownloadSubfolderMode.byArtistAndSeries,
       );
+
+      // Pressing Enter on an invalid naming template runs validation and focuses.
+      await tester.enterText(find.byType(TextField), 'bad/template');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('模板包含不支持的变量或非法字符'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
@@ -342,8 +352,13 @@ void main() {
   testWidgets(
     'DownloadDestinationPage reports invalid album inline and locks duplicate folder pickers',
     (tester) async {
+      final picker = _CompleterSafTreePicker();
       await seedSettings(baseTestSettings());
-      await _pumpPage(tester, const DownloadDestinationPage());
+      await _pumpPage(
+        tester,
+        const DownloadDestinationPage(),
+        overrides: [safTreePickerProvider.overrideWithValue(picker)],
+      );
 
       await tester.enterText(find.byType(TextField), '../bad/name');
       await tester.pump();
@@ -355,6 +370,31 @@ void main() {
         tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
         isTrue,
       );
+
+      // Tapping the SAF folder picker twice while a pick is in flight opens it once.
+      await tester.tap(find.text('文件夹（系统目录选择）'));
+      await tester.pump();
+      await tester.tap(find.text('文件夹（系统目录选择）'));
+      await tester.pump();
+      expect(picker.calls, 1);
+
+      picker.pending.complete('content://tree/primary:Art');
+      await tester.pumpAndSettle();
+      expect(
+        (await storedSettings().load()).downloadDestination,
+        DownloadDestination.safFolder('content://tree/primary:Art'),
+      );
     },
   );
+}
+
+class _CompleterSafTreePicker implements SafTreePicker {
+  final Completer<String?> pending = Completer<String?>();
+  var calls = 0;
+
+  @override
+  Future<String?> pickTree() {
+    calls++;
+    return pending.future;
+  }
 }
