@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui show DisplayFeatureState, DisplayFeatureType;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show HitTestResult, PointerUpEvent;
 import 'package:flutter/widgets.dart';
 
@@ -297,18 +296,22 @@ Future<T?> showAppAdaptiveDialog<T>({
       final keyboardInset = MediaQuery.viewInsetsOf(routeContext).bottom;
       return Padding(
         padding: EdgeInsets.only(top: topClearance, bottom: keyboardInset),
-        child: Center(
-          child: Padding(
-            padding: insetPadding,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: _boundedOverlayWidth(routeContext, maxWidth),
-                maxHeight: window.height * maxHeightFactor,
-              ),
-              child: _floatingOverlaySurface(
-                backgroundColor: backgroundColor,
-                borderRadius: ParfaitShape.dialog,
-                builder: builder,
+        child: MediaQuery.removeViewInsets(
+          context: routeContext,
+          removeBottom: true,
+          child: Center(
+            child: Padding(
+              padding: insetPadding,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: _boundedOverlayWidth(routeContext, maxWidth),
+                  maxHeight: window.height * maxHeightFactor,
+                ),
+                child: _floatingOverlaySurface(
+                  backgroundColor: backgroundColor,
+                  borderRadius: ParfaitShape.dialog,
+                  builder: builder,
+                ),
               ),
             ),
           ),
@@ -582,12 +585,19 @@ abstract class _BaseAppOverlayRoute<T> extends PopupRoute<T> {
   final double topClearance;
   final String? barrierOnTapHint;
 
+  Widget buildContent(BuildContext context) =>
+      themes.wrap(Builder(builder: builder));
+
   @override
   Widget buildPage(
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => themes.wrap(Builder(builder: builder));
+  ) => Semantics(
+    scopesRoute: true,
+    explicitChildNodes: true,
+    child: buildContent(context),
+  );
 
   @override
   Widget buildModalBarrier() => _withTopClearance(
@@ -653,17 +663,9 @@ class _AppDialogRoute<T> extends _BaseAppOverlayRoute<T> {
   final Offset? anchorPoint;
 
   @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => Semantics(
-    scopesRoute: true,
-    explicitChildNodes: true,
-    child: DisplayFeatureSubScreen(
-      anchorPoint: anchorPoint,
-      child: themes.wrap(Builder(builder: builder)),
-    ),
+  Widget buildContent(BuildContext context) => DisplayFeatureSubScreen(
+    anchorPoint: anchorPoint,
+    child: super.buildContent(context),
   );
 
   @override
@@ -754,17 +756,7 @@ class _ReleaseDismissBarrier extends StatelessWidget {
   Widget build(BuildContext context) {
     final dismissible = route.barrierDismissible;
     final label = route.barrierLabel;
-    final semanticsDismissible =
-        dismissible &&
-        route.semanticsDismissible &&
-        switch (defaultTargetPlatform) {
-          TargetPlatform.android ||
-          TargetPlatform.iOS ||
-          TargetPlatform.macOS => true,
-          TargetPlatform.fuchsia ||
-          TargetPlatform.linux ||
-          TargetPlatform.windows => false,
-        };
+    final semanticsDismissible = dismissible && route.semanticsDismissible;
     final color = route.barrierColor;
     final animation = route.animation!;
     Widget scrim = const SizedBox.expand();

@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/widgets.dart';
 
 import '../../core/settings/app_settings.dart' show AppThemeMode;
@@ -15,6 +15,7 @@ import '../window/desktop_title_bar.dart';
 import 'download_count_pill.dart';
 import 'fit_label.dart';
 import 'func_bottom_nav.dart';
+import 'smooth_wheel_scroll.dart';
 
 /// The shell's side rail on larger screens: destinations from the top, a short
 /// rule, then bookmarks/downloads shortcuts, and (under `DesktopCommandBarScope`)
@@ -22,9 +23,13 @@ import 'func_bottom_nav.dart';
 /// until toggled open; expanded ([expandedWidth]) is always used on PCs from
 /// 600dp wide and on large touch screens when expanded.
 ///
+/// Keeps navigation items and the collapse toggle mounted across [expanded]
+/// transitions so keyboard and accessibility focus stay intact while width
+/// animates smoothly.
+///
 /// The destinations read as tabs ("Recommended, tab 1 of 5"), as on the bottom
 /// bar; the shortcuts are plain buttons outside that group.
-class ShellRail extends StatelessWidget {
+class ShellRail extends StatefulWidget {
   const ShellRail({
     super.key,
     required this.destinations,
@@ -92,71 +97,81 @@ class ShellRail extends StatelessWidget {
       ParfaitSpacing.md;
 
   @override
+  State<ShellRail> createState() => _ShellRailState();
+}
+
+class _ShellRailState extends State<ShellRail> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final textDirection = Directionality.of(context);
     final rtl = textDirection == TextDirection.rtl;
     final chrome = DesktopChromeMetrics.maybeOf(context);
+    final expanded = widget.expanded;
+    final targetWidth = expanded ? ShellRail.expandedWidth : ShellRail.width;
     return ParfaitDesktopSidebarSurface(
-      isWindowActive: chrome?.isActive ?? true,
-      child: ClipRect(
-        child: SafeArea(
-          left: !rtl,
-          right: rtl,
-          minimum: chrome?.topSafePadding ?? EdgeInsets.zero,
-          // The labels stop growing past the bottom bar's 1.3 ceiling.
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.3,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final innerMinHeight =
-                    (constraints.maxHeight - ParfaitSpacing.sm * 2).clamp(
-                      0.0,
-                      double.infinity,
-                    );
-                return SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minWidth: constraints.maxWidth,
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: ClipRect(
-                      child: AnimatedSwitcher(
-                        duration: MotionTokens.resolve(
-                          context,
-                          MotionTokens.chrome,
-                        ),
-                        switchInCurve: MotionTokens.chromeCurve,
-                        switchOutCurve: MotionTokens.chromeCurve,
-                        layoutBuilder: (current, previous) => Stack(
-                          alignment: AlignmentDirectional.topStart,
-                          children: [
-                            for (final child in previous) child,
-                            ?current,
-                          ],
-                        ),
-                        child: KeyedSubtree(
-                          key: ValueKey(expanded),
-                          child: _RailWidthBox(
-                            width: expanded ? expandedWidth : width,
-                            textDirection: textDirection,
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: expanded
-                                    ? _panelHorizontalPadding
-                                    : 0,
-                                vertical: ParfaitSpacing.sm,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: targetWidth),
+        duration: MotionTokens.resolve(context, MotionTokens.chrome),
+        curve: MotionTokens.chromeCurve,
+        builder: (context, animatedWidth, child) =>
+            SizedBox(width: animatedWidth, child: child),
+        child: ClipRect(
+          child: SafeArea(
+            left: !rtl,
+            right: rtl,
+            minimum: chrome?.topSafePadding ?? EdgeInsets.zero,
+            // The labels stop growing past the bottom bar's 1.3 ceiling.
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final innerMinHeight =
+                      (constraints.maxHeight - ParfaitSpacing.sm * 2).clamp(
+                        0.0,
+                        double.infinity,
+                      );
+                  return SmoothWheelScroll(
+                    controller: _scrollController,
+                    builder: (context, controller, physics) =>
+                        SingleChildScrollView(
+                          controller: controller,
+                          physics: physics,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minWidth: constraints.maxWidth,
+                              minHeight: constraints.maxHeight,
+                            ),
+                            child: OverflowBox(
+                              alignment: AlignmentDirectional.topStart,
+                              minWidth: targetWidth,
+                              maxWidth: targetWidth,
+                              fit: OverflowBoxFit.deferToChild,
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: expanded
+                                      ? ShellRail._panelHorizontalPadding
+                                      : 0,
+                                  vertical: ParfaitSpacing.sm,
+                                ),
+                                child: _buildContent(
+                                  context,
+                                  minHeight: innerMinHeight,
+                                ),
                               ),
-                              child: expanded
-                                  ? _panel(context, minHeight: innerMinHeight)
-                                  : _column(context, minHeight: innerMinHeight),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -199,13 +214,14 @@ class ShellRail extends StatelessWidget {
 
   ({IconData icon, String label}) _themeToggleInfo(BuildContext context) {
     final l10n = context.l10n;
+    final isDarkMode = widget.isDarkMode;
     final resolved =
-        themeMode ??
+        widget.themeMode ??
         (isDarkMode == null
             ? (ParfaitTheme.of(context).brightness == Brightness.dark
                   ? AppThemeMode.dark
                   : AppThemeMode.light)
-            : (isDarkMode! ? AppThemeMode.dark : AppThemeMode.light));
+            : (isDarkMode ? AppThemeMode.dark : AppThemeMode.light));
     final (icon, modeName) = switch (resolved) {
       AppThemeMode.light => (AppIcons.sun, l10n.light),
       AppThemeMode.dark => (AppIcons.moon, l10n.dark),
@@ -214,209 +230,51 @@ class ShellRail extends StatelessWidget {
     return (icon: icon, label: l10n.labelValue(l10n.themeSettings, modeName));
   }
 
-  Widget _column(BuildContext context, {required double minHeight}) {
+  Widget _buildContent(BuildContext context, {required double minHeight}) {
     final l10n = context.l10n;
     final colors = ParfaitTheme.colorsOf(context);
-    // One label size for every entry, shrunk until the widest fits.
-    final fit = LabelFit.group(
-      labels: [
-        for (final d in destinations) d.label,
-        l10n.railBookmarks,
-        l10n.railDownloads,
-      ],
-      style: LabelFit.paintedStyle(
-        context,
-        _compactLabelStyle(context, selected: true),
-      ),
-      textScaler: MediaQuery.textScalerOf(context),
-      textDirection: Directionality.of(context),
-      slotWidth: _itemWidth - 2 * _compactHorizontalPadding,
-      locale: Localizations.maybeLocaleOf(context),
-    );
-    Widget item({
-      required IconData icon,
-      required String label,
-      required bool selected,
-      required VoidCallback onTap,
-      bool downloadBadge = false,
-    }) => _RailEntry(
-      selected: selected,
-      onTap: onTap,
-      shape: _itemShape,
-      child: SizedBox(
-        width: _itemWidth,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: _itemMinHeight),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              vertical: ParfaitSpacing.sm,
-              horizontal: _compactHorizontalPadding,
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                DownloadCountBadgeIcon(
-                  enabled: downloadBadge,
-                  child: Icon(
-                    icon,
-                    size: _iconSize,
-                    color: _iconColor(context, selected: selected),
-                  ),
-                ),
-                const SizedBox(height: ParfaitSpacing.xs),
-                FitLabel(
-                  label,
-                  fit: fit,
-                  style: _compactLabelStyle(context, selected: selected),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
+    final expanded = widget.expanded;
     final size = MediaQuery.sizeOf(context);
     final toggleable =
-        canToggle ?? form.canToggleRail(size.width, height: size.height);
+        widget.canToggle ??
+        widget.form.canToggleRail(size.width, height: size.height);
     final hideHeader = DesktopCommandBarScope.isActiveOf(context);
     final themeInfo = _themeToggleInfo(context);
-    final rule = Container(
-      width: _ruleWidth,
-      height: 1,
-      margin: const EdgeInsets.symmetric(vertical: ParfaitSpacing.md),
-      color: colors.divider,
-    );
-    final top = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (hideHeader)
-          const SizedBox(height: ParfaitSpacing.sm)
-        else ...[
-          SizedBox(
-            height: _headerHeight,
-            child: Center(
-              child: toggleable
-                  ? ParfaitButton.iconCircle(
-                      onPressed: onToggle,
-                      tooltip: l10n.railExpand,
-                      icon: AppIcons.sidebarExpand,
-                    )
-                  : _appIcon(ParfaitSpacing.xl),
-            ),
-          ),
-          const SizedBox(height: ParfaitSpacing.lgPlus),
-        ],
-        _destinations(
-          (i, selected) => item(
-            icon: selected
-                ? (destinations[i].selectedIcon ?? destinations[i].icon)
-                : destinations[i].icon,
-            label: destinations[i].label,
-            selected: selected,
-            onTap: () => onSelected(i),
-          ),
-          gap: ParfaitSpacing.sm,
-        ),
-        if (onBookmarks != null || onDownloads != null) ...[
-          rule,
-          if (onBookmarks != null)
-            item(
-              icon: bookmarksSelected ? AppIcons.heartFilled : AppIcons.heart,
-              label: l10n.railBookmarks,
-              selected: bookmarksSelected,
-              onTap: onBookmarks!,
-            ),
-          if (onDownloads != null) ...[
-            const SizedBox(height: ParfaitSpacing.sm),
-            item(
-              icon: AppIcons.downloading,
-              label: l10n.railDownloads,
-              selected: downloadsSelected,
-              onTap: onDownloads!,
-              downloadBadge: true,
-            ),
-          ],
-        ],
-      ],
-    );
-    if (!hideHeader || (onToggleTheme == null && onSettings == null)) {
-      return top;
-    }
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: minHeight),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          top,
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              rule,
-              if (onToggleTheme != null)
-                ParfaitButton.iconCircle(
-                  key: const Key('rail-theme-toggle'),
-                  tooltip: themeInfo.label,
-                  onPressed: onToggleTheme,
-                  icon: themeInfo.icon,
-                  iconSize: _iconSize,
-                ),
-              if (onSettings != null) ...[
-                if (onToggleTheme != null)
-                  const SizedBox(height: ParfaitSpacing.xxs),
-                ParfaitButton.iconCircle(
-                  key: const Key('rail-settings'),
-                  tooltip: l10n.settingsTitle,
-                  highlighted: settingsSelected,
-                  onPressed: onSettings,
-                  icon: settingsSelected
-                      ? AppIcons.settingsFilled
-                      : AppIcons.settings,
-                  iconSize: _iconSize,
-                  foregroundColor: settingsSelected
-                      ? _iconColor(context, selected: true)
-                      : null,
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _panel(BuildContext context, {required double minHeight}) {
-    final l10n = context.l10n;
-    final size = MediaQuery.sizeOf(context);
-    final toggleable =
-        canToggle ?? form.canToggleRail(size.width, height: size.height);
-    final hideHeader = DesktopCommandBarScope.isActiveOf(context);
-    final themeInfo = _themeToggleInfo(context);
-    final style = LabelFit.paintedStyle(
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final fitStyle = LabelFit.paintedStyle(
       context,
-      _panelLabelStyle(context, selected: true),
+      expanded
+          ? _panelLabelStyle(context, selected: true)
+          : _compactLabelStyle(context, selected: true),
     );
+    final slotWidth = expanded
+        ? ShellRail._panelSlotWidth
+        : ShellRail._itemWidth - 2 * ShellRail._compactHorizontalPadding;
     LabelFit fitFor(List<String> labels) => LabelFit.group(
       labels: labels,
-      style: style,
-      textScaler: MediaQuery.textScalerOf(context),
-      textDirection: Directionality.of(context),
-      slotWidth: _panelSlotWidth,
-      locale: Localizations.maybeLocaleOf(context),
+      style: fitStyle,
+      textScaler: textScaler,
+      textDirection: textDirection,
+      slotWidth: slotWidth,
+      locale: locale,
     );
     final fit = fitFor([
-      for (final d in destinations) d.label,
-      if (onBookmarks != null) l10n.railBookmarks,
-      if (onDownloads != null) l10n.railDownloads,
-      if (hideHeader && onSettings != null) l10n.settingsTitle,
+      for (final d in widget.destinations) d.label,
+      if (!expanded || widget.onBookmarks != null) l10n.railBookmarks,
+      if (!expanded || widget.onDownloads != null) l10n.railDownloads,
+      if (expanded && hideHeader && widget.onSettings != null)
+        l10n.settingsTitle,
     ]);
-    final themeFit = hideHeader && onToggleTheme != null
+    final themeFit = expanded && hideHeader && widget.onToggleTheme != null
         ? fitFor([
             for (final m in [l10n.light, l10n.dark, l10n.system])
               l10n.labelValue(l10n.themeSettings, m),
           ])
         : fit;
-    Widget row({
+
+    Widget entry({
       Key? key,
       required IconData icon,
       required String label,
@@ -424,160 +282,254 @@ class ShellRail extends StatelessWidget {
       bool? selectedSemantics,
       LabelFit? rowFit,
       Widget? trailing,
+      bool downloadBadge = false,
       required VoidCallback onTap,
     }) => _RailEntry(
       key: key,
       selected: selected,
       selectedSemantics: selectedSemantics,
       onTap: onTap,
-      shape: _itemShape,
-      child: SizedBox(
-        height: form == FormFactor.pc ? 36 : _rowHeight,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(
-            start: _rowStartPadding,
-            end: _rowEndPadding,
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                size: _iconSize,
-                color: _iconColor(context, selected: selected),
-              ),
-              const SizedBox(width: ParfaitSpacing.md),
-              Expanded(
-                child: FitLabel(
-                  label,
-                  fit: rowFit ?? fit,
-                  textAlign: TextAlign.start,
-                  style: _panelLabelStyle(context, selected: selected),
+      shape: ShellRail._itemShape,
+      child: expanded
+          ? SizedBox(
+              height: widget.form == FormFactor.pc ? 36 : ShellRail._rowHeight,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: ShellRail._rowStartPadding,
+                  end: ShellRail._rowEndPadding,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      icon,
+                      size: ShellRail._iconSize,
+                      color: _iconColor(context, selected: selected),
+                    ),
+                    const SizedBox(width: ParfaitSpacing.md),
+                    Expanded(
+                      child: FitLabel(
+                        label,
+                        fit: rowFit ?? fit,
+                        textAlign: TextAlign.start,
+                        style: _panelLabelStyle(context, selected: selected),
+                      ),
+                    ),
+                    ?trailing,
+                  ],
                 ),
               ),
-              ?trailing,
-            ],
-          ),
-        ),
-      ),
+            )
+          : SizedBox(
+              width: ShellRail._itemWidth,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: ShellRail._itemMinHeight,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: ParfaitSpacing.sm,
+                    horizontal: ShellRail._compactHorizontalPadding,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      DownloadCountBadgeIcon(
+                        enabled: downloadBadge,
+                        child: Icon(
+                          icon,
+                          size: ShellRail._iconSize,
+                          color: _iconColor(context, selected: selected),
+                        ),
+                      ),
+                      const SizedBox(height: ParfaitSpacing.xs),
+                      FitLabel(
+                        label,
+                        fit: fit,
+                        style: _compactLabelStyle(context, selected: selected),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
     );
-    final panelRule = Padding(
+
+    final rule = Padding(
       padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.md),
-      child: ParfaitDivider(
-        indent: ParfaitSpacing.sm,
-        endIndent: ParfaitSpacing.sm,
-      ),
+      child: expanded
+          ? const ParfaitDivider(
+              indent: ParfaitSpacing.sm,
+              endIndent: ParfaitSpacing.sm,
+            )
+          : Container(
+              width: ShellRail._ruleWidth,
+              height: 1,
+              color: colors.divider,
+            ),
     );
+
+    final itemGap = expanded ? ParfaitSpacing.xs : ParfaitSpacing.sm;
     final top = Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: expanded
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.center,
       children: [
         if (hideHeader)
           const SizedBox(height: ParfaitSpacing.sm)
         else ...[
           SizedBox(
-            height: _headerHeight,
+            height: ShellRail._headerHeight,
             child: Row(
+              mainAxisAlignment: expanded
+                  ? MainAxisAlignment.start
+                  : MainAxisAlignment.center,
               children: [
-                if (toggleable) ...[
+                if (toggleable)
                   ParfaitButton.iconCircle(
-                    onPressed: onToggle,
-                    tooltip: l10n.railCollapse,
-                    icon: AppIcons.sidebarCollapse,
+                    onPressed: widget.onToggle,
+                    tooltip: expanded ? l10n.railCollapse : l10n.railExpand,
+                    icon: expanded
+                        ? AppIcons.sidebarCollapse
+                        : AppIcons.sidebarExpand,
                   ),
-                  const SizedBox(width: ParfaitSpacing.xs),
-                ] else
-                  const SizedBox(width: ParfaitSpacing.sm),
-                _appIcon(ParfaitSpacing.xl),
-                const SizedBox(width: ParfaitSpacing.md),
-                Expanded(
-                  child: Text(
-                    'Parfait',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ParfaitTheme.of(context).typography.titleMedium
-                        .copyWith(fontWeight: FontWeight.w700),
+                if (expanded || !toggleable) ...[
+                  if (expanded)
+                    SizedBox(
+                      width: toggleable ? ParfaitSpacing.xs : ParfaitSpacing.sm,
+                    ),
+                  _appIcon(ParfaitSpacing.xl),
+                ],
+                if (expanded) ...[
+                  const SizedBox(width: ParfaitSpacing.md),
+                  Expanded(
+                    child: Text(
+                      'Parfait',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ParfaitTheme.of(context).typography.titleMedium
+                          .copyWith(fontWeight: FontWeight.w700),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
           const SizedBox(height: ParfaitSpacing.lgPlus),
         ],
         _destinations(
-          (i, selected) => row(
+          (i, selected) => entry(
             icon: selected
-                ? (destinations[i].selectedIcon ?? destinations[i].icon)
-                : destinations[i].icon,
-            label: destinations[i].label,
+                ? (widget.destinations[i].selectedIcon ??
+                      widget.destinations[i].icon)
+                : widget.destinations[i].icon,
+            label: widget.destinations[i].label,
             selected: selected,
-            onTap: () => onSelected(i),
+            onTap: () => widget.onSelected(i),
           ),
-          gap: ParfaitSpacing.xs,
-          stretch: true,
+          gap: itemGap,
+          stretch: expanded,
         ),
-        if (onBookmarks != null || onDownloads != null) ...[
-          panelRule,
-          if (onBookmarks != null)
-            row(
+        if (widget.onBookmarks != null || widget.onDownloads != null) ...[
+          rule,
+          if (widget.onBookmarks != null)
+            entry(
               key: const Key('rail-bookmarks'),
-              icon: bookmarksSelected ? AppIcons.heartFilled : AppIcons.heart,
+              icon: widget.bookmarksSelected
+                  ? AppIcons.heartFilled
+                  : AppIcons.heart,
               label: l10n.railBookmarks,
-              selected: bookmarksSelected,
-              selectedSemantics: bookmarksSelected,
-              onTap: onBookmarks!,
+              selected: widget.bookmarksSelected,
+              selectedSemantics: widget.bookmarksSelected,
+              onTap: widget.onBookmarks!,
             ),
-          if (onDownloads != null) ...[
-            const SizedBox(height: ParfaitSpacing.xs),
-            row(
+          if (widget.onDownloads != null) ...[
+            SizedBox(height: itemGap),
+            entry(
               key: const Key('rail-downloads'),
               icon: AppIcons.downloading,
               label: l10n.railDownloads,
-              selected: downloadsSelected,
-              selectedSemantics: downloadsSelected,
+              selected: widget.downloadsSelected,
+              selectedSemantics: widget.downloadsSelected,
               trailing: const DownloadCountPill(),
-              onTap: onDownloads!,
+              downloadBadge: true,
+              onTap: widget.onDownloads!,
             ),
           ],
         ],
       ],
     );
-    // When DesktopCommandBarScope is active, show bottom theme/settings controls.
-    if (!hideHeader || (onToggleTheme == null && onSettings == null)) {
+
+    if (!hideHeader ||
+        (widget.onToggleTheme == null && widget.onSettings == null)) {
       return top;
     }
+    Widget footerAction({
+      required Key key,
+      required IconData icon,
+      required String label,
+      required bool selected,
+      bool? selectedSemantics,
+      LabelFit? rowFit,
+      required VoidCallback onTap,
+    }) => expanded
+        ? entry(
+            key: key,
+            icon: icon,
+            label: label,
+            selected: selected,
+            selectedSemantics: selectedSemantics,
+            rowFit: rowFit,
+            onTap: onTap,
+          )
+        : ParfaitButton.iconCircle(
+            key: key,
+            tooltip: label,
+            highlighted: selected,
+            onPressed: onTap,
+            icon: icon,
+            iconSize: ShellRail._iconSize,
+            foregroundColor: selected
+                ? _iconColor(context, selected: true)
+                : null,
+          );
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: minHeight),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: expanded
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.center,
         children: [
           top,
           Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: expanded
+                ? CrossAxisAlignment.stretch
+                : CrossAxisAlignment.center,
             children: [
-              panelRule,
-              if (onToggleTheme != null)
-                row(
+              rule,
+              if (widget.onToggleTheme != null)
+                footerAction(
                   key: const Key('rail-theme-toggle'),
                   icon: themeInfo.icon,
                   label: themeInfo.label,
                   selected: false,
                   rowFit: themeFit,
-                  onTap: onToggleTheme!,
+                  onTap: widget.onToggleTheme!,
                 ),
-              if (onSettings != null) ...[
-                if (onToggleTheme != null)
+              if (widget.onSettings != null) ...[
+                if (widget.onToggleTheme != null)
                   const SizedBox(height: ParfaitSpacing.xxs),
-                row(
+                footerAction(
                   key: const Key('rail-settings'),
-                  icon: settingsSelected
+                  icon: widget.settingsSelected
                       ? AppIcons.settingsFilled
                       : AppIcons.settings,
                   label: l10n.settingsTitle,
-                  selected: settingsSelected,
-                  selectedSemantics: settingsSelected,
-                  onTap: onSettings!,
+                  selected: widget.settingsSelected,
+                  selectedSemantics: widget.settingsSelected,
+                  onTap: widget.onSettings!,
                 ),
               ],
             ],
@@ -595,9 +547,11 @@ class ShellRail extends StatelessWidget {
     bool stretch = false,
   }) {
     final activeIndex =
-        (settingsSelected || bookmarksSelected || downloadsSelected)
+        (widget.settingsSelected ||
+            widget.bookmarksSelected ||
+            widget.downloadsSelected)
         ? null
-        : selectedIndex;
+        : widget.selectedIndex;
     return Semantics(
       role: ui.SemanticsRole.tabBar,
       explicitChildNodes: true,
@@ -607,7 +561,7 @@ class ShellRail extends StatelessWidget {
             ? CrossAxisAlignment.stretch
             : CrossAxisAlignment.center,
         children: [
-          for (var i = 0; i < destinations.length; i++) ...[
+          for (var i = 0; i < widget.destinations.length; i++) ...[
             if (i > 0) SizedBox(height: gap),
             Builder(
               builder: (context) => MergeSemantics(
@@ -620,7 +574,7 @@ class ShellRail extends StatelessWidget {
                       Semantics(
                         label: context.l10n.tabLabel(
                           i + 1,
-                          destinations.length,
+                          widget.destinations.length,
                         ),
                       ),
                     ],
@@ -632,92 +586,6 @@ class ShellRail extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-/// Lays [child] out at [width] regardless of narrower horizontal constraints
-/// while reporting the child's true vertical extent to an enclosing scrollable,
-/// aligning the start edge without debug overflow stripes during rail slides.
-class _RailWidthBox extends SingleChildRenderObjectWidget {
-  const _RailWidthBox({
-    required this.width,
-    required this.textDirection,
-    required super.child,
-  });
-
-  final double width;
-  final TextDirection textDirection;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderRailWidthBox(width: width, textDirection: textDirection);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderRailWidthBox renderObject,
-  ) {
-    renderObject
-      ..targetWidth = width
-      ..textDirection = textDirection;
-  }
-}
-
-class _RenderRailWidthBox extends RenderAligningShiftedBox {
-  _RenderRailWidthBox({
-    required double width,
-    required TextDirection super.textDirection,
-  }) : _targetWidth = width,
-       super(alignment: AlignmentDirectional.topStart);
-
-  double _targetWidth;
-  double get targetWidth => _targetWidth;
-  set targetWidth(double value) {
-    if (_targetWidth == value) return;
-    _targetWidth = value;
-    markNeedsLayout();
-  }
-
-  @override
-  double computeMinIntrinsicWidth(double height) => _targetWidth;
-
-  @override
-  double computeMaxIntrinsicWidth(double height) => _targetWidth;
-
-  @override
-  double computeMinIntrinsicHeight(double width) =>
-      child?.getMinIntrinsicHeight(_targetWidth) ?? 0;
-
-  @override
-  double computeMaxIntrinsicHeight(double width) =>
-      child?.getMaxIntrinsicHeight(_targetWidth) ?? 0;
-
-  BoxConstraints _childConstraints(BoxConstraints c) => BoxConstraints(
-    minWidth: _targetWidth,
-    maxWidth: _targetWidth,
-    minHeight: c.minHeight,
-    maxHeight: c.maxHeight,
-  );
-
-  @override
-  Size computeDryLayout(BoxConstraints constraints) {
-    final currentChild = child;
-    if (currentChild == null) return constraints.smallest;
-    return constraints.constrain(
-      currentChild.getDryLayout(_childConstraints(constraints)),
-    );
-  }
-
-  @override
-  void performLayout() {
-    final currentChild = child;
-    if (currentChild == null) {
-      size = constraints.smallest;
-      return;
-    }
-    currentChild.layout(_childConstraints(constraints), parentUsesSize: true);
-    size = constraints.constrain(currentChild.size);
-    alignChild();
   }
 }
 

@@ -381,13 +381,16 @@ ScrollBehavior _nestedScrollBehavior(ScrollPhysics? physics) =>
     );
 
 /// EasyRefresh's scroll behavior with per-platform drag devices, physics, and
-/// mouse scrollbar: its own shows one on desktop only, so feeds on a tablet with
-/// a mouse had none.
+/// unified [ParfaitScrollbar] across desktop and mouse-attached touch devices.
 class _FeedScrollBehavior extends ERScrollBehavior {
   const _FeedScrollBehavior([this._feedPhysics])
     : super(_feedPhysics ?? const ScrollPhysics());
 
   final ScrollPhysics? _feedPhysics;
+
+  @override
+  TargetPlatform getPlatform(BuildContext context) =>
+      ParfaitTheme.platformOf(context);
 
   @override
   Set<PointerDeviceKind> get dragDevices => platformDragDevices();
@@ -421,12 +424,7 @@ class _FeedScrollBehavior extends ERScrollBehavior {
     BuildContext context,
     Widget child,
     ScrollableDetails details,
-  ) => switch (getPlatform(context)) {
-    TargetPlatform.linux ||
-    TargetPlatform.macOS ||
-    TargetPlatform.windows => super.buildScrollbar(context, child, details),
-    _ => mouseScrollbar(child, details),
-  };
+  ) => platformScrollbar(getPlatform(context), child, details);
 }
 
 /// EasyRefresh's nested physics with the app's fling.

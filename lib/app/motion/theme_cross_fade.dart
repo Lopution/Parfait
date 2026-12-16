@@ -13,6 +13,7 @@ class ThemeCrossFade extends StatefulWidget {
     required this.themeKey,
     required this.duration,
     required this.curve,
+    this.enabled = true,
     required this.child,
   });
 
@@ -21,6 +22,10 @@ class ThemeCrossFade extends StatefulWidget {
   final Object themeKey;
   final Duration duration;
   final Curve curve;
+
+  /// When false (e.g. cold-start settings hydration before saved preferences
+  /// arrive), theme changes apply directly without capturing a snapshot overlay.
+  final bool enabled;
   final Widget child;
 
   @override
@@ -90,7 +95,9 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
     if (widget.duration != oldWidget.duration) {
       _controller.duration = widget.duration;
     }
-    if (widget.themeKey != oldWidget.themeKey) {
+    if (!widget.enabled) {
+      _clearSnapshot();
+    } else if (oldWidget.enabled && widget.themeKey != oldWidget.themeKey) {
       _captureOutgoing();
     }
   }
