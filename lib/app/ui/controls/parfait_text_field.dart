@@ -15,8 +15,6 @@ import '../tokens/parfait_typography.dart';
 
 /// Scrolls to, focuses, and announces a form validation error while honoring
 /// reduced motion (`MOTION-01`, `MOTION-02`).
-// Reusable form-error helper wired by Wave 2 feature forms.
-// ignore: unreachable_from_main
 Future<void> revealFormError(
   BuildContext context, {
   GlobalKey? key,
@@ -52,8 +50,6 @@ Future<void> revealFormError(
 
 /// Reveals the first entry in [fields] with a non-empty `error`, returning
 /// `true` when an invalid field was found.
-// Reusable form-error helper wired by Wave 2 feature forms.
-// ignore: unreachable_from_main
 bool focusFirstFormError(
   BuildContext context,
   List<({GlobalKey? key, FocusNode? focusNode, String? error})> fields,

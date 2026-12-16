@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/layout/form_factor.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/settings/settings_control.dart';
@@ -11,6 +12,7 @@ import '../../core/download/author_works_enumerator.dart';
 import '../../core/errors/error_category.dart';
 import '../../core/download/download_providers.dart';
 import '../../core/network/pixiv_http_client.dart';
+import '../../core/platform/platform_caps.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/settings/settings_enums.dart';
 import '../../l10n/context.dart';
@@ -159,9 +161,9 @@ class _AuthorWorksDownloadDialogState
         title: Text(l10n.downloadAuthorWorksTitle),
         content: Row(
           mainAxisSize: MainAxisSize.min,
+          spacing: ParfaitSpacing.lg,
           children: [
             const ParfaitSpinner(size: 20, strokeWidth: 2),
-            const SizedBox(width: ParfaitSpacing.lg),
             Flexible(child: Text(l10n.downloadAuthorEnumerating(_scanned))),
           ],
         ),
@@ -169,108 +171,106 @@ class _AuthorWorksDownloadDialogState
           ParfaitButton.quiet(onPressed: _cancel, child: Text(l10n.cancel)),
         ],
       ),
-      _Phase.confirming => ParfaitDialog(
-        title: Text(l10n.downloadAuthorWorksTitle),
-        content: Builder(
-          builder: (context) {
-            final result = _result!;
-            final pages = ref
-                .read(illustDownloadCoordinatorProvider)
-                .authorWorksRequests(result.works)
-                .length;
-            final ugoiraCount = result.ugoiraWorks.length;
-            final showArtistSubfolder =
-                ref.watch(downloadSubfolderModeProvider) ==
-                    DownloadSubfolderMode.none &&
-                ParfaitTheme.of(context).platform != TargetPlatform.iOS;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (result.works.isEmpty && ugoiraCount > 0)
-                  Text(l10n.downloadAuthorUgoiraOnlyHint(ugoiraCount))
-                else if (ugoiraCount > 0 && _includeUgoira)
-                  Text(
-                    l10n.downloadAuthorConfirmBodyWithUgoira(
-                      result.works.length,
-                      pages,
-                      ugoiraCount,
-                    ),
-                  )
-                else
-                  Text(
-                    l10n.downloadAuthorConfirmBody(result.works.length, pages),
-                  ),
-                if (result.truncated) ...[
-                  const SizedBox(height: ParfaitSpacing.sm),
-                  Text(
-                    l10n.downloadAuthorTruncated(
-                      AuthorWorksEnumerator.maxWorks,
-                    ),
-                  ),
-                ],
-                if (ugoiraCount > 0) ...[
-                  const SizedBox(height: ParfaitSpacing.sm),
-                  SettingsControl(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(l10n.downloadAuthorIncludeUgoira(ugoiraCount)),
-                    value: _includeUgoira,
-                    onChanged: _submitting
-                        ? null
-                        : (value) => setState(() => _includeUgoira = value),
-                  ),
-                ],
-                if (showArtistSubfolder) ...[
-                  const SizedBox(height: ParfaitSpacing.sm),
-                  SettingsControl(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(l10n.downloadAuthorSubfolderToggle),
-                    value: _artistSubfolder,
-                    onChanged: _submitting
-                        ? null
-                        : (value) => setState(() => _artistSubfolder = value),
-                  ),
-                ],
-              ],
+      _Phase.confirming => () {
+        final result = _result!;
+        final pages = ref
+            .read(illustDownloadCoordinatorProvider)
+            .authorWorksRequests(result.works)
+            .length;
+        final ugoiraCount = result.ugoiraWorks.length;
+        final showArtistSubfolder =
+            ref.watch(downloadSubfolderModeProvider) ==
+                DownloadSubfolderMode.none &&
+            PlatformCaps.fromTargetPlatform(
+              FormFactor.targetPlatformOf(context),
+            ).supportsDownloadSubfolder;
+        Widget toggle(String label, bool value, ValueChanged<bool> onChanged) =>
+            SettingsControl(
+              contentPadding: EdgeInsets.zero,
+              title: Text(label),
+              value: value,
+              onChanged: _submitting ? null : onChanged,
             );
-          },
-        ),
-        // The submission cannot be taken back once sent: both actions
-        // wait for it.
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: _submitting ? null : _cancel,
-            child: Text(l10n.cancel),
+        return ParfaitDialog(
+          title: Text(l10n.downloadAuthorWorksTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: ParfaitSpacing.sm,
+            children: [
+              Text(
+                result.works.isEmpty && ugoiraCount > 0
+                    ? l10n.downloadAuthorUgoiraOnlyHint(ugoiraCount)
+                    : ugoiraCount > 0 && _includeUgoira
+                    ? l10n.downloadAuthorConfirmBodyWithUgoira(
+                        result.works.length,
+                        pages,
+                        ugoiraCount,
+                      )
+                    : l10n.downloadAuthorConfirmBody(
+                        result.works.length,
+                        pages,
+                      ),
+              ),
+              if (result.truncated)
+                Text(
+                  l10n.downloadAuthorTruncated(AuthorWorksEnumerator.maxWorks),
+                ),
+              if (ugoiraCount > 0)
+                toggle(
+                  l10n.downloadAuthorIncludeUgoira(ugoiraCount),
+                  _includeUgoira,
+                  (v) => setState(() => _includeUgoira = v),
+                ),
+              if (showArtistSubfolder)
+                toggle(
+                  l10n.downloadAuthorSubfolderToggle,
+                  _artistSubfolder,
+                  (v) => setState(() => _artistSubfolder = v),
+                ),
+            ],
           ),
-          ParfaitButton.primary(
-            onPressed:
-                _submitting || (_result!.works.isEmpty && !_includeUgoira)
-                ? null
-                : _confirm,
-            child: Text(l10n.cardActionDownload),
-          ),
-        ],
-      ),
+          // The submission cannot be taken back once sent: both actions
+          // wait for it.
+          actions: [
+            ParfaitButton.quiet(
+              onPressed: _submitting ? null : _cancel,
+              child: Text(l10n.cancel),
+            ),
+            ParfaitButton.primary(
+              loading: _submitting,
+              onPressed:
+                  _submitting || (result.works.isEmpty && !_includeUgoira)
+                  ? null
+                  : _confirm,
+              child: Text(l10n.cardActionDownload),
+            ),
+          ],
+        );
+      }(),
       _Phase.failed => ParfaitDialog(
         title: Text(l10n.downloadAuthorWorksTitle),
-        content: _error == null
-            ? Text(l10n.downloadAuthorEmpty)
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.errorWithReason(
-                      l10n.downloadAuthorFailed,
-                      errorCategoryText(context, categorizeError(_error!)),
+        content: Semantics(
+          liveRegion: true,
+          child: _error == null
+              ? Text(l10n.downloadAuthorEmpty)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.errorWithReason(
+                        l10n.downloadAuthorFailed,
+                        errorCategoryText(context, categorizeError(_error!)),
+                      ),
                     ),
-                  ),
-                  FailureReport(
-                    action: l10n.downloadAuthorFailed,
-                    error: _error!,
-                  ),
-                ],
-              ),
+                    FailureReport(
+                      action: l10n.downloadAuthorFailed,
+                      error: _error!,
+                    ),
+                  ],
+                ),
+        ),
         actions: [
           ParfaitButton.quiet(
             onPressed: () => Navigator.of(context).pop(),

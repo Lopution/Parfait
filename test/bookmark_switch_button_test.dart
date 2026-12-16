@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/icons/app_icons.dart';
-import 'package:parfait/app/ui/controls/parfait_spinner.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/bookmark_switch_button.dart';
 import 'package:parfait/app/widgets/settings/settings_control.dart';
 import 'package:parfait/app/widgets/tag_chips.dart';
@@ -246,6 +246,12 @@ void main() {
       await _openSheet(tester);
       await tester.tap(find.text('确定'));
       await tester.pump();
+      expect(
+        tester
+            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '确定'))
+            .loading,
+        isTrue,
+      );
       for (final id in switches) {
         await accounts.switchAccount(id);
       }

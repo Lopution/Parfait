@@ -67,6 +67,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _help = false;
   bool _clipboardBusy = false;
   bool _callbackBusy = false;
+  bool _openingWebview = false;
+
+  bool get _busy => _clipboardBusy || _callbackBusy || _openingWebview;
 
   /// Where a successful login lands: the user's start page.
   String get _homeStart =>
@@ -180,42 +183,49 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Future<void> _openLoginWebview({bool create = false}) async {
-    final acknowledged =
-        ref.read(settingsProvider).value?.loginProxyNoticeAcknowledged ?? false;
-    if (!acknowledged) {
-      final confirmed = await showAppConfirmDialog(
-        context,
-        title: context.l10n.loginProxyNoticeTitle,
-        content: context.l10n.loginProxyNoticeBody,
-        cancelLabel: context.l10n.loginProxyNoticeCancel,
-        confirmLabel: context.l10n.loginProxyNoticeContinue,
+    if (_busy) return;
+    setState(() => _openingWebview = true);
+    try {
+      final acknowledged =
+          ref.read(settingsProvider).value?.loginProxyNoticeAcknowledged ??
+          false;
+      if (!acknowledged) {
+        final confirmed = await showAppConfirmDialog(
+          context,
+          title: context.l10n.loginProxyNoticeTitle,
+          content: context.l10n.loginProxyNoticeBody,
+          cancelLabel: context.l10n.loginProxyNoticeCancel,
+          confirmLabel: context.l10n.loginProxyNoticeContinue,
+        );
+        if (!confirmed || !mounted) return;
+        unawaited(
+          ref
+              .read(settingsProvider.notifier)
+              .patch((s) => s.copyWith(loginProxyNoticeAcknowledged: true)),
+        );
+      }
+      if (!mounted) return;
+      // R7 was cancelled: the first login always goes through the WebView
+      // page (C16). The native interception entry is removed.
+      final result = await context.push<bool>(
+        Uri(
+          path: '/login/web',
+          queryParameters: create ? {'create': 'true'} : null,
+        ).toString(),
       );
-      if (!confirmed || !mounted) return;
-      unawaited(
-        ref
-            .read(settingsProvider.notifier)
-            .patch((s) => s.copyWith(loginProxyNoticeAcknowledged: true)),
-      );
-    }
-    if (!mounted) return;
-    // R7 was cancelled: the first login always goes through the WebView
-    // page (C16). The native interception entry is removed.
-    final result = await context.push<bool>(
-      Uri(
-        path: '/login/web',
-        queryParameters: create ? {'create': 'true'} : null,
-      ).toString(),
-    );
-    if (!mounted || result != true) return;
-    if (widget.returnToHomeOnSuccess) {
-      // The account store is updated before the WebView pops.  Popping the
-      // onboarding/login routes now lets StartupGate rebuild to Home
-      // without leaving the user stranded on a stale login surface.
-      context.go(_homeStart);
-    } else if (context.canPop()) {
-      // Add account: back to the page that opened the login. A login at
-      // the stack's base is the gate's to leave.
-      context.pop();
+      if (!mounted || result != true) return;
+      if (widget.returnToHomeOnSuccess) {
+        // The account store is updated before the WebView pops.  Popping the
+        // onboarding/login routes now lets StartupGate rebuild to Home
+        // without leaving the user stranded on a stale login surface.
+        context.go(_homeStart);
+      } else if (context.canPop()) {
+        // Add account: back to the page that opened the login. A login at
+        // the stack's base is the gate's to leave.
+        context.pop();
+      }
+    } finally {
+      if (mounted) setState(() => _openingWebview = false);
     }
   }
 
@@ -237,7 +247,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   void _importFromClipboard() {
-    if (_clipboardBusy || _callbackBusy) return;
+    if (_busy) return;
     final hadUsableAccount =
         ref.read(accountStoreProvider).value?.usableCurrent != null;
     final present = deferAppSnackBarPresenter(context);
@@ -267,23 +277,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   String _loginText(String key) => l10nLookup(context.l10n, key);
 
-  String _loginTransferErrorText(AccountTransferErrorCode code) {
-    final key = switch (code) {
-      AccountTransferErrorCode.corrupt => 'accountTransferCorrupt',
-      AccountTransferErrorCode.credentialInvalid =>
-        'accountTransferCredentialInvalid',
-      AccountTransferErrorCode.verificationUnavailable =>
-        'accountTransferVerificationUnavailable',
-      AccountTransferErrorCode.noUsableAccount => 'accountTransferNoAccount',
-      AccountTransferErrorCode.credentialUnavailable =>
-        'accountTransferCredentialUnavailable',
-      AccountTransferErrorCode.clipboardUnavailable =>
-        'accountTransferClipboardUnavailable',
-      AccountTransferErrorCode.storageFailure =>
-        'accountTransferStorageFailure',
-    };
-    return _loginText(key);
-  }
+  String _loginTransferErrorText(AccountTransferErrorCode code) =>
+      _loginText(switch (code) {
+        AccountTransferErrorCode.corrupt => 'accountTransferCorrupt',
+        AccountTransferErrorCode.credentialInvalid =>
+          'accountTransferCredentialInvalid',
+        AccountTransferErrorCode.verificationUnavailable =>
+          'accountTransferVerificationUnavailable',
+        AccountTransferErrorCode.noUsableAccount => 'accountTransferNoAccount',
+        AccountTransferErrorCode.credentialUnavailable =>
+          'accountTransferCredentialUnavailable',
+        AccountTransferErrorCode.clipboardUnavailable =>
+          'accountTransferClipboardUnavailable',
+        AccountTransferErrorCode.storageFailure =>
+          'accountTransferStorageFailure',
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -356,44 +364,30 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   /// The register/login row is the page's primary action and stays in place
   /// regardless of the help toggle — `_help` only reveals the network
   /// compatibility note below it, it never replaces this row.
-  Widget _buildMainActions(String Function(String) text) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (_callbackBusy)
-          const Padding(
-            padding: EdgeInsets.only(bottom: ParfaitSpacing.md),
-            child: ParfaitSpinner(size: 20, strokeWidth: 2),
-          ),
-        Row(
-          children: [
-            Expanded(
-              child: ParfaitButton.tonal(
-                large: true,
-                expand: true,
-                onPressed: _callbackBusy
-                    ? null
-                    : widget.onRegister ??
-                          () => _openLoginWebview(create: true),
-                child: Text(text('register'), textAlign: TextAlign.center),
-              ),
-            ),
-            const SizedBox(width: ParfaitSpacing.lg),
-            Expanded(
-              child: ParfaitButton.primary(
-                large: true,
-                expand: true,
-                onPressed: _callbackBusy
-                    ? null
-                    : widget.onLogin ?? () => _openLoginWebview(),
-                child: Text(text('login'), textAlign: TextAlign.center),
-              ),
-            ),
-          ],
+  Widget _buildMainActions(String Function(String) text) => Row(
+    children: [
+      Expanded(
+        child: ParfaitButton.tonal(
+          large: true,
+          expand: true,
+          onPressed: _busy
+              ? null
+              : widget.onRegister ?? () => _openLoginWebview(create: true),
+          child: Text(text('register'), textAlign: TextAlign.center),
         ),
-      ],
-    );
-  }
+      ),
+      const SizedBox(width: ParfaitSpacing.lg),
+      Expanded(
+        child: ParfaitButton.primary(
+          large: true,
+          expand: true,
+          loading: _callbackBusy,
+          onPressed: _busy ? null : widget.onLogin ?? () => _openLoginWebview(),
+          child: Text(text('login'), textAlign: TextAlign.center),
+        ),
+      ),
+    ],
+  );
 
   Widget _buildSecondary(
     BuildContext context, {
@@ -424,25 +418,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         // pair above stays the main one.
         ParfaitButton.quiet(
           foregroundColor: colors.textSecondary,
-          onPressed: _clipboardBusy || _callbackBusy ? null : onClipboardLogin,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (_clipboardBusy) ...[
-                const ParfaitSpinner(size: 16, strokeWidth: 2),
-                const SizedBox(width: ParfaitSpacing.sm),
-              ],
-              Flexible(
-                child: Text(
-                  text('useLoginWithClipboard'),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
+          loading: _clipboardBusy,
+          onPressed: _busy ? null : onClipboardLogin,
+          child: Text(
+            text('useLoginWithClipboard'),
+            textAlign: TextAlign.center,
           ),
         ),
-        const SizedBox(height: ParfaitSpacing.sm),
         // The clipboard risk note, shared with the settings export dialog.
+        const SizedBox(height: ParfaitSpacing.sm),
         Text(
           text('accountTransferWarning'),
           textAlign: TextAlign.center,
@@ -493,7 +477,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   void _toggleNetworkMode() {
-    if (_callbackBusy) return;
+    if (_busy) return;
     setState(() {
       if (_networkMode != NetworkMode.directOnly) {
         _preferredCompatMode = _networkMode;

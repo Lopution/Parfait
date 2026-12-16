@@ -5,11 +5,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/icons/app_icons.dart';
-import '../../app/ui/ui.dart';
+import '../../app/layout/form_factor.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/desktop_file_drop_target.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../core/platform/image_clipboard.dart';
+import '../../core/platform/platform_caps.dart';
 import '../../core/reverse_image/desktop_image_input.dart';
 import '../../core/reverse_image/reverse_image_controller.dart';
 import '../../l10n/context.dart';
@@ -30,13 +31,15 @@ Widget wrapReverseImageDesktopInputs(
     child: child,
   );
   if (isDesktop) {
-    final isMac = ParfaitTheme.of(context).platform == TargetPlatform.macOS;
+    final appleShortcuts = PlatformCaps.fromTargetPlatform(
+      FormFactor.targetPlatformOf(context),
+    ).usesAppleShortcuts;
     wrapped = CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         SingleActivator(
           LogicalKeyboardKey.keyV,
-          meta: isMac,
-          control: !isMac,
+          meta: appleShortcuts,
+          control: !appleShortcuts,
         ): () =>
             unawaited(onPaste()),
       },

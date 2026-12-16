@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/layout/content_widths.dart';
+import '../../app/layout/form_factor.dart';
 import '../../app/motion/reveal.dart';
 import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
@@ -175,18 +176,8 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
         : ref.watch(profileEditControllerProvider(session));
     final hasUnsaved = state?.hasUnsavedChanges ?? false;
     final draft = state?.draft;
-    final editingEnabled =
-        state != null &&
-        draft != null &&
-        draft.capabilities.isAvailable &&
-        state.status != ProfileEditStatus.submitting &&
-        state.status != ProfileEditStatus.confirmed;
+    final editingEnabled = _isProfileEditable(state);
     final isSubmitting = state?.status == ProfileEditStatus.submitting;
-    // Wide surfaces cap the form column at ContentWidths.form (parent §5.5
-    // frozen role table); below expanded the page stays full width.
-    final contentMaxWidth = _profileEditContentMaxWidth(
-      MediaQuery.widthOf(context),
-    );
     final suppressBack =
         DesktopCommandBarScope.isActiveOf(context) &&
         !EmbeddedHeaderScope.isActiveOf(context);
@@ -207,78 +198,56 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
                   onPressed: _attemptPop,
                 ),
         ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: contentMaxWidth),
-            child: session == null
-                ? _initializationError == null
-                      ? const FeedLoading()
-                      : FeedError(
-                          title: context.l10n.profileEditLoadFailed,
-                          error: _initializationError,
-                          retryLabel: context.l10n.retry,
-                          onRetry: _retryInitialize,
-                        )
-                : _ProfileEditBody(
-                    key: _bodyKey,
-                    session: session,
-                    preparingImage: _preparingImage,
-                    onPreparingImage: (preparing) =>
-                        setState(() => _preparingImage = preparing),
-                    imagePlatform:
-                        widget.imagePlatform ??
-                        (PlatformCaps.system().isAndroid
-                            ? MethodChannelReverseImageInputPlatform()
-                            : const DesktopReverseImageInputPlatform()),
-                  ),
-          ),
+        body: ContentWidthCap(
+          maxWidth: ContentWidths.form,
+          child: session == null
+              ? _initializationError == null
+                    ? const FeedLoading()
+                    : FeedError(
+                        title: context.l10n.profileEditLoadFailed,
+                        error: _initializationError,
+                        retryLabel: context.l10n.retry,
+                        onRetry: _retryInitialize,
+                      )
+              : _ProfileEditBody(
+                  key: _bodyKey,
+                  session: session,
+                  preparingImage: _preparingImage,
+                  onPreparingImage: (preparing) =>
+                      setState(() => _preparingImage = preparing),
+                  imagePlatform:
+                      widget.imagePlatform ??
+                      (PlatformCaps.fromTargetPlatform(
+                            FormFactor.targetPlatformOf(context),
+                          ).isAndroid
+                          ? MethodChannelReverseImageInputPlatform()
+                          : const DesktopReverseImageInputPlatform()),
+                ),
         ),
         bottomNavigationBar: draft == null
             ? null
             : SafeArea(
-                // heightFactor shrink-wraps vertically: a bare Center would
-                // expand to the slot's max height and starve the body.
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  heightFactor: 1.0,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: contentMaxWidth),
-                    // Scaffold pins bottomNavigationBar to the view's bottom
-                    // edge — it does not float above the keyboard, so the bar
-                    // must lift itself by viewInsets to keep save reachable.
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        ParfaitSpacing.lg,
-                        ParfaitSpacing.sm,
-                        ParfaitSpacing.lg,
-                        ParfaitSpacing.lg +
-                            MediaQuery.viewInsetsOf(context).bottom,
-                      ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: ParfaitButton.primary(
-                          expand: true,
-                          onPressed: editingEnabled && !_preparingImage
-                              ? () {
-                                  final bodyState = _bodyKey.currentState;
-                                  if (bodyState != null) {
-                                    unawaited(bodyState._submit());
-                                  }
-                                }
-                              : null,
-                          icon: isSubmitting ? null : AppIcons.save,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (isSubmitting) ...[
-                                const ParfaitSpinner(size: 18, strokeWidth: 2),
-                                const SizedBox(width: ParfaitSpacing.sm),
-                              ],
-                              Text(context.l10n.profileEditSave),
-                            ],
-                          ),
-                        ),
-                      ),
+                child: ContentWidthCap(
+                  maxWidth: ContentWidths.form,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      ParfaitSpacing.lg,
+                      ParfaitSpacing.sm,
+                      ParfaitSpacing.lg,
+                      ParfaitSpacing.lg,
+                    ),
+                    child: ParfaitButton.primary(
+                      expand: true,
+                      loading: isSubmitting,
+                      icon: AppIcons.save,
+                      onPressed: editingEnabled && !_preparingImage
+                          ? () {
+                              if (_bodyKey.currentState case final body?) {
+                                unawaited(body._submit());
+                              }
+                            }
+                          : null,
+                      child: Text(context.l10n.profileEditSave),
                     ),
                   ),
                 ),
@@ -307,10 +276,17 @@ class _ProfileEditBody extends ConsumerStatefulWidget {
 }
 
 class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
-  final _displayName = TextEditingController();
-  final _comment = TextEditingController();
-  final _webpage = TextEditingController();
+  final _bannerKey = GlobalKey();
+  final _fields = {
+    for (final f in ProfileField.values)
+      f: (
+        key: GlobalKey(),
+        focus: f.isText ? FocusNode() : null,
+        controller: f.isText ? TextEditingController() : null,
+      ),
+  };
   bool _textInitialized = false;
+  bool _pickingImage = false;
 
   ProfileEditController get _controller =>
       ref.read(profileEditControllerProvider(widget.session).notifier);
@@ -329,27 +305,30 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
 
   @override
   void dispose() {
-    _displayName.dispose();
-    _comment.dispose();
-    _webpage.dispose();
+    for (final f in _fields.values) {
+      f.controller?.dispose();
+      f.focus?.dispose();
+    }
     super.dispose();
   }
 
   void _syncText(ProfileDraft? draft) {
     if (_textInitialized || draft == null) return;
-    _displayName.text = draft.values.displayName;
-    _comment.text = draft.values.comment;
-    _webpage.text = draft.values.webpage;
+    _fields[ProfileField.displayName]!.controller!.text =
+        draft.values.displayName;
+    _fields[ProfileField.comment]!.controller!.text = draft.values.comment;
+    _fields[ProfileField.webpage]!.controller!.text = draft.values.webpage;
     _textInitialized = true;
   }
 
   Future<void> _pickImage(ProfileField field) async {
+    if (_pickingImage || widget.preparingImage) return;
+    _pickingImage = true;
     ProfileImageSelection? selection;
-    var preparing = false;
+    widget.onPreparingImage(true);
     try {
       final reference = await widget.imagePlatform.pickImage();
       if (!mounted || reference == null) return;
-      widget.onPreparingImage(preparing = true);
       selection = await ProfileImagePreprocessor.prepare(
         platform: widget.imagePlatform,
         reference: reference,
@@ -364,32 +343,111 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
         error: error,
       );
     } finally {
-      if (preparing && mounted) widget.onPreparingImage(false);
+      _pickingImage = false;
+      if (mounted) widget.onPreparingImage(false);
     }
   }
 
-  Future<void> _submit() => _controller.submit();
+  Future<void> _submit() async {
+    await _controller.submit();
+    if (!mounted) return;
+    final state = ref.read(profileEditControllerProvider(widget.session));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _revealError(state);
+    });
+  }
+
+  String _failureText(BuildContext context, ProfileEditFailure failure) {
+    final l10n = context.l10n;
+    return switch (failure.code) {
+      ProfileEditFailureCode.unavailable => l10n.profileEditUnavailable,
+      ProfileEditFailureCode.noChanges => l10n.profileEditNoChanges,
+      ProfileEditFailureCode.staleOwner => l10n.errorUnauthorized,
+      _ => l10n.profileEditSaveFailed,
+    };
+  }
+
+  void _revealError(ProfileEditState state) {
+    final focused = focusFirstFormError(context, [
+      for (final f in ProfileField.values)
+        (
+          key: _fields[f]!.key,
+          focusNode: _fields[f]!.focus,
+          error: state.fieldErrors[f],
+        ),
+    ]);
+    if (!focused && state.failure != null) {
+      unawaited(
+        revealFormError(
+          context,
+          key: _bannerKey,
+          announcement: _failureText(context, state.failure!),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(profileEditControllerProvider(widget.session));
     final draft = state.draft;
-    if (draft == null) {
-      return _StatusBody(state: state, onRetry: _controller.load);
-    }
+    if (draft == null) return _buildStatusBody(context, state);
     final capabilities = draft.capabilities;
-    final editingEnabled =
-        capabilities.isAvailable &&
-        state.status != ProfileEditStatus.submitting &&
-        state.status != ProfileEditStatus.confirmed;
+    final editingEnabled = _isProfileEditable(state);
     final l10n = context.l10n;
-    final colors = ParfaitTheme.colorsOf(context);
-    Widget notice(IconData icon, String text, [Color? color]) => Padding(
+    Widget notice(
+      IconData icon,
+      String text, [
+      PromptKind kind = PromptKind.info,
+    ]) => Padding(
       padding: const EdgeInsets.only(bottom: ParfaitSpacing.md),
       child: ParfaitInlineBanner(
-        leading: Icon(icon, color: color),
+        kind: kind,
+        leading: Icon(icon),
         content: Text(text),
       ),
+    );
+    Widget field(
+      ProfileField id,
+      String labelKey, {
+      int? minLines,
+      int? maxLines = 1,
+      int? maxLength,
+      TextInputType? keyboardType,
+    }) {
+      final supported = capabilities.supports(id);
+      final entry = _fields[id]!;
+      return ParfaitTextField(
+        key: entry.key,
+        focusNode: entry.focus,
+        controller: entry.controller,
+        enabled: editingEnabled && supported,
+        minLines: minLines,
+        maxLines: maxLines,
+        maxLength: maxLength,
+        keyboardType: keyboardType,
+        labelText: l10nLookup(l10n, labelKey),
+        errorText: state.fieldErrors[id],
+        helperText: supported ? null : l10n.profileEditFieldUnsupported,
+        onChanged: (value) => _controller.updateText(id, value),
+      );
+    }
+
+    Widget imageField(
+      ProfileField id,
+      String title,
+      String? url,
+      ProfileImageSelection? selection,
+    ) => _ImageField(
+      key: _fields[id]!.key,
+      title: title,
+      currentUrl: url,
+      selection: selection,
+      avatar: id == ProfileField.avatar,
+      enabled:
+          editingEnabled && !widget.preparingImage && capabilities.supports(id),
+      unsupported: !capabilities.supports(id),
+      onPick: () => _pickImage(id),
     );
     return Form(
       child: ListView(
@@ -399,17 +457,12 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
             notice(AppIcons.info, l10n.profileEditUnavailable),
           // What a save brought back comes and goes in place (MOTION-14).
           Reveal(
+            key: _bannerKey,
             child: switch (state.failure) {
               final failure? => notice(
                 UiIcons.errorOutline,
-                switch (failure.code) {
-                  ProfileEditFailureCode.unavailable =>
-                    l10n.profileEditUnavailable,
-                  ProfileEditFailureCode.noChanges => l10n.profileEditNoChanges,
-                  ProfileEditFailureCode.staleOwner => l10n.errorUnauthorized,
-                  _ => l10n.profileEditSaveFailed,
-                },
-                colors.danger,
+                _failureText(context, failure),
+                PromptKind.error,
               ),
               null => null,
             },
@@ -419,110 +472,92 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
                 ? notice(
                     UiIcons.checkCircle,
                     l10n.profileEditConfirmed,
-                    colors.success,
+                    PromptKind.success,
                   )
                 : null,
           ),
-          _field(
-            context,
-            controller: _displayName,
-            labelKey: 'profileEditDisplayName',
-            field: ProfileField.displayName,
-            state: state,
-            enabled:
-                editingEnabled &&
-                capabilities.supports(ProfileField.displayName),
-            maxLength: ProfileTextLimits.maxDisplayNameLength,
-          ),
-          const SizedBox(height: ParfaitSpacing.sm),
-          _field(
-            context,
-            controller: _comment,
-            labelKey: 'profileEditComment',
-            field: ProfileField.comment,
-            state: state,
-            enabled:
-                editingEnabled && capabilities.supports(ProfileField.comment),
-            minLines: 3,
-            maxLines: 6,
-            maxLength: ProfileTextLimits.maxCommentLength,
-          ),
-          const SizedBox(height: ParfaitSpacing.sm),
-          _field(
-            context,
-            controller: _webpage,
-            labelKey: 'profileEditWebpage',
-            field: ProfileField.webpage,
-            state: state,
-            enabled:
-                editingEnabled && capabilities.supports(ProfileField.webpage),
-            keyboardType: TextInputType.url,
-            maxLength: ProfileTextLimits.maxWebpageLength,
-          ),
-          const SizedBox(height: ParfaitSpacing.sm),
-          _ImageField(
-            title: context.l10n.profileEditAvatar,
-            currentUrl: draft.values.avatarUrl,
-            selection: draft.avatar,
-            avatar: true,
-            enabled:
-                editingEnabled &&
-                !widget.preparingImage &&
-                capabilities.supports(ProfileField.avatar),
-            unsupported: !capabilities.supports(ProfileField.avatar),
-            onPick: () => _pickImage(ProfileField.avatar),
-          ),
-          const SizedBox(height: ParfaitSpacing.sm),
-          _ImageField(
-            title: context.l10n.profileEditBackground,
-            currentUrl: draft.values.backgroundUrl,
-            selection: draft.background,
-            avatar: false,
-            enabled:
-                editingEnabled &&
-                !widget.preparingImage &&
-                capabilities.supports(ProfileField.background),
-            unsupported: !capabilities.supports(ProfileField.background),
-            onPick: () => _pickImage(ProfileField.background),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: ParfaitSpacing.sm,
+            children: [
+              field(
+                ProfileField.displayName,
+                'profileEditDisplayName',
+                maxLength: ProfileTextLimits.maxDisplayNameLength,
+              ),
+              field(
+                ProfileField.comment,
+                'profileEditComment',
+                minLines: 3,
+                maxLines: 6,
+                maxLength: ProfileTextLimits.maxCommentLength,
+              ),
+              field(
+                ProfileField.webpage,
+                'profileEditWebpage',
+                keyboardType: TextInputType.url,
+                maxLength: ProfileTextLimits.maxWebpageLength,
+              ),
+              imageField(
+                ProfileField.avatar,
+                l10n.profileEditAvatar,
+                draft.values.avatarUrl,
+                draft.avatar,
+              ),
+              imageField(
+                ProfileField.background,
+                l10n.profileEditBackground,
+                draft.values.backgroundUrl,
+                draft.background,
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _field(
-    BuildContext context, {
-    required TextEditingController controller,
-    required String labelKey,
-    required ProfileField field,
-    required ProfileEditState state,
-    required bool enabled,
-    int? minLines,
-    int? maxLines = 1,
-    int? maxLength,
-    TextInputType? keyboardType,
-  }) {
-    final draft = ref
-        .watch(profileEditControllerProvider(widget.session))
-        .draft;
-    final unsupported = !draft!.capabilities.supports(field);
-    return ParfaitTextField(
-      controller: controller,
-      enabled: enabled,
-      minLines: minLines,
-      maxLines: maxLines,
-      maxLength: maxLength,
-      keyboardType: keyboardType,
-      labelText: l10nLookup(context.l10n, labelKey),
-      errorText: state.fieldErrors[field],
-      helperText: unsupported ? context.l10n.profileEditFieldUnsupported : null,
-      onChanged: (value) => _controller.updateText(field, value),
+  Widget _buildStatusBody(BuildContext context, ProfileEditState state) {
+    final failure = state.failure;
+    if (failure != null && failure.retryable) {
+      return FeedError(
+        title: context.l10n.profileEditLoadFailed,
+        error: failure.cause,
+        retryLabel: context.l10n.retry,
+        onRetry: () => unawaited(_controller.load()),
+      );
+    }
+    final busy =
+        state.status == ProfileEditStatus.loading ||
+        state.status == ProfileEditStatus.submitting;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(ParfaitSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: ParfaitSpacing.lg,
+          children: [
+            if (busy)
+              const ParfaitSpinner()
+            else
+              const Icon(AppIcons.info, size: 52),
+            Text(
+              failure?.message ??
+                  (busy
+                      ? context.l10n.profileLoading
+                      : context.l10n.profileEditLoadFailed),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
 
 class _ImageField extends StatelessWidget {
   const _ImageField({
+    super.key,
     required this.title,
     required this.currentUrl,
     required this.selection,
@@ -558,23 +593,26 @@ class _ImageField extends StatelessWidget {
       padding: const EdgeInsets.all(ParfaitSpacing.md),
       child: avatar
           ? Row(
+              spacing: ParfaitSpacing.lg,
               children: [
                 _tappable(
+                  context,
                   label: l10n.profileChangeAvatar,
                   borderRadius: ParfaitShape.pill,
                   badgeInset: 0,
                   child: _avatarPreview(context),
                 ),
-                const SizedBox(width: ParfaitSpacing.lg),
                 Expanded(child: _details(context, subtitle)),
               ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: ParfaitSpacing.md,
               children: [
                 AspectRatio(
                   aspectRatio: 3.2,
                   child: _tappable(
+                    context,
                     label: l10n.profileChangeBackground,
                     borderRadius: ParfaitShape.cover,
                     badgeInset: ParfaitSpacing.sm,
@@ -585,7 +623,6 @@ class _ImageField extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: ParfaitSpacing.md),
                 _details(context, subtitle),
               ],
             ),
@@ -596,13 +633,15 @@ class _ImageField extends StatelessWidget {
   /// corner, announced as a button. When the field can't be changed it is
   /// a plain image — why is said under it (unsupported) or by the page
   /// notice (editing unavailable for now).
-  Widget _tappable({
+  Widget _tappable(
+    BuildContext context, {
     required String label,
     required BorderRadius borderRadius,
     required double badgeInset,
     required Widget child,
   }) {
     if (!enabled) return child;
+    final colors = ParfaitTheme.colorsOf(context);
     return Semantics(
       container: true,
       button: true,
@@ -623,7 +662,17 @@ class _ImageField extends StatelessWidget {
           PositionedDirectional(
             end: badgeInset,
             bottom: badgeInset,
-            child: const IgnorePointer(child: _EditBadge()),
+            child: IgnorePointer(
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colors.accentSoft,
+                ),
+                child: Icon(AppIcons.edit, size: 14, color: colors.accentText),
+              ),
+            ),
           ),
         ],
       ),
@@ -655,10 +704,7 @@ class _ImageField extends StatelessWidget {
         child: Image.file(
           File(image.path),
           fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => ColoredBox(
-            color: surfaces.inset,
-            child: const Icon(AppIcons.illust, size: 42),
-          ),
+          errorBuilder: (_, _, _) => _emptyImagePreview(context),
         ),
       ),
     );
@@ -690,83 +736,15 @@ class _ImageField extends StatelessWidget {
   Widget _details(BuildContext context, String subtitle) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
+    spacing: ParfaitSpacing.xs,
     children: [
       Text(title, style: ParfaitTheme.of(context).typography.titleMedium),
-      const SizedBox(height: ParfaitSpacing.xs),
       Text(subtitle, style: ParfaitTheme.of(context).typography.bodySmall),
     ],
   );
 }
 
-/// The corner mark of a tappable image: this one can be changed.
-class _EditBadge extends StatelessWidget {
-  const _EditBadge();
-
-  static const double _size = 24;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ParfaitTheme.of(context).colors;
-    return Container(
-      width: _size,
-      height: _size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: colors.accentSoft,
-      ),
-      child: Icon(AppIcons.edit, size: 14, color: colors.accentText),
-    );
-  }
-}
-
-double _profileEditContentMaxWidth(double availableWidth) =>
-    availableWidth >= ContentWidths.form ? ContentWidths.form : availableWidth;
-
-class _StatusBody extends StatelessWidget {
-  const _StatusBody({required this.state, required this.onRetry});
-
-  final ProfileEditState state;
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final failure = state.failure;
-    // A failed load: the error view the page shows when it cannot start,
-    // with the error's category and its retry.
-    if (failure != null && failure.retryable) {
-      return FeedError(
-        title: context.l10n.profileEditLoadFailed,
-        error: failure.cause,
-        retryLabel: context.l10n.retry,
-        onRetry: () => unawaited(onRetry()),
-      );
-    }
-    final busy =
-        state.status == ProfileEditStatus.loading ||
-        state.status == ProfileEditStatus.submitting;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(ParfaitSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (busy)
-              const ParfaitSpinner()
-            else
-              const Icon(AppIcons.info, size: 52),
-            const SizedBox(height: ParfaitSpacing.lg),
-            Text(
-              // A spinner next to the failure headline read as "load failed"
-              // while the draft was still resolving.
-              failure?.message ??
-                  (busy
-                      ? context.l10n.profileLoading
-                      : context.l10n.profileEditLoadFailed),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+bool _isProfileEditable(ProfileEditState? state) =>
+    state?.draft?.capabilities.isAvailable == true &&
+    state!.status != ProfileEditStatus.submitting &&
+    state.status != ProfileEditStatus.confirmed;

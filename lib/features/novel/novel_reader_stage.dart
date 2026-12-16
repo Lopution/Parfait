@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../app/accessibility/immersive_chrome_policy.dart';
 import '../../app/layout/app_breakpoints.dart';
+import '../../app/layout/form_factor.dart';
 import '../../app/layout/input_modality.dart';
 import '../../app/layout/window_layout_spec.dart';
 import '../../app/motion/app_overlays.dart';
@@ -28,6 +29,7 @@ import '../../core/log.dart';
 import '../../core/navigation/route_observer.dart';
 import '../../core/novel/novel_entity.dart';
 import '../../core/novel/reader_settings.dart';
+import '../../core/platform/platform_caps.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/context.dart';
 import 'novel_bilingual.dart';
@@ -597,7 +599,9 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
       // Android/desktop still dismiss chrome first on back/Esc.
       canPop:
           !_chromeVisible ||
-          ParfaitTheme.of(context).platform == TargetPlatform.iOS ||
+          PlatformCaps.fromTargetPlatform(
+            FormFactor.targetPlatformOf(context),
+          ).usesEdgeBackSwipe ||
           pinsImmersiveChromeForAccessibility(context),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
