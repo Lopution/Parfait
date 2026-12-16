@@ -7,22 +7,32 @@ const offlineNetworkIdentity = 'none';
 /// (HCI 9). Error states caused by the lost connection listen to it and
 /// retry once per restore; a retry that fails again simply shows its error.
 ///
-/// Fed by the connectivity listener in `networkAccessPolicyProvider`. A
+/// Fed by the single connectivity listener in `networkAccessPolicyProvider`. A
 /// switch between two live networks (Wi-Fi to cellular, a VPN coming up)
 /// is not a restore: requests on the old network did not fail for lack of
 /// one.
 class NetworkRestoreSignal extends Notifier<int> {
   String? _identity;
 
-  @override
-  int build() => 0;
+  /// Whether the last observed connectivity identity reported no network.
+  bool get isOffline => _identity == offlineNetworkIdentity;
 
-  /// Records the current connectivity identity.
+  @override
+  int build() {
+    _identity = null;
+    return 0;
+  }
+
+  /// Records the current connectivity identity and updates
+  /// [networkIsOfflineProvider] without opening a second connectivity stream.
   void observe(String identity) {
     final previous = _identity;
     _identity = identity;
-    if (previous == offlineNetworkIdentity &&
-        identity != offlineNetworkIdentity) {
+    final offline = identity == offlineNetworkIdentity;
+    if (ref.mounted) {
+      ref.read(networkIsOfflineProvider.notifier).setOffline(offline);
+    }
+    if (previous == offlineNetworkIdentity && !offline) {
       state++;
     }
   }
@@ -30,3 +40,21 @@ class NetworkRestoreSignal extends Notifier<int> {
 
 final networkRestoreSignalProvider =
     NotifierProvider<NetworkRestoreSignal, int>(NetworkRestoreSignal.new);
+
+/// Live offline connectivity state backed by [NetworkRestoreSignal.observe].
+///
+/// Defaults to `false` until connectivity definitively reports
+/// [offlineNetworkIdentity] (`'none'`), so tests without connectivity mocks
+/// remain online.
+class NetworkOfflineState extends Notifier<bool> {
+  @override
+  bool build() => ref.read(networkRestoreSignalProvider.notifier).isOffline;
+
+  void setOffline(bool offline) {
+    if (state != offline) state = offline;
+  }
+}
+
+final networkIsOfflineProvider = NotifierProvider<NetworkOfflineState, bool>(
+  NetworkOfflineState.new,
+);

@@ -164,6 +164,8 @@ void showErrorSnackBar(
     ),
     action: snackBarAction,
     duration: duration,
+    kind: PromptKind.error,
+    stack: true,
   );
 }
 
@@ -175,15 +177,14 @@ void Function(Object error, [StackTrace? stack]) deferErrorSnackBar(
   required String action,
 }) {
   final l10n = context.l10n;
-  final prompts = {
-    for (final category in ErrorCategory.values)
-      category: deferAppSnackBar(
-        context,
-        l10n.errorWithReason(action, errorCategoryTextL10n(l10n, category)),
-      ),
-  };
+  final present = deferAppSnackBarPresenter(context);
   return (error, [stack]) {
     CrashLog.report(action, error, stack);
-    prompts[categorizeError(error)]!();
+    final reason = errorCategoryTextL10n(l10n, categorizeError(error));
+    present(
+      l10n.errorWithReason(action, reason),
+      kind: PromptKind.error,
+      stack: true,
+    );
   };
 }

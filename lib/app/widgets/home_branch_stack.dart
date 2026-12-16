@@ -5,15 +5,19 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/platform/app_root_pipeline_owner.dart';
+import '../../core/actionqueue/action_bootstrap.dart';
 import '../../core/log.dart';
 import '../../core/navigation/home_destination.dart';
+import '../../core/network/network_restore_signal.dart';
+import '../../core/platform/app_root_pipeline_owner.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/settings/appearance_providers.dart';
 import '../../core/settings/settings_controller.dart';
-import '../ui/glass/liquid_glass_surface.dart';
+import '../../l10n/context.dart';
+import '../icons/app_icons.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
+import '../ui/ui.dart';
 import '../motion/motion_tokens.dart';
 import '../motion/page_transitions.dart' show CappedSnapshotWidget;
 import '../motion/scroll_hide.dart';
@@ -49,11 +53,7 @@ class HomeBranchStack extends ConsumerStatefulWidget {
 
   /// Re-tap events of the enclosing home shell; null outside it.
   static ReTapChannel? reTapOf(BuildContext context) =>
-      (context
-                  .getElementForInheritedWidgetOfExactType<_HomeBranchScope>()
-                  ?.widget
-              as _HomeBranchScope?)
-          ?.channel;
+      context.getInheritedWidgetOfExactType<_HomeBranchScope>()?.channel;
 
   @override
   ConsumerState<HomeBranchStack> createState() => _HomeBranchStackState();
@@ -65,42 +65,38 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
         WidgetsBindingObserver,
         StillWork,
         SwipePaging {
-  late final AnimationController _switch = AnimationController(
-    vsync: this,
-    value: 1,
-  );
-  late final AnimationController _navVisibility;
-  final SnapshotController _switchSnapshot = SnapshotController();
-  final SnapshotController _idleSnapshot = SnapshotController();
-  int _switchGeneration = 0;
-  final ReTapChannel _reTap = ReTapChannel();
-  final ValueNotifier<double> _navBarVisibleExtent = ValueNotifier(0);
-  final ValueNotifier<double> _railExtent = ValueNotifier(0);
-  final HomeShellModalScrim _modalScrim = HomeShellModalScrim();
-  late final AnimationController _railOpen = AnimationController(vsync: this);
-  double _railOpenTarget = 0;
-  bool _railOpenInitialized = false;
-  int _current = 0;
-  int? _outgoing;
+  late final _switch = AnimationController(vsync: this, value: 1);
+  late final _navVisibility = AnimationController(vsync: this, value: 1);
+  late final _railOpen = AnimationController(vsync: this);
+  final _switchSnapshot = SnapshotController(),
+      _idleSnapshot = SnapshotController();
+  final _reTap = ReTapChannel();
+  final _navBarVisibleExtent = ValueNotifier(0.0),
+      _railExtent = ValueNotifier(0.0);
+  final _modalScrim = HomeShellModalScrim();
   final _mounted = <int>{};
-  List<int> _barBranches = const [];
   final _scrollHide = ScrollHideTracker();
-  double _bottomBarExtent = 0;
   final _swipe = ValueNotifier<double?>(null);
-  int? _swipeLo, _swipeHi;
+  int _switchGeneration = 0, _current = 0;
+  int? _outgoing, _swipeLo, _swipeHi, _returnBranch;
+  double _railOpenTarget = 0, _bottomBarExtent = 0;
+  bool _railOpenInitialized = false,
+      _rail = false,
+      _touchExploration = false,
+      _branch4LeftOnDedicatedSection = false,
+      _routerRebuildPending = false;
+  List<int> _barBranches = const [];
   VoidCallback? _swipeHold;
-  bool _rail = false;
-  bool _touchExploration = false;
   GoRouter? _watchedRouter;
   Object? _switchAnimKey;
   Animation<Offset> _inSlide = _still, _outSlide = _still;
   Animation<double> _inFade = kAlwaysCompleteAnimation,
       _outFade = kAlwaysCompleteAnimation;
   DesktopRailSection _lastRailSection = DesktopRailSection.none;
-  int? _returnBranch;
-  bool _branch4LeftOnDedicatedSection = false;
-  bool _routerRebuildPending = false;
   late final ProviderContainer _container;
+
+  bool get _hasSwipe =>
+      _swipe.value != null || _swipeLo != null || _swipeHi != null;
 
   @override
   void initState() {
@@ -109,7 +105,6 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     _modalScrim.setActiveBranch(_current);
     _mounted.add(_current);
     scheduleStillWork();
-    _navVisibility = AnimationController(vsync: this, value: 1);
     _container = ProviderScope.containerOf(context, listen: false);
     WidgetsBinding.instance.addObserver(this);
   }
@@ -117,13 +112,12 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.hidden) _rememberDestination();
-    if (state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.resumed) {
+    if (state
+        case AppLifecycleState.hidden ||
+            AppLifecycleState.paused ||
+            AppLifecycleState.resumed) {
       _scrollHide.reset();
-      if (_swipe.value != null || _swipeLo != null || _swipeHi != null) {
-        setState(_dropSwipe);
-      }
+      if (_hasSwipe) setState(_dropSwipe);
     }
     if (state == AppLifecycleState.resumed &&
         mounted &&
@@ -162,17 +156,25 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     );
   }
 
+  int get _meBranch => HomeDestination.me.branchIndex;
+
+  GlobalKey<NavigatorState>? get _meNavKey =>
+      _meBranch < widget.shell.route.branches.length
+      ? widget.shell.route.branches[_meBranch].navigatorKey
+      : null;
+
+  Uri? _meTopUri(GoRouter? router) => router == null || _meNavKey == null
+      ? null
+      : branchTopUri(router, _meNavKey!);
+
+  bool _hasRail(BuildContext context) =>
+      FormFactor.of(context).hasRail(MediaQuery.sizeOf(context).width);
+
   DesktopRailSection _computeRailSection(GoRouter? router) {
-    if (router == null) return DesktopRailSection.none;
-    final meBranch = HomeDestination.me.branchIndex;
-    if (_current != meBranch ||
-        meBranch >= widget.shell.route.branches.length) {
-      return DesktopRailSection.none;
-    }
-    return desktopRailSectionOfBranch(
-      router,
-      widget.shell.route.branches[meBranch].navigatorKey,
-    );
+    final key = _meNavKey;
+    return router == null || key == null || _current != _meBranch
+        ? DesktopRailSection.none
+        : desktopRailSectionOfBranch(router, key);
   }
 
   void _onRouterChanged() {
@@ -180,18 +182,11 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     final router = _watchedRouter;
     final nextSection = _computeRailSection(router);
     final prevSection = _lastRailSection;
-    final meBranch = HomeDestination.me.branchIndex;
-    final meTopPath =
-        router != null && meBranch < widget.shell.route.branches.length
-        ? branchTopUri(
-            router,
-            widget.shell.route.branches[meBranch].navigatorKey,
-          )?.path
-        : null;
+    final meTopPath = _meTopUri(router)?.path;
     if (prevSection != DesktopRailSection.none &&
         nextSection == DesktopRailSection.none &&
         _returnBranch != null &&
-        _current == meBranch &&
+        _current == _meBranch &&
         meTopPath == '/settings') {
       final target = _returnBranch!;
       _returnBranch = null;
@@ -211,12 +206,12 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       _branch4LeftOnDedicatedSection = false;
     }
     if (nextSection == prevSection) return;
-    final phase = SchedulerBinding.instance.schedulerPhase;
-    if (phase == SchedulerPhase.persistentCallbacks ||
-        phase == SchedulerPhase.midFrameMicrotasks) {
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks ||
+        scheduler.schedulerPhase == SchedulerPhase.midFrameMicrotasks) {
       if (_routerRebuildPending) return;
       _routerRebuildPending = true;
-      SchedulerBinding.instance.addPostFrameCallback((_) {
+      scheduler.addPostFrameCallback((_) {
         _routerRebuildPending = false;
         if (mounted) setState(() {});
       });
@@ -251,17 +246,12 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _attachRouter(GoRouter.maybeOf(context));
-    final rail = FormFactor.of(
-      context,
-    ).hasRail(MediaQuery.sizeOf(context).width);
-    _switch.duration = _switchDuration(context, rail: rail);
+    _switch.duration = _switchDuration(context, rail: _hasRail(context));
     _navVisibility.duration = MotionTokens.resolve(
       context,
       MotionTokens.chrome,
     );
     _touchExploration = MediaQuery.accessibleNavigationOf(context);
-    // Touch exploration started while the bar was scrolled away: bring it
-    // back, a TalkBack user cannot find a bar that is off screen.
     if (_touchExploration) _navVisibility.value = 1;
   }
 
@@ -276,21 +266,17 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     _outgoing = previous;
     _current = index;
     _modalScrim.setActiveBranch(_current);
-    final meBranch = HomeDestination.me.branchIndex;
-    if (_current == meBranch &&
-        previous != meBranch &&
+    if (_current == _meBranch &&
+        previous != _meBranch &&
         DesktopCommandBarScope.isActiveOf(context) &&
         _computeRailSection(_watchedRouter) != DesktopRailSection.none) {
       _returnBranch ??= previous;
       _branch4LeftOnDedicatedSection = true;
-    } else if (_current != meBranch) {
+    } else if (_current != _meBranch) {
       _returnBranch = null;
     }
     final generation = ++_switchGeneration;
-    final rail = FormFactor.of(
-      context,
-    ).hasRail(MediaQuery.sizeOf(context).width);
-    final duration = _switchDuration(context, rail: rail);
+    final duration = _switchDuration(context, rail: _hasRail(context));
     if (duration == Duration.zero) {
       _outgoing = null;
       _switchSnapshot.allowSnapshotting = false;
@@ -354,21 +340,18 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   void _select(int index) {
     _returnBranch = null;
     final shell = widget.shell;
-    final meBranch = HomeDestination.me.branchIndex;
-    if (index == meBranch &&
+    if (index == _meBranch &&
         DesktopCommandBarScope.isActiveOf(context) &&
         (_branch4LeftOnDedicatedSection ||
-            (shell.currentIndex == meBranch &&
+            (shell.currentIndex == _meBranch &&
                 _lastRailSection != DesktopRailSection.none))) {
       _branch4LeftOnDedicatedSection = false;
       GoRouter.of(context).go('/settings');
       return;
     }
-    if (index != shell.currentIndex) {
-      shell.goBranch(index);
-      return;
-    }
+    final prevIndex = shell.currentIndex;
     shell.goBranch(index);
+    if (index != prevIndex) return;
     shell.route.branches[index].navigatorKey.currentState?.popUntil(
       (route) =>
           route.isFirst ||
@@ -436,9 +419,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     setState(() {
       _swipeLo = lo;
       _swipeHi = hi;
-      _mounted
-        ..add(lo)
-        ..add(hi);
+      _mounted.addAll([lo, hi]);
     });
   }
 
@@ -459,9 +440,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 
   void _onLensScrub(double? position) {
     if (position == null) {
-      if (_swipe.value != null || _swipeLo != null || _swipeHi != null) {
-        setState(_dropSwipe);
-      }
+      if (_hasSwipe) setState(_dropSwipe);
       return;
     }
     if (!_swipeAllowed() || _barBranches.length <= 1) return;
@@ -493,10 +472,8 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 
   bool _isBranchActive(int branchIndex) => branchIndex == _current;
 
-  void _revealBottomBar() {
-    if (!mounted) return;
-    slideChrome(context, _navVisibility, hidden: false);
-  }
+  void _revealBottomBar() =>
+      mounted ? slideChrome(context, _navVisibility, hidden: false) : null;
 
   bool _onBranchRootScroll(ScrollNotification notification) {
     if (_touchExploration) return false;
@@ -538,54 +515,49 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     _outFade = fade ? drive(1.0, 0.0) : kAlwaysCompleteAnimation;
   }
 
-  Animation<Offset> _slideOf(int i) => i == _current && _outgoing != null
-      ? _inSlide
-      : (i == _outgoing ? _outSlide : _still);
-
-  Animation<double> _fadeOf(int i) => i == _current && _outgoing != null
-      ? _inFade
-      : (i == _outgoing ? _outFade : kAlwaysCompleteAnimation);
-
-  void _openDesktopRailSection(
-    BuildContext context, {
-    required DesktopRailSection target,
-    required String location,
-  }) {
-    final router = GoRouter.of(context);
-    final meBranch = HomeDestination.me.branchIndex;
-    final currentUri = meBranch < widget.shell.route.branches.length
-        ? branchTopUri(
-            router,
-            widget.shell.route.branches[meBranch].navigatorKey,
-          )
-        : null;
-    if (_current == meBranch &&
-        desktopRailSectionForUri(currentUri) == target &&
-        currentUri?.toString() == location) {
-      return;
-    }
-    if (_current != meBranch) {
-      _returnBranch = _current;
-    }
-    _branch4LeftOnDedicatedSection = true;
-    router.go(location);
-  }
+  Animation<T> _animOf<T>(
+    int i,
+    Animation<T> enter,
+    Animation<T> exit,
+    Animation<T> rest,
+  ) => i == _current && _outgoing != null
+      ? enter
+      : (i == _outgoing ? exit : rest);
 
   Widget _buildRail(
     BuildContext context,
-    List<HomeDestination> shown, {
-    required FormFactor form,
-    required bool expanded,
-    required bool canToggle,
-    required bool desktopOwned,
-    required DesktopRailSection railSection,
-  }) {
+    List<HomeDestination> shown,
+    FormFactor form,
+    bool expanded,
+    bool canToggle,
+    bool desktopOwned,
+    DesktopRailSection railSection,
+  ) {
     final themeMode = ref.watch(appThemeModeProvider);
-    final nextThemeCode = switch (themeMode) {
+    final nextTheme = switch (themeMode) {
       AppThemeMode.light => AppSettings.darkTheme,
       AppThemeMode.dark => AppSettings.systemTheme,
       AppThemeMode.system => AppSettings.lightTheme,
     };
+    void save(Future<void> Function(SettingsController) write) => unawaited(
+      persistSettings(
+        context,
+        () => write(ref.read(settingsProvider.notifier)),
+      ),
+    );
+    VoidCallback railRoute(DesktopRailSection target, String loc) => () {
+      final router = GoRouter.of(context);
+      final currentUri = _meTopUri(router);
+      if (_current == _meBranch &&
+          desktopRailSectionForUri(currentUri) == target &&
+          currentUri?.toString() == loc) {
+        return;
+      }
+      if (_current != _meBranch) _returnBranch = _current;
+      _branch4LeftOnDedicatedSection = true;
+      router.go(loc);
+    };
+    bool sel(DesktopRailSection s) => desktopOwned && railSection == s;
     return ShellRail(
       destinations: homeDestinations(context, shown),
       selectedIndex: homeBarIndexOf(shown, _current),
@@ -593,51 +565,26 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       form: form,
       expanded: expanded,
       canToggle: canToggle,
-      onToggle: () => unawaited(
-        persistSettings(
-          context,
-          () => ref
-              .read(settingsProvider.notifier)
-              .patch((s) => s.copyWith(railExpanded: !expanded)),
-        ),
-      ),
+      onToggle: () =>
+          save((n) => n.patch((s) => s.copyWith(railExpanded: !expanded))),
       onBookmarks: desktopOwned
-          ? () => _openDesktopRailSection(
-              context,
-              target: DesktopRailSection.bookmarks,
-              location: '/settings/me?tab=bookmarks',
+          ? railRoute(
+              DesktopRailSection.bookmarks,
+              '/settings/me?tab=bookmarks',
             )
           : () => unawaited(openMe(context, tab: MeTab.bookmarks)),
       onDownloads: desktopOwned
-          ? () => _openDesktopRailSection(
-              context,
-              target: DesktopRailSection.downloads,
-              location: '/settings/downloads',
-            )
+          ? railRoute(DesktopRailSection.downloads, '/settings/downloads')
           : () => unawaited(openDownloadTasks(context)),
       themeMode: themeMode,
-      bookmarksSelected:
-          desktopOwned && railSection == DesktopRailSection.bookmarks,
-      downloadsSelected:
-          desktopOwned && railSection == DesktopRailSection.downloads,
-      settingsSelected:
-          desktopOwned && railSection == DesktopRailSection.settings,
+      bookmarksSelected: sel(DesktopRailSection.bookmarks),
+      downloadsSelected: sel(DesktopRailSection.downloads),
+      settingsSelected: sel(DesktopRailSection.settings),
       onToggleTheme: desktopOwned
-          ? () => unawaited(
-              persistSettings(
-                context,
-                () => ref
-                    .read(settingsProvider.notifier)
-                    .selectTheme(nextThemeCode),
-              ),
-            )
+          ? () => save((n) => n.selectTheme(nextTheme))
           : null,
       onSettings: desktopOwned
-          ? () => _openDesktopRailSection(
-              context,
-              target: DesktopRailSection.settings,
-              location: '/settings/all',
-            )
+          ? railRoute(DesktopRailSection.settings, '/settings/all')
           : null,
     );
   }
@@ -653,7 +600,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
           child: HeroMode(
             enabled: i == _current,
             child: FadeTransition(
-              opacity: _fadeOf(i),
+              opacity: _animOf(i, _inFade, _outFade, kAlwaysCompleteAnimation),
               child: IgnorePointer(
                 ignoring: i != _current,
                 child: ExcludeFocus(
@@ -661,7 +608,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
                   child: ExcludeSemantics(
                     excluding: i != _current,
                     child: SlideTransition(
-                      position: _slideOf(i),
+                      position: _animOf(i, _inSlide, _outSlide, _still),
                       child: LiquidGlassSuppressionScope(
                         suppressed: i == _outgoing,
                         child: CappedSnapshotWidget(
@@ -692,106 +639,91 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     final arrangement = ref.watch(homeArrangementProvider);
     final order = [...arrangement.shown, ...arrangement.hidden];
     _barBranches = [for (final d in arrangement.shown) d.branchIndex];
-    final size = MediaQuery.sizeOf(context);
-    final width = size.width;
-    final height = size.height;
+    final Size(:width, :height) = MediaQuery.sizeOf(context);
     final form = FormFactor.of(context);
     final wasRail = _rail;
     final rail = _rail = form.hasRail(width);
     if (wasRail && !rail && _navVisibility.value < 1.0) {
-      // Returning from rail layout mounts FuncShellBottomNav fresh: never
-      // start it hidden from an earlier narrow session.
       _navVisibility.value = 1.0;
-    } else if (!wasRail &&
-        rail &&
-        (_swipe.value != null || _swipeLo != null || _swipeHi != null)) {
+    } else if (!wasRail && rail && _hasSwipe) {
       _dropSwipe();
     }
     final desktopOwned = DesktopCommandBarScope.isActiveOf(context);
-    // An immersive page (the novel reader) takes the rail's room too.
     final railShown = rail && !ref.watch(shellRailHiddenProvider);
     final canToggle = form.canToggleRail(width, height: height);
     final railChoice = ref.watch(railExpandedProvider);
     final railSection = _lastRailSection = _computeRailSection(_watchedRouter);
-    // Keep wide tablet `Me` and `Settings` locked visually to the compact
-    // `74dp` rail (without mutating persisted `railExpandedProvider`) so the
-    // 280dp workspace index rail has room. PC keeps the expanded rail (`NAV-20`).
+    // Keep wide tablet Me/Settings on compact 74dp rail (`NAV-20`).
     final collapseForWorkspace =
         form != FormFactor.pc &&
         (_current == HomeDestination.me.branchIndex ||
             railSection == DesktopRailSection.settings) &&
         width >= AppBreakpoints.expanded;
-    final expanded = collapseForWorkspace
-        ? false
-        : form.railExpanded(width, height: height, choice: railChoice);
-    // The rail opens and closes by width, not in one frame (MOTION-14):
-    // the row it takes from the branches and the panel it reveals move
-    // together. The first layout starts at its end value, and an
-    // immersive page still takes the room at once.
+    final expanded =
+        !collapseForWorkspace &&
+        form.railExpanded(width, height: height, choice: railChoice);
+    // Animate rail width smoothly unless first frame or reduced motion (`MOTION-14`).
     final railTarget = expanded ? 1.0 : 0.0;
     final railDuration = MotionTokens.resolve(context, MotionTokens.chrome);
-    if (!_railOpenInitialized) {
-      _railOpen.value = railTarget;
-      _railOpenTarget = railTarget;
+    if (!_railOpenInitialized || railDuration == Duration.zero) {
+      _railOpen.value = _railOpenTarget = railTarget;
       _railOpenInitialized = true;
-    } else if (_railOpenTarget != railTarget ||
-        (railDuration == Duration.zero && _railOpen.value != railTarget)) {
+    } else if (_railOpenTarget != railTarget) {
       _railOpenTarget = railTarget;
-      if (railDuration == Duration.zero) {
-        // Reduced motion turned on mid-slide lands the rail at once.
-        _railOpen.value = railTarget;
-      } else {
-        unawaited(
-          _railOpen.animateTo(
-            railTarget,
-            duration: railDuration,
-            curve: MotionTokens.chromeCurve,
-          ),
-        );
-      }
+      unawaited(
+        _railOpen.animateTo(
+          railTarget,
+          duration: railDuration,
+          curve: MotionTokens.chromeCurve,
+        ),
+      );
     }
     final bottomBarExtent = _bottomBarExtent = rail
         ? 0.0
         : FuncBottomNav.restingExtentOf(context);
     final tabTransition = ref.watch(tabTransitionStyleProvider);
     _syncSwitchAnimations(rail, order, tabTransition);
-    final Widget rawBranches = Stack(
-      fit: StackFit.expand,
-      clipBehavior: Clip.hardEdge,
-      children: [
-        SwipePagerScope(
-          canPage: _canSwipeTo,
-          child: swipeGestures(
-            allowsPointer: _swipeAllowed,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                for (var i = 0; i < widget.children.length; i++)
-                  _buildBranch(i),
-              ],
-            ),
-          ),
-        ),
-        if (!rail)
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: FuncShellBottomNav(
-              destinations: arrangement.shown,
-              currentBranch: _current,
-              onSelected: _select,
-              scrollVisibility: _navVisibility,
-              visibleExtent: _navBarVisibleExtent,
-              onLensScrub: _onLensScrub,
-              onLensScrubEnd: _onLensScrubEnd,
-            ),
-          ),
-      ],
-    );
     // Always mount LiquidGlassHost so glass toggles never remount branches.
-    final branches = LiquidGlassHost(child: rawBranches);
     final strip = NotificationListener<ScrollNotification>(
       onNotification: trackStillScroll,
-      child: branches,
+      child: LiquidGlassHost(
+        child: Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.hardEdge,
+          children: [
+            SwipePagerScope(
+              canPage: _canSwipeTo,
+              child: swipeGestures(
+                allowsPointer: _swipeAllowed,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    for (var i = 0; i < widget.children.length; i++)
+                      _buildBranch(i),
+                  ],
+                ),
+              ),
+            ),
+            if (!rail)
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: FuncShellBottomNav(
+                  destinations: arrangement.shown,
+                  currentBranch: _current,
+                  onSelected: _select,
+                  scrollVisibility: _navVisibility,
+                  visibleExtent: _navBarVisibleExtent,
+                  onLensScrub: _onLensScrub,
+                  onLensScrubEnd: _onLensScrubEnd,
+                ),
+              ),
+            const Align(
+              alignment: Alignment.topCenter,
+              child: _OfflineStatusPill(),
+            ),
+          ],
+        ),
+      ),
     );
     return AnimatedBuilder(
       animation: _railOpen,
@@ -812,9 +744,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
           modalScrim: _modalScrim,
           child: _HomeBranchScope(
             channel: _reTap,
-            // The rail lies over the branches' edge so its shadow falls on
-            // them; the branches keep their place in the tree whether the rail
-            // shows or not (NAV-21).
+            // Rail overlays the branch edge so branches keep tree identity (`NAV-21`).
             child: rail
                 ? Stack(
                     fit: StackFit.expand,
@@ -823,7 +753,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
                         padding: EdgeInsetsDirectional.only(start: railWidth),
                         child: strip,
                       ),
-                      if (railShown)
+                      if (railShown) ...[
                         PositionedDirectional(
                           start: 0,
                           top: 0,
@@ -835,19 +765,19 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
                             child: _buildRail(
                               context,
                               arrangement.shown,
-                              form: form,
-                              expanded: expanded,
-                              canToggle: canToggle,
-                              desktopOwned: desktopOwned,
-                              railSection: railSection,
+                              form,
+                              expanded,
+                              canToggle,
+                              desktopOwned,
+                              railSection,
                             ),
                           ),
                         ),
-                      if (railShown)
                         HomeRailModalScrim(
                           scrim: _modalScrim,
                           railWidth: railWidth,
                         ),
+                      ],
                     ],
                   )
                 : strip,
@@ -868,4 +798,79 @@ class _HomeBranchScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_HomeBranchScope oldWidget) =>
       channel != oldWidget.channel;
+}
+
+class _OfflineStatusPill extends ConsumerWidget {
+  const _OfflineStatusPill();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final offline = ref.watch(networkIsOfflineProvider);
+    final pending = offline
+        ? (ref.watch(actionQueuePendingCountProvider).value ?? 0)
+        : 0;
+    final l10n = offline ? context.maybeL10n : null;
+    final label = l10n == null
+        ? null
+        : pending > 0
+        ? l10n.networkOfflineWithPending(pending)
+        : l10n.networkOfflineBanner;
+    Widget child = const SizedBox.shrink();
+    if (label != null) {
+      final theme = ParfaitTheme.of(context);
+      final c = theme.colors;
+      child = Semantics(
+        key: const ValueKey('home-offline-banner'),
+        liveRegion: true,
+        child: ParfaitTappable(
+          semanticLabel: label,
+          borderRadius: ParfaitShape.pill,
+          minHitSize: const Size(0, ParfaitSpacing.touchMin),
+          onTap: () => unawaited(
+            GoRouter.maybeOf(context)?.push<void>('/settings/network'),
+          ),
+          child: ParfaitSurface(
+            color: c.surfaces.floating,
+            borderRadius: ParfaitShape.pill,
+            borderSide: BorderSide(color: c.neutralHairline),
+            shadows: theme.isDark
+                ? ParfaitElevation.floatingDark
+                : ParfaitElevation.floatingLight,
+            padding: const EdgeInsets.symmetric(
+              horizontal: ParfaitSpacing.md,
+              vertical: ParfaitSpacing.xs,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(AppIcons.cloudOff, size: 15, color: c.warning),
+                const SizedBox(width: ParfaitSpacing.xs),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.typography.labelMedium.copyWith(
+                      color: c.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.only(
+        top: MediaQuery.paddingOf(context).top + ParfaitSpacing.xs,
+        left: ParfaitSpacing.lg,
+        right: ParfaitSpacing.lg,
+      ),
+      child: AnimatedSwitcher(
+        duration: MotionTokens.resolve(context, MotionTokens.stateFade),
+        child: child,
+      ),
+    );
+  }
 }

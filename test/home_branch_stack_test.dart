@@ -22,7 +22,9 @@ import 'package:parfait/app/ui/glass/liquid_glass_surface.dart';
 import 'package:parfait/app/ui/theme/glass_scope.dart';
 import 'package:parfait/app/widgets/tab_swipe_switcher.dart';
 import 'package:parfait/app/window/desktop_command_bar_scope.dart';
+import 'package:parfait/core/actionqueue/action_bootstrap.dart';
 import 'package:parfait/core/navigation/home_destination.dart';
+import 'package:parfait/core/network/network_restore_signal.dart';
 import 'package:parfait/core/platform/accessibility.dart';
 import 'package:parfait/core/ranking/ranking_catalog.dart';
 import 'package:parfait/core/settings/app_settings.dart';
@@ -887,5 +889,43 @@ void main() {
       expect(router.state.uri.path, '/settings');
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'offline status pill surfaces pending queue count and routes to network settings',
+    (tester) async {
+      setViewSize(tester, const Size(390, 844));
+      final router = pixivRouter('/recommended');
+      final container = ProviderContainer.test(
+        overrides: [
+          ...await signedInAccountOverrides(),
+          actionQueuePendingCountProvider.overrideWith((_) => Stream.value(2)),
+        ],
+      );
+      await tester.pumpWidget(
+        localizedRouterApp(
+          router,
+          container: container,
+          builder: (context, child) => promptHostBuilder(context, child),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const ValueKey('home-offline-banner')), findsNothing);
+
+      container
+          .read(networkRestoreSignalProvider.notifier)
+          .observe(offlineNetworkIdentity);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      final banner = find.byKey(const ValueKey('home-offline-banner'));
+      expect(banner, findsOneWidget);
+      expect(find.text('当前离线 · 2 项待同步'), findsOneWidget);
+      expect(tester.widget<Semantics>(banner).properties.liveRegion, isTrue);
+
+      await tester.tap(banner);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(router.state.uri.path, '/settings/network');
+    },
   );
 }

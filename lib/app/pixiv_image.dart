@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'ui/ui.dart';
 
 import 'motion/motion_tokens.dart';
@@ -45,50 +46,6 @@ typedef _HistoryEntry = (String url, int? decodeWidth);
 /// under a [ProviderScope].
 class PixivImage extends ConsumerStatefulWidget {
   const PixivImage({
-    Key? key,
-    required String url,
-    BoxFit fit = BoxFit.cover,
-    double? width,
-    double? height,
-    Alignment alignment = Alignment.center,
-    Color? placeholderColor,
-    Widget? placeholderWidget,
-    bool fade = true,
-    bool sizeToImage = false,
-    Object? transitionKey,
-    Color? filterColor,
-    BlendMode? filterBlendMode,
-    int? memCacheWidth,
-    FilterQuality filterQuality = FilterQuality.low,
-    String? tierKey,
-    IllustImageTier? tier,
-    bool tierUpgrade = true,
-    ValueNotifier<ImageLoadProgress>? progress,
-    double? blur,
-  }) : this._(
-         key: key,
-         url: url,
-         fit: fit,
-         width: width,
-         height: height,
-         alignment: alignment,
-         placeholderColor: placeholderColor,
-         placeholderWidget: placeholderWidget,
-         fade: fade,
-         sizeToImage: sizeToImage,
-         transitionKey: transitionKey,
-         filterColor: filterColor,
-         filterBlendMode: filterBlendMode,
-         explicitMemCacheWidth: memCacheWidth,
-         filterQuality: filterQuality,
-         tierKey: tierKey,
-         tier: tier,
-         tierUpgrade: tierUpgrade,
-         progress: progress,
-         blur: blur,
-       );
-
-  const PixivImage._({
     super.key,
     required this.url,
     this.fit = BoxFit.cover,
@@ -102,62 +59,54 @@ class PixivImage extends ConsumerStatefulWidget {
     this.transitionKey,
     this.filterColor,
     this.filterBlendMode,
-    int? explicitMemCacheWidth,
-    double? logicalDecodeWidth,
-    bool useScreenDecodeWidth = false,
+    int? memCacheWidth,
     this.filterQuality = FilterQuality.low,
     this.tierKey,
     this.tier,
     this.tierUpgrade = true,
     this.progress,
     this.blur,
-  }) : _explicitMemCacheWidth = explicitMemCacheWidth,
-       _logicalDecodeWidth = logicalDecodeWidth,
-       _useScreenDecodeWidth = useScreenDecodeWidth,
+  }) : _explicitMemCacheWidth = memCacheWidth,
+       _logicalDecodeWidth = null,
+       _useScreenDecodeWidth = false,
        assert(
-         blur == null ||
-             explicitMemCacheWidth != null ||
-             logicalDecodeWidth != null ||
-             useScreenDecodeWidth,
+         blur == null || memCacheWidth != null,
          'a blurred image needs its decode width',
        );
+
+  /// Delay before surfacing an indeterminate handshake indicator during slow
+  /// TLS/DNS/ECH stalls, reusing [ImageLoadProgressOverlay.showDelay] so cache
+  /// hits and fast loads never flash a spinner.
+  static const handshakeDelay = ImageLoadProgressOverlay.showDelay;
 
   /// Feed/row card variant: decode width derives from [layoutWidth] (the
   /// box the image paints into) at the ambient display's DPR, unless an
   /// explicit [decodeWidth] overrides it.
   const PixivImage.feed(
-    String url, {
-    Key? key,
+    this.url, {
+    super.key,
     required double layoutWidth,
-    BoxFit fit = BoxFit.cover,
-    Alignment alignment = Alignment.center,
-    double? width,
-    double? height,
-    Color? placeholderColor,
-    Widget? placeholderWidget,
-    Object? transitionKey,
-    String? tierKey,
-    IllustImageTier? tier,
-    bool tierUpgrade = true,
+    this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
+    this.width,
+    this.height,
+    this.placeholderColor,
+    this.placeholderWidget,
+    this.transitionKey,
+    this.tierKey,
+    this.tier,
+    this.tierUpgrade = true,
     int? decodeWidth,
-    double? blur,
-  }) : this._(
-         key: key,
-         url: url,
-         fit: fit,
-         alignment: alignment,
-         width: width,
-         height: height,
-         placeholderColor: placeholderColor,
-         placeholderWidget: placeholderWidget,
-         transitionKey: transitionKey,
-         explicitMemCacheWidth: decodeWidth,
-         logicalDecodeWidth: decodeWidth == null ? layoutWidth : null,
-         tierKey: tierKey,
-         tier: tier,
-         tierUpgrade: tierUpgrade,
-         blur: blur,
-       );
+    this.blur,
+  }) : fade = true,
+       sizeToImage = false,
+       filterColor = null,
+       filterBlendMode = null,
+       filterQuality = FilterQuality.low,
+       progress = null,
+       _explicitMemCacheWidth = decodeWidth,
+       _logicalDecodeWidth = decodeWidth == null ? layoutWidth : null,
+       _useScreenDecodeWidth = false;
 
   /// Avatar variant: decode width derives from the avatar box [size].
   const PixivImage.avatar(
@@ -166,51 +115,43 @@ class PixivImage extends ConsumerStatefulWidget {
     required double size,
     BoxFit fit = BoxFit.cover,
     Widget? placeholderWidget,
-  }) : this._(
+  }) : this.feed(
+         url,
          key: key,
-         url: url,
+         layoutWidth: size,
          fit: fit,
          placeholderWidget: placeholderWidget,
-         logicalDecodeWidth: size,
        );
 
   /// Detail variant: decode at the screen width.
   const PixivImage.detail(
-    String url, {
-    Key? key,
-    BoxFit fit = BoxFit.cover,
-    Alignment alignment = Alignment.center,
-    Color? filterColor,
-    BlendMode? filterBlendMode,
-    Object? transitionKey,
-    String? tierKey,
-    IllustImageTier? tier,
-    bool tierUpgrade = true,
-    Color? placeholderColor,
-    Widget? placeholderWidget,
-    ValueNotifier<ImageLoadProgress>? progress,
+    this.url, {
+    super.key,
+    this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
+    this.filterColor,
+    this.filterBlendMode,
+    this.transitionKey,
+    this.tierKey,
+    this.tier,
+    this.tierUpgrade = true,
+    this.placeholderColor,
+    this.placeholderWidget,
+    this.progress,
     // Hero hand-off phase: decode at the source card's width so the first
     // frame is the exact cache entry the feed already decoded — without
     // this, the detail page re-decodes the same file at screen width and
     // the landing frame flashes the placeholder.
     int? decodeWidth,
-  }) : this._(
-         key: key,
-         url: url,
-         fit: fit,
-         alignment: alignment,
-         filterColor: filterColor,
-         filterBlendMode: filterBlendMode,
-         transitionKey: transitionKey,
-         explicitMemCacheWidth: decodeWidth,
-         useScreenDecodeWidth: decodeWidth == null,
-         tierKey: tierKey,
-         tier: tier,
-         tierUpgrade: tierUpgrade,
-         placeholderColor: placeholderColor,
-         placeholderWidget: placeholderWidget,
-         progress: progress,
-       );
+  }) : width = null,
+       height = null,
+       fade = true,
+       sizeToImage = false,
+       filterQuality = FilterQuality.low,
+       blur = null,
+       _explicitMemCacheWidth = decodeWidth,
+       _logicalDecodeWidth = null,
+       _useScreenDecodeWidth = decodeWidth == null;
 
   /// Hero hand-off variant: keeps the transition history keyed by [tag] so a
   /// rebuilt endpoint reuses the last displayed quality as its placeholder.
@@ -225,9 +166,9 @@ class PixivImage extends ConsumerStatefulWidget {
     IllustImageTier? tier,
     bool tierUpgrade = true,
     int? decodeWidth,
-  }) : this._(
+  }) : this.detail(
+         url,
          key: key,
-         url: url,
          fit: fit,
          alignment: alignment,
          placeholderColor: placeholderColor,
@@ -235,8 +176,7 @@ class PixivImage extends ConsumerStatefulWidget {
          tierKey: tierKey,
          tier: tier,
          tierUpgrade: tierUpgrade,
-         explicitMemCacheWidth: decodeWidth,
-         useScreenDecodeWidth: decodeWidth == null,
+         decodeWidth: decodeWidth,
        );
 
   /// Decode width for a logical [layoutWidth] box: the box's physical pixel
@@ -248,10 +188,11 @@ class PixivImage extends ConsumerStatefulWidget {
   /// The former `layoutWidth x 1.5` cap was removed on purpose: on
   /// DPR >= 2 devices it decoded feed cards at half their display
   /// resolution, which read as blurry, aliased thumbnails.
-  static int decodeWidthFor(double layoutWidth, {double? devicePixelRatio}) {
-    final dpr = devicePixelRatio ?? _devicePixelRatio;
-    return (layoutWidth * dpr).round().clamp(1, 100000);
-  }
+  static int decodeWidthFor(double layoutWidth, {double? devicePixelRatio}) =>
+      (layoutWidth * (devicePixelRatio ?? _devicePixelRatio)).round().clamp(
+        1,
+        100000,
+      );
 
   /// Decode width for a logical [layoutWidth] box under [context]'s ambient
   /// display DPR. Inside [State.build], this subscribes only to
@@ -305,11 +246,12 @@ class PixivImage extends ConsumerStatefulWidget {
     final logicalWidth = listen
         ? MediaQuery.maybeSizeOf(context)?.width
         : context.getInheritedWidgetOfExactType<MediaQuery>()?.data.size.width;
-    final dpr = _dprOf(context, listen: listen);
-    if (logicalWidth != null) {
-      return (logicalWidth * dpr).round().clamp(1, 100000);
-    }
-    return screenDecodeWidth;
+    return logicalWidth == null
+        ? screenDecodeWidth
+        : decodeWidthFor(
+            logicalWidth,
+            devicePixelRatio: _dprOf(context, listen: listen),
+          );
   }
 
   /// Screen-width decode target for detail images.
@@ -329,9 +271,9 @@ class PixivImage extends ConsumerStatefulWidget {
   final Alignment alignment;
 
   /// Loading/error backdrop. When null the widget resolves the ambient
-  /// theme's `colorScheme.surfaceContainer` — the same tier the surrounding
-  /// card paints, so an empty slot reads as card surface, not a grey hole.
-  /// Full-bleed surfaces (the viewer's black stage) pass an explicit color.
+  /// theme's `surfaces.inset` — the same tier the surrounding card paints, so
+  /// an empty slot reads as card surface, not a grey hole. Full-bleed surfaces
+  /// (the viewer's black stage) pass an explicit color.
   final Color? placeholderColor;
 
   /// Optional custom placeholder (avatar shimmer etc.). When null the
@@ -342,10 +284,9 @@ class PixivImage extends ConsumerStatefulWidget {
   ///
   /// When true (default) the crossfade applies **only while the image is not
   /// yet completed in the Flutter image cache**: newly loaded artwork
-  /// crossfades from the grey placeholder (smooth loading animation), while
-  /// an already-decoded image (Hero flight hand-off target, a card scrolled
-  /// back in) appears instantly — Glide skips memory-cache hits the same
-  /// way.
+  /// crossfades from the placeholder (smooth loading animation), while an
+  /// already-decoded image (Hero flight hand-off target, a card scrolled
+  /// back in) appears instantly — Glide skips memory-cache hits the same way.
   final bool fade;
 
   /// Lays the box out at the decoded image's own aspect ratio, as large as
@@ -412,10 +353,7 @@ class PixivImage extends ConsumerStatefulWidget {
 
   /// [blur] as a share of the image's width.
   double? _blurPerWidthAt(int? decodeWidth, double dpr) =>
-      switch ((blur, decodeWidth)) {
-        (final blur?, final width?) => blur * dpr / width,
-        _ => null,
-      };
+      blur != null && decodeWidth != null ? blur! * dpr / decodeWidth : null;
 
   @override
   ConsumerState<PixivImage> createState() => _PixivImageState();
@@ -455,19 +393,19 @@ class PixivImage extends ConsumerStatefulWidget {
         : BlurredImage(decoded, sigmaPerWidth: blurPerWidth);
   }
 
+  static ImageWorker _workerOf(BuildContext context) =>
+      ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(imageWorkerProvider);
+
   /// The worker-backed provider for [url] decoded [decodeWidth] pixels
   /// wide, for code that reads the pixels instead of painting them.
   static ImageProvider providerFor(
     BuildContext context,
     String url, {
     required int decodeWidth,
-  }) {
-    final worker = ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(imageWorkerProvider);
-    return _imageProvider(url, decodeWidth, worker: worker);
-  }
+  }) => _imageProvider(url, decodeWidth, worker: _workerOf(context));
 
   /// Decode-width-qualified completion log. The visible widget resolves
   /// `ResizeImage(provider, memCacheWidth)`, so checking `statusForKey` on the
@@ -514,6 +452,30 @@ class PixivImage extends ConsumerStatefulWidget {
 
   static final Expando<LinkedHashMap<String, Object>> _liveKeyCache = Expando();
 
+  /// Resolves the synchronous cache key for `(url, decodeWidth)` on [worker],
+  /// or null if the provider resolved asynchronously.
+  static Object? _syncImageKey(
+    String url,
+    int? decodeWidth,
+    ImageWorker worker,
+  ) {
+    Object? key;
+    unawaited(
+      _imageProvider(
+        url,
+        decodeWidth,
+        worker: worker,
+      ).obtainKey(ImageConfiguration.empty).then((v) => key = v),
+    );
+    return key;
+  }
+
+  static bool _statusLive(Object? key) {
+    if (key == null) return false;
+    final status = PaintingBinding.instance.imageCache.statusForKey(key);
+    return status.tracked && !status.pending;
+  }
+
   /// True when [entry]'s decode completed AND is still resident in Flutter's
   /// `imageCache` (`keepAlive` or `live`).
   static bool _isLiveInImageCache(_HistoryEntry entry, ImageWorker worker) {
@@ -522,20 +484,12 @@ class PixivImage extends ConsumerStatefulWidget {
     final map = _liveKeyCache[worker] ??= LinkedHashMap();
     var key = map[decodeKey];
     if (key == null) {
-      Object? resolved;
-      unawaited(
-        _imageProvider(
-          entry.$1,
-          entry.$2,
-          worker: worker,
-        ).obtainKey(ImageConfiguration.empty).then((v) => resolved = v),
-      );
-      if (resolved == null) return false;
-      key = map[decodeKey] = resolved!;
+      key = _syncImageKey(entry.$1, entry.$2, worker);
+      if (key == null) return false;
+      map[decodeKey] = key;
       if (map.length > _maxCompletedDecodes) map.remove(map.keys.first);
     }
-    final status = PaintingBinding.instance.imageCache.statusForKey(key);
-    return status.tracked && !status.pending;
+    return _statusLive(key);
   }
 
   static _HistoryEntry? _rememberTransitionUrl(
@@ -574,24 +528,20 @@ class PixivImage extends ConsumerStatefulWidget {
   }
 
   /// Paint the last completed cache entry directly while the next entry is
-  /// resolving. This deliberately uses [Image] instead of another
-  /// [PixivImage]: nesting the stateful network widget made the placeholder
-  /// start a second load and could briefly replace a valid Hero frame with a
-  /// flat colour during URL or decode-width changes.
+  /// resolving. Uses [Image] instead of nesting [PixivImage] so the stand-in
+  /// never starts a second network fetch or flashes a flat color during Hero
+  /// or tier/decode-width transitions.
   static Widget _lastDecodedFrame(
     _HistoryEntry entry, {
     required ImageWorker worker,
-    required BoxFit fit,
-    required double? width,
-    required double? height,
-    required Alignment alignment,
-    required Color? filterColor,
-    required BlendMode? filterBlendMode,
-    required FilterQuality filterQuality,
+    BoxFit fit = BoxFit.contain,
+    double? width,
+    double? height,
+    Alignment alignment = Alignment.center,
+    Color? filterColor,
+    BlendMode? filterBlendMode,
+    FilterQuality filterQuality = FilterQuality.low,
   }) {
-    // entry.$2 is the exact width the completed decode used; substituting
-    // another resolves a key that was never decoded — the "placeholder"
-    // then stays empty until that decode finishes.
     final (url, decodeWidth) = entry;
     return Image(
       image: _imageProvider(url, decodeWidth, worker: worker),
@@ -603,19 +553,16 @@ class PixivImage extends ConsumerStatefulWidget {
       colorBlendMode: filterBlendMode,
       filterQuality: filterQuality,
       gaplessPlayback: true,
-      // Named by the surface around it, as in the loaded path.
       excludeFromSemantics: true,
-      errorBuilder: (_, _, _) => ColoredBox(
-        color: const Color(0x00000000),
-        child: SizedBox(width: width, height: height),
-      ),
+      errorBuilder: (_, _, _) => SizedBox(width: width, height: height),
     );
   }
 
   /// The best image of [tierKey] (an [IllustTierCache] key) that has
   /// already been decoded, at the width it was decoded at: a stand-in that
   /// paints a decode which already happened instead of starting a load.
-  /// Null when no tier of it has been decoded.
+  /// Null when no tier of it has been decoded or its entry was evicted from
+  /// Flutter's `imageCache`.
   static Widget? decodedStandIn(
     BuildContext context,
     String tierKey, {
@@ -624,22 +571,9 @@ class PixivImage extends ConsumerStatefulWidget {
     final url = IllustTierCache.best(tierKey);
     final entry = url == null ? null : _lastDecodeOfUrl[url];
     if (entry == null) return null;
-    final worker = ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(imageWorkerProvider);
+    final worker = _workerOf(context);
     if (!_isLiveInImageCache(entry, worker)) return null;
-    return _lastDecodedFrame(
-      entry,
-      worker: worker,
-      fit: fit,
-      width: null,
-      height: null,
-      alignment: Alignment.center,
-      filterColor: null,
-      filterBlendMode: null,
-      filterQuality: FilterQuality.low,
-    );
+    return _lastDecodedFrame(entry, worker: worker, fit: fit);
   }
 
   /// Records a decode on its first frame: `PixivImageSurface` only fires this
@@ -650,8 +584,7 @@ class PixivImage extends ConsumerStatefulWidget {
     String? tierKey,
     IllustImageTier? tier,
   ) {
-    if (!_markCompleted(entry)) return;
-    if (tierKey != null && tier != null) {
+    if (_markCompleted(entry) && tierKey != null && tier != null) {
       IllustTierCache.record(tierKey, tier, entry.$1);
     }
   }
@@ -682,10 +615,7 @@ class PixivImage extends ConsumerStatefulWidget {
     final resolved = tierKey != null && tier != null
         ? IllustTierCache.resolve(tierKey, tier, url)
         : (url, tier);
-    final worker = ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(imageWorkerProvider);
+    final worker = _workerOf(context);
     if (priority == ImageFetchPriority.foreground) {
       worker.demand.holdFor(resolved.$1, _userPreloadHold);
     }
@@ -742,22 +672,9 @@ class PixivImage extends ConsumerStatefulWidget {
     final resolved = tierKey != null && tier != null
         ? IllustTierCache.resolve(tierKey, tier, url).$1
         : url;
-    final worker = ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(imageWorkerProvider);
-    Object? key;
-    // The worker provider and the resizes over it key synchronously.
-    unawaited(
-      _imageProvider(
-        resolved,
-        decodeWidth,
-        worker: worker,
-      ).obtainKey(ImageConfiguration.empty).then((value) => key = value),
+    return _statusLive(
+      _syncImageKey(resolved, decodeWidth, _workerOf(context)),
     );
-    if (key == null) return false;
-    final status = PaintingBinding.instance.imageCache.statusForKey(key!);
-    return status.tracked && !status.pending;
   }
 }
 
@@ -873,87 +790,123 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     super.dispose();
   }
 
-  /// What [_trackProgress] last attached for: notifier, decode, worker and
-  /// load generation.
+  /// What [_trackProgress] last attached for: notifier, decode, worker, load
+  /// generation, and whether the slow-handshake indicator is armed.
   Object? _progressKey;
   Object? _progressImageKey;
   ValueNotifier<ImageLoadProgress>? _progressNotifier;
   bool _progressSettled = false;
 
+  /// Anti-flash timer armed during slow TLS/DNS/ECH handshakes before first
+  /// bytes or a decoded frame arrive; cancelled in [_detachProgress],
+  /// [_onSurfaceLoadSettled], and [dispose] so tests never retain pending timers.
+  Timer? _handshakeTimer;
+  bool _slowHandshake = false;
+
   /// Ends the worker progress subscription.
   void Function()? _unwatchProgress;
+
+  void _cancelHandshake() {
+    _handshakeTimer?.cancel();
+    _handshakeTimer = null;
+  }
+
+  /// Arms a one-shot [PixivImage.handshakeDelay] timer that only triggers when
+  /// the widget is still mounted, unresolved, and backed by a live worker
+  /// backend (skipping unstarted stub workers in headless UI tests).
+  void _armHandshake(ImageWorker worker, VoidCallback onSlow) {
+    _cancelHandshake();
+    _handshakeTimer = Timer(PixivImage.handshakeDelay, () {
+      _handshakeTimer = null;
+      if (mounted && !_progressSettled && worker.live != null) onSlow();
+    });
+  }
 
   /// Subscribes to the worker's byte progress for [entry] without resolving a
   /// duplicate image stream (which would bypass `ScrollAwareImageProvider`).
   /// Attaches after the frame so notifying a sibling overlay never fires
   /// mid-build.
+  ///
+  /// When [showHandshake] is true (cache miss with no preview/placeholder image
+  /// already visible), also arms a delayed indeterminate progress cue so slow
+  /// TLS/DNS/ECH handshakes before first bytes do not leave the frame blank:
+  /// - With `widget.progress` attached (detail/viewer), flips the notifier to
+  ///   `ImageLoadProgress.loading()` until bytes arrive or decoding settles.
+  /// - Without `widget.progress`, reveals a subtle 16dp `ParfaitSpinner` inside
+  ///   the placeholder on slots `>= 48dp` (honoring reduced-motion).
   void _trackProgress(
     _HistoryEntry entry,
     ImageWorker worker, {
     required double? blurPerWidth,
+    required bool showHandshake,
   }) {
     final imageKey = (entry, worker, _load, blurPerWidth);
     if (imageKey != _progressImageKey) {
       _progressImageKey = imageKey;
-      _progressSettled = false;
+      _progressSettled = _slowHandshake = false;
+      _cancelHandshake();
     }
     final notifier = widget.progress;
-    if (notifier == null && _progressNotifier == null) {
+    if (notifier == null && _progressNotifier == null && !showHandshake) {
       _progressKey = null;
       return;
     }
-    final key = (notifier, imageKey);
+    final key = (notifier, imageKey, showHandshake);
     if (key == _progressKey) return;
     _progressKey = key;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _progressKey != key) return;
       _progressNotifier?.value = const ImageLoadProgress.idle();
       _detachProgress();
-      if (notifier != null && !_progressSettled) {
-        _attachProgress(notifier, entry.$1, worker);
+      if (_progressSettled) return;
+      if (notifier != null) {
+        _unwatchProgress = worker.watchProgress(entry.$1, (received, total) {
+          _cancelHandshake();
+          notifier.value = ImageLoadProgress.ofBytes(received, total);
+        });
+        _progressNotifier = notifier;
+        if (showHandshake) {
+          _armHandshake(worker, () {
+            if (!notifier.value.loading) {
+              notifier.value = const ImageLoadProgress.loading();
+            }
+          });
+        }
+      } else if (showHandshake) {
+        _armHandshake(worker, () => setState(() => _slowHandshake = true));
       }
     });
   }
 
-  /// Loading starts with the first bytes, not with the request: a fetch
-  /// still connecting or queued reports nothing. The worker reports bytes
-  /// by URL to whoever watches it, so a ring attached to a decode another
-  /// caller started still sees them; the surface callback ends it when the
-  /// frame or error lands.
-  void _attachProgress(
-    ValueNotifier<ImageLoadProgress> notifier,
-    String url,
-    ImageWorker worker,
-  ) {
-    _unwatchProgress = worker.watchProgress(
-      url,
-      (received, total) =>
-          notifier.value = ImageLoadProgress.ofBytes(received, total),
-    );
-    _progressNotifier = notifier;
-  }
-
+  /// Called by `PixivImageSurface` once the current load resolves (first frame
+  /// or terminal error). Cancels any armed slow-handshake timer, clears the
+  /// inline handshake spinner state, and resets an external progress notifier
+  /// back to idle — deferring via post-frame callback when invoked mid-build.
   void _onSurfaceLoadSettled() {
     _progressSettled = true;
+    _cancelHandshake();
+    final hadSlow = _slowHandshake;
+    _slowHandshake = false;
     final notifier = _progressNotifier ?? widget.progress;
     _unwatchProgress?.call();
     _unwatchProgress = null;
-    if (notifier == null || !notifier.value.loading) return;
-    if (WidgetsBinding.instance.schedulerPhase ==
-        SchedulerPhase.persistentCallbacks) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_progressSettled) return;
-        notifier.value = const ImageLoadProgress.idle();
-      });
-    } else {
-      notifier.value = const ImageLoadProgress.idle();
+    final resetNotifier = notifier != null && notifier.value.loading;
+    if (!resetNotifier && !hadSlow) return;
+    void apply() {
+      if (!mounted || !_progressSettled) return;
+      if (resetNotifier) notifier.value = const ImageLoadProgress.idle();
+      if (hadSlow) setState(() {});
     }
+
+    WidgetsBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks
+        ? WidgetsBinding.instance.addPostFrameCallback((_) => apply())
+        : apply();
   }
 
   void _detachProgress() {
+    _cancelHandshake();
     _unwatchProgress?.call();
-    _unwatchProgress = null;
-    _progressNotifier = null;
+    _unwatchProgress = _progressNotifier = null;
   }
 
   /// Schedules automatic retry up to [_retryBackoff].length times; false if
@@ -985,8 +938,13 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     return true;
   }
 
-  /// A permanent or exhausted failure offers a manual retry when the box is
-  /// large enough for a button.
+  /// Permanent or exhausted failure: offers manual tap-to-retry with button
+  /// semantics (`l10n.imageRetry`) across all slot sizes.
+  ///
+  /// Slots `>= 48dp` show `ParfaitButton.iconCircle`; compact slots (`< 48dp`,
+  /// such as avatars and chips) scale the broken-image icon cleanly inside the
+  /// slot without overflowing while keeping the whole box tappable and
+  /// screen-reader-labelled as a retry button.
   Widget _errorView(
     _HistoryEntry entry,
     ImageWorker worker, {
@@ -994,21 +952,37 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < _retryButtonMinSize ||
-            constraints.maxHeight < _retryButtonMinSize) {
-          return const Icon(AppIcons.illustBroken);
-        }
         final tip = context.maybeL10n?.imageRetry ?? 'Retry';
+        void retry() => _reload(
+          entry,
+          worker,
+          automatic: false,
+          blurPerWidth: blurPerWidth,
+        );
+        final minDim = math.min(constraints.maxWidth, constraints.maxHeight);
+        if (minDim < _retryButtonMinSize) {
+          return Semantics(
+            button: true,
+            label: tip,
+            onTap: retry,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: retry,
+              child: Center(
+                child: Icon(
+                  AppIcons.illustBroken,
+                  size: (minDim * 0.6).clamp(12.0, 20.0),
+                ),
+              ),
+            ),
+          );
+        }
         return Center(
           child: ParfaitButton.iconCircle(
             icon: UiIcons.refresh,
             tooltip: tip,
-            onPressed: () => _reload(
-              entry,
-              worker,
-              automatic: false,
-              blurPerWidth: blurPerWidth,
-            ),
+            onPressed: retry,
           ),
         );
       },
@@ -1061,32 +1035,22 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     }
     final worker = ref.watch(imageWorkerProvider);
     _HistoryEntry entryAt(int? width) => (imageUrl, width);
-    final int? targetDecodeWidth;
-    final double? blurPerWidth;
-    if (widget._explicitMemCacheWidth case final explicit?) {
-      targetDecodeWidth = explicit;
-      blurPerWidth = widget.blur != null
-          ? widget._blurPerWidthAt(explicit, PixivImage._dprOf(context))
-          : null;
-    } else if (widget._logicalDecodeWidth case final layoutWidth?) {
-      final dpr = PixivImage._dprOf(context);
-      targetDecodeWidth = PixivImage.decodeWidthFor(
-        layoutWidth,
-        devicePixelRatio: dpr,
-      );
-      blurPerWidth = widget._blurPerWidthAt(targetDecodeWidth, dpr);
-    } else if (widget._useScreenDecodeWidth) {
-      targetDecodeWidth = PixivImage.screenDecodeWidthOf(context);
-      blurPerWidth = widget.blur != null
-          ? widget._blurPerWidthAt(
-              targetDecodeWidth,
-              PixivImage._dprOf(context),
-            )
-          : null;
-    } else {
-      targetDecodeWidth = null;
-      blurPerWidth = null;
-    }
+    final dpr = widget._logicalDecodeWidth != null || widget.blur != null
+        ? PixivImage._dprOf(context)
+        : null;
+    final targetDecodeWidth =
+        widget._explicitMemCacheWidth ??
+        (widget._logicalDecodeWidth != null
+            ? PixivImage.decodeWidthFor(
+                widget._logicalDecodeWidth,
+                devicePixelRatio: dpr,
+              )
+            : widget._useScreenDecodeWidth
+            ? PixivImage.screenDecodeWidthOf(context)
+            : null);
+    final blurPerWidth = dpr == null
+        ? null
+        : widget._blurPerWidthAt(targetDecodeWidth, dpr);
     // Reuse a live uncapped or wider decode (`IMG-03`) to avoid flashing when a
     // detail page re-lands after the viewer decoded a wider/original frame.
     var current = entryAt(targetDecodeWidth);
@@ -1108,7 +1072,6 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     }
     final (_, effectiveWidth) = current;
     _hold(worker.demand, imageUrl);
-    _trackProgress(current, worker, blurPerWidth: blurPerWidth);
     // Every stand-in below is a sharp frame of the work: a blurred image
     // takes none, or it would show what the user hid while it resolves.
     final previousTransition = blurPerWidth == null
@@ -1118,10 +1081,10 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
             worker,
           )
         : null;
-    // Progressive underlay (3a): when no transition history exists — e.g.
-    // swiping to a viewer page that never had a Hero — a lower tier of the
-    // same page already decoded in the cache paints under the resolving
-    // higher tier. Zero traffic: it paints a decode that already happened.
+    // Progressive underlay: when no transition history exists — e.g. swiping
+    // to a viewer page that never had a Hero — a lower tier already resident
+    // in Flutter's imageCache paints beneath the resolving higher tier at zero
+    // network cost without starting a duplicate decode.
     final underlayUrl =
         previousTransition == null &&
             blurPerWidth == null &&
@@ -1130,9 +1093,9 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
             !currentLive
         ? IllustTierCache.bestBelow(widget.tierKey!, effectiveTier)
         : null;
-    // The tier record does not say which width decoded it; paint the
-    // decode that is actually resident in imageCache — anything else would
-    // start a duplicate decode.
+    // The tier record does not say which width decoded it; paint the decode
+    // that is actually resident in imageCache — anything else would start a
+    // duplicate decode.
     final underlayEntry = switch (underlayUrl == null
         ? null
         : PixivImage._lastDecodeOfUrl[underlayUrl]) {
@@ -1141,8 +1104,9 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     };
     // A completed current frame resolves synchronously and never reaches the
     // placeholder at all — so whenever a decoded-once previous entry exists,
-    // it is always the better stand-in while the next tier resolves. Only
-    // the absence of history falls back to the flat colour box.
+    // it is always the better stand-in while the next tier resolves. Only the
+    // absence of history falls back to the flat colour box or slow-handshake
+    // indicator.
     final transitionPlaceholder =
         previousTransition == null && underlayEntry == null
         ? widget.placeholderWidget
@@ -1157,6 +1121,12 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
             filterBlendMode: widget.filterBlendMode,
             filterQuality: widget.filterQuality,
           );
+    _trackProgress(
+      current,
+      worker,
+      blurPerWidth: blurPerWidth,
+      showHandshake: !currentLive && transitionPlaceholder == null,
+    );
     // A tier/width hand-off swaps onto an already-decoded frame. Fading the
     // new frame in leaves a half-transparent composite over the dissolving
     // old frame and the page background — the "contrast dip" flash.
@@ -1168,17 +1138,16 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     // A slot hand-off is the same story one level down: this element was
     // already committed to a different URL (a recycled feed slot now
     // showing a different work, or a quality swap on the same slot).
-    // `PixivImageSurface` retains whatever old frame exists via gapless playback, so
-    // the replacement must be instant — fading work B in over retained
-    // work A reads as a cross-work dissolve on every refreshed slot. Glide
-    // behaves identically: a URL change on a live target never plays the
-    // load transition.
-    final slotHandoff = _lastShownUrl != null && _lastShownUrl != imageUrl;
+    // `PixivImageSurface` retains whatever old frame exists via gapless
+    // playback, so the replacement must be instant — fading work B in over
+    // retained work A reads as a cross-work dissolve on every refreshed slot.
+    //
     // Frozen tickers (a route transition owns the budget) must not arm a
     // fade: the outgoing snapshot would bake a half-transparent frame and
     // the fade resuming after landing reads as the image reloading. Read
     // without a dependency; [didChangeTickerMode] rebuilds the cold loads
     // the flip affects.
+    final slotHandoff = _lastShownUrl != null && _lastShownUrl != imageUrl;
     _coldLoad =
         widget.fade &&
             previousTransition == null &&
@@ -1191,25 +1160,43 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     final placeholderColor =
         widget.placeholderColor ??
         ParfaitTheme.colorsOf(context).surfaces.inset;
-    // `PixivImageSurface` stacks the transient placeholder over the image. Glide keeps the
-    // placeholder under an image fading in; over an opaque image, the image
-    // painted at once beneath a placeholder dissolving off it is the same
-    // composite. Fading both layers at once let the page show through the
-    // middle of the fade — the grey dip, held for a second.
+    // `PixivImageSurface` stacks the transient placeholder over the image so
+    // dissolving it never lets the page background dip through mid-fade.
     final fadeOutDuration = crossfade
         ? MotionTokens.resolve(context, MotionTokens.imageFade)
         : Duration.zero;
-    Widget placeholder(BuildContext _) =>
-        transitionPlaceholder ?? ColoredBox(color: placeholderColor);
     // An image waiting for its retry still reads as loading: a stall the
     // retry fixes never flashes the broken icon.
     Widget failed(BuildContext context, Object error) =>
         _retrying(error, current, worker, blurPerWidth: blurPerWidth)
-        ? placeholder(context)
+        ? (transitionPlaceholder ?? ColoredBox(color: placeholderColor))
         : ColoredBox(
             color: placeholderColor,
             child: _errorView(current, worker, blurPerWidth: blurPerWidth),
           );
+    // Avoid double-rendering spinners when a preview stand-in is already on
+    // screen or when an external `ImageLoadProgressOverlay` owns progress.
+    final WidgetBuilder? customPlaceholder = transitionPlaceholder != null
+        ? (_) => transitionPlaceholder
+        : _slowHandshake && widget.progress == null
+        ? (_) => ColoredBox(
+            color: placeholderColor,
+            child: LayoutBuilder(
+              builder: (context, c) =>
+                  math.min(c.maxWidth, c.maxHeight) < _retryButtonMinSize
+                  ? const SizedBox.shrink()
+                  : Center(
+                      child: ParfaitSpinner(
+                        size: 16,
+                        strokeWidth: 2,
+                        color: ParfaitTheme.colorsOf(
+                          context,
+                        ).textSecondary.withValues(alpha: 0.55),
+                      ),
+                    ),
+            ),
+          )
+        : null;
     return PixivImageSurface(
       key: ValueKey((_load, blurPerWidth != null)),
       image: PixivImage._imageProvider(
@@ -1219,9 +1206,7 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
         blurPerWidth: blurPerWidth,
       ),
       placeholderColor: placeholderColor,
-      customPlaceholderBuilder: transitionPlaceholder == null
-          ? null
-          : (_) => transitionPlaceholder,
+      customPlaceholderBuilder: customPlaceholder,
       errorBuilder: failed,
       width: widget.width,
       height: widget.height,
