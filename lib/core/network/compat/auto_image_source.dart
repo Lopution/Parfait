@@ -195,6 +195,10 @@ class AutoImageSource {
             cancelSignal: probeCancel,
           )
           .timeout(timeout);
+      // Headers arrived: hand deadline enforcement to `done.future.timeout`
+      // below so a body cut off at the deadline ranks on delivered bytes
+      // while external `cancelSignal` can still abort mid-body.
+      timeoutTimer.cancel();
       try {
         void cancelUnconsumedBody() => unawaited(
           response.stream
