@@ -29,7 +29,7 @@ Future<void> revealFormError(
       alignment: alignment,
       duration: MotionTokens.resolve(context, MotionTokens.spatial),
       curve: MotionTokens.spatialCurve,
-    );
+    ).catchError((Object _) {});
   }
   if (!context.mounted) return;
   if (focusNode != null &&
@@ -44,7 +44,7 @@ Future<void> revealFormError(
       view,
       msg,
       Directionality.maybeOf(context) ?? TextDirection.ltr,
-    );
+    ).catchError((Object _) {});
   }
 }
 
@@ -218,27 +218,23 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller?.removeListener(_onControllerChanged);
       widget.controller?.addListener(_onControllerChanged);
-      if (widget.controller case final ctrl?) {
+      if (widget.controller != null) {
         _ownController?.dispose();
         _ownController = null;
-        final next = ctrl.text;
-        if (_fieldKey.currentState?.value != next) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && widget.controller?.text == next) {
-              _onControllerChanged();
-            }
-          });
-        }
+      }
+      final next = widget.controller?.text ?? widget.initialValue ?? '';
+      if (_fieldKey.currentState?.value != next) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _onControllerChanged();
+        });
       }
     }
   }
 
   void _onControllerChanged() {
     final field = _fieldKey.currentState;
-    final text = widget.controller?.text;
-    if (field != null && text != null && field.value != text) {
-      field.didChange(text);
-    }
+    final text = _effectiveController?.text ?? widget.initialValue ?? '';
+    if (field != null && field.value != text) field.didChange(text);
   }
 
   void _onFocusChanged() {

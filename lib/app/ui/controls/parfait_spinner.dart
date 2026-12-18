@@ -41,31 +41,28 @@ class ParfaitSpinner extends StatelessWidget {
     final accent = color ?? colors.accentGraphic;
     final track = trackColor ?? colors.divider;
 
+    _ArcRingPainter arc(double start, double sweep) => _ArcRingPainter(
+      startAngle: start,
+      sweepAngle: sweep,
+      strokeWidth: strokeWidth,
+      color: accent,
+      trackColor: track,
+    );
+
     final Widget child;
     if (value case final determinate?) {
       child = CustomPaint(
-        painter: _ArcRingPainter(
-          startAngle: -math.pi / 2,
-          sweepAngle: determinate.clamp(0.0, 1.0) * math.pi * 2,
-          strokeWidth: strokeWidth,
-          color: accent,
-          trackColor: track,
-        ),
+        painter: arc(-math.pi / 2, determinate.clamp(0.0, 1.0) * math.pi * 2),
       );
     } else if (size < 18.0) {
       child = _RepeatingLoader(
-        painterBuilder: (progress) => _ArcRingPainter(
-          startAngle: -math.pi / 2 + progress * math.pi * 2,
-          sweepAngle: math.pi * 1.15,
-          strokeWidth: strokeWidth,
-          color: accent,
-          trackColor: track,
-        ),
+        painterBuilder: (p) =>
+            arc(-math.pi / 2 + p * math.pi * 2, math.pi * 1.15),
       );
     } else {
       child = _RepeatingLoader(
-        painterBuilder: (progress) =>
-            _MorphingShapePainter(progress: progress, color: accent),
+        painterBuilder: (p) =>
+            _MorphingShapePainter(progress: p, color: accent),
       );
     }
 

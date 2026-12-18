@@ -927,7 +927,7 @@ void main() {
         await tester.ensureVisible(find.text('光谱'));
         await tester.tap(find.text('光谱'));
         await tester.pumpAndSettle();
-        expect(find.bySemanticsLabel('光谱'), findsWidgets);
+        expect(find.bySemanticsLabel('光谱'), findsNWidgets(2));
         expect(find.bySemanticsLabel('明度'), findsOneWidget);
 
         await tester.ensureVisible(find.text('滑块'));

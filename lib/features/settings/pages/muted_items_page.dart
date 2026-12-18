@@ -95,7 +95,7 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage>
     await runBusy(() async {
       try {
         await ref.read(muteStoreProvider.notifier).muteTag(tag);
-        if (mounted) _controller.clear();
+        if (mounted && _controller.text.trim() == tag) _controller.clear();
       } on Object catch (error) {
         if (mounted) {
           showErrorSnackBar(context, action: l10n.muteFailed, error: error);

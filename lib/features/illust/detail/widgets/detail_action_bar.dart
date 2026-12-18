@@ -282,6 +282,7 @@ class _DetailDownloadButtonState extends ConsumerState<DetailDownloadButton> {
             // Nothing measured yet (queued, unknown length): spin.
             value: progress == null || progress == 0 ? null : progress,
             strokeWidth: 2.5,
+            excludeFromSemantics: true,
           ),
           IllustPageSaveState.exist => Icon(
             AppIcons.downloadDone,

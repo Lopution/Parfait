@@ -532,7 +532,6 @@ void main() {
         await tester.ensureVisible(avatar);
         await tester.pumpAndSettle();
         await tester.tap(avatar);
-        await tester.pump();
         await tester.tap(avatar, warnIfMissed: false);
         await tester.pump();
         expect(platform.picks, 1);
@@ -562,6 +561,10 @@ void main() {
           tester.widget<ParfaitTextField>(webpageField).focusNode!.hasFocus,
           isTrue,
         );
+        final listRect = tester.getRect(find.byType(ListView));
+        final webpageRect = tester.getRect(webpageField);
+        expect(webpageRect.top, greaterThanOrEqualTo(listRect.top));
+        expect(webpageRect.bottom, lessThanOrEqualTo(listRect.bottom));
       },
     );
   });

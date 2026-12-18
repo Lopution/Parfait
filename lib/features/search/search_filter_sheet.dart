@@ -501,14 +501,15 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
     _Bound id,
     int? min,
     int? max,
-    SearchFilters Function(int? min, int? max) update, {
+    SearchFilters Function(SearchFilters f, int? v) setMin,
+    SearchFilters Function(SearchFilters f, int? v) setMax, {
     String? label,
   }) => _BoundRow(
     label: label,
     bound: _bounds[id]!,
     errorText: _boundError(min, max),
-    onMinChanged: (v) => _update(update(_boundOf(v), max)),
-    onMaxChanged: (v) => _update(update(min, _boundOf(v))),
+    onMinChanged: (v) => _update(setMin(_filters, _boundOf(v))),
+    onMaxChanged: (v) => _update(setMax(_filters, _boundOf(v))),
   );
 
   /// Bounds on counts and sizes.
@@ -537,7 +538,8 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
       _Bound.bookmark,
       _filters.bookmarkMin,
       _filters.bookmarkMax,
-      (a, b) => _filters.copyShared(bookmarkMin: a, bookmarkMax: b),
+      (f, v) => f.copyShared(bookmarkMin: v),
+      (f, v) => f.copyShared(bookmarkMax: v),
     ),
     if (_illust case final illust?) ...[
       const SizedBox(height: ParfaitSpacing.md),
@@ -546,7 +548,8 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
         _Bound.width,
         illust.widthMin,
         illust.widthMax,
-        (a, b) => illust.copyWith(widthMin: a, widthMax: b),
+        (f, v) => (f as IllustSearchFilters).copyWith(widthMin: v),
+        (f, v) => (f as IllustSearchFilters).copyWith(widthMax: v),
         label: context.l10n.searchWidth,
       ),
       const SizedBox(height: ParfaitSpacing.sm),
@@ -554,7 +557,8 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
         _Bound.height,
         illust.heightMin,
         illust.heightMax,
-        (a, b) => illust.copyWith(heightMin: a, heightMax: b),
+        (f, v) => (f as IllustSearchFilters).copyWith(heightMin: v),
+        (f, v) => (f as IllustSearchFilters).copyWith(heightMax: v),
         label: context.l10n.searchHeight,
       ),
     ],
@@ -565,7 +569,8 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
         _Bound.textLength,
         novel.textLengthMin,
         novel.textLengthMax,
-        (a, b) => novel.copyWith(textLengthMin: a, textLengthMax: b),
+        (f, v) => (f as NovelSearchFilters).copyWith(textLengthMin: v),
+        (f, v) => (f as NovelSearchFilters).copyWith(textLengthMax: v),
         label: context.l10n.searchChars,
       ),
     ],
