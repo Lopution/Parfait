@@ -15,12 +15,13 @@ const _page = Size(400, 800);
 Future<GlobalKey<NavigatorState>> _pumpPage(
   WidgetTester tester, {
   required Future<void> Function(BuildContext context) open,
+  Size size = _page,
 }) async {
-  setViewSize(tester, _page);
+  setViewSize(tester, size);
   final navigatorKey = GlobalKey<NavigatorState>();
   await tester.pumpWidget(
     MediaQuery(
-      data: const MediaQueryData(size: _page),
+      data: MediaQueryData(size: size),
       child: MaterialApp(
         navigatorKey: navigatorKey,
         home: const Scaffold(body: Text('root')),
@@ -397,6 +398,105 @@ void main() {
       );
       await tester.pump();
       expect(find.byType(ParfaitProgressBar), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'showAppAdaptiveDialog consumes bottom viewInsets on wide viewports and exposes dismiss barrier on Windows',
+    (tester) async {
+      const wide = Size(900, 700);
+      setViewSize(tester, wide);
+      final handle = tester.ensureSemantics();
+      double? childBottomInset;
+      try {
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: wide,
+              viewInsets: EdgeInsets.only(bottom: 240),
+            ),
+            child: localizedApp(
+              theme: ThemeData(platform: TargetPlatform.windows),
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showAppAdaptiveDialog<void>(
+                    context: context,
+                    builder: (dialogCtx) {
+                      childBottomInset = MediaQuery.viewInsetsOf(
+                        dialogCtx,
+                      ).bottom;
+                      return const SizedBox(
+                        height: 120,
+                        child: Text('adaptive-body'),
+                      );
+                    },
+                  ),
+                  child: const Text('open-adaptive'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tapText('open-adaptive');
+        expect(find.text('adaptive-body'), findsOneWidget);
+        expect(childBottomInset, 0.0);
+
+        final scrim = tester.semantics.find(
+          find.byWidgetPredicate((w) => w is BlockSemantics).last,
+        );
+        expect(scrim, isSemantics(hasDismissAction: true, hasTapAction: true));
+      } finally {
+        handle.dispose();
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'bottom sheets, side sheets, and panels scope route semantics without double-wrapping dialogs',
+    (tester) async {
+      Finder routeScopesOf(String label) => find.ancestor(
+        of: find.text(label),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.scopesRoute == true &&
+              w.explicitChildNodes == true,
+        ),
+      );
+
+      await _pumpPage(tester, open: _openSheet);
+      expect(routeScopesOf('overlay'), findsOneWidget);
+
+      await _pumpPage(
+        tester,
+        size: const Size(1200, 800),
+        open: (context) => showAppAdaptiveSideSheet<void>(
+          context: context,
+          barrierLabel: 'Close',
+          builder: (_) => const Center(child: Text('side-sheet-body')),
+        ),
+      );
+      expect(routeScopesOf('side-sheet-body'), findsOneWidget);
+
+      await _pumpPage(
+        tester,
+        open: (context) => showAppPanel<void>(
+          context: context,
+          barrierLabel: 'Close',
+          builder: (_) => const Center(child: Text('panel-body')),
+        ),
+      );
+      expect(routeScopesOf('panel-body'), findsOneWidget);
+
+      await _pumpPage(
+        tester,
+        open: (context) => showAppDialog<void>(
+          context: context,
+          builder: (_) => const Center(child: Text('dialog-body')),
+        ),
+      );
+      expect(routeScopesOf('dialog-body'), findsOneWidget);
     },
   );
 }

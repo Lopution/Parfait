@@ -480,48 +480,62 @@ class _SpectrumPad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final hsv = HSVColor.fromColor(color);
+    final valPct = '${(hsv.value * 100).round()}%';
     return Column(
       mainAxisSize: MainAxisSize.min,
+      spacing: ParfaitSpacing.sm,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            const height = 132.0;
-            void updateAt(Offset local) {
-              final hue = ((local.dx / width).clamp(0.0, 1.0)) * 360.0;
-              final sat = 1.0 - (local.dy / height).clamp(0.0, 1.0);
-              onChanged(
-                HSVColor.fromAHSV(1.0, hue % 360, sat, hsv.value).toColor(),
+        Semantics(
+          container: true,
+          label: l10n.themeCustomColorSpectrum,
+          value:
+              '${l10n.themeCustomColorHue} ${hsv.hue.round()}°, '
+              '${l10n.themeCustomColorSaturation} ${(hsv.saturation * 100).round()}%, '
+              '${l10n.themeCustomColorBrightness} $valPct',
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              const height = 132.0;
+              void updateAt(Offset local) => onChanged(
+                HSVColor.fromAHSV(
+                  1.0,
+                  ((local.dx / width).clamp(0.0, 1.0) * 360.0) % 360,
+                  1.0 - (local.dy / height).clamp(0.0, 1.0),
+                  hsv.value,
+                ).toColor(),
               );
-            }
-
-            return GestureDetector(
-              onPanDown: (d) => updateAt(d.localPosition),
-              onPanUpdate: (d) => updateAt(d.localPosition),
-              child: ClipRSuperellipse(
-                borderRadius: ParfaitShape.control,
-                child: SizedBox(
-                  width: width,
-                  height: height,
-                  child: CustomPaint(
-                    painter: _SpectrumPainter(
-                      hue: hsv.hue,
-                      saturation: hsv.saturation,
-                      value: hsv.value,
+              return GestureDetector(
+                onPanDown: (d) => updateAt(d.localPosition),
+                onPanUpdate: (d) => updateAt(d.localPosition),
+                child: ClipRSuperellipse(
+                  borderRadius: ParfaitShape.control,
+                  child: SizedBox(
+                    width: width,
+                    height: height,
+                    child: CustomPaint(
+                      painter: _SpectrumPainter(
+                        hue: hsv.hue,
+                        saturation: hsv.saturation,
+                        value: hsv.value,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
-        const SizedBox(height: ParfaitSpacing.sm),
-        ParfaitSlider(
-          value: hsv.value.clamp(0.0, 1.0),
-          min: 0.0,
-          max: 1.0,
-          onChanged: (v) => onChanged(hsv.withValue(v).toColor()),
+        Semantics(
+          label: l10n.themeCustomColorBrightness,
+          child: ParfaitSlider(
+            value: hsv.value.clamp(0.0, 1.0),
+            min: 0.0,
+            max: 1.0,
+            label: valPct,
+            onChanged: (v) => onChanged(hsv.withValue(v).toColor()),
+          ),
         ),
       ],
     );
@@ -594,46 +608,60 @@ class _HsvSliders extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final hsv = HSVColor.fromColor(color);
-    final style = ParfaitTheme.of(context).typography.labelMedium;
-    Widget row(
-      String tag,
-      double value,
-      double max,
-      ValueChanged<double> onSlide,
-    ) => Row(
-      children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 28),
-          child: Text(tag, style: style),
-        ),
-        Expanded(
-          child: ParfaitSlider(
-            value: value.clamp(0.0, max),
-            min: 0.0,
-            max: max,
-            onChanged: onSlide,
-          ),
-        ),
-      ],
-    );
-
+    final theme = ParfaitTheme.of(context);
+    final labelStyle = theme.typography.labelMedium;
+    final valueStyle = labelStyle
+        .copyWith(color: theme.colors.textSecondary)
+        .tabular;
+    final rows = [
+      (
+        l10n.themeCustomColorHue,
+        '${hsv.hue.round()}°',
+        hsv.hue,
+        360.0,
+        (double v) => onChanged(hsv.withHue(v % 360).toColor()),
+      ),
+      (
+        l10n.themeCustomColorSaturation,
+        '${(hsv.saturation * 100).round()}%',
+        hsv.saturation,
+        1.0,
+        (double v) => onChanged(hsv.withSaturation(v).toColor()),
+      ),
+      (
+        l10n.themeCustomColorBrightness,
+        '${(hsv.value * 100).round()}%',
+        hsv.value,
+        1.0,
+        (double v) => onChanged(hsv.withValue(v).toColor()),
+      ),
+    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
+      spacing: ParfaitSpacing.xs,
       children: [
-        row(
-          'H',
-          hsv.hue,
-          360,
-          (v) => onChanged(hsv.withHue(v % 360).toColor()),
-        ),
-        row(
-          'S',
-          hsv.saturation,
-          1,
-          (v) => onChanged(hsv.withSaturation(v).toColor()),
-        ),
-        row('V', hsv.value, 1, (v) => onChanged(hsv.withValue(v).toColor())),
+        for (final (label, formatted, value, max, onSlide) in rows) ...[
+          ExcludeSemantics(
+            child: Row(
+              children: [
+                Expanded(child: Text(label, style: labelStyle)),
+                Text(formatted, style: valueStyle),
+              ],
+            ),
+          ),
+          Semantics(
+            label: label,
+            child: ParfaitSlider(
+              value: value.clamp(0.0, max),
+              min: 0.0,
+              max: max,
+              label: formatted,
+              onChanged: onSlide,
+            ),
+          ),
+        ],
       ],
     );
   }

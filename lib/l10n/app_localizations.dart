@@ -7432,6 +7432,72 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'加载推荐画像失败'**
   String get recommendationProfileLoadFailed;
+
+  /// No description provided for @networkOfflineBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前离线'**
+  String get networkOfflineBanner;
+
+  /// No description provided for @networkOfflineWithPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前离线 · {count} 项待同步'**
+  String networkOfflineWithPending(int count);
+
+  /// No description provided for @feedSlowLoadingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载较慢，可检查网络设置'**
+  String get feedSlowLoadingHint;
+
+  /// No description provided for @startupTakingLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动较慢，正在准备本地数据…'**
+  String get startupTakingLong;
+
+  /// No description provided for @secretShow.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示'**
+  String get secretShow;
+
+  /// No description provided for @secretHide.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏'**
+  String get secretHide;
+
+  /// No description provided for @mutedTagEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入要屏蔽的标签'**
+  String get mutedTagEmpty;
+
+  /// No description provided for @mutedTagAlreadyExists.
+  ///
+  /// In zh, this message translates to:
+  /// **'该标签已在屏蔽列表中'**
+  String get mutedTagAlreadyExists;
+
+  /// No description provided for @themeCustomColorHue.
+  ///
+  /// In zh, this message translates to:
+  /// **'色相'**
+  String get themeCustomColorHue;
+
+  /// No description provided for @themeCustomColorSaturation.
+  ///
+  /// In zh, this message translates to:
+  /// **'饱和度'**
+  String get themeCustomColorSaturation;
+
+  /// No description provided for @themeCustomColorBrightness.
+  ///
+  /// In zh, this message translates to:
+  /// **'明度'**
+  String get themeCustomColorBrightness;
 }
 
 class _AppLocalizationsDelegate

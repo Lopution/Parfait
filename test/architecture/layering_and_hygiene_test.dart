@@ -75,14 +75,13 @@ int _lineCount(String src) {
 /// plus 20-line slack. New files must stay `<= 800` lines; entries must be
 /// removed as files are modularized below 800 lines.
 const _grandfatheredFileLineCaps = <String, int>{
-  'lib/app/motion/app_overlays.dart': 833,
+  'lib/app/motion/app_overlays.dart': 825,
   'lib/app/motion/hero_transition.dart': 1184,
   'lib/app/navigation/func_page.dart': 1443,
   'lib/app/pixiv_image.dart': 1281,
   'lib/app/widgets/bookmark_switch_button.dart': 888,
   'lib/app/widgets/comment_composer.dart': 871,
   'lib/app/widgets/feed/illust_card.dart': 858,
-  'lib/app/widgets/home_branch_stack.dart': 877,
   'lib/app/widgets/ranking_category_sheet.dart': 906,
   'lib/core/paging/paged_feed_controller.dart': 911,
   'lib/core/search/search_models.dart': 921,
@@ -95,7 +94,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/features/novel/novel_reader_stage.dart': 1127,
   'lib/features/profile/profile_header_delegate.dart': 1117,
   'lib/features/profile/user_page.dart': 1082,
-  'lib/features/search/search_filter_sheet.dart': 902,
+  'lib/features/search/search_filter_sheet.dart': 884,
   'lib/features/settings/settings_page.dart': 930,
 };
 
@@ -124,13 +123,11 @@ const _platformProbeAllowedDirs = <String>[
 
 /// Shrinking allow-list of files outside platform-adapter directories that
 /// legitimately read `Platform.is*` or `defaultTargetPlatform`.
-const _platformProbeAllowList = <String>{
-  'lib/app/motion/app_overlays.dart',
-  'lib/app/scroll_behavior.dart',
-  'lib/app/widgets/display_actions.dart',
-  'lib/features/settings/pages/motion_settings_page.dart',
-  'lib/features/settings/settings_catalog.dart',
-};
+const _platformProbeAllowList = <String>{'lib/app/scroll_behavior.dart'};
+
+final _featureTargetPlatformBranch = RegExp(
+  r'\bTargetPlatform\.(?:android|iOS|macOS|windows|linux|fuchsia)\b',
+);
 
 // ── Test hygiene rules ──────────────────────────────────────────────────────
 
@@ -691,6 +688,21 @@ void main() {
       reason:
           'Remove cleaned files from _platformProbeAllowList so the ratchet '
           'tightens:\n${stale.join('\n')}',
+    );
+
+    final featureTargetPlatformHits = <String>[
+      for (final MapEntry(key: path, value: src) in libNoComments.entries)
+        if (path.startsWith('lib/features/') &&
+            !_isGeneratedLibFile(path) &&
+            _featureTargetPlatformBranch.hasMatch(src))
+          path,
+    ]..sort();
+    expect(
+      featureTargetPlatformHits,
+      isEmpty,
+      reason:
+          'Use PlatformCaps instead of raw TargetPlatform.<os> branches in '
+          'lib/features/:\n${featureTargetPlatformHits.join('\n')}',
     );
   });
 

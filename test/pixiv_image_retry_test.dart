@@ -198,6 +198,26 @@ void main() {
         expect(network.requests, 2);
       });
 
+      testWidgets('a compact <48dp slot stays tappable with retry semantics', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final network = pipeline()..script = (_) => _Outcome.notFound;
+          await _pump(tester, network, size: 32);
+          await pumpIoUntil(
+            tester,
+            () => find.byIcon(AppIcons.illustBroken).evaluate().isNotEmpty,
+          );
+          expect(find.bySemanticsLabel('重新加载图片'), findsOneWidget);
+          await tester.tap(find.byIcon(AppIcons.illustBroken));
+          await _awaitRequests(tester, network, 2);
+          expect(network.requests, 2);
+        } finally {
+          semantics.dispose();
+        }
+      });
+
       testWidgets('a pending retry dies with the widget', (tester) async {
         final network = pipeline()..script = (_) => _Outcome.transient;
         await _pump(tester, network);

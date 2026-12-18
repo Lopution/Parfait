@@ -20,6 +20,7 @@ import '../../../core/mute/mute_models.dart';
 import '../../../core/mute/mute_store.dart';
 import '../../../l10n/context.dart';
 import '../settings_catalog.dart';
+import '../settings_helpers.dart';
 import '../settings_page_scaffold.dart';
 
 /// Muted items management: tags, users and works are all persisted locally per
@@ -33,19 +34,17 @@ class MutedItemsPage extends ConsumerStatefulWidget {
   ConsumerState<MutedItemsPage> createState() => _MutedItemsPageState();
 }
 
-class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
-  late final TextEditingController _controller;
+class _MutedItemsPageState extends ConsumerState<MutedItemsPage>
+    with SettingsBusyMixin {
+  final _controller = TextEditingController();
+  final _focusNode = FocusNode();
   final _removals = RemovalController();
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController();
-  }
+  String? _tagError;
 
   @override
   void dispose() {
     _controller.dispose();
+    _focusNode.dispose();
     _removals.dispose();
     super.dispose();
   }
@@ -75,23 +74,34 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
     }
   }
 
+  void _setTagError(String message) {
+    setState(() => _tagError = message);
+    reportFieldError(context, _focusNode, message);
+  }
+
   Future<void> _addTag(String value) async {
+    if (isBusy) return;
     final tag = value.trim();
-    if (tag.isEmpty) return;
-    final store = ref.read(muteStoreProvider.notifier);
-    if (ref.read(muteStoreProvider).isTagMuted(tag)) return;
-    try {
-      await store.muteTag(tag);
-      if (mounted) _controller.clear();
-    } on Object catch (error) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          action: context.l10n.muteFailed,
-          error: error,
-        );
-      }
+    final l10n = context.l10n;
+    if (tag.isEmpty) {
+      _setTagError(l10n.mutedTagEmpty);
+      return;
     }
+    if (ref.read(muteStoreProvider).isTagMuted(tag)) {
+      _setTagError(l10n.mutedTagAlreadyExists);
+      return;
+    }
+    setState(() => _tagError = null);
+    await runBusy(() async {
+      try {
+        await ref.read(muteStoreProvider.notifier).muteTag(tag);
+        if (mounted && _controller.text.trim() == tag) _controller.clear();
+      } on Object catch (error) {
+        if (mounted) {
+          showErrorSnackBar(context, action: l10n.muteFailed, error: error);
+        }
+      }
+    });
   }
 
   /// Unmute affordance: a text button, since no icon says "unmute" (an
@@ -134,11 +144,17 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage> {
             SettingsGroupContent(
               child: ParfaitTextField(
                 controller: _controller,
+                focusNode: _focusNode,
                 labelText: l10n.muteTagInputHint,
+                errorText: _tagError,
+                onChanged: (_) {
+                  if (_tagError != null) setState(() => _tagError = null);
+                },
                 suffix: ParfaitButton.iconCircle(
                   tooltip: l10n.add,
                   icon: UiIcons.add,
-                  onPressed: () => _addTag(_controller.text),
+                  loading: isBusy,
+                  onPressed: () => unawaited(_addTag(_controller.text)),
                 ),
                 onSubmitted: _addTag,
               ),

@@ -4048,4 +4048,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recommendationProfileLoadFailed => 'Couldn\'t load taste profile';
+
+  @override
+  String get networkOfflineBanner => 'Offline';
+
+  @override
+  String networkOfflineWithPending(int count) {
+    return 'Offline · $count pending';
+  }
+
+  @override
+  String get feedSlowLoadingHint =>
+      'Taking longer than usual — check network settings';
+
+  @override
+  String get startupTakingLong => 'Starting up slowly…';
+
+  @override
+  String get secretShow => 'Show';
+
+  @override
+  String get secretHide => 'Hide';
+
+  @override
+  String get mutedTagEmpty => 'Enter a tag to mute';
+
+  @override
+  String get mutedTagAlreadyExists => 'Tag is already muted';
+
+  @override
+  String get themeCustomColorHue => 'Hue';
+
+  @override
+  String get themeCustomColorSaturation => 'Saturation';
+
+  @override
+  String get themeCustomColorBrightness => 'Brightness';
 }

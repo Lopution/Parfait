@@ -28,6 +28,7 @@ import '../../core/log.dart';
 import '../../core/navigation/route_observer.dart';
 import '../../core/novel/novel_entity.dart';
 import '../../core/novel/reader_settings.dart';
+import '../../core/platform/platform_caps.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/context.dart';
 import 'novel_bilingual.dart';
@@ -597,7 +598,9 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
       // Android/desktop still dismiss chrome first on back/Esc.
       canPop:
           !_chromeVisible ||
-          ParfaitTheme.of(context).platform == TargetPlatform.iOS ||
+          PlatformCaps.fromTargetPlatform(
+            windowSpec.targetPlatform,
+          ).usesEdgeBackSwipe ||
           pinsImmersiveChromeForAccessibility(context),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
@@ -903,6 +906,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                                 size: 20,
                                 strokeWidth: 2,
                                 color: foreground,
+                                excludeFromSemantics: true,
                               )
                             : null,
                       ),

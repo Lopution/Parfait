@@ -279,6 +279,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return FutureBuilder<UpdateCapability>(
       future: _capability,
       builder: (context, snapshot) {
@@ -286,34 +287,27 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
           return _updateStatusGroup(
             context,
             icon: AppIcons.update,
-            subtitle: context.l10n.aboutCheckingUpdate,
+            subtitle: l10n.aboutCheckingUpdate,
           );
         }
         final capability = snapshot.data;
-        if (snapshot.hasError || capability == null) {
+        final store =
+            capability != null &&
+            (capability.storeManaged ||
+                capability.flavor == UpdateFlavor.fdroid);
+        if (snapshot.hasError ||
+            capability == null ||
+            store ||
+            !capability.enabled) {
+          final androidStore =
+              store &&
+              settingsPlatformCaps(context).supportsAndroidUpdateChannel;
           return _updateStatusGroup(
             context,
-            icon: UiIcons.warning,
-            subtitle: context.l10n.aboutUpdateUnavailable,
-          );
-        }
-        if (capability.storeManaged ||
-            capability.flavor == UpdateFlavor.fdroid) {
-          final android =
-              ParfaitTheme.of(context).platform == TargetPlatform.android;
-          return _updateStatusGroup(
-            context,
-            icon: android ? AppIcons.store : UiIcons.warning,
-            subtitle: android
-                ? context.l10n.aboutUpdateStore
-                : context.l10n.aboutUpdateUnavailable,
-          );
-        }
-        if (!capability.enabled) {
-          return _updateStatusGroup(
-            context,
-            icon: UiIcons.warning,
-            subtitle: context.l10n.aboutUpdateUnavailable,
+            icon: androidStore ? AppIcons.store : UiIcons.warning,
+            subtitle: androidStore
+                ? l10n.aboutUpdateStore
+                : l10n.aboutUpdateUnavailable,
           );
         }
         return _githubUpdateControls(context);
@@ -329,27 +323,28 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
   }
 
   Widget _githubUpdateControls(BuildContext context) {
+    final l10n = context.l10n;
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final result = _checkResult;
     final release = result?.release;
     final status = result?.status;
     final statusText = switch (status) {
-      UpdateCheckStatus.available => context.l10n.labelValue(
-        context.l10n.aboutUpdateAvailable,
+      UpdateCheckStatus.available => l10n.labelValue(
+        l10n.aboutUpdateAvailable,
         '${release!.manifest.version}',
       ),
-      UpdateCheckStatus.disabled => context.l10n.aboutUpdateUnavailable,
-      UpdateCheckStatus.noUpdate => context.l10n.aboutUpdateNoUpdate,
-      UpdateCheckStatus.prerelease => context.l10n.aboutUpdatePrerelease,
+      UpdateCheckStatus.disabled => l10n.aboutUpdateUnavailable,
+      UpdateCheckStatus.noUpdate => l10n.aboutUpdateNoUpdate,
+      UpdateCheckStatus.prerelease => l10n.aboutUpdatePrerelease,
       // Failure states split by the action the user can take (R10): retry
       // after fixing the network, wait out GitHub rate limiting, report an
       // invalid manifest, or just acknowledge a busy/generic failure.
-      UpdateCheckStatus.offline => context.l10n.aboutUpdateOffline,
-      UpdateCheckStatus.rateLimited => context.l10n.aboutUpdateRateLimited,
-      UpdateCheckStatus.invalid => context.l10n.aboutUpdateInvalid,
-      UpdateCheckStatus.busy => context.l10n.aboutUpdateBusy,
-      UpdateCheckStatus.failed => context.l10n.aboutUpdateFailed,
+      UpdateCheckStatus.offline => l10n.aboutUpdateOffline,
+      UpdateCheckStatus.rateLimited => l10n.aboutUpdateRateLimited,
+      UpdateCheckStatus.invalid => l10n.aboutUpdateInvalid,
+      UpdateCheckStatus.busy => l10n.aboutUpdateBusy,
+      UpdateCheckStatus.failed => l10n.aboutUpdateFailed,
       null => null,
     };
     final Color? statusColor = switch (status) {
@@ -362,71 +357,64 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
       UpdateCheckStatus.failed => colors.danger,
       _ => null,
     };
-    final applyStatus = _applyResult?.status;
-    final applyText = switch (applyStatus) {
-      UpdateApplyStatus.installPermissionRequired =>
-        context.l10n.aboutUpdatePermission,
-      UpdateApplyStatus.installStarted => context.l10n.aboutUpdateStarted,
-      UpdateApplyStatus.canceled => context.l10n.aboutUpdateCanceled,
-      UpdateApplyStatus.failed => context.l10n.aboutUpdateFailed,
-      _ => null,
-    };
-    final (applyBg, applyFg, applyIcon) = switch (applyStatus) {
+    final applyBanner = switch (_applyResult?.status) {
       UpdateApplyStatus.installStarted => (
+        l10n.aboutUpdateStarted,
         colors.successSoft,
         colors.success,
         UiIcons.check,
       ),
       UpdateApplyStatus.installPermissionRequired => (
+        l10n.aboutUpdatePermission,
         colors.warningSoft,
         colors.warning,
         UiIcons.warning,
       ),
+      UpdateApplyStatus.canceled => (
+        l10n.aboutUpdateCanceled,
+        colors.surfaces.inset,
+        colors.textSecondary,
+        AppIcons.info,
+      ),
       UpdateApplyStatus.failed => (
+        l10n.aboutUpdateFailed,
         colors.dangerSoft,
         colors.danger,
         UiIcons.warning,
       ),
-      _ => (colors.surfaces.inset, colors.textSecondary, AppIcons.info),
+      _ => null,
     };
     final updateSource = ref.watch(updateSourceProvider);
     final subtitleText = _checking
-        ? context.l10n.aboutCheckingUpdate
+        ? l10n.aboutCheckingUpdate
         : _applying
-        ? context.l10n.aboutUpdateDownloading
+        ? l10n.aboutUpdateDownloading
         : statusText;
     final Widget trailingAction = _applying
         ? ParfaitButton.tonal(
             compact: true,
             onPressed: _cancelApply,
             icon: UiIcons.close,
-            child: Text(context.l10n.cancel),
+            child: Text(l10n.cancel),
           )
         : release != null
         ? ParfaitButton.iconCircle(
             icon: UiIcons.refresh,
-            tooltip: context.l10n.aboutCheckUpdate,
-            onPressed: _checking ? null : _check,
+            tooltip: l10n.aboutCheckUpdate,
+            loading: _checking,
+            onPressed: _check,
           )
         : ParfaitButton.tonal(
             compact: true,
-            onPressed: _checking ? null : _check,
-            icon: _checking ? null : UiIcons.refresh,
-            child: _checking
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const ParfaitSpinner(size: 14, strokeWidth: 2),
-                      const SizedBox(width: ParfaitSpacing.xs),
-                      Text(context.l10n.aboutCheckUpdate),
-                    ],
-                  )
-                : Text(context.l10n.aboutCheckUpdate),
+            loading: _checking,
+            onPressed: _check,
+            icon: UiIcons.refresh,
+            child: Text(l10n.aboutCheckUpdate),
           );
     final sizeText = release == null
         ? null
         : _formatAssetSize(release.manifest.asset.exactSize);
-    final showDownloadPanel = release != null && !_applying && !_checking;
+    final idle = !_applying && !_checking;
 
     return SettingsGroup(
       setting: Setting.aboutCheckUpdate,
@@ -436,12 +424,12 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
           children: [
             SettingsActionTile(
               icon: AppIcons.update,
-              title: Text(context.l10n.aboutCheckUpdate),
+              title: Text(l10n.aboutCheckUpdate),
               subtitle: subtitleText == null
                   ? null
                   : Text(
                       subtitleText,
-                      style: _checking || _applying || statusColor == null
+                      style: !idle || statusColor == null
                           ? null
                           : TextStyle(
                               color: statusColor,
@@ -452,14 +440,12 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                     ),
               trailing: trailingAction,
             ),
+            _paddedReveal(!idle ? const ParfaitProgressBar() : null),
             _paddedReveal(
-              _checking || _applying ? const ParfaitProgressBar() : null,
-            ),
-            _paddedReveal(
-              applyText == null
+              applyBanner == null
                   ? null
                   : ParfaitSurface(
-                      color: applyBg,
+                      color: applyBanner.$2,
                       borderRadius: ParfaitShape.control,
                       padding: const EdgeInsets.symmetric(
                         horizontal: ParfaitSpacing.md,
@@ -467,13 +453,13 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                       ),
                       child: Row(
                         children: [
-                          Icon(applyIcon, size: 16, color: applyFg),
+                          Icon(applyBanner.$4, size: 16, color: applyBanner.$3),
                           const SizedBox(width: ParfaitSpacing.sm),
                           Expanded(
                             child: Text(
-                              applyText,
+                              applyBanner.$1,
                               style: theme.typography.bodySmall.copyWith(
-                                color: applyFg,
+                                color: applyBanner.$3,
                               ),
                             ),
                           ),
@@ -482,7 +468,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                     ),
             ),
             _paddedReveal(
-              !showDownloadPanel
+              release == null || !idle
                   ? null
                   : ParfaitSurface(
                       color: colors.accentSoft,
@@ -503,23 +489,17 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                               Expanded(
                                 child: Text(
                                   'v${release.manifest.version}',
-                                  style: theme.typography.titleSmall.copyWith(
-                                    color: colors.accentText,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
+                                  style: theme.typography.titleSmall
+                                      .copyWith(color: colors.accentText)
+                                      .tabular,
                                 ),
                               ),
                               if (sizeText != null)
                                 Text(
                                   sizeText,
-                                  style: theme.typography.labelMedium.copyWith(
-                                    color: colors.textSecondary,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
+                                  style: theme.typography.labelMedium
+                                      .copyWith(color: colors.textSecondary)
+                                      .tabular,
                                 ),
                             ],
                           ),
@@ -528,7 +508,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                             expand: true,
                             onPressed: () => _confirmAndApply(context, release),
                             icon: AppIcons.download,
-                            child: Text(context.l10n.aboutUpdateDownload),
+                            child: Text(l10n.aboutUpdateDownload),
                           ),
                         ],
                       ),
@@ -538,7 +518,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
         ),
         SettingsActionTile(
           icon: AppIcons.network,
-          title: Text(context.l10n.aboutUpdateSource),
+          title: Text(l10n.aboutUpdateSource),
           subtitle: Text(
             updateSourceLabel(
               context,
@@ -547,15 +527,26 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
             ),
           ),
           trailing: const Icon(UiIcons.chevronRight),
-          enabled: !_checking && !_applying,
-          onTap: _checking || _applying
-              ? null
-              : () => unawaited(
+          enabled: idle,
+          onTap: idle
+              ? () => unawaited(
                   showUpdateSourceDialog(context, service: widget.service),
-                ),
+                )
+              : null,
         ),
       ],
     );
+  }
+
+  void _setApplyFailed(String code) {
+    if (mounted) {
+      setState(
+        () => _applyResult = UpdateApplyResult(
+          status: UpdateApplyStatus.failed,
+          errorCode: code,
+        ),
+      );
+    }
   }
 
   Future<void> _check() async {
@@ -586,14 +577,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
     try {
       await widget.service.cancel();
     } on Object {
-      if (mounted) {
-        setState(
-          () => _applyResult = const UpdateApplyResult(
-            status: UpdateApplyStatus.failed,
-            errorCode: 'cancel_failed',
-          ),
-        );
-      }
+      _setApplyFailed('cancel_failed');
     }
   }
 
@@ -615,11 +599,12 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
     BuildContext context,
     UpdateRelease release,
   ) async {
+    final l10n = context.l10n;
     final confirmed = await showAppConfirmDialog(
       context,
-      title: context.l10n.aboutUpdateConfirmTitle,
-      content: context.l10n.aboutUpdateConfirmDetail,
-      confirmLabel: context.l10n.aboutUpdateDownload,
+      title: l10n.aboutUpdateConfirmTitle,
+      content: l10n.aboutUpdateConfirmDetail,
+      confirmLabel: l10n.aboutUpdateDownload,
     );
     if (!confirmed || !mounted) return;
     setState(() {
@@ -630,14 +615,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
       final result = await widget.service.apply(release, confirmed: true);
       if (mounted) setState(() => _applyResult = result);
     } on Object {
-      if (mounted) {
-        setState(
-          () => _applyResult = const UpdateApplyResult(
-            status: UpdateApplyStatus.failed,
-            errorCode: 'apply_failed',
-          ),
-        );
-      }
+      _setApplyFailed('apply_failed');
     } finally {
       if (mounted) setState(() => _applying = false);
     }

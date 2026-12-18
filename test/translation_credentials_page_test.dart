@@ -10,6 +10,7 @@ import 'package:parfait/features/settings/pages/translation_credentials_page.dar
 
 import 'helpers/settings_world.dart';
 import 'helpers/localized_app.dart';
+
 import 'package:parfait/app/icons/ui_icons.dart';
 
 /// The shared fake with injectable delete failures; Baidu reads wait on
@@ -244,4 +245,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TranslationCredentialsPage), findsNothing);
   });
+
+  testWidgets(
+    'secret toggle reveals obscured key and invalid submit focuses first invalid field',
+    (tester) async {
+      final store = _FakeStore();
+      await tester.pumpWidget(_app(store));
+      await tester.pump();
+
+      TextField fieldAt(int i) =>
+          tester.widget<TextField>(find.byType(TextField).at(i));
+      expect(fieldAt(0).enableSuggestions, isFalse);
+      expect(fieldAt(1).obscureText, isTrue);
+      expect(fieldAt(1).enableSuggestions, isFalse);
+
+      await tester.tap(find.byTooltip('Show'));
+      await tester.pump();
+      expect(fieldAt(1).obscureText, isFalse);
+      expect(fieldAt(1).enableSuggestions, isFalse);
+      expect(find.byTooltip('Hide'), findsOneWidget);
+
+      await tester.tap(find.text('Save to secure storage'));
+      await tester.pumpAndSettle();
+      expect(fieldAt(0).focusNode!.hasFocus, isTrue);
+      expect(
+        find.descendant(
+          of: find.byType(ParfaitTextField).first,
+          matching: find.text('Incomplete input or endpoint is not HTTPS'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }

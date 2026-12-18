@@ -126,4 +126,51 @@ void main() {
     expect(progress.value, const ImageLoadProgress.idle());
     await unmountPastReleaseGrace(tester);
   });
+
+  testWidgets('slow handshake before first bytes shows delayed indicator', (
+    tester,
+  ) async {
+    final transfer = _Transfer(total: onePixelPng.length);
+    final progress = ValueNotifier(const ImageLoadProgress.idle());
+    addTearDown(progress.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: transfer.overrides,
+        child: _app(
+          SizedBox.square(
+            dimension: 120,
+            child: PixivImage(url: _url, progress: progress),
+          ),
+        ),
+      ),
+    );
+    await pumpIoUntil(tester, () => transfer.requested);
+    expect(progress.value, const ImageLoadProgress.idle());
+    await tester.pump(PixivImage.handshakeDelay);
+    expect(progress.value, const ImageLoadProgress.loading());
+
+    // Without external progress notifier, shows inline ParfaitSpinner after delay.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: transfer.overrides,
+        child: _app(
+          const SizedBox.square(
+            dimension: 120,
+            child: PixivImage(url: '$_url?inline'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(ParfaitSpinner), findsNothing);
+    await tester.pump(PixivImage.handshakeDelay);
+    expect(find.byType(ParfaitSpinner), findsOneWidget);
+    expect(
+      tester
+          .widget<ParfaitSpinner>(find.byType(ParfaitSpinner))
+          .excludeFromSemantics,
+      isTrue,
+    );
+    await unmountPastReleaseGrace(tester);
+  });
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -121,11 +122,12 @@ class _ImageSourceSection extends ConsumerStatefulWidget {
       _ImageSourceSectionState();
 }
 
-class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
+class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection>
+    with SettingsBusyMixin {
   final _customController = TextEditingController();
   final _customFocusNode = FocusNode();
   bool _customDirty = false;
-  bool _testingMirror = false;
+  String? _customError;
 
   static const _presets = [
     ImageSourceMode.auto,
@@ -142,12 +144,10 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
     super.dispose();
   }
 
-  Future<bool> _selectSource(String source) {
-    return persistSettings(
-      context,
-      () => ref.read(settingsProvider.notifier).selectImageSource(source),
-    );
-  }
+  Future<bool> _selectSource(String source) => persistSettings(
+    context,
+    () => ref.read(settingsProvider.notifier).selectImageSource(source),
+  );
 
   /// Returns the normalized custom prefix after validating, persisting and
   /// selecting it — or null when the input cannot be a safe https origin.
@@ -158,9 +158,12 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
       _customController.text,
     );
     if (normalized == null) {
-      showAppSnackBar(context, context.l10n.imageSourceCustomInvalid);
+      final message = context.l10n.imageSourceCustomInvalid;
+      setState(() => _customError = message);
+      reportFieldError(context, _customFocusNode, message);
       return null;
     }
+    if (_customError != null) setState(() => _customError = null);
     final saved = await _selectSource(normalized);
     if (!saved || !mounted) return null;
     // Edited during the write: a newer draft.
@@ -172,21 +175,20 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
     return normalized;
   }
 
-  Future<void> _saveCustomSource() async {
+  Future<void> _saveCustomSource() => runBusy(tag: #save, () async {
     final normalized = await _applyCustomInput();
     if (normalized != null && mounted) {
       showAppSnackBar(context, context.l10n.saved);
     }
-  }
+  });
 
   /// Connectivity check through the real image pipeline: the just-selected
   /// mirror host is allowlisted on the rebuilt policy, and the request runs
   /// the same resolver/route/client pool as on-screen image loads. Any HTTP
   /// response — including an error status — proves the origin answered.
-  Future<void> _testMirror() async {
+  Future<void> _testMirror() => runBusy(tag: #test, () async {
     final normalized = await _applyCustomInput();
-    if (normalized == null) return;
-    setState(() => _testingMirror = true);
+    if (normalized == null || !mounted) return;
     try {
       final client = ref
           .read(pixivNetworkFactoryProvider)
@@ -215,16 +217,14 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
           error: error,
         );
       }
-    } finally {
-      if (mounted) setState(() => _testingMirror = false);
     }
-  }
+  });
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(settingsProvider);
-    final settings = state.value;
+    final settings = ref.watch(settingsProvider).value;
     if (settings == null) return const SizedBox.shrink();
+    final l10n = context.l10n;
     final customSource = settings.customImageSource ?? '';
     if (!_customDirty && _customController.text != customSource) {
       _customController.text = customSource;
@@ -235,19 +235,19 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
       dirty: _customDirty,
       child: SettingsGroup(
         setting: Setting.imageSource,
-        title: Text(context.l10n.imageSource),
+        title: Text(l10n.imageSource),
         children: [
           for (final mode in _presets)
             SettingsChoiceTile(
               title: Text(imageSourceLabel(context, mode)),
               subtitle: switch (mode) {
                 ImageSourceMode.pixivCat => Text(
-                  context.l10n.imageSourceUnreachableMainland,
+                  l10n.imageSourceUnreachableMainland,
                 ),
                 ImageSourceMode.auto => Text(
                   autoWinner == null
-                      ? context.l10n.imageSourceAutoPending
-                      : context.l10n.imageSourceAutoWinner(autoWinner),
+                      ? l10n.imageSourceAutoPending
+                      : l10n.imageSourceAutoWinner(autoWinner),
                 ),
                 _ => null,
               },
@@ -255,9 +255,9 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
               onTap: () => _selectSource(mode.host),
             ),
           SettingsChoiceTile(
-            title: Text(context.l10n.imageSourceCustom),
+            title: Text(l10n.imageSourceCustom),
             subtitle: Text(
-              settings.customImageSource ?? context.l10n.imageSourceCustomUnset,
+              settings.customImageSource ?? l10n.imageSourceCustomUnset,
             ),
             selected: isCustom,
             onTap: () {
@@ -272,41 +272,36 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection> {
           SettingsGroupContent(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: ParfaitSpacing.md,
               children: [
                 ParfaitTextField(
                   controller: _customController,
                   focusNode: _customFocusNode,
-                  labelText: context.l10n.imageSourceCustom,
-                  helperText: context.l10n.imageSourceCustomHint,
-                  onChanged: (_) => setState(() => _customDirty = true),
+                  labelText: l10n.imageSourceCustom,
+                  helperText: l10n.imageSourceCustomHint,
+                  errorText: _customError,
+                  onChanged: (_) => setState(() {
+                    _customDirty = true;
+                    _customError = null;
+                  }),
+                  onSubmitted: (_) => unawaited(_saveCustomSource()),
                 ),
-                const SizedBox(height: ParfaitSpacing.md),
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: ParfaitSpacing.sm,
+                    runSpacing: ParfaitSpacing.sm,
                     children: [
                       ParfaitButton.primary(
-                        onPressed: _testingMirror ? null : _saveCustomSource,
-                        child: Text(context.l10n.save),
+                        loading: isBusyWith(#save),
+                        onPressed: isBusy ? null : _saveCustomSource,
+                        child: Text(l10n.save),
                       ),
                       ParfaitButton.tonal(
-                        onPressed: _testingMirror ? null : _testMirror,
-                        icon: _testingMirror ? null : AppIcons.network,
-                        child: _testingMirror
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const ParfaitSpinner(
-                                    size: 16,
-                                    strokeWidth: 2,
-                                  ),
-                                  const SizedBox(width: ParfaitSpacing.xs),
-                                  Text(context.l10n.imageSourceApplyAndTest),
-                                ],
-                              )
-                            : Text(context.l10n.imageSourceApplyAndTest),
+                        loading: isBusyWith(#test),
+                        onPressed: isBusy ? null : _testMirror,
+                        icon: AppIcons.network,
+                        child: Text(l10n.imageSourceApplyAndTest),
                       ),
                     ],
                   ),
@@ -327,23 +322,20 @@ Widget _modeTile(
   NetworkMode current,
   NetworkMode value,
   Future<void> Function() action,
-) {
-  final selected = current == value;
-  return SettingsChoiceTile(
-    title: Text(switch (value) {
-      NetworkMode.automatic => context.l10n.networkModeAutomatic,
-      NetworkMode.compatPrefer => context.l10n.networkModeCompatPrefer,
-      NetworkMode.directOnly => context.l10n.networkModeDirectOnly,
-    }),
-    subtitle: Text(switch (value) {
-      NetworkMode.automatic => context.l10n.networkModeAutomaticHint,
-      NetworkMode.compatPrefer => context.l10n.networkModeCompatPreferHint,
-      NetworkMode.directOnly => context.l10n.networkModeDirectOnlyHint,
-    }),
-    selected: selected,
-    onTap: () => persistSettings(context, action),
-  );
-}
+) => SettingsChoiceTile(
+  title: Text(switch (value) {
+    NetworkMode.automatic => context.l10n.networkModeAutomatic,
+    NetworkMode.compatPrefer => context.l10n.networkModeCompatPrefer,
+    NetworkMode.directOnly => context.l10n.networkModeDirectOnly,
+  }),
+  subtitle: Text(switch (value) {
+    NetworkMode.automatic => context.l10n.networkModeAutomaticHint,
+    NetworkMode.compatPrefer => context.l10n.networkModeCompatPreferHint,
+    NetworkMode.directOnly => context.l10n.networkModeDirectOnlyHint,
+  }),
+  selected: current == value,
+  onTap: () => persistSettings(context, action),
+);
 
 /// Advanced network settings: implementation-level knobs for power users.
 /// Only DoH endpoint override, ECH front host and reset-to-default survive
@@ -358,13 +350,16 @@ class NetworkAdvancedSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _NetworkAdvancedSettingsPageState
-    extends ConsumerState<NetworkAdvancedSettingsPage> {
+    extends ConsumerState<NetworkAdvancedSettingsPage>
+    with SettingsBusyMixin {
   final _dohController = TextEditingController();
   final _dohFocusNode = FocusNode();
   bool _dohDirty = false;
+  String? _dohError;
   final _echHostController = TextEditingController();
   final _echHostFocusNode = FocusNode();
   bool _echHostDirty = false;
+  String? _echError;
 
   @override
   void dispose() {
@@ -381,46 +376,63 @@ class _NetworkAdvancedSettingsPageState
   /// Every dirty field validates before any write, so an invalid entry never
   /// silently blocks (or partially commits alongside) the other field.
   Future<void> _saveAll() async {
+    if (isBusy) return;
     final dohValue = _dohController.text.trim();
-    if (_dohDirty && dohValue.isNotEmpty && !_validEndpointList(dohValue)) {
-      showAppSnackBar(context, context.l10n.networkDohEndpointsInvalid);
-      return;
-    }
     final echValue = _echHostController.text.trim();
-    if (_echHostDirty &&
-        echValue.isNotEmpty &&
-        normalizeEchFrontHost(echValue) == null) {
-      showAppSnackBar(context, context.l10n.networkEchHostInvalid);
+    final dohErr =
+        _dohDirty &&
+            dohValue.isNotEmpty &&
+            normalizeDohEndpointOverride(dohValue) == null
+        ? context.l10n.networkDohEndpointsInvalid
+        : null;
+    final echErr =
+        _echHostDirty &&
+            echValue.isNotEmpty &&
+            normalizeEchFrontHost(echValue) == null
+        ? context.l10n.networkEchHostInvalid
+        : null;
+    if (dohErr != null || echErr != null) {
+      setState(() {
+        _dohError = dohErr;
+        _echError = echErr;
+      });
+      focusFirstFormError(context, [
+        (key: null, focusNode: _dohFocusNode, error: dohErr),
+        (key: null, focusNode: _echHostFocusNode, error: echErr),
+      ]);
       return;
     }
-    final saved = await persistSettings(context, () async {
-      if (_dohDirty) {
-        await ref
-            .read(settingsProvider.notifier)
-            .setDohEndpointOverride(dohValue.isEmpty ? null : dohValue);
-      }
-      if (_echHostDirty) {
-        await ref.read(settingsProvider.notifier).setEchFrontHost(echValue);
+    setState(() {
+      _dohError = null;
+      _echError = null;
+    });
+    await runBusy(tag: #save, () async {
+      final saved = await persistSettings(context, () async {
+        if (_dohDirty) {
+          await ref
+              .read(settingsProvider.notifier)
+              .setDohEndpointOverride(dohValue.isEmpty ? null : dohValue);
+        }
+        if (_echHostDirty) {
+          await ref.read(settingsProvider.notifier).setEchFrontHost(echValue);
+        }
+      });
+      if (saved && mounted) {
+        // A field edited during the write holds a newer draft.
+        setState(() {
+          _dohDirty = _dohDirty && _dohController.text.trim() != dohValue;
+          _echHostDirty =
+              _echHostDirty && _echHostController.text.trim() != echValue;
+        });
+        showAppSnackBar(context, context.l10n.saved);
       }
     });
-    if (saved && mounted) {
-      // A field edited during the write holds a newer draft.
-      setState(() {
-        _dohDirty = _dohDirty && _dohController.text.trim() != dohValue;
-        _echHostDirty =
-            _echHostDirty && _echHostController.text.trim() != echValue;
-      });
-      showAppSnackBar(context, context.l10n.saved);
-    }
   }
-
-  static bool _validEndpointList(String value) =>
-      normalizeDohEndpointOverride(value) != null;
 
   /// Resetting rewrites three stored fields at once (DoH toggle, DoH
   /// endpoint override, ECH front host), so it asks first —
   /// destructive-lite like the credentials clear.
-  Future<void> _resetDefaults() async {
+  Future<void> _resetDefaults() => runBusy(tag: #reset, () async {
     final confirmed = await showAppConfirmDialog(
       context,
       title: context.l10n.networkAdvancedReset,
@@ -446,10 +458,12 @@ class _NetworkAdvancedSettingsPageState
       setState(() {
         _dohDirty = false;
         _echHostDirty = false;
+        _dohError = null;
+        _echError = null;
       });
       showAppSnackBar(context, context.l10n.saved);
     }
-  }
+  });
 
   @override
   Widget build(BuildContext context) => SettingsLoadedPage(
@@ -464,13 +478,14 @@ class _NetworkAdvancedSettingsPageState
       if (!_echHostDirty && _echHostController.text != echHost) {
         _echHostController.text = echHost;
       }
+      final l10n = context.l10n;
       return [
         // Instant-save toggle stays separate from the draft Save card (SET-09).
         SettingsGroup(
           children: [
             SettingsControl(
               setting: Setting.dohEnabled,
-              subtitle: Text(context.l10n.networkDohHint),
+              subtitle: Text(l10n.networkDohHint),
               value: settings.enableDoh,
               onChanged: persistSettingUpdate(
                 context,
@@ -486,6 +501,7 @@ class _NetworkAdvancedSettingsPageState
             SettingsGroupContent(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: ParfaitSpacing.md,
                 children: [
                   anchorSettingsRow(
                     Setting.dohEndpoints,
@@ -494,26 +510,37 @@ class _NetworkAdvancedSettingsPageState
                       focusNode: _dohFocusNode,
                       minLines: 2,
                       maxLines: null,
-                      labelText: context.l10n.networkDohEndpoints,
-                      helperText: context.l10n.networkDohEndpointsHint,
-                      onChanged: (_) => setState(() => _dohDirty = true),
+                      labelText: l10n.networkDohEndpoints,
+                      helperText: l10n.networkDohEndpointsHint,
+                      errorText: _dohError,
+                      onChanged: (_) => setState(() {
+                        _dohDirty = true;
+                        _dohError = null;
+                      }),
                     ),
                   ),
-                  const SizedBox(height: ParfaitSpacing.md),
                   anchorSettingsRow(
                     Setting.echFrontHost,
                     ParfaitTextField(
                       controller: _echHostController,
                       focusNode: _echHostFocusNode,
-                      labelText: context.l10n.networkEchFrontHost,
-                      helperText: context.l10n.networkEchFrontHostHint,
-                      onChanged: (_) => setState(() => _echHostDirty = true),
+                      textInputAction: TextInputAction.done,
+                      labelText: l10n.networkEchFrontHost,
+                      helperText: l10n.networkEchFrontHostHint,
+                      errorText: _echError,
+                      onChanged: (_) => setState(() {
+                        _echHostDirty = true;
+                        _echError = null;
+                      }),
+                      onSubmitted: (_) {
+                        if (_dirty) unawaited(_saveAll());
+                      },
                     ),
                   ),
-                  const SizedBox(height: ParfaitSpacing.md),
                   ParfaitButton.primary(
-                    onPressed: _dirty ? _saveAll : null,
-                    child: Text(context.l10n.save),
+                    loading: isBusyWith(#save),
+                    onPressed: _dirty && !isBusy ? _saveAll : null,
+                    child: Text(l10n.save),
                   ),
                 ],
               ),
@@ -525,6 +552,8 @@ class _NetworkAdvancedSettingsPageState
             SettingsActionTile(
               icon: UiIcons.reset,
               setting: Setting.networkAdvancedReset,
+              trailing: isBusyWith(#reset) ? const SettingsRowSpinner() : null,
+              enabled: !isBusy,
               onTap: _resetDefaults,
             ),
           ],
@@ -581,15 +610,14 @@ class _EffectiveRoutesSectionState
     setState(() => _imageRoutes = routes);
   }
 
-  String _kindLabel(BuildContext context, NetworkRouteKind kind) {
-    return switch (kind) {
-      NetworkRouteKind.direct => context.l10n.networkRouteKindDirect,
-      NetworkRouteKind.ech => context.l10n.networkProbeStepEch,
-      NetworkRouteKind.dohRealSni => context.l10n.networkProbeStepDoh,
-      NetworkRouteKind.noSni => context.l10n.networkProbeStepNoSni,
-      NetworkRouteKind.bootstrapNoSni => context.l10n.networkRouteKindCompat,
-    };
-  }
+  String _kindLabel(BuildContext context, NetworkRouteKind kind) =>
+      switch (kind) {
+        NetworkRouteKind.direct => context.l10n.networkRouteKindDirect,
+        NetworkRouteKind.ech => context.l10n.networkProbeStepEch,
+        NetworkRouteKind.dohRealSni => context.l10n.networkProbeStepDoh,
+        NetworkRouteKind.noSni => context.l10n.networkProbeStepNoSni,
+        NetworkRouteKind.bootstrapNoSni => context.l10n.networkRouteKindCompat,
+      };
 
   Widget _routeRow(
     BuildContext context, {
@@ -725,34 +753,36 @@ class _ThirdPartyReachabilitySectionState
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final theme = ParfaitTheme.of(context);
     return SettingsGroup(
       setting: Setting.networkThirdParty,
-      title: _refreshTitle(context, context.l10n.networkThirdParty, _check),
+      title: _refreshTitle(context, l10n.networkThirdParty, _check),
       children: [
         for (final entry in _targets.entries)
           ParfaitRow(
             dense: true,
             title: Text(entry.key),
             subtitle: Text(entry.value),
-            trailing: switch (_status[entry.key]) {
-              _Reachability.checking || null => Text(
-                context.l10n.networkChecking,
-                style: theme.typography.bodySmall,
-              ),
-              _Reachability.reachable => Text(
-                context.l10n.networkReachable,
-                style: theme.typography.bodySmall.copyWith(
-                  color: theme.colors.accentText,
+            trailing: () {
+              final (label, color) = switch (_status[entry.key]) {
+                _Reachability.reachable => (
+                  l10n.networkReachable,
+                  theme.colors.accentText,
                 ),
-              ),
-              _Reachability.unreachable => Text(
-                context.l10n.networkUnreachable,
-                style: theme.typography.bodySmall.copyWith(
-                  color: theme.colors.danger,
+                _Reachability.unreachable => (
+                  l10n.networkUnreachable,
+                  theme.colors.danger,
                 ),
-              ),
-            },
+                _ => (l10n.networkChecking, null),
+              };
+              return Text(
+                label,
+                style: color == null
+                    ? theme.typography.bodySmall
+                    : theme.typography.bodySmall.copyWith(color: color),
+              );
+            }(),
           ),
       ],
     );

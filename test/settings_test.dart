@@ -924,9 +924,18 @@ void main() {
         expect(find.text('请输入 6 位十六进制颜色，例如 #E05288'), findsNothing);
         expect(tester.widget<ParfaitButton>(confirmBtn).onPressed, isNotNull);
 
+        await tester.ensureVisible(find.text('光谱'));
+        await tester.tap(find.text('光谱'));
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('光谱'), findsNWidgets(2));
+        expect(find.bySemanticsLabel('明度'), findsOneWidget);
+
         await tester.ensureVisible(find.text('滑块'));
         await tester.tap(find.text('滑块'));
         await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('色相'), findsOneWidget);
+        expect(find.bySemanticsLabel('饱和度'), findsOneWidget);
+        expect(find.bySemanticsLabel('明度'), findsOneWidget);
         await tester.ensureVisible(confirmBtn);
         await tester.tap(confirmBtn);
         await tester.pumpAndSettle();

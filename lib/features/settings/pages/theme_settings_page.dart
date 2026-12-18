@@ -12,6 +12,7 @@ import '../../../app/widgets/settings/settings_control.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/theme_custom_color_sheet.dart';
 import '../../../app/widgets/settings/theme_preview_cards.dart';
+import '../../../app/widgets/smooth_wheel_scroll.dart';
 import '../../../core/settings/appearance_providers.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../core/settings/theme_appearance_settings.dart';
@@ -26,7 +27,7 @@ Widget _segmentedGroup<T>({
   required String title,
   String? footer,
   required T selected,
-  required List<ParfaitSegmentOption<T>> options,
+  required List<(T, String)> options,
   required ValueChanged<T> onSelected,
 }) => SettingsGroup(
   setting: setting,
@@ -37,7 +38,10 @@ Widget _segmentedGroup<T>({
       padding: ParfaitSpacing.allMd,
       child: ParfaitSegmented<T>(
         selected: selected,
-        options: options,
+        options: [
+          for (final (value, label) in options)
+            ParfaitSegmentOption(value: value, label: label),
+        ],
         onSelected: onSelected,
       ),
     ),
@@ -102,177 +106,165 @@ class ThemeSettingsPage extends ConsumerWidget {
         pureBlack: settings.pureBlackDarkMode,
         appearance: appearance,
       );
-      return SingleChildScrollView(
-        padding: const EdgeInsets.only(
-          top: ParfaitSpacing.sm,
-          bottom: ParfaitSpacing.xl,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SettingsGroup(
-              children: [
-                ThemeStudioPhonePreview(
-                  appearance: appearance,
-                  themeCode: settings.themeCode,
-                  pureBlackDarkMode: settings.pureBlackDarkMode,
-                  floatingBottomBar: settings.floatingBottomBar,
-                  systemAccentLight: systemColors?.light.primary,
-                  systemAccentDark: systemColors?.dark.primary,
-                ),
-              ],
-            ),
-            SettingsGroup(
-              setting: Setting.themeMode,
-              children: [
-                ThemeModePreviewPicker(
-                  selectedThemeCode: settings.themeCode,
-                  pureBlackDarkMode: settings.pureBlackDarkMode,
-                  floatingBottomBar: settings.floatingBottomBar,
-                  lightAccent: lightAccent,
-                  darkAccent: darkAccent,
-                  colorStyle: appearance.colorStyle,
-                  glassMode: appearance.glassMode,
-                  onSelected: persistSetting(
-                    context,
-                    ref,
-                    (n, code) => n.selectTheme(code),
+      return SmoothWheelScroll(
+        builder: (_, controller, physics) => SingleChildScrollView(
+          controller: controller,
+          physics: physics,
+          padding: const EdgeInsets.only(
+            top: ParfaitSpacing.sm,
+            bottom: ParfaitSpacing.xl,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsGroup(
+                children: [
+                  ThemeStudioPhonePreview(
+                    appearance: appearance,
+                    themeCode: settings.themeCode,
+                    pureBlackDarkMode: settings.pureBlackDarkMode,
+                    floatingBottomBar: settings.floatingBottomBar,
+                    systemAccentLight: systemColors?.light.primary,
+                    systemAccentDark: systemColors?.dark.primary,
                   ),
-                ),
-              ],
-            ),
-            SettingsGroup(
-              setting: Setting.accentPalette,
-              title: Text(l10n.themeAccentPalette),
-              children: [
-                _buildAccentPalettePicker(
-                  context,
-                  selected: systemColors != null
-                      ? null
-                      : appearance.accentPalette,
-                  customArgb: appearance.customAccentArgb,
-                  onSelected: (palette) => persistSettings(
-                    context,
-                    () => ref
-                        .read(settingsProvider.notifier)
-                        .patch(
-                          (s) => s.copyWith(
-                            followSystemColors: false,
-                            appearance: s.appearance.copyWith(
-                              accentPalette: palette,
-                            ),
-                          ),
-                        ),
-                  ),
-                  onPickCustom: () => unawaited(
-                    _openCustomColorPicker(
+                ],
+              ),
+              SettingsGroup(
+                setting: Setting.themeMode,
+                children: [
+                  ThemeModePreviewPicker(
+                    selectedThemeCode: settings.themeCode,
+                    pureBlackDarkMode: settings.pureBlackDarkMode,
+                    floatingBottomBar: settings.floatingBottomBar,
+                    lightAccent: lightAccent,
+                    darkAccent: darkAccent,
+                    colorStyle: appearance.colorStyle,
+                    glassMode: appearance.glassMode,
+                    onSelected: persistSetting(
                       context,
                       ref,
-                      appearance,
-                      settings.pureBlackDarkMode,
+                      (n, code) => n.selectTheme(code),
                     ),
                   ),
-                ),
-              ],
-            ),
-            SettingsGroup(
-              setting: Setting.colorStyle,
-              title: Text(l10n.themeColorStyle),
-              children: [
-                _buildColorStyleStrip(
+                ],
+              ),
+              SettingsGroup(
+                setting: Setting.accentPalette,
+                title: Text(l10n.themeAccentPalette),
+                children: [
+                  _buildAccentPalettePicker(
+                    context,
+                    selected: systemColors != null
+                        ? null
+                        : appearance.accentPalette,
+                    customArgb: appearance.customAccentArgb,
+                    onSelected: (palette) => persistSettings(
+                      context,
+                      () => ref
+                          .read(settingsProvider.notifier)
+                          .patch(
+                            (s) => s.copyWith(
+                              followSystemColors: false,
+                              appearance: s.appearance.copyWith(
+                                accentPalette: palette,
+                              ),
+                            ),
+                          ),
+                    ),
+                    onPickCustom: () => unawaited(
+                      _openCustomColorPicker(
+                        context,
+                        ref,
+                        appearance,
+                        settings.pureBlackDarkMode,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              SettingsGroup(
+                setting: Setting.colorStyle,
+                title: Text(l10n.themeColorStyle),
+                children: [
+                  _buildColorStyleStrip(
+                    context,
+                    selected: appearance.colorStyle,
+                    palette: appearance.accentPalette,
+                    customAccentArgb: appearance.customAccentArgb,
+                    pureBlack: settings.pureBlackDarkMode,
+                    systemAccentSeed:
+                        ParfaitTheme.of(context).brightness == Brightness.dark
+                        ? systemColors?.dark.primary
+                        : systemColors?.light.primary,
+                    onSelected: persistSetting(
+                      context,
+                      ref,
+                      (n, style) => n.setThemeColorStyle(style),
+                    ),
+                  ),
+                ],
+              ),
+              _segmentedGroup<GlassMaterialMode>(
+                setting: Setting.glassMaterial,
+                title: l10n.themeGlassMaterial,
+                footer: l10n.themeGlassMaterialHint,
+                selected: appearance.glassMode,
+                options: [
+                  (GlassMaterialMode.none, l10n.themeGlassNone),
+                  (GlassMaterialMode.standard, l10n.themeGlassStandard),
+                  (GlassMaterialMode.ultra, l10n.themeGlassUltra),
+                ],
+                onSelected: persistSetting(
                   context,
-                  selected: appearance.colorStyle,
-                  palette: appearance.accentPalette,
-                  customAccentArgb: appearance.customAccentArgb,
-                  pureBlack: settings.pureBlackDarkMode,
-                  systemAccentSeed:
-                      ParfaitTheme.of(context).brightness == Brightness.dark
-                      ? systemColors?.dark.primary
-                      : systemColors?.light.primary,
-                  onSelected: persistSetting(
-                    context,
-                    ref,
-                    (n, style) => n.setThemeColorStyle(style),
-                  ),
+                  ref,
+                  (n, mode) => n.setGlassMaterialMode(mode),
                 ),
-              ],
-            ),
-            _segmentedGroup<GlassMaterialMode>(
-              setting: Setting.glassMaterial,
-              title: l10n.themeGlassMaterial,
-              footer: l10n.themeGlassMaterialHint,
-              selected: appearance.glassMode,
-              options: [
-                ParfaitSegmentOption(
-                  value: GlassMaterialMode.none,
-                  label: l10n.themeGlassNone,
-                ),
-                ParfaitSegmentOption(
-                  value: GlassMaterialMode.standard,
-                  label: l10n.themeGlassStandard,
-                ),
-                ParfaitSegmentOption(
-                  value: GlassMaterialMode.ultra,
-                  label: l10n.themeGlassUltra,
-                ),
-              ],
-              onSelected: persistSetting(
-                context,
-                ref,
-                (n, mode) => n.setGlassMaterialMode(mode),
               ),
-            ),
-            _segmentedGroup<TabTransitionStyle>(
-              setting: Setting.tabTransition,
-              title: l10n.themeTabTransition,
-              selected: appearance.tabTransition,
-              options: [
-                ParfaitSegmentOption(
-                  value: TabTransitionStyle.slide,
-                  label: l10n.themeTabTransitionSlide,
+              _segmentedGroup<TabTransitionStyle>(
+                setting: Setting.tabTransition,
+                title: l10n.themeTabTransition,
+                selected: appearance.tabTransition,
+                options: [
+                  (TabTransitionStyle.slide, l10n.themeTabTransitionSlide),
+                  (TabTransitionStyle.fade, l10n.themeTabTransitionFade),
+                  (TabTransitionStyle.none, l10n.themeTabTransitionNone),
+                ],
+                onSelected: persistSetting(
+                  context,
+                  ref,
+                  (n, style) => n.setTabTransitionStyle(style),
                 ),
-                ParfaitSegmentOption(
-                  value: TabTransitionStyle.fade,
-                  label: l10n.themeTabTransitionFade,
-                ),
-                ParfaitSegmentOption(
-                  value: TabTransitionStyle.none,
-                  label: l10n.themeTabTransitionNone,
-                ),
-              ],
-              onSelected: persistSetting(
-                context,
-                ref,
-                (n, style) => n.setTabTransitionStyle(style),
               ),
-            ),
-            SettingsGroup(
-              children: [
-                SettingsControl(
-                  setting: Setting.pureBlackDarkMode,
-                  subtitle: Text(l10n.pureBlackDarkModeHint),
-                  value: settings.pureBlackDarkMode,
-                  onChanged: persistSettingUpdate(
-                    context,
-                    ref,
-                    (s, v) => s.copyWith(pureBlackDarkMode: v),
+              SettingsGroup(
+                children: [
+                  SettingsControl(
+                    setting: Setting.pureBlackDarkMode,
+                    subtitle: Text(l10n.pureBlackDarkModeHint),
+                    value: settings.pureBlackDarkMode,
+                    onChanged: persistSettingUpdate(
+                      context,
+                      ref,
+                      (s, v) => s.copyWith(pureBlackDarkMode: v),
+                    ),
                   ),
-                ),
-                if (ParfaitTheme.platformOf(context) != TargetPlatform.iOS)
-                  _FollowSystemColorsTile(enabled: settings.followSystemColors),
-                SettingsControl(
-                  setting: Setting.floatingBottomBar,
-                  subtitle: Text(l10n.floatingBottomBarHint),
-                  value: settings.floatingBottomBar,
-                  onChanged: persistSettingUpdate(
-                    context,
-                    ref,
-                    (s, v) => s.copyWith(floatingBottomBar: v),
+                  if (settingsPlatformCaps(context).supportsDynamicColor)
+                    _FollowSystemColorsTile(
+                      enabled: settings.followSystemColors,
+                    ),
+                  SettingsControl(
+                    setting: Setting.floatingBottomBar,
+                    subtitle: Text(l10n.floatingBottomBarHint),
+                    value: settings.floatingBottomBar,
+                    onChanged: persistSettingUpdate(
+                      context,
+                      ref,
+                      (s, v) => s.copyWith(floatingBottomBar: v),
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       );
     },

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../../../l10n/context.dart';
 import '../../motion/motion_tokens.dart';
 import '../theme/parfait_theme_data.dart';
 
@@ -22,6 +23,7 @@ class ParfaitSpinner extends StatelessWidget {
     this.value,
     this.semanticsLabel,
     this.semanticsValue,
+    this.excludeFromSemantics = false,
   });
 
   final double size;
@@ -31,6 +33,7 @@ class ParfaitSpinner extends StatelessWidget {
   final double? value;
   final String? semanticsLabel;
   final String? semanticsValue;
+  final bool excludeFromSemantics;
 
   @override
   Widget build(BuildContext context) {
@@ -38,38 +41,37 @@ class ParfaitSpinner extends StatelessWidget {
     final accent = color ?? colors.accentGraphic;
     final track = trackColor ?? colors.divider;
 
+    _ArcRingPainter arc(double start, double sweep) => _ArcRingPainter(
+      startAngle: start,
+      sweepAngle: sweep,
+      strokeWidth: strokeWidth,
+      color: accent,
+      trackColor: track,
+    );
+
     final Widget child;
     if (value case final determinate?) {
       child = CustomPaint(
-        painter: _ArcRingPainter(
-          startAngle: -math.pi / 2,
-          sweepAngle: determinate.clamp(0.0, 1.0) * math.pi * 2,
-          strokeWidth: strokeWidth,
-          color: accent,
-          trackColor: track,
-        ),
+        painter: arc(-math.pi / 2, determinate.clamp(0.0, 1.0) * math.pi * 2),
       );
     } else if (size < 18.0) {
       child = _RepeatingLoader(
-        painterBuilder: (progress) => _ArcRingPainter(
-          startAngle: -math.pi / 2 + progress * math.pi * 2,
-          sweepAngle: math.pi * 1.15,
-          strokeWidth: strokeWidth,
-          color: accent,
-          trackColor: track,
-        ),
+        painterBuilder: (p) =>
+            arc(-math.pi / 2 + p * math.pi * 2, math.pi * 1.15),
       );
     } else {
       child = _RepeatingLoader(
-        painterBuilder: (progress) =>
-            _MorphingShapePainter(progress: progress, color: accent),
+        painterBuilder: (p) =>
+            _MorphingShapePainter(progress: p, color: accent),
       );
     }
 
+    final box = SizedBox.square(dimension: size, child: child);
+    if (excludeFromSemantics) return ExcludeSemantics(child: box);
     return Semantics(
-      label: semanticsLabel,
+      label: semanticsLabel ?? context.maybeL10n?.contentLoading ?? 'Loading',
       value: semanticsValue,
-      child: SizedBox.square(dimension: size, child: child),
+      child: box,
     );
   }
 }
@@ -155,27 +157,21 @@ class _ArcRingPainter extends CustomPainter {
     if (dim <= 0) return;
     final center = Offset(size.width / 2, size.height / 2);
     final radius = math.max(0.5, (dim - strokeWidth) / 2);
-    final rect = Rect.fromCircle(center: center, radius: radius);
-
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..color = trackColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth,
-    );
+    final paint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+    canvas.drawCircle(center, radius, paint);
     if (sweepAngle > 0) {
+      paint
+        ..color = color
+        ..strokeCap = StrokeCap.round;
       canvas.drawArc(
-        rect,
+        Rect.fromCircle(center: center, radius: radius),
         startAngle,
         sweepAngle,
         false,
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeWidth
-          ..strokeCap = StrokeCap.round,
+        paint,
       );
     }
   }
@@ -214,37 +210,22 @@ class _MorphingShapePainter extends CustomPainter {
     final dim = math.min(size.width, size.height);
     if (dim <= 0) return;
     final center = Offset(size.width / 2, size.height / 2);
-
     final scaled = progress * _shapes.length;
     final fromIdx = scaled.floor() % _shapes.length;
     final toIdx = (fromIdx + 1) % _shapes.length;
-    final rawT = scaled - scaled.floor();
-    final t = Curves.easeInOutCubic.transform(rawT);
+    final t = Curves.easeInOutCubic.transform(scaled - scaled.floor());
     final spin = progress * math.pi * 2.0;
-
     final path = Path();
     for (var i = 0; i <= _samples; i++) {
       final theta = (i / _samples) * math.pi * 2.0;
       final rA = _shapeRadius(fromIdx, theta);
-      final rB = _shapeRadius(toIdx, theta);
-      final r = (rA + (rB - rA) * t) * dim;
-      final angle = theta + spin;
-      final x = center.dx + r * math.cos(angle);
-      final y = center.dy + r * math.sin(angle);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
+      final r = (rA + (_shapeRadius(toIdx, theta) - rA) * t) * dim;
+      final x = center.dx + r * math.cos(theta + spin);
+      final y = center.dy + r * math.sin(theta + spin);
+      i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
     }
     path.close();
-
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.fill,
-    );
+    canvas.drawPath(path, Paint()..color = color);
   }
 
   @override

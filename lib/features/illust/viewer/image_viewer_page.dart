@@ -1384,7 +1384,11 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
                                 _ => AppIcons.download,
                               },
                         iconWidget: saveState == IllustPageSaveState.downloading
-                            ? const ParfaitSpinner(size: 20, strokeWidth: 2)
+                            ? const ParfaitSpinner(
+                                size: 20,
+                                strokeWidth: 2,
+                                excludeFromSemantics: true,
+                              )
                             : null,
                       ),
                       Builder(

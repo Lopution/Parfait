@@ -147,6 +147,89 @@ void main() {
         expect(caps.supportsInboundIntents, isTrue);
       }
     });
+
+    test('fromTargetPlatform exposes PlatformCaps semantic capabilities', () {
+      for (final (
+            platform,
+            customPath,
+            dynamicColor,
+            highRefresh,
+            appExit,
+            appleMod,
+            shortcut,
+          )
+          in [
+            (
+              TargetPlatform.android,
+              true,
+              true,
+              true,
+              false,
+              'Ctrl',
+              'Ctrl+Shift+K',
+            ),
+            (TargetPlatform.iOS, false, false, false, false, '⌘', '⇧⌘K'),
+            (TargetPlatform.macOS, true, true, false, true, '⌘', '⇧⌘K'),
+            (
+              TargetPlatform.windows,
+              true,
+              true,
+              false,
+              true,
+              'Ctrl',
+              'Ctrl+Shift+K',
+            ),
+            (
+              TargetPlatform.linux,
+              true,
+              true,
+              false,
+              true,
+              'Ctrl',
+              'Ctrl+Shift+K',
+            ),
+          ]) {
+        final caps = PlatformCaps.fromTargetPlatform(platform);
+        expect(caps.targetPlatform, platform);
+        expect(caps.supportsCustomDownloadPath, customPath);
+        expect(caps.supportsDownloadSubfolder, customPath);
+        expect(caps.supportsDynamicColor, dynamicColor);
+        expect(caps.supportsHighRefreshToggle, highRefresh);
+        expect(caps.supportsAndroidUpdateChannel, highRefresh);
+        expect(caps.supportsAppExit, appExit);
+        expect(
+          caps.supportsMobileMotionSettings,
+          platform == TargetPlatform.android || platform == TargetPlatform.iOS,
+        );
+        expect(caps.usesAppleShortcuts, appleMod == '⌘');
+        expect(caps.primaryModifierSymbol, appleMod);
+        expect(caps.formatShortcut('K', shift: true), shortcut);
+        expect(
+          caps.formatShortcut('K', alt: true),
+          appleMod == '⌘' ? '⌥⌘K' : 'Ctrl+Alt+K',
+        );
+      }
+      final webAndroid = PlatformCaps.fromTargetPlatform(
+        TargetPlatform.android,
+        isWeb: true,
+      );
+      expect(webAndroid.isWeb, isTrue);
+      expect(webAndroid.isAndroid, isFalse);
+      expect(webAndroid.isMobile, isFalse);
+      expect(webAndroid.supportsHighRefreshToggle, isFalse);
+      expect(webAndroid.supportsCustomDownloadPath, isFalse);
+      expect(webAndroid.supportsAppExit, isFalse);
+
+      final webDesktop = PlatformCaps.fromTargetPlatform(
+        TargetPlatform.windows,
+        isWeb: true,
+      );
+      expect(webDesktop.isWeb, isTrue);
+      expect(webDesktop.isWindows, isFalse);
+      expect(webDesktop.isDesktop, isFalse);
+      expect(webDesktop.supportsSystemTray, isFalse);
+      expect(webDesktop.supportsWindowManager, isFalse);
+    });
   });
 
   group('UnsupportedUpdatePlatform', () {

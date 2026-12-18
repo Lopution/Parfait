@@ -4,6 +4,8 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:parfait/app/motion/motion_tokens.dart';
+import 'package:parfait/app/motion/theme_cross_fade.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_repository.dart';
@@ -342,6 +344,79 @@ void main() {
 
       expect(warmups, findsNothing);
       expect(tester.state(find.byType(_MountProbe)), same(probe));
+    },
+  );
+
+  testWidgets(
+    'SplashPage stays clean on fast starts and surfaces delayed stall cue with liveRegion',
+    (tester) async {
+      await tester.pumpWidget(localizedApp(home: const SplashPage()));
+      expect(find.byType(ParfaitSpinner), findsNothing);
+      expect(find.text('启动较慢，正在准备本地数据…'), findsNothing);
+
+      await tester.pump(SplashPage.stallDelay);
+
+      final spinner = tester.widget<ParfaitSpinner>(
+        find.byType(ParfaitSpinner),
+      );
+      expect(spinner.semanticsLabel, '正在加载');
+      expect(find.text('启动较慢，正在准备本地数据…'), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text('启动较慢，正在准备本地数据…'),
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.liveRegion == true,
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      // Re-mount and dispose before stallDelay without advancing the clock so
+      // the binding's `!timersPending` invariant catches any uncancelled timer.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(localizedApp(home: const SplashPage()));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'ThemeCrossFade skips snapshot capture on cold-start hydration and fades live switches',
+    (tester) async {
+      Widget build(Brightness brightness, {required bool enabled}) =>
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: ThemeCrossFade(
+              themeKey: brightness,
+              duration: MotionTokens.themeChange,
+              curve: MotionTokens.themeChangeCurve,
+              enabled: enabled,
+              child: ColoredBox(
+                color: brightness == Brightness.light
+                    ? Colors.white
+                    : Colors.black,
+                child: const SizedBox.square(dimension: 120),
+              ),
+            ),
+          );
+
+      final snapshotOverlay = find.descendant(
+        of: find.byType(ThemeCrossFade),
+        matching: find.byType(CustomPaint),
+      );
+
+      // Pending settings (enabled: false) -> hydrated settings (enabled: true)
+      // switches directly without a splash snapshot overlay.
+      await tester.pumpWidget(build(Brightness.light, enabled: false));
+      await tester.pumpWidget(build(Brightness.dark, enabled: true));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(snapshotOverlay, findsNothing);
+
+      // Subsequent user-initiated theme switch captures & fades the snapshot.
+      await tester.pumpWidget(build(Brightness.light, enabled: true));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(snapshotOverlay, findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(snapshotOverlay, findsNothing);
     },
   );
 }

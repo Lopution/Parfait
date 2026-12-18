@@ -2441,5 +2441,23 @@
   "recommendationClearConfirmBody": "将删除当前账号的偏好权重、不感兴趣记录与本地缓存，不会影响收藏与浏览历史。",
   "recommendationClearDone": "已清空本地推荐数据",
   "recommendationClearFailed": "清空推荐数据失败",
-  "recommendationProfileLoadFailed": "加载推荐画像失败"
+  "recommendationProfileLoadFailed": "加载推荐画像失败",
+  "networkOfflineBanner": "当前离线",
+  "networkOfflineWithPending": "当前离线 · {count} 项待同步",
+  "@networkOfflineWithPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedSlowLoadingHint": "加载较慢，可检查网络设置",
+  "startupTakingLong": "启动较慢，正在准备本地数据…",
+  "secretShow": "显示",
+  "secretHide": "隐藏",
+  "mutedTagEmpty": "请输入要屏蔽的标签",
+  "mutedTagAlreadyExists": "该标签已在屏蔽列表中",
+  "themeCustomColorHue": "色相",
+  "themeCustomColorSaturation": "饱和度",
+  "themeCustomColorBrightness": "明度"
 }

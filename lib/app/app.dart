@@ -121,6 +121,14 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     // and after the first viewer visit (and the transparent nav bar only
     // means something edge-to-edge). Android 15+ enforces it anyway.
     unawaited(setSystemUiMode(SystemUiMode.edgeToEdge));
+    // Start account restoration in parallel with settingsProvider hydration
+    // so cold start overlaps secure-storage reads with preferences instead of
+    // serializing behind them (StartupGate watches accountStoreProvider).
+    unawaited(
+      ref
+          .read(accountStoreProvider.future)
+          .then<void>((_) {}, onError: (_, _) {}),
+    );
     final queue = ref.read(actionQueueProvider);
     _actionQueue = queue;
     queue.addPermanentFailureListener(_onQueuedActionFailed);
@@ -233,58 +241,23 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     // never rebuilds MaterialApp or retriggers a full-tree AnimatedTheme lerp.
     final rootState = ref.watch(
       settingsProvider.select((async) {
-        if (async.hasError) {
-          return (
-            pending: false,
-            error: async.error,
-            locale: null,
-            followSystemColors: false,
-            pureBlackDarkMode: false,
-            accentPalette: AccentPalette.sakura,
-            customAccentArgb: null,
-            colorStyle: ThemeColorStyle.vivid,
-            floatingBottomBar: true,
-            reduceMotion: false,
-            animationSpeed: AnimationSpeed.normal,
-            pressFeedback: true,
-            interfaceForm: InterfaceForm.auto,
-            guideCompleted: false,
-          );
-        }
-        final value = async.value;
-        if (value == null) {
-          return (
-            pending: true,
-            error: null,
-            locale: null,
-            followSystemColors: false,
-            pureBlackDarkMode: false,
-            accentPalette: AccentPalette.sakura,
-            customAccentArgb: null,
-            colorStyle: ThemeColorStyle.vivid,
-            floatingBottomBar: true,
-            reduceMotion: false,
-            animationSpeed: AnimationSpeed.normal,
-            pressFeedback: true,
-            interfaceForm: InterfaceForm.auto,
-            guideCompleted: false,
-          );
-        }
+        final value = async.hasError ? null : async.value;
         return (
-          pending: false,
-          error: null,
-          locale: value.locale,
-          followSystemColors: value.followSystemColors,
-          pureBlackDarkMode: value.pureBlackDarkMode,
-          accentPalette: value.appearance.accentPalette,
-          customAccentArgb: value.appearance.customAccentArgb,
-          colorStyle: value.appearance.colorStyle,
-          floatingBottomBar: value.floatingBottomBar,
-          reduceMotion: value.reduceMotion,
-          animationSpeed: value.animationSpeed,
-          pressFeedback: value.pressFeedback,
-          interfaceForm: value.interfaceForm,
-          guideCompleted: value.guideCompleted,
+          pending: !async.hasError && value == null,
+          error: async.hasError ? async.error : null,
+          locale: value?.locale,
+          followSystemColors: value?.followSystemColors ?? false,
+          pureBlackDarkMode: value?.pureBlackDarkMode ?? false,
+          accentPalette:
+              value?.appearance.accentPalette ?? AccentPalette.sakura,
+          customAccentArgb: value?.appearance.customAccentArgb,
+          colorStyle: value?.appearance.colorStyle ?? ThemeColorStyle.vivid,
+          floatingBottomBar: value?.floatingBottomBar ?? true,
+          reduceMotion: value?.reduceMotion ?? false,
+          animationSpeed: value?.animationSpeed ?? AnimationSpeed.normal,
+          pressFeedback: value?.pressFeedback ?? true,
+          interfaceForm: value?.interfaceForm ?? InterfaceForm.auto,
+          guideCompleted: value?.guideCompleted ?? false,
         );
       }),
     );
@@ -339,10 +312,6 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
       // Build the shared Pixiv transports while settings are available so
       // the first API/image request does not pay lazy client construction.
       unawaited(ref.read(pixivNetworkFactoryProvider).warmUp());
-      // Start account restoration in the background too: StartupGate waits
-      // on it, so beginning the secure-storage read now overlaps with the
-      // first frame instead of serialising behind it.
-      unawaited(ref.read(accountStoreProvider.future));
       // Boot app-scoped background coordinators once settings have hydrated so
       // DownloadManager never constructs and tears down a default-settings
       // transport before real preferences arrive.
@@ -356,24 +325,14 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
       final dataWorker = ref.read(dataWorkerProvider);
       if (dataWorker is IsolateDataWorker) dataWorker.warmUp();
       unawaited(ref.read(imageWorkerProvider).warmUp());
-      unawaited(
-        ref
-            .read(historyDatabaseProvider)
-            .database
-            .then<void>(
-              (_) {},
-              onError: (Object e) => log('history db warmup skipped: $e'),
-            ),
+      void warmDb(Future<Object> db, String name) => unawaited(
+        db.then<void>(
+          (_) {},
+          onError: (Object e) => log('$name db warmup skipped: $e'),
+        ),
       );
-      unawaited(
-        ref
-            .read(watchLaterDatabaseProvider)
-            .database
-            .then<void>(
-              (_) {},
-              onError: (Object e) => log('watchlater db warmup skipped: $e'),
-            ),
-      );
+      warmDb(ref.read(historyDatabaseProvider).database, 'history');
+      warmDb(ref.read(watchLaterDatabaseProvider).database, 'watchlater');
       if (value.appearance.glassMode == GlassMaterialMode.ultra) {
         unawaited(LiquidGlassSurface.warmUpShader());
       }
@@ -483,6 +442,7 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
               ),
               duration: themeFadeDuration,
               curve: MotionTokens.themeChangeCurve,
+              enabled: !settingsPending,
               child: built,
             ),
           ),

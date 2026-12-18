@@ -44,15 +44,7 @@ class SettingsPageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final paperSurface = settingsPageSurface(context);
-    Widget resolvedBody =
-        body ??
-        ListView(
-          padding: const EdgeInsets.only(
-            top: ParfaitSpacing.sm,
-            bottom: ParfaitSpacing.xl,
-          ),
-          children: children!,
-        );
+    Widget resolvedBody = body ?? settingsScrollList(children: children!);
     if (wrapNarrowBody) resolvedBody = settingsNarrowBody(resolvedBody);
     if (removals case final controller?) {
       resolvedBody = RemovalScope(controller: controller, child: resolvedBody);

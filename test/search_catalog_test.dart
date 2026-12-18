@@ -646,6 +646,28 @@ void main() {
       expect((filters.bookmarkMin, filters.bookmarkMax), (500, 1000));
       expect(filters.widthMin, 125);
     });
+
+    testWidgets('tapping disabled apply focuses the first invalid bound row', (
+      tester,
+    ) async {
+      final result = await open(tester, IllustSearchFilters.defaults);
+      await enter(tester, 0, '500');
+      await enter(tester, 1, '100');
+      await enter(tester, 2, '1000');
+      await enter(tester, 3, '500');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      await tester.tap(find.text('应用'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(result(), isNull);
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).first)
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+    });
   });
 
   testWidgets('result route parameters round-trip every filter field', (

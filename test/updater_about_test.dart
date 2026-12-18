@@ -10,6 +10,8 @@ import 'package:parfait/core/updater/update_service.dart';
 import 'package:parfait/features/settings/settings_page.dart';
 
 import 'helpers/prompt_host.dart';
+import 'helpers/settings_world.dart';
+import 'helpers/test_preferences.dart';
 import 'helpers/updater_fakes.dart';
 import 'helpers/localized_app.dart';
 
@@ -189,6 +191,55 @@ void main() {
       expect(find.text('v9.9.9'), findsOneWidget);
       expect(_btn('下载并安装'), findsOneWidget);
       expect(find.byTooltip('检查更新'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AboutUpdateSourceDialog locks concurrent saves against double-pop and reveals custom error',
+    (tester) async {
+      final preferences = GatedPreferences(keys: settingsKeys);
+      installPreferencesForTest(preferences);
+      await seedSettings(baseTestSettings());
+      await pumpAbout(
+        tester,
+        service: _StubUpdateService(
+          checkResult: const UpdateCheckResult(
+            status: UpdateCheckStatus.noUpdate,
+          ),
+        ),
+      );
+
+      await tester.tapText('更新源');
+      await tester.tapText('自定义加速地址');
+      await tester.enterText(find.byType(TextField), 'http://insecure.invalid');
+      await tester.pump();
+      await tester.tap(_btn('保存'));
+      await tester.pumpAndSettle();
+      expect(find.text('请输入有效的公开 HTTPS 地址（不含路径参数或本机地址）'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
+
+      final saving = Completer<void>();
+      preferences.writeGate = saving.future;
+      final beforeWrites = preferences.writes;
+      await tester.tap(find.text('直连 GitHub'));
+      await tester.pump();
+      // Second tap & back navigation while in flight must not double-write or pop.
+      await tester.tap(find.text('直连 GitHub'));
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(preferences.writes, beforeWrites + 1);
+      expect(find.byType(ParfaitDialog), findsOneWidget);
+      final customSave = tester.widget<ParfaitButton>(_btn('保存'));
+      expect(customSave.loading, isFalse);
+      expect(customSave.onPressed, isNull);
+
+      saving.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(ParfaitDialog), findsNothing);
+      expect(find.byType(AboutSettingsPage), findsOneWidget);
     },
   );
 }

@@ -634,6 +634,7 @@ class CommentComposerState extends State<CommentComposer>
                               child: const ParfaitSpinner(
                                 size: 18,
                                 strokeWidth: 2,
+                                excludeFromSemantics: true,
                               ),
                             )
                           : null,

@@ -7,7 +7,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../core/platform/platform_caps.dart';
 import '../motion/motion_tokens.dart';
 import '../motion/scroll_hide.dart' show dispatchWheelUserScroll;
 
@@ -47,7 +46,8 @@ import '../motion/scroll_hide.dart' show dispatchWheelUserScroll;
 ///   yields only when an inner vertical [RenderViewportBase] under the pointer
 ///   can actually move in the wheel's direction.
 ///
-/// On non-desktop platforms the widget is a transparent pass-through.
+/// Discrete mouse wheel signals are smoothed on any platform (including
+/// mouse-attached tablets); touch drags and trackpad gestures stay native.
 class SmoothWheelScroll extends StatefulWidget {
   const SmoothWheelScroll({
     super.key,
@@ -247,12 +247,6 @@ class _SmoothWheelScrollState extends State<SmoothWheelScroll> {
   Widget build(BuildContext context) {
     final controller = _resolveController(context);
     _activeController = controller;
-
-    // Wheel smoothing is a desktop affordance; on touch platforms this is a
-    // transparent pass-through while preserving the controller fallback.
-    if (!PlatformCaps.system().isDesktop) {
-      return widget.builder(context, controller, widget.basePhysics);
-    }
 
     return _WheelSignalInterceptor(
       onInterrupt: _interruptWheelScroll,

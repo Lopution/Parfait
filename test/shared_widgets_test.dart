@@ -68,8 +68,11 @@ void main() {
       signal.observe('wifi');
       signal.observe('mobile');
       expect(restores(), 0, reason: 'switching live networks');
+      expect(container.read(networkIsOfflineProvider), isFalse);
       signal.observe(offlineNetworkIdentity);
+      expect(container.read(networkIsOfflineProvider), isTrue);
       signal.observe('vpn+wifi');
+      expect(container.read(networkIsOfflineProvider), isFalse);
       expect(restores(), 1);
       signal.observe('wifi');
       expect(restores(), 1);
@@ -204,6 +207,69 @@ void main() {
         await pumpErrorRoute(const ApiHttpError(404));
         expect(find.text('网络'), findsNothing);
         expect(find.text('账号'), findsNothing);
+
+        // FeedTail exposes the same contextual settings shortcut & liveRegion.
+        await tester.pumpWidget(const SizedBox.shrink());
+        final tailRouter = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) => Scaffold(
+                body: FeedTail(
+                  feed: const PagedFeedState(
+                    initialPhase: FeedPhase.idle,
+                    loadMorePhase: FeedPhase.error,
+                    loadMoreError: ApiTimeout(),
+                  ),
+                  errorTitle: 'Load failed',
+                  onRetry: () {},
+                  retryLabel: 'Retry',
+                ),
+              ),
+            ),
+            settingsRoute('/settings/network', 'net-settings'),
+          ],
+        );
+        addTearDown(tailRouter.dispose);
+        await tester.pumpWidget(
+          localizedRouterApp(tailRouter, container: container),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widgetList<Semantics>(find.byType(Semantics))
+              .any((s) => s.properties.liveRegion == true),
+          isTrue,
+        );
+        visited.clear();
+        await tester.tapText('网络');
+        expect(visited, ['/settings/network']);
+
+        // FeedLoading surfaces slow-load hint + Network Settings after delay.
+        await tester.pumpWidget(const SizedBox.shrink());
+        final loadRouter = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) => const Scaffold(body: FeedLoading()),
+            ),
+            settingsRoute('/settings/network', 'net-settings'),
+          ],
+        );
+        addTearDown(loadRouter.dispose);
+        await tester.pumpWidget(
+          localizedRouterApp(loadRouter, container: container),
+        );
+        await tester.pump();
+        expect(find.text('加载较慢，可检查网络设置'), findsNothing);
+        await tester.pump(FeedLoading.slowHintDelay);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.text('加载较慢，可检查网络设置'), findsOneWidget);
+        visited.clear();
+        await tester.tap(find.text('网络'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(visited, ['/settings/network']);
 
         // LoginWebViewErrorCard shows external browser fallback on recoverable errors.
         var openedBrowser = false;

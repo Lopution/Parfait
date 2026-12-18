@@ -629,6 +629,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
     // public+empty-tags values. Also disabled while a submit is in flight to
     // dedupe taps.
     final confirmButton = ParfaitButton.primary(
+      loading: _submitting,
       onPressed: (awaitingPrefill || _submitting)
           ? null
           : () => unawaited(_confirm()),
@@ -805,26 +806,29 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                           ParfaitSpacing.xl,
                           ParfaitSpacing.md,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n.errorWithReason(
-                                l10n.bookmarkOperationFailed,
-                                errorCategoryText(
-                                  context,
-                                  categorizeError(error),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.errorWithReason(
+                                  l10n.bookmarkOperationFailed,
+                                  errorCategoryText(
+                                    context,
+                                    categorizeError(error),
+                                  ),
+                                ),
+                                style: parfait.typography.bodySmall.copyWith(
+                                  color: pColors.danger,
                                 ),
                               ),
-                              style: parfait.typography.bodySmall.copyWith(
-                                color: pColors.danger,
+                              FailureReport(
+                                action: l10n.bookmarkOperationFailed,
+                                error: error,
                               ),
-                            ),
-                            FailureReport(
-                              action: l10n.bookmarkOperationFailed,
-                              error: error,
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     },

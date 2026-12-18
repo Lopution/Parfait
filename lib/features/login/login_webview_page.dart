@@ -83,6 +83,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
   bool _exchanging = false;
   double? _progress;
   String? _error;
+  String? _callbackError;
 
   /// Raw error the card records and copies as diagnostics; `null` when
   /// [_error] is a crafted message with nothing technical behind it.
@@ -229,21 +230,20 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
   /// Applies [decideLoginNavigation]; returns true when the navigation must
   /// be stopped (callback consumed or invalid).
   bool _decideNavigation(String rawUrl) {
-    return switch (decideLoginNavigation(widget.oauthService, rawUrl)) {
-      LoginNavExchange(:final code) => () {
+    switch (decideLoginNavigation(widget.oauthService, rawUrl)) {
+      case LoginNavExchange(:final code):
         _cancelStallTimer();
         unawaited(_exchange(code));
         return true;
-      }(),
-      LoginNavAbort(:final reason) => () {
+      case LoginNavAbort(:final reason):
         _cancelStallTimer();
         // The callback was consumed with unusable parameters; the verifier
         // cannot be reused for another attempt.
         _abortLogin(context.l10n.loginCallbackInvalid, error: reason);
         return true;
-      }(),
-      LoginNavAllow() || LoginNavIgnore() => false,
-    };
+      case LoginNavAllow() || LoginNavIgnore():
+        return false;
+    }
   }
 
   void _onReceivedError(
@@ -282,13 +282,17 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     );
   }
 
+  void _clearError({bool clearFatal = false, bool startExchanging = false}) =>
+      setState(() {
+        if (startExchanging) _exchanging = true;
+        if (clearFatal) _fatal = false;
+        _error = null;
+        _errorDetails = null;
+      });
+
   Future<void> _exchange(String code) async {
     if (_exchanging) return;
-    setState(() {
-      _exchanging = true;
-      _error = null;
-      _errorDetails = null;
-    });
+    _clearError(startExchanging: true);
     try {
       final result = await widget.oauthService.exchangeCode(code);
       if (!mounted) return;
@@ -349,11 +353,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
   /// with the card keeps `_reportRecoverable` reporting errors after the
   /// reload — a stale fatal flag would swallow them silently.
   void _reload() {
-    setState(() {
-      _error = null;
-      _errorDetails = null;
-      _fatal = false;
-    });
+    _clearError(clearFatal: true);
     unawaited(_load(_loaded ? null : _startUrl));
   }
 
@@ -400,14 +400,12 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     final text = data?.text;
     if (!mounted || text == null || text.trim().isEmpty) return;
     _callbackController.text = text.trim();
+    if (_callbackError != null) setState(() => _callbackError = null);
   }
 
-  void _submitManualCallback(String raw) {
+  VoidCallback? _manualCallbackAction(String raw) {
     final trimmed = raw.trim();
-    if (trimmed.isEmpty) {
-      if (mounted) showAppSnackBar(context, context.l10n.loginCallbackInvalid);
-      return;
-    }
+    if (trimmed.isEmpty) return null;
     final isUrl =
         trimmed.startsWith('pixiv://') ||
         trimmed.startsWith('https://') ||
@@ -415,25 +413,28 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     if (!isUrl && tryParseTransferInput(trimmed) != null) {
       // Bare refresh_token, peer JSON export, or Parfait envelope: exchange
       // via refreshSession without touching or aborting the active PKCE session.
-      unawaited(_importManualToken(trimmed));
+      return () => unawaited(_importManualToken(trimmed));
+    }
+    final uri = normalizeManualPixivCallbackUri(trimmed);
+    return uri == null ? null : () => _decideNavigation(uri.toString());
+  }
+
+  void _submitManualCallback(String raw) {
+    final action = _manualCallbackAction(raw);
+    if (action == null) {
+      if (mounted) {
+        setState(() => _callbackError = context.l10n.loginCallbackInvalid);
+      }
       return;
     }
-    final normalized = normalizeManualPixivCallbackUri(trimmed);
-    if (normalized == null) {
-      if (mounted) showAppSnackBar(context, context.l10n.loginCallbackInvalid);
-      return;
-    }
-    _decideNavigation(normalized.toString());
+    if (_callbackError != null) setState(() => _callbackError = null);
+    action();
   }
 
   Future<void> _importManualToken(String raw) async {
     if (_exchanging) return;
     _cancelStallTimer();
-    setState(() {
-      _exchanging = true;
-      _error = null;
-      _errorDetails = null;
-    });
+    _clearError(startExchanging: true);
     try {
       await ref.read(accountTransferServiceProvider).importText(raw);
       if (!mounted) return;
@@ -460,37 +461,77 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     }
   }
 
+  Widget _callbackField(
+    BuildContext context, {
+    bool autofocus = false,
+    bool enabled = true,
+    String? errorText,
+    required VoidCallback onClearError,
+    required ValueChanged<String> onSubmitted,
+  }) => ParfaitTextField(
+    controller: _callbackController,
+    autofocus: autofocus,
+    enabled: enabled,
+    hintText: context.l10n.loginCallbackHint,
+    errorText: errorText,
+    onChanged: (_) => onClearError(),
+    suffix: ParfaitButton.iconCircle(
+      icon: AppIcons.paste,
+      tooltip: context.l10n.loginPasteCallback,
+      onPressed: enabled
+          ? () => unawaited(
+              _pasteFromClipboard().then((_) {
+                if (context.mounted) onClearError();
+              }),
+            )
+          : null,
+    ),
+    onSubmitted: onSubmitted,
+  );
+
   Future<void> _showManualCallbackDialog(BuildContext context) async {
-    final submitted = await showAppDialog<String>(
+    String? errorText;
+    final action = await showAppDialog<VoidCallback>(
       context: context,
-      builder: (dialogContext) => ParfaitDialog(
-        title: Text(context.l10n.loginPasteCallback),
-        content: ParfaitTextField(
-          controller: _callbackController,
-          autofocus: true,
-          hintText: context.l10n.loginCallbackHint,
-          suffix: ParfaitButton.iconCircle(
-            icon: AppIcons.paste,
-            tooltip: context.l10n.loginPasteCallback,
-            onPressed: _pasteFromClipboard,
-          ),
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: [
-          ParfaitButton.quiet(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(context.l10n.cancel),
-          ),
-          ParfaitButton.primary(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(_callbackController.text),
-            child: Text(context.l10n.loginCompleteButton),
-          ),
-        ],
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          void submit(String raw) {
+            final parsed = _manualCallbackAction(raw);
+            if (parsed == null) {
+              setDialogState(
+                () => errorText = dialogContext.l10n.loginCallbackInvalid,
+              );
+              return;
+            }
+            Navigator.of(dialogContext).pop(parsed);
+          }
+
+          return ParfaitDialog(
+            title: Text(dialogContext.l10n.loginPasteCallback),
+            content: _callbackField(
+              dialogContext,
+              autofocus: true,
+              errorText: errorText,
+              onClearError: () {
+                if (errorText != null) setDialogState(() => errorText = null);
+              },
+              onSubmitted: submit,
+            ),
+            actions: [
+              ParfaitButton.quiet(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: Text(dialogContext.l10n.cancel),
+              ),
+              ParfaitButton.primary(
+                onPressed: () => submit(_callbackController.text),
+                child: Text(dialogContext.l10n.loginCompleteButton),
+              ),
+            ],
+          );
+        },
       ),
     );
-    if (submitted == null || !mounted) return;
-    _submitManualCallback(submitted);
+    if (action != null && mounted) action();
   }
 
   Widget _webView() => InAppWebView(
@@ -519,9 +560,9 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
   Widget _devWebViewErrorView(BuildContext context) => Center(
     child: Column(
       mainAxisSize: MainAxisSize.min,
+      spacing: ParfaitSpacing.md,
       children: [
         const Icon(AppIcons.globeOff, size: 56),
-        const SizedBox(height: ParfaitSpacing.md),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xl),
           child: Text(
@@ -529,7 +570,6 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
             textAlign: TextAlign.center,
           ),
         ),
-        const SizedBox(height: ParfaitSpacing.lg),
         ParfaitButton.primary(
           onPressed: _openExternalBrowser,
           icon: AppIcons.externalLink,
@@ -539,116 +579,101 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     ),
   );
 
-  Widget _webView2Prompt(BuildContext context) => Center(
+  Widget _centeredScroll(
+    double maxWidth,
+    double spacing,
+    List<Widget> children,
+  ) => Center(
     child: SingleChildScrollView(
       padding: const EdgeInsets.all(ParfaitSpacing.xl),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
+        constraints: BoxConstraints(maxWidth: maxWidth),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Icon(AppIcons.globeOff, size: 56),
-            const SizedBox(height: ParfaitSpacing.md),
-            Text(
-              context.l10n.loginWebView2Missing,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: ParfaitSpacing.lg),
-            ParfaitButton.primary(
-              icon: AppIcons.externalLink,
-              onPressed: () => unawaited(
-                launchUrl(
-                  _webView2InstallUri,
-                  mode: LaunchMode.externalApplication,
-                ),
-              ),
-              child: Text(context.l10n.loginInstallWebView2),
-            ),
-            const SizedBox(height: ParfaitSpacing.sm),
-            ParfaitButton.tonal(
-              icon: AppIcons.externalLink,
-              onPressed: _openExternalBrowser,
-              child: Text(context.l10n.openInBrowser),
-            ),
-            if (!widget.create) ...[
-              const SizedBox(height: ParfaitSpacing.sm),
-              ParfaitButton.tonal(
-                icon: AppIcons.paste,
-                onPressed: () => unawaited(_showManualCallbackDialog(context)),
-                child: Text(context.l10n.loginPasteCallback),
-              ),
-            ],
-            const SizedBox(height: ParfaitSpacing.sm),
-            ParfaitButton.quiet(
-              icon: UiIcons.refresh,
-              onPressed: () => unawaited(_probeWebView2()),
-              child: Text(context.l10n.retry),
-            ),
-          ],
+          spacing: spacing,
+          children: children,
         ),
       ),
     ),
   );
 
-  Widget _externalBrowserView(BuildContext context) {
-    final theme = ParfaitTheme.of(context);
-    final l10n = context.l10n;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(ParfaitSpacing.xl),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Icon(AppIcons.externalLink, size: 56),
-              const SizedBox(height: ParfaitSpacing.md),
-              Text(
-                l10n.loginExternalTitle,
-                style: theme.typography.titleLarge,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: ParfaitSpacing.sm),
-              Text(l10n.loginExternalDescription, textAlign: TextAlign.center),
-              const SizedBox(height: ParfaitSpacing.lg),
-              ParfaitButton.primary(
-                onPressed: _openExternalBrowser,
-                icon: AppIcons.externalLink,
-                child: Text(l10n.openInBrowser),
-              ),
-              if (widget.create) ...[
-                const SizedBox(height: ParfaitSpacing.md),
-                ParfaitButton.tonal(
-                  onPressed: () => context.pushReplacement('/login/web'),
-                  child: Text(l10n.login),
-                ),
-              ] else ...[
-                const SizedBox(height: ParfaitSpacing.xl),
-                ParfaitTextField(
-                  controller: _callbackController,
-                  hintText: l10n.loginCallbackHint,
-                  suffix: ParfaitButton.iconCircle(
-                    icon: AppIcons.paste,
-                    tooltip: l10n.loginPasteCallback,
-                    onPressed: _pasteFromClipboard,
-                  ),
-                  onSubmitted: _submitManualCallback,
-                ),
-                const SizedBox(height: ParfaitSpacing.md),
-                ParfaitButton.tonal(
-                  onPressed: _exchanging
-                      ? null
-                      : () => _submitManualCallback(_callbackController.text),
-                  child: Text(l10n.loginCompleteButton),
-                ),
-              ],
-            ],
+  void _openManualCallbackDialog() =>
+      unawaited(_showManualCallbackDialog(context));
+
+  Widget _webView2Prompt(BuildContext context) =>
+      _centeredScroll(440, ParfaitSpacing.sm, [
+        const Icon(AppIcons.globeOff, size: 56),
+        Text(context.l10n.loginWebView2Missing, textAlign: TextAlign.center),
+        const SizedBox(height: ParfaitSpacing.sm),
+        ParfaitButton.primary(
+          icon: AppIcons.externalLink,
+          onPressed: () => unawaited(
+            launchUrl(
+              _webView2InstallUri,
+              mode: LaunchMode.externalApplication,
+            ),
           ),
+          child: Text(context.l10n.loginInstallWebView2),
         ),
+        ParfaitButton.tonal(
+          icon: AppIcons.externalLink,
+          onPressed: _openExternalBrowser,
+          child: Text(context.l10n.openInBrowser),
+        ),
+        if (!widget.create)
+          ParfaitButton.tonal(
+            icon: AppIcons.paste,
+            onPressed: _exchanging ? null : _openManualCallbackDialog,
+            child: Text(context.l10n.loginPasteCallback),
+          ),
+        ParfaitButton.quiet(
+          icon: UiIcons.refresh,
+          onPressed: () => unawaited(_probeWebView2()),
+          child: Text(context.l10n.retry),
+        ),
+      ]);
+
+  Widget _externalBrowserView(BuildContext context) {
+    final l10n = context.l10n;
+    return _centeredScroll(480, ParfaitSpacing.md, [
+      const Icon(AppIcons.externalLink, size: 56),
+      Text(
+        l10n.loginExternalTitle,
+        style: ParfaitTheme.typographyOf(context).titleLarge,
+        textAlign: TextAlign.center,
       ),
-    );
+      Text(l10n.loginExternalDescription, textAlign: TextAlign.center),
+      ParfaitButton.primary(
+        onPressed: _openExternalBrowser,
+        icon: AppIcons.externalLink,
+        child: Text(l10n.openInBrowser),
+      ),
+      if (widget.create)
+        ParfaitButton.tonal(
+          onPressed: () => context.pushReplacement('/login/web'),
+          child: Text(l10n.login),
+        )
+      else ...[
+        const SizedBox(height: ParfaitSpacing.sm),
+        _callbackField(
+          context,
+          enabled: !_exchanging,
+          errorText: _callbackError,
+          onClearError: () {
+            if (_callbackError != null) setState(() => _callbackError = null);
+          },
+          onSubmitted: _submitManualCallback,
+        ),
+        ParfaitButton.tonal(
+          loading: _exchanging,
+          onPressed: _exchanging
+              ? null
+              : () => _submitManualCallback(_callbackController.text),
+          child: Text(l10n.loginCompleteButton),
+        ),
+      ],
+    ]);
   }
 
   @override
@@ -669,7 +694,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
             ParfaitButton.iconCircle(
               icon: AppIcons.paste,
               tooltip: context.l10n.loginPasteCallback,
-              onPressed: () => unawaited(_showManualCallbackDialog(context)),
+              onPressed: _exchanging ? null : _openManualCallbackDialog,
             ),
         ],
         bottom: PreferredSize(
@@ -689,7 +714,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
             _webView2Prompt(context)
           else
             _webView(),
-          if (_exchanging)
+          if (_exchanging && supportsWebView)
             // This opaque black scrim is a deliberate replica loading
             // surface, independent of the app theme brightness.
             const ColoredBox(
@@ -709,13 +734,8 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
               onReload: _reload,
               onRestart: _restartLogin,
               onOpenInBrowser: _openExternalBrowser,
-              onPasteCallback: widget.create
-                  ? null
-                  : () => unawaited(_showManualCallbackDialog(context)),
-              onDismiss: () => setState(() {
-                _error = null;
-                _errorDetails = null;
-              }),
+              onPasteCallback: widget.create ? null : _openManualCallbackDialog,
+              onDismiss: _clearError,
             ),
         ],
       ),

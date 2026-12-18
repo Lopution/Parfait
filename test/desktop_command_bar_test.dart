@@ -14,8 +14,11 @@ import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/layout/form_factor.dart';
 import 'package:parfait/app/layout/window_layout_spec.dart'
     show WindowEnvironmentOverride;
+import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/motion/swipe_paging.dart'
     show SwipePagingRecognizer;
+import 'package:parfait/app/pull_to_refresh.dart';
+import 'package:parfait/app/widgets/smooth_wheel_scroll.dart';
 import 'package:parfait/app/navigation/forward_history.dart';
 import 'package:parfait/app/navigation/keyboard_back.dart';
 import 'package:parfait/app/ui/ui.dart';
@@ -920,6 +923,204 @@ void main() {
           findsNothing,
           reason: 'Zero Material widgets inside ShellRail on $platform',
         );
+      }
+    },
+  );
+
+  testWidgets(
+    'ShellRail preserves keyboard focus across collapse/expand and uses SmoothWheelScroll',
+    (tester) async {
+      var expanded = false;
+      var reduce = false;
+      late StateSetter setHostState;
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, setState) {
+            setHostState = setState;
+            return MotionScope(
+              reduce: reduce,
+              child: localizedApp(
+                home: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: ShellRail(
+                    destinations: const [
+                      FuncBottomNavDestination(
+                        icon: AppIcons.home,
+                        label: 'Home',
+                      ),
+                      FuncBottomNavDestination(
+                        icon: AppIcons.ranking,
+                        label: 'Ranking',
+                      ),
+                    ],
+                    selectedIndex: 0,
+                    onSelected: (_) {},
+                    form: FormFactor.touch,
+                    expanded: expanded,
+                    canToggle: true,
+                    onToggle: () => setState(() => expanded = !expanded),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(ShellRail),
+          matching: find.byType(SmoothWheelScroll),
+        ),
+        findsOneWidget,
+      );
+
+      final rankingFocus = Focus.of(tester.element(find.text('Ranking')));
+      rankingFocus.requestFocus();
+      await tester.pump();
+      expect(rankingFocus.hasPrimaryFocus, isTrue);
+
+      setHostState(() => expanded = true);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.byType(ShellRail)).width,
+        ShellRail.expandedWidth,
+      );
+      expect(rankingFocus.hasPrimaryFocus, isTrue);
+      expect(
+        Focus.of(tester.element(find.text('Ranking'))),
+        same(rankingFocus),
+      );
+
+      setHostState(() {
+        reduce = true;
+        expanded = false;
+      });
+      await tester.pump();
+      expect(tester.getSize(find.byType(ShellRail)).width, ShellRail.width);
+      expect(rankingFocus.hasPrimaryFocus, isTrue);
+    },
+  );
+
+  testWidgets(
+    'ParfaitScrollbar widens on hover, PullToRefresh unifies desktop scrollbar, and SmoothWheelScroll handles Android mouse wheel',
+    (tester) async {
+      ScrollbarPainter painterOf() => tester
+          .widgetList<CustomPaint>(
+            find.descendant(
+              of: find.byType(ParfaitScrollbar),
+              matching: find.byType(CustomPaint),
+            ),
+          )
+          .map((w) => w.foregroundPainter)
+          .whereType<ScrollbarPainter>()
+          .single;
+
+      final sbController = ScrollController();
+      addTearDown(sbController.dispose);
+      Future<void> pumpScrollbar({required bool reduce}) => tester.pumpWidget(
+        MotionScope(
+          reduce: reduce,
+          child: localizedApp(
+            theme: ThemeData(platform: TargetPlatform.windows),
+            body: SizedBox(
+              width: 300,
+              height: 300,
+              child: ParfaitScrollbar(
+                controller: sbController,
+                thumbVisibility: true,
+                child: ScrollConfiguration(
+                  behavior: const ScrollBehavior().copyWith(scrollbars: false),
+                  child: ListView.builder(
+                    controller: sbController,
+                    itemCount: 50,
+                    itemBuilder: (_, i) =>
+                        SizedBox(height: 40, child: Text('$i')),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await pumpScrollbar(reduce: false);
+      await tester.pumpAndSettle();
+      final restingAlpha = painterOf().color.a;
+      expect(painterOf().thickness, ParfaitScrollbar.restingThickness);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(10, 10));
+      await tester.pump();
+      await mouse.moveTo(const Offset(295, 40));
+      await tester.pumpAndSettle();
+      expect(painterOf().thickness, ParfaitScrollbar.hoverThickness);
+      expect(painterOf().color.a, greaterThan(restingAlpha));
+
+      await mouse.moveTo(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(painterOf().thickness, ParfaitScrollbar.restingThickness);
+
+      // Reduced motion snaps hover thickness in a single frame.
+      await pumpScrollbar(reduce: true);
+      await tester.pump();
+      await mouse.moveTo(const Offset(295, 40));
+      await tester.pump();
+      expect(painterOf().thickness, ParfaitScrollbar.hoverThickness);
+      await mouse.removePointer();
+
+      // PullToRefresh uses ParfaitScrollbar on desktop.
+      final feedController = ScrollController();
+      addTearDown(feedController.dispose);
+      await tester.pumpWidget(
+        localizedApp(
+          theme: ThemeData(platform: TargetPlatform.windows),
+          body: PullToRefresh(
+            scrollController: feedController,
+            onRefresh: () async {},
+            child: ListView.builder(
+              controller: feedController,
+              itemCount: 30,
+              itemBuilder: (_, i) => SizedBox(height: 40, child: Text('f$i')),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ParfaitScrollbar), findsOneWidget);
+
+      // SmoothWheelScroll handles discrete mouse wheels on Android tablets too.
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final wheelController = ScrollController();
+      addTearDown(wheelController.dispose);
+      try {
+        await tester.pumpWidget(
+          MotionScope(
+            reduce: true,
+            child: localizedApp(
+              theme: ThemeData(platform: TargetPlatform.android),
+              body: SmoothWheelScroll(
+                controller: wheelController,
+                builder: (_, c, p) => ListView.builder(
+                  controller: c,
+                  physics: p,
+                  itemCount: 100,
+                  itemBuilder: (_, i) =>
+                      SizedBox(height: 40, child: Text('$i')),
+                ),
+              ),
+            ),
+          ),
+        );
+        final wheel = TestPointer(9, PointerDeviceKind.mouse);
+        await tester.sendEventToBinding(wheel.hover(const Offset(200, 200)));
+        await tester.pump();
+        await tester.sendEventToBinding(wheel.scroll(const Offset(0, 120)));
+        await tester.pump();
+        expect(wheelController.offset, closeTo(120, 0.5));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
       }
     },
   );

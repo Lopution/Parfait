@@ -955,7 +955,11 @@ class _HoverQuickActionsBadge extends StatelessWidget {
               _ => null,
             },
             iconWidget: busy
-                ? const ParfaitSpinner(size: 18, strokeWidth: 2)
+                ? const ParfaitSpinner(
+                    size: 18,
+                    strokeWidth: 2,
+                    excludeFromSemantics: true,
+                  )
                 : null,
           ),
           if (onSelectPages case final selectPages?)
