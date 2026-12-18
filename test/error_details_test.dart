@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:parfait/app/ui/overlays/parfait_banner.dart';
 import 'package:parfait/app/widgets/errors/error_details.dart';
 import 'package:parfait/app/widgets/settings/persist_settings.dart';
 import 'package:parfait/core/download/download_recovery.dart';
@@ -163,11 +166,63 @@ void main() {
       await tester.pump();
       expect(find.text('历史记录加载失败：网络连接失败'), findsOneWidget);
       expect(
+        tester.widget<ParfaitBannerCard>(find.byType(ParfaitBannerCard)).kind,
+        PromptKind.error,
+      );
+      expect(
         find.textContaining('connection reset'),
         findsNothing,
         reason: 'the snackbar never prints raw exception text',
       );
     });
+
+    testWidgets(
+      'stacks error prompts on desktop and keeps PromptKind.error for deferred errors',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        try {
+          late void Function(Object error, [StackTrace? stack]) deferred;
+          await tester.pumpWidget(
+            _host(
+              Builder(
+                builder: (context) {
+                  deferred = deferErrorSnackBar(
+                    context,
+                    action: context.l10n.historyLoadFailed,
+                  );
+                  return TextButton(
+                    onPressed: () => showErrorSnackBar(
+                      context,
+                      action: context.l10n.historyLoadFailed,
+                      error: const SocketException('reset'),
+                    ),
+                    child: const Text('err'),
+                  );
+                },
+              ),
+            ),
+          );
+          await tester.tap(find.text('err'));
+          await tester.pump();
+          expect(find.byType(ParfaitBannerStack), findsOneWidget);
+          expect(
+            tester
+                .widget<ParfaitBannerCard>(find.byType(ParfaitBannerCard))
+                .kind,
+            PromptKind.error,
+          );
+          deferred(StateError('disk'));
+          await tester.pump();
+          final cards = tester
+              .widgetList<ParfaitBannerCard>(find.byType(ParfaitBannerCard))
+              .toList();
+          expect(cards.length, 2);
+          expect(cards.every((c) => c.kind == PromptKind.error), isTrue);
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      },
+    );
   });
   testWidgets('a settings write that fails after its page closed is reported', (
     tester,

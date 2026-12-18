@@ -1699,5 +1699,23 @@
   "recommendationClearConfirmBody": "現在のアカウントの好み・興味なし・ローカルキャッシュを消去します。ブックマークと履歴はそのまま残ります。",
   "recommendationClearDone": "おすすめデータを消去しました",
   "recommendationClearFailed": "消去に失敗しました",
-  "recommendationProfileLoadFailed": "プロフィールの読み込みに失敗しました"
+  "recommendationProfileLoadFailed": "プロフィールの読み込みに失敗しました",
+  "networkOfflineBanner": "オフライン",
+  "networkOfflineWithPending": "オフライン · {count} 件保留中",
+  "@networkOfflineWithPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedSlowLoadingHint": "読み込みに時間がかかっています。ネットワーク設定を確認してください",
+  "startupTakingLong": "起動に時間がかかっています…",
+  "secretShow": "表示",
+  "secretHide": "非表示",
+  "mutedTagEmpty": "ミュートするタグを入力してください",
+  "mutedTagAlreadyExists": "このタグはすでにミュート済みです",
+  "themeCustomColorHue": "色相",
+  "themeCustomColorSaturation": "彩度",
+  "themeCustomColorBrightness": "明度"
 }

@@ -241,6 +241,12 @@ void main() {
       // write holds the first submission while the second tap lands.
       await tester.tap(find.text('下载'));
       await tester.pump();
+      expect(
+        tester
+            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '下载'))
+            .loading,
+        isTrue,
+      );
       await tester.tap(find.text('下载'), warnIfMissed: false);
       await tester.pump();
       sinks.gate.complete();

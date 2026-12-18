@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -25,62 +24,65 @@ class MotionSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => SettingsLoadedPage(
     titleKey: 'motionSettings',
-    childrenBuilder: (context, ref, settings) => [
-      SettingsGroup(
-        title: Text(context.l10n.motionAnimation),
-        children: [
-          SettingsMenuTile<AnimationSpeed>(
-            setting: Setting.animationSpeed,
-            value: settings.animationSpeed,
-            options: [
-              for (final speed in AnimationSpeed.values)
-                AppMenuEntry<AnimationSpeed>(
-                  value: speed,
-                  label: animationSpeedLabel(context, speed),
-                ),
-            ],
-            // Greyed out while reduce motion is on: the gate collapses every
-            // animation to zero, so the speed has nothing to drive.
-            onChanged: settings.reduceMotion
-                ? null
-                : persistSettingUpdate(
-                    context,
-                    ref,
-                    (s, speed) => s.copyWith(animationSpeed: speed),
+    childrenBuilder: (context, ref, settings) {
+      final caps = settingsPlatformCaps(context);
+      return [
+        SettingsGroup(
+          title: Text(context.l10n.motionAnimation),
+          children: [
+            SettingsMenuTile<AnimationSpeed>(
+              setting: Setting.animationSpeed,
+              value: settings.animationSpeed,
+              options: [
+                for (final speed in AnimationSpeed.values)
+                  AppMenuEntry<AnimationSpeed>(
+                    value: speed,
+                    label: animationSpeedLabel(context, speed),
                   ),
-          ),
-          SettingsControl(
-            setting: Setting.reduceMotion,
-            subtitle: Text(context.l10n.reduceMotionHint),
-            value: settings.reduceMotion,
-            onChanged: persistSettingUpdate(
-              context,
-              ref,
-              (s, v) => s.copyWith(reduceMotion: v),
+              ],
+              // Greyed out while reduce motion is on: the gate collapses every
+              // animation to zero, so the speed has nothing to drive.
+              onChanged: settings.reduceMotion
+                  ? null
+                  : persistSettingUpdate(
+                      context,
+                      ref,
+                      (s, speed) => s.copyWith(animationSpeed: speed),
+                    ),
             ),
-          ),
-          SettingsControl(
-            setting: Setting.pressFeedback,
-            subtitle: Text(context.l10n.pressFeedbackHint),
-            value: settings.pressFeedback,
-            onChanged: persistSettingUpdate(
-              context,
-              ref,
-              (s, v) => s.copyWith(pressFeedback: v),
+            SettingsControl(
+              setting: Setting.reduceMotion,
+              subtitle: Text(context.l10n.reduceMotionHint),
+              value: settings.reduceMotion,
+              onChanged: persistSettingUpdate(
+                context,
+                ref,
+                (s, v) => s.copyWith(reduceMotion: v),
+              ),
             ),
-          ),
-        ],
-      ),
-      // Android always exposes haptic strength; iOS exposes it when the
-      // device reports Taptic / Core Haptics capability.
-      if (defaultTargetPlatform == TargetPlatform.android ||
-          (defaultTargetPlatform == TargetPlatform.iOS &&
-              switch (ref.watch(hapticsCapabilityProvider)) {
-                AsyncData(:final value) => value.tier != HapticsTier.none,
-                _ => false,
-              }))
-        _HapticStrengthGroup(selected: settings.hapticStrength),
-    ],
+            SettingsControl(
+              setting: Setting.pressFeedback,
+              subtitle: Text(context.l10n.pressFeedbackHint),
+              value: settings.pressFeedback,
+              onChanged: persistSettingUpdate(
+                context,
+                ref,
+                (s, v) => s.copyWith(pressFeedback: v),
+              ),
+            ),
+          ],
+        ),
+        // Android always exposes haptic strength; iOS exposes it when the
+        // device reports Taptic / Core Haptics capability.
+        if (caps.isAndroid ||
+            (caps.isIOS &&
+                switch (ref.watch(hapticsCapabilityProvider)) {
+                  AsyncData(:final value) => value.tier != HapticsTier.none,
+                  _ => false,
+                }))
+          _HapticStrengthGroup(selected: settings.hapticStrength),
+      ];
+    },
   );
 }
 

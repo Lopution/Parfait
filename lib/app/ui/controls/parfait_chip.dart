@@ -70,26 +70,22 @@ class ParfaitChip extends StatelessWidget {
               onTap?.call();
             }
           };
+    final iconTheme = IconThemeData(color: fg, size: 16);
     final bodyPadding = Padding(
       padding: EdgeInsetsDirectional.only(
         start: ParfaitSpacing.md,
-        end: onDeleted == null ? ParfaitSpacing.md : ParfaitSpacing.xs,
+        end: onDeleted == null ? ParfaitSpacing.md : 0,
         top: ParfaitSpacing.sm,
         bottom: ParfaitSpacing.sm,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        spacing: ParfaitSpacing.xs,
         children: [
-          if (showCheckmark && selected) ...[
-            Icon(UiIcons.check, size: 15, color: fg),
-            const SizedBox(width: ParfaitSpacing.xs),
-          ] else if (avatar != null) ...[
-            IconTheme.merge(
-              data: IconThemeData(color: fg, size: 16),
-              child: avatar!,
-            ),
-            const SizedBox(width: ParfaitSpacing.xs),
-          ],
+          if (showCheckmark && selected)
+            Icon(UiIcons.check, size: 15, color: fg)
+          else if (avatar != null)
+            IconTheme.merge(data: iconTheme, child: avatar!),
           Flexible(
             child: DefaultTextStyle.merge(
               style: theme.typography.labelMedium.copyWith(
@@ -99,13 +95,8 @@ class ParfaitChip extends StatelessWidget {
               child: label,
             ),
           ),
-          if (trailing != null) ...[
-            const SizedBox(width: ParfaitSpacing.xs),
-            IconTheme.merge(
-              data: IconThemeData(color: fg, size: 16),
-              child: trailing!,
-            ),
-          ],
+          if (trailing != null)
+            IconTheme.merge(data: iconTheme, child: trailing!),
         ],
       ),
     );
@@ -119,22 +110,17 @@ class ParfaitChip extends StatelessWidget {
       onTap: onActivate,
       child: child,
     );
+    Widget surface(Widget child) => ParfaitSurface(
+      color: bg,
+      borderRadius: radius,
+      borderSide: borderSide,
+      child: child,
+    );
 
-    final Widget chip = onDeleted == null
-        ? buildTappable(
-            ParfaitSurface(
-              color: bg,
-              borderRadius: radius,
-              borderSide: borderSide,
-              child: bodyPadding,
-            ),
-            scale: true,
-          )
-        : ParfaitSurface(
-            color: bg,
-            borderRadius: radius,
-            borderSide: borderSide,
-            child: Row(
+    final chip = onDeleted == null
+        ? buildTappable(surface(bodyPadding), scale: true)
+        : surface(
+            Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Flexible(child: buildTappable(bodyPadding)),
@@ -142,26 +128,23 @@ class ParfaitChip extends StatelessWidget {
               ],
             ),
           );
-    if (tooltip case final tip? when tip.isNotEmpty) {
-      return ParfaitTooltip(message: tip, child: chip);
-    }
-    return chip;
+    return tooltip != null && tooltip!.isNotEmpty
+        ? ParfaitTooltip(message: tooltip!, child: chip)
+        : chip;
   }
 
   Widget _buildDeleteButton(Color fg) {
-    final button = ParfaitTappable(
-      onTap: onDeleted,
-      semanticLabel: deleteTooltip,
-      borderRadius: ParfaitShape.pill,
-      minHitSize: const Size(36, ParfaitSpacing.touchMin),
-      child: Padding(
-        padding: ParfaitSpacing.allSm,
-        child: Icon(UiIcons.close, size: 14, color: fg),
-      ),
+    final Widget icon = Padding(
+      padding: ParfaitSpacing.allSm,
+      child: Icon(UiIcons.close, size: 14, color: fg),
     );
-    if (deleteTooltip case final tip? when tip.isNotEmpty) {
-      return ParfaitTooltip(message: tip, child: button);
-    }
-    return button;
+    return ParfaitTappable(
+      onTap: onDeleted,
+      borderRadius: ParfaitShape.pill,
+      minHitSize: const Size.square(ParfaitSpacing.touchMin),
+      child: deleteTooltip != null && deleteTooltip!.isNotEmpty
+          ? ParfaitTooltip(message: deleteTooltip!, child: icon)
+          : icon,
+    );
   }
 }

@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 
+import '../layout/form_factor.dart';
 import '../layout/input_modality.dart';
 import '../motion/app_overlays.dart';
 import '../ui/overlays/parfait_menu.dart';
@@ -41,7 +41,7 @@ Future<void> showDisplayActions(
   final modality =
       (kind != null ? inputModalityForPointerKind(kind) : null) ??
       InputModalityScope.maybeOf(context) ??
-      defaultInputModalityFor(defaultTargetPlatform);
+      defaultInputModalityFor(FormFactor.targetPlatformOf(context));
   // Touch and stylus interactions (and pointers with nothing to offer) keep
   // the long press: the bottom panel, or the gesture's own direct action.
   if (modality != InputModality.pointer || actions.isEmpty) {

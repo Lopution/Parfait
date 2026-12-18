@@ -6,6 +6,7 @@ import '../../app/layout/content_widths.dart';
 import '../../app/navigation/route_search_facade.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../core/search/search_models.dart';
 import '../../l10n/context.dart';
@@ -64,6 +65,15 @@ class SearchInputPage extends StatelessWidget {
                 tooltip: context.l10n.searchCancel,
                 onPressed: () => Navigator.of(context).maybePop(),
               );
+        final body = SmoothWheelScroll(
+          builder: (context, controller, _) => PrimaryScrollController(
+            controller: controller,
+            automaticallyInheritForPlatforms: {
+              ScrollConfiguration.of(context).getPlatform(context),
+            },
+            child: parts.body,
+          ),
+        );
         return ParfaitScaffold(
           // The keyboard overlays the page instead of squeezing the body into
           // the strip above it; the suggestion list below gets a viewInsets
@@ -114,10 +124,10 @@ class SearchInputPage extends StatelessWidget {
                         ),
                         child: parts.field,
                       ),
-                      Expanded(child: parts.body),
+                      Expanded(child: body),
                     ],
                   )
-                : parts.body,
+                : body,
           ),
         );
       },

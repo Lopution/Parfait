@@ -55,34 +55,50 @@ class FeedTail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Widget centered(Widget child, [EdgeInsetsGeometry? pad]) => Padding(
+      padding: pad ?? padding,
+      child: Center(child: child),
+    );
+    const defaultPad = EdgeInsets.all(ParfaitSpacing.lg);
     if (feed.showLoadMoreSpinner) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(ParfaitSpacing.lg),
-          child: ParfaitSpinner(size: 20),
-        ),
-      );
+      return centered(const ParfaitSpinner(size: 20), defaultPad);
     }
     final loadMoreError = feed.loadMoreError;
     if (feed.showLoadMoreError) {
       final retry = onRetry;
-      final tail = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(ParfaitSpacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (errorTitle != null) Text(errorTitle!),
-              if (loadMoreError != null)
-                ..._errorDetailWidgets(
-                  context,
-                  action: errorTitle ?? 'load more',
-                  error: loadMoreError,
+      final category = loadMoreError == null
+          ? null
+          : categorizeError(loadMoreError);
+      final tail = centered(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (errorTitle != null || loadMoreError != null)
+              _liveMessage([
+                if (errorTitle != null) Text(errorTitle!),
+                if (loadMoreError != null)
+                  ..._errorDetailWidgets(
+                    context,
+                    action: errorTitle ?? 'load more',
+                    error: loadMoreError,
+                    category: category,
+                  ),
+              ]),
+            Wrap(
+              spacing: ParfaitSpacing.sm,
+              runSpacing: ParfaitSpacing.xs,
+              alignment: WrapAlignment.center,
+              children: [
+                ParfaitButton.quiet(
+                  onPressed: onRetry,
+                  child: Text(retryLabel),
                 ),
-              ParfaitButton.quiet(onPressed: onRetry, child: Text(retryLabel)),
-            ],
-          ),
+                ?_errorSettingsAction(context, category, quiet: true),
+              ],
+            ),
+          ],
         ),
+        defaultPad,
       );
       return retry == null
           ? tail
@@ -93,61 +109,94 @@ class FeedTail extends StatelessWidget {
             );
     }
     if (feed.loadMorePaused && onRetry != null) {
-      return Padding(
-        padding: padding,
-        child: Center(
-          child: ParfaitButton.quiet(
-            key: const Key('feed-continue-loading'),
-            onPressed: onRetry,
-            icon: UiIcons.expandMore,
-            child: Text(context.l10n.feedContinueLoading),
-          ),
+      return centered(
+        ParfaitButton.quiet(
+          key: const Key('feed-continue-loading'),
+          onPressed: onRetry,
+          icon: UiIcons.expandMore,
+          child: Text(context.l10n.feedContinueLoading),
         ),
       );
     }
     if (feed.exhausted && endMessage != null) {
-      return Padding(
-        padding: padding,
-        child: Center(
-          child: Text(
-            endMessage!,
-            style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
-              color: ParfaitTheme.colorsOf(context).textSecondary,
-            ),
-          ),
-        ),
-      );
+      return centered(_secondaryText(context, endMessage!));
     }
     return const SizedBox(height: ParfaitSpacing.lg);
   }
 }
 
 /// Shared first-load state: one centred indicator with an optional
-/// translated caption. Pages must not open-code
-/// `Center(CircularProgressIndicator())` for a content area's initial load.
-class FeedLoading extends StatelessWidget {
+/// translated caption, plus a delayed reassurance hint and Network Settings
+/// shortcut when loading stalls on weak networks.
+class FeedLoading extends StatefulWidget {
   const FeedLoading({super.key, this.label});
+
+  /// Wait before surfacing the slow-loading hint so fast loads stay quiet.
+  static const slowHintDelay = Duration(seconds: 6);
 
   /// Optional translated caption under the indicator; doubles as the
   /// indicator's semantics label.
   final String? label;
 
   @override
+  State<FeedLoading> createState() => _FeedLoadingState();
+}
+
+class _FeedLoadingState extends State<FeedLoading> {
+  Timer? _slowTimer;
+  var _slow = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _slowTimer = Timer(FeedLoading.slowHintDelay, () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _slowTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final l10n = _slow ? context.maybeL10n : null;
     return _StatusCenter(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ParfaitSpinner(semanticsLabel: label),
-          if (label != null) ...[
+          ParfaitSpinner(semanticsLabel: widget.label),
+          if (widget.label case final label?) ...[
             const SizedBox(height: ParfaitSpacing.md),
-            Text(
-              label!,
-              style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
-                color: ParfaitTheme.colorsOf(context).textSecondary,
+            _secondaryText(context, label),
+          ],
+          if (l10n != null)
+            StateFade.onMount(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  ParfaitSpacing.xl,
+                  ParfaitSpacing.md,
+                  ParfaitSpacing.xl,
+                  0,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(
+                      liveRegion: true,
+                      child: _secondaryText(context, l10n.feedSlowLoadingHint),
+                    ),
+                    ?_errorSettingsAction(
+                      context,
+                      ErrorCategory.network,
+                      quiet: true,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
         ],
       ),
     );
@@ -208,60 +257,26 @@ class FeedEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final column = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _StatusIcon(icon),
-        const SizedBox(height: ParfaitSpacing.lg),
-        _StatusTitle(title),
-        if (error != null) ...[
-          const SizedBox(height: ParfaitSpacing.sm),
-          ..._errorDetailWidgets(context, action: title, error: error!),
-        ] else if (detail != null) ...[
-          const SizedBox(height: ParfaitSpacing.sm),
-          Text(
-            detail!,
-            style: _secondaryBodyStyle(context),
-            textAlign: TextAlign.center,
+    final content = _statusView(
+      context,
+      icon: icon,
+      title: title,
+      error: error,
+      detail: detail,
+      actionSpacing: ParfaitSpacing.md,
+      physics: error == null ? const _OverflowScrollPhysics() : null,
+      actions: [
+        if (onRefresh != null)
+          StateActionButton(label: retryLabel!, onPressed: onRefresh),
+        if (onAction != null)
+          StateActionButton(
+            label: actionLabel!,
+            icon: actionIcon,
+            onPressed: onAction,
           ),
-        ],
-        if (onRefresh != null || onAction != null) ...[
-          const SizedBox(height: ParfaitSpacing.md),
-          Wrap(
-            spacing: ParfaitSpacing.md,
-            runSpacing: ParfaitSpacing.sm,
-            alignment: WrapAlignment.center,
-            children: [
-              if (onRefresh != null)
-                StateActionButton(label: retryLabel!, onPressed: onRefresh),
-              if (onAction != null)
-                StateActionButton(
-                  label: actionLabel!,
-                  icon: actionIcon,
-                  onPressed: onAction,
-                ),
-            ],
-          ),
-        ],
       ],
     );
-    // Always the result of a state change (loading → empty): fade in. An
-    // error's details expand, so a short or large-text screen scrolls to
-    // the buttons, as FeedError does. Without one it scrolls only when a
-    // short window (a turned phone) cannot hold it: a page's scroll that
-    // lays it out at its own height keeps the drag (pull to refresh).
-    final content = StateFade.onMount(
-      child: _StatusCenter(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(ParfaitSpacing.xl),
-          physics: error == null ? const _OverflowScrollPhysics() : null,
-          child: column,
-        ),
-      ),
-    );
     final refresh = onRefresh;
-    // A failure shown as a status (a profile that failed to load) retries
-    // like FeedError does.
     return error == null || refresh == null
         ? content
         : RetryOnNetworkRestore(
@@ -338,78 +353,20 @@ class FeedError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final category = error == null ? null : categorizeError(error!);
-    final router = GoRouter.maybeOf(context);
-    final secondary = router == null
-        ? null
-        : switch (category) {
-            ErrorCategory.network ||
-            ErrorCategory.timeout ||
-            ErrorCategory.localNetwork => (
-              route: '/settings/network',
-              label: context.l10n.networkSettings,
-              icon: AppIcons.network,
-            ),
-            ErrorCategory.unauthorized => (
-              route: '/settings/account',
-              label: context.l10n.accountSettings,
-              icon: AppIcons.accountManage,
-            ),
-            _ => null,
-          };
-    final column = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const _StatusIcon(AppIcons.cloudOff),
-        const SizedBox(height: ParfaitSpacing.lg),
-        _StatusTitle(title),
-        if (error != null) ...[
-          const SizedBox(height: ParfaitSpacing.sm),
-          ..._errorDetailWidgets(
-            context,
-            action: title,
-            error: error!,
-            category: category,
-          ),
-        ],
-        const SizedBox(height: ParfaitSpacing.md),
-        Wrap(
-          spacing: ParfaitSpacing.sm,
-          runSpacing: ParfaitSpacing.sm,
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            StateActionButton(label: retryLabel, onPressed: onRetry),
-            if (secondary != null)
-              ParfaitButton.tonal(
-                icon: secondary.icon,
-                onPressed: () {
-                  if (ModalRoute.of(context) is PopupRoute) {
-                    Navigator.of(context).pop();
-                  }
-                  unawaited(router!.push<void>(secondary.route));
-                },
-                child: Text(secondary.label),
-              ),
-          ],
-        ),
-      ],
-    );
-    // Always the result of a state change (loading → error): fade in.
     return RetryOnNetworkRestore(
       error: error,
       onRetry: onRetry,
-      child: StateFade.onMount(
-        child: _StatusCenter(
-          child: scrollable
-              ? SingleChildScrollView(
-                  padding: const EdgeInsets.all(ParfaitSpacing.xl),
-                  child: column,
-                )
-              : Padding(
-                  padding: const EdgeInsets.all(ParfaitSpacing.xl),
-                  child: column,
-                ),
-        ),
+      child: _statusView(
+        context,
+        icon: AppIcons.cloudOff,
+        title: title,
+        error: error,
+        category: category,
+        scrollable: scrollable,
+        actions: [
+          StateActionButton(label: retryLabel, onPressed: onRetry),
+          ?_errorSettingsAction(context, category),
+        ],
       ),
     );
   }
@@ -436,45 +393,125 @@ TextStyle _secondaryBodyStyle(BuildContext context) => ParfaitTheme.of(context)
     .bodySmall
     .copyWith(color: ParfaitTheme.colorsOf(context).textSecondary);
 
+Text _secondaryText(BuildContext context, String text) => Text(
+  text,
+  style: _secondaryBodyStyle(context),
+  textAlign: TextAlign.center,
+);
+
+Widget _liveMessage(List<Widget> children) => Semantics(
+  liveRegion: true,
+  child: Column(mainAxisSize: MainAxisSize.min, children: children),
+);
+
+Widget _statusView(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  Object? error,
+  ErrorCategory? category,
+  String? detail,
+  required List<Widget> actions,
+  double actionSpacing = ParfaitSpacing.sm,
+  bool scrollable = true,
+  ScrollPhysics? physics,
+}) {
+  final column = Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      ParfaitStatusBadge(icon: icon),
+      const SizedBox(height: ParfaitSpacing.lg),
+      _liveMessage([
+        Text(
+          title,
+          style: ParfaitTheme.of(context).typography.titleSmall.copyWith(
+            color: ParfaitTheme.colorsOf(context).textPrimary,
+          ),
+          textAlign: TextAlign.center,
+        ),
+        if (error != null) ...[
+          const SizedBox(height: ParfaitSpacing.sm),
+          ..._errorDetailWidgets(
+            context,
+            action: title,
+            error: error,
+            category: category,
+          ),
+        ] else if (detail != null) ...[
+          const SizedBox(height: ParfaitSpacing.sm),
+          _secondaryText(context, detail),
+        ],
+      ]),
+      if (actions.isNotEmpty) ...[
+        const SizedBox(height: ParfaitSpacing.md),
+        Wrap(
+          spacing: actionSpacing,
+          runSpacing: ParfaitSpacing.sm,
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: actions,
+        ),
+      ],
+    ],
+  );
+  const pad = EdgeInsets.all(ParfaitSpacing.xl);
+  return StateFade.onMount(
+    child: _StatusCenter(
+      child: scrollable
+          ? SingleChildScrollView(padding: pad, physics: physics, child: column)
+          : Padding(padding: pad, child: column),
+    ),
+  );
+}
+
+Widget? _errorSettingsAction(
+  BuildContext context,
+  ErrorCategory? category, {
+  bool quiet = false,
+}) {
+  final router = GoRouter.maybeOf(context);
+  final l10n = context.maybeL10n;
+  if (router == null || l10n == null) return null;
+  final target = switch (category) {
+    ErrorCategory.network ||
+    ErrorCategory.timeout ||
+    ErrorCategory.localNetwork => (
+      '/settings/network',
+      l10n.networkSettings,
+      AppIcons.network,
+    ),
+    ErrorCategory.unauthorized => (
+      '/settings/account',
+      l10n.accountSettings,
+      AppIcons.accountManage,
+    ),
+    _ => null,
+  };
+  if (target == null) return null;
+  final (route, label, icon) = target;
+  return ParfaitButton(
+    variant: quiet ? ParfaitButtonVariant.quiet : ParfaitButtonVariant.tonal,
+    icon: icon,
+    onPressed: () {
+      if (ModalRoute.of(context) is PopupRoute) Navigator.of(context).pop();
+      unawaited(router.push<void>(route));
+    },
+    child: Text(label),
+  );
+}
+
 List<Widget> _errorDetailWidgets(
   BuildContext context, {
   required String action,
   required Object error,
   ErrorCategory? category,
 }) => [
-  Text(
+  _secondaryText(
+    context,
     errorCategoryText(context, category ?? categorizeError(error)),
-    style: _secondaryBodyStyle(context),
-    textAlign: TextAlign.center,
   ),
   FailureReport(action: action, error: error),
 ];
-
-/// The icon of an empty or error state, sitting on an understated soft-tinted
-/// scalloped polygon badge with a subtle spring entrance (PAGE-20).
-class _StatusIcon extends StatelessWidget {
-  const _StatusIcon(this.icon);
-
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => ParfaitStatusBadge(icon: icon);
-}
-
-class _StatusTitle extends StatelessWidget {
-  const _StatusTitle(this.title);
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    title,
-    style: ParfaitTheme.of(context).typography.titleSmall.copyWith(
-      color: ParfaitTheme.colorsOf(context).textPrimary,
-    ),
-    textAlign: TextAlign.center,
-  );
-}
 
 /// Places a status view on the area under the page's toolbar, the bar's
 /// extension (tabs, a filter row, a search field) counted in: an empty or
@@ -526,10 +563,10 @@ class _RenderStatusCenter extends RenderShiftedBox {
       (child?.getMaxIntrinsicHeight(width) ?? 0) + _extension();
 
   @override
-  Size computeDryLayout(BoxConstraints constraints) {
-    final childSize = child?.getDryLayout(constraints.loosen()) ?? Size.zero;
-    return _sizeFor(constraints, childSize);
-  }
+  Size computeDryLayout(BoxConstraints constraints) => _sizeFor(
+    constraints,
+    child?.getDryLayout(constraints.loosen()) ?? Size.zero,
+  );
 
   Size _sizeFor(BoxConstraints constraints, Size childSize) =>
       constraints.constrain(
@@ -678,10 +715,8 @@ class RetryOnNetworkRestore extends ConsumerWidget {
 
   static bool _connectionFailure(Object? error) =>
       error == null ||
-      switch (categorizeError(error)) {
-        ErrorCategory.network || ErrorCategory.timeout => true,
-        _ => false,
-      };
+      categorizeError(error) == ErrorCategory.network ||
+      categorizeError(error) == ErrorCategory.timeout;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

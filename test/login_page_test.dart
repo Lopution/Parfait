@@ -153,6 +153,18 @@ void main() {
       // Busy: progress indicator in the label area and the action disabled.
       expect(find.byType(ParfaitSpinner), findsOneWidget);
       expect(tester.widget<ParfaitButton>(button).onPressed, isNull);
+      expect(
+        tester
+            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '登录'))
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '注册'))
+            .onPressed,
+        isNull,
+      );
 
       // A second tap during the import must not start another one.
       await tester.tap(button, warnIfMissed: false);
@@ -208,6 +220,14 @@ void main() {
 
         final dialog = find.byType(ParfaitDialog);
         expect(dialog, findsOneWidget);
+        expect(
+          tester
+              .widget<ParfaitButton>(
+                find.widgetWithText(ParfaitButton, '使用剪贴板数据登录'),
+              )
+              .onPressed,
+          isNull,
+        );
         expect(find.text('提示'), findsOneWidget);
         expect(find.text('取消'), findsOneWidget);
         expect(find.text('我已开启代理'), findsOneWidget);

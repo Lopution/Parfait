@@ -53,19 +53,21 @@ class _SearchFilterSheet extends ConsumerStatefulWidget {
   ConsumerState<_SearchFilterSheet> createState() => _SearchFilterSheetState();
 }
 
+enum _Bound { bookmark, width, height, textLength }
+
+typedef _BoundField = ({
+  GlobalKey key,
+  FocusNode focus,
+  TextEditingController min,
+  TextEditingController max,
+});
+
 class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
   late SearchFilters _filters = widget.initial;
   final _scrollController = ScrollController();
   final _groupsKey = GlobalKey();
-
-  late final TextEditingController _bookmarkMin;
-  late final TextEditingController _bookmarkMax;
-  late final TextEditingController _widthMin;
-  late final TextEditingController _widthMax;
-  late final TextEditingController _heightMin;
-  late final TextEditingController _heightMax;
-  late final TextEditingController _textLengthMin;
-  late final TextEditingController _textLengthMax;
+  final _dateRangeKey = GlobalKey();
+  late final Map<_Bound, _BoundField> _bounds;
 
   IllustSearchFilters? get _illust => switch (_filters) {
     final IllustSearchFilters f => f,
@@ -87,28 +89,28 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
   @override
   void initState() {
     super.initState();
-    String text(int? value) => value?.toString() ?? '';
-    _bookmarkMin = TextEditingController(text: text(_filters.bookmarkMin));
-    _bookmarkMax = TextEditingController(text: text(_filters.bookmarkMax));
-    _widthMin = TextEditingController(text: text(_illust?.widthMin));
-    _widthMax = TextEditingController(text: text(_illust?.widthMax));
-    _heightMin = TextEditingController(text: text(_illust?.heightMin));
-    _heightMax = TextEditingController(text: text(_illust?.heightMax));
-    _textLengthMin = TextEditingController(text: text(_novel?.textLengthMin));
-    _textLengthMax = TextEditingController(text: text(_novel?.textLengthMax));
+    _BoundField bound(int? min, int? max) => (
+      key: GlobalKey(),
+      focus: FocusNode(),
+      min: TextEditingController(text: min?.toString() ?? ''),
+      max: TextEditingController(text: max?.toString() ?? ''),
+    );
+    _bounds = {
+      _Bound.bookmark: bound(_filters.bookmarkMin, _filters.bookmarkMax),
+      _Bound.width: bound(_illust?.widthMin, _illust?.widthMax),
+      _Bound.height: bound(_illust?.heightMin, _illust?.heightMax),
+      _Bound.textLength: bound(_novel?.textLengthMin, _novel?.textLengthMax),
+    };
   }
 
   @override
   void dispose() {
     _scrollController.dispose();
-    _bookmarkMin.dispose();
-    _bookmarkMax.dispose();
-    _widthMin.dispose();
-    _widthMax.dispose();
-    _heightMin.dispose();
-    _heightMax.dispose();
-    _textLengthMin.dispose();
-    _textLengthMax.dispose();
+    for (final b in _bounds.values) {
+      b.focus.dispose();
+      b.min.dispose();
+      b.max.dispose();
+    }
     super.dispose();
   }
 
@@ -126,19 +128,39 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
       ? context.l10n.searchInvalidBoundRange
       : null;
 
-  /// A reversed pair is shown, never fixed behind the user's back: the
-  /// sheet will not apply until it is corrected.
-  bool get _canApply {
-    final bounds = [
-      (_filters.bookmarkMin, _filters.bookmarkMax),
-      if (_illust case final illust?) ...[
-        (illust.widthMin, illust.widthMax),
-        (illust.heightMin, illust.heightMax),
-      ],
-      if (_novel case final novel?) (novel.textLengthMin, novel.textLengthMax),
-    ];
-    return !_reversedDates &&
-        !bounds.any((pair) => SearchFilters.isReversed(pair.$1, pair.$2));
+  ({GlobalKey? key, FocusNode? focusNode, String? error}) _boundEntry(
+    _Bound id,
+    int? min,
+    int? max,
+  ) => (
+    key: _bounds[id]!.key,
+    focusNode: _bounds[id]!.focus,
+    error: _boundError(min, max),
+  );
+
+  /// Invalidable range sections in top-to-bottom visual order; a reversed pair
+  /// is shown, never fixed behind the user's back.
+  List<({GlobalKey? key, FocusNode? focusNode, String? error})> _rangeErrors(
+    BuildContext context,
+  ) => [
+    (
+      key: _dateRangeKey,
+      focusNode: null,
+      error: _reversedDates ? context.l10n.searchInvalidDateRange : null,
+    ),
+    _boundEntry(_Bound.bookmark, _filters.bookmarkMin, _filters.bookmarkMax),
+    if (_illust case final illust?) ...[
+      _boundEntry(_Bound.width, illust.widthMin, illust.widthMax),
+      _boundEntry(_Bound.height, illust.heightMin, illust.heightMax),
+    ],
+    if (_novel case final novel?)
+      _boundEntry(_Bound.textLength, novel.textLengthMin, novel.textLengthMax),
+  ];
+
+  void _revealInvalidAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusFirstFormError(context, _rangeErrors(context));
+    });
   }
 
   bool get _isPremium =>
@@ -164,29 +186,22 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
           ? _filters.copyShared(startDate: selected, duration: null)
           : _filters.copyShared(endDate: selected, duration: null);
     });
+    if (_reversedDates) _revealInvalidAfterFrame();
   }
 
-  String _dateText(BuildContext context, DateTime? value) {
-    if (value == null) return '—';
-    return AppFormat.date(context, value);
-  }
+  String _dateText(BuildContext context, DateTime? value) =>
+      value == null ? '—' : AppFormat.date(context, value);
+
+  void _update(SearchFilters next) => setState(() => _filters = next);
 
   void _pop({required bool makeDefault}) =>
       Navigator.of(context).pop((filters: _filters, makeDefault: makeDefault));
 
   void _reset() => setState(() {
     _filters = _defaults;
-    for (final controller in [
-      _bookmarkMin,
-      _bookmarkMax,
-      _widthMin,
-      _widthMax,
-      _heightMin,
-      _heightMax,
-      _textLengthMin,
-      _textLengthMax,
-    ]) {
-      controller.clear();
+    for (final b in _bounds.values) {
+      b.min.clear();
+      b.max.clear();
     }
   });
 
@@ -257,6 +272,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
         ),
       ),
     );
+    final canApply = _rangeErrors(context).every((e) => e.error == null);
     final footer = ColoredBox(
       color: footerColor,
       child: SafeArea(
@@ -268,18 +284,26 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
                 ? ParfaitSpacing.sm
                 : ParfaitSpacing.md,
           ),
-          child: _ActionBar(
-            apply: ParfaitButton.primary(
-              onPressed: _canApply ? () => _pop(makeDefault: false) : null,
-              child: Text(context.l10n.searchApply),
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: canApply
+                ? null
+                : () => focusFirstFormError(context, _rangeErrors(context)),
+            child: _ActionBar(
+              apply: ParfaitButton.primary(
+                onPressed: canApply ? () => _pop(makeDefault: false) : null,
+                child: Text(context.l10n.searchApply),
+              ),
+              setDefault: widget.offerSetDefault
+                  ? ParfaitButton.tonal(
+                      onPressed: canApply
+                          ? () => _pop(makeDefault: true)
+                          : null,
+                      child: Text(context.l10n.searchSetDefault),
+                    )
+                  : null,
+              setDefaultLabel: context.l10n.searchSetDefault,
             ),
-            setDefault: widget.offerSetDefault
-                ? ParfaitButton.tonal(
-                    onPressed: _canApply ? () => _pop(makeDefault: true) : null,
-                    child: Text(context.l10n.searchSetDefault),
-                  )
-                : null,
-            setDefaultLabel: context.l10n.searchSetDefault,
           ),
         ),
       ),
@@ -341,8 +365,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
       values: _filters.targetOptions,
       selected: _filters.normalizedTarget,
       label: (value) => searchText(context, value.labelKey),
-      onSelected: (value) =>
-          setState(() => _filters = _filters.copyShared(target: value)),
+      onSelected: (value) => _update(_filters.copyShared(target: value)),
     ),
     const SizedBox(height: ParfaitSpacing.md),
     _FilterGroup<SearchSort>(
@@ -353,8 +376,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
       values: _filters.sortOptions,
       selected: _filters.normalizedSort,
       label: (value) => searchText(context, value.labelKey),
-      onSelected: (value) =>
-          setState(() => _filters = _filters.copyShared(sort: value)),
+      onSelected: (value) => _update(_filters.copyShared(sort: value)),
     ),
     // Popularity sorts are Premium-only server-side; free accounts are
     // silently rerouted to the popular-preview endpoint for any of them —
@@ -376,7 +398,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
 
   /// When the work was posted: a preset or a custom range.
   List<Widget> _timeGroup(BuildContext context) => [
-    _SectionTitle(context.l10n.searchDuration),
+    _sectionTitle(context, context.l10n.searchDuration),
     Wrap(
       spacing: ParfaitSpacing.sm,
       runSpacing: ParfaitSpacing.xs,
@@ -390,22 +412,18 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
               _filters.duration == null &&
               _filters.startDate == null &&
               _filters.endDate == null,
-          onSelected: () => setState(
-            () => _filters = _filters.copyShared(
-              duration: null,
-              startDate: null,
-              endDate: null,
-            ),
+          onSelected: () => _update(
+            _filters.copyShared(duration: null, startDate: null, endDate: null),
           ),
         ),
         for (final value in SearchDuration.values)
           AppChoiceChip(
             label: Text(searchText(context, value.labelKey)),
             selected: _filters.duration == value,
-            onSelected: () => setState(
+            onSelected: () => _update(
               // A duration preset resolves to a concrete date range on the
               // wire, so it replaces any custom bounds.
-              () => _filters = _filters.copyShared(
+              _filters.copyShared(
                 duration: value,
                 startDate: null,
                 endDate: null,
@@ -421,17 +439,17 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
       onTap: () => _pickDate(start: true),
       onClear: _filters.startDate == null
           ? null
-          : () =>
-                setState(() => _filters = _filters.copyShared(startDate: null)),
+          : () => _update(_filters.copyShared(startDate: null)),
     ),
     SearchDateFilterTile(
+      key: _dateRangeKey,
       label: context.l10n.searchEndDate,
       value: _dateText(context, _filters.endDate),
       onTap: () => _pickDate(start: false),
       errorText: _reversedDates ? context.l10n.searchInvalidDateRange : null,
       onClear: _filters.endDate == null
           ? null
-          : () => setState(() => _filters = _filters.copyShared(endDate: null)),
+          : () => _update(_filters.copyShared(endDate: null)),
     ),
   ];
 
@@ -442,8 +460,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
       values: SearchAiFilter.values,
       selected: _filters.aiFilter,
       label: (value) => searchText(context, value.labelKey),
-      onSelected: (value) =>
-          setState(() => _filters = _filters.copyShared(aiFilter: value)),
+      onSelected: (value) => _update(_filters.copyShared(aiFilter: value)),
     ),
     if (_illust case final illust?) ...[
       const SizedBox(height: ParfaitSpacing.md),
@@ -454,8 +471,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
         label: (value) => value == null
             ? context.l10n.searchRatioAny
             : searchText(context, value.labelKey),
-        onSelected: (value) =>
-            setState(() => _filters = illust.copyWith(ratio: value)),
+        onSelected: (value) => _update(illust.copyWith(ratio: value)),
       ),
       const SizedBox(height: ParfaitSpacing.md),
       _FilterGroup<SearchContentType>(
@@ -463,8 +479,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
         values: SearchContentType.values,
         selected: illust.contentType,
         label: (value) => searchText(context, value.labelKey),
-        onSelected: (value) =>
-            setState(() => _filters = illust.copyWith(contentType: value)),
+        onSelected: (value) => _update(illust.copyWith(contentType: value)),
       ),
     ],
     if (_novel case final novel?) ...[
@@ -474,92 +489,84 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
           AppChoiceChip(
             label: Text(context.l10n.searchOriginalOnly),
             selected: novel.originalOnly,
-            onSelected: () => setState(
-              () =>
-                  _filters = novel.copyWith(originalOnly: !novel.originalOnly),
-            ),
+            onSelected: () =>
+                _update(novel.copyWith(originalOnly: !novel.originalOnly)),
           ),
         ],
       ),
     ],
   ];
 
+  Widget _boundRow(
+    _Bound id,
+    int? min,
+    int? max,
+    SearchFilters Function(int? min, int? max) update, {
+    String? label,
+  }) => _BoundRow(
+    label: label,
+    bound: _bounds[id]!,
+    errorText: _boundError(min, max),
+    onMinChanged: (v) => _update(update(_boundOf(v), max)),
+    onMaxChanged: (v) => _update(update(min, _boundOf(v))),
+  );
+
   /// Bounds on counts and sizes.
   List<Widget> _countGroup(BuildContext context) => [
-    _SectionTitle(context.l10n.searchBookmarkSection),
+    _sectionTitle(context, context.l10n.searchBookmarkSection),
     SearchBookmarkPresetsAndNotice(
       filters: _filters,
       showLocalNotice:
           (_filters.bookmarkMin != null || _filters.bookmarkMax != null) &&
           !canSynthesizeUsersIri(_filters.normalizedTarget) &&
           !_isPremium,
-      onSelectMin: (value) => setState(() {
-        _filters = _filters.copyShared(bookmarkMin: value);
-        _bookmarkMin.text = value?.toString() ?? '';
-      }),
+      onSelectMin: (value) {
+        setState(() {
+          _filters = _filters.copyShared(bookmarkMin: value);
+          _bounds[_Bound.bookmark]!.min.text = value?.toString() ?? '';
+        });
+        if (SearchFilters.isReversed(
+          _filters.bookmarkMin,
+          _filters.bookmarkMax,
+        )) {
+          _revealInvalidAfterFrame();
+        }
+      },
     ),
-    _BoundRow(
-      minController: _bookmarkMin,
-      maxController: _bookmarkMax,
-      minHint: context.l10n.searchMin,
-      maxHint: context.l10n.searchMax,
-      errorText: _boundError(_filters.bookmarkMin, _filters.bookmarkMax),
-      onMinChanged: (value) => setState(
-        () => _filters = _filters.copyShared(bookmarkMin: _boundOf(value)),
-      ),
-      onMaxChanged: (value) => setState(
-        () => _filters = _filters.copyShared(bookmarkMax: _boundOf(value)),
-      ),
+    _boundRow(
+      _Bound.bookmark,
+      _filters.bookmarkMin,
+      _filters.bookmarkMax,
+      (a, b) => _filters.copyShared(bookmarkMin: a, bookmarkMax: b),
     ),
     if (_illust case final illust?) ...[
       const SizedBox(height: ParfaitSpacing.md),
-      _SectionTitle(context.l10n.searchResolutionSection),
-      _BoundRow(
+      _sectionTitle(context, context.l10n.searchResolutionSection),
+      _boundRow(
+        _Bound.width,
+        illust.widthMin,
+        illust.widthMax,
+        (a, b) => illust.copyWith(widthMin: a, widthMax: b),
         label: context.l10n.searchWidth,
-        minController: _widthMin,
-        maxController: _widthMax,
-        minHint: context.l10n.searchMin,
-        maxHint: context.l10n.searchMax,
-        errorText: _boundError(illust.widthMin, illust.widthMax),
-        onMinChanged: (value) => setState(
-          () => _filters = illust.copyWith(widthMin: _boundOf(value)),
-        ),
-        onMaxChanged: (value) => setState(
-          () => _filters = illust.copyWith(widthMax: _boundOf(value)),
-        ),
       ),
       const SizedBox(height: ParfaitSpacing.sm),
-      _BoundRow(
+      _boundRow(
+        _Bound.height,
+        illust.heightMin,
+        illust.heightMax,
+        (a, b) => illust.copyWith(heightMin: a, heightMax: b),
         label: context.l10n.searchHeight,
-        minController: _heightMin,
-        maxController: _heightMax,
-        minHint: context.l10n.searchMin,
-        maxHint: context.l10n.searchMax,
-        errorText: _boundError(illust.heightMin, illust.heightMax),
-        onMinChanged: (value) => setState(
-          () => _filters = illust.copyWith(heightMin: _boundOf(value)),
-        ),
-        onMaxChanged: (value) => setState(
-          () => _filters = illust.copyWith(heightMax: _boundOf(value)),
-        ),
       ),
     ],
     if (_novel case final novel?) ...[
       const SizedBox(height: ParfaitSpacing.md),
-      _SectionTitle(context.l10n.searchTextLength),
-      _BoundRow(
+      _sectionTitle(context, context.l10n.searchTextLength),
+      _boundRow(
+        _Bound.textLength,
+        novel.textLengthMin,
+        novel.textLengthMax,
+        (a, b) => novel.copyWith(textLengthMin: a, textLengthMax: b),
         label: context.l10n.searchChars,
-        minController: _textLengthMin,
-        maxController: _textLengthMax,
-        minHint: context.l10n.searchMin,
-        maxHint: context.l10n.searchMax,
-        errorText: _boundError(novel.textLengthMin, novel.textLengthMax),
-        onMinChanged: (value) => setState(
-          () => _filters = novel.copyWith(textLengthMin: _boundOf(value)),
-        ),
-        onMaxChanged: (value) => setState(
-          () => _filters = novel.copyWith(textLengthMax: _boundOf(value)),
-        ),
       ),
     ],
   ];
@@ -615,20 +622,17 @@ class _ActionBar extends StatelessWidget {
         );
         if (label + _buttonPadding <= half) {
           return Row(
+            spacing: ParfaitSpacing.md,
             children: [
               Expanded(child: setDefault),
-              const SizedBox(width: ParfaitSpacing.md),
               Expanded(child: apply),
             ],
           );
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            setDefault,
-            const SizedBox(height: ParfaitSpacing.sm),
-            apply,
-          ],
+          spacing: ParfaitSpacing.sm,
+          children: [setDefault, apply],
         );
       },
     );
@@ -727,17 +731,10 @@ class _BottomScrollFadeState extends State<_BottomScrollFade> {
 /// [ParfaitSpacing.md] between the sections inside a group: no rules.
 const _groupGap = SizedBox(height: ParfaitSpacing.lg);
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: ParfaitSpacing.sm),
-    child: Text(text, style: ParfaitTheme.of(context).typography.titleSmall),
-  );
-}
+Widget _sectionTitle(BuildContext context, String text) => Padding(
+  padding: const EdgeInsets.only(bottom: ParfaitSpacing.sm),
+  child: Text(text, style: ParfaitTheme.of(context).typography.titleSmall),
+);
 
 class _FilterGroup<T> extends StatelessWidget {
   const _FilterGroup({
@@ -755,68 +752,34 @@ class _FilterGroup<T> extends StatelessWidget {
   final ValueChanged<T> onSelected;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _SectionTitle(title),
-        Wrap(
-          spacing: ParfaitSpacing.sm,
-          runSpacing: ParfaitSpacing.xs,
-          children: [
-            for (final value in values)
-              AppChoiceChip(
-                label: Text(label(value)),
-                selected: value == selected,
-                onSelected: () => onSelected(value),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _sectionTitle(context, title),
+      Wrap(
+        spacing: ParfaitSpacing.sm,
+        runSpacing: ParfaitSpacing.xs,
+        children: [
+          for (final value in values)
+            AppChoiceChip(
+              label: Text(label(value)),
+              selected: value == selected,
+              onSelected: () => onSelected(value),
+            ),
+        ],
+      ),
+    ],
+  );
 }
 
 /// Digits a bound field takes — far above any count, width or length pixiv
 /// has, and well inside an int.
 const _maxBoundDigits = 9;
 
-class _NumberField extends StatelessWidget {
-  const _NumberField({
-    required this.controller,
-    required this.hint,
-    required this.onChanged,
-  });
-
-  final TextEditingController controller;
-  final String hint;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return ParfaitTextField(
-      controller: controller,
-      keyboardType: TextInputType.number,
-      dense: true,
-      hintText: hint,
-      // A pasted "-5" or "1.5" keeps only its digits, in sight: the field
-      // never holds text that is quietly dropped.
-      inputFormatters: [
-        FilteringTextInputFormatter.digitsOnly,
-        LengthLimitingTextInputFormatter(_maxBoundDigits),
-      ],
-      onChanged: onChanged,
-    );
-  }
-}
-
 class _BoundRow extends StatelessWidget {
   const _BoundRow({
     this.label,
-    required this.minController,
-    required this.maxController,
-    required this.minHint,
-    required this.maxHint,
+    required this.bound,
     required this.errorText,
     required this.onMinChanged,
     required this.onMaxChanged,
@@ -824,44 +787,58 @@ class _BoundRow extends StatelessWidget {
 
   /// Leading label; null when the section title already names the row.
   final String? label;
-  final TextEditingController minController;
-  final TextEditingController maxController;
-  final String minHint;
-  final String maxHint;
+  final _BoundField bound;
 
   /// Shown under the row, announced as it appears.
   final String? errorText;
   final ValueChanged<String> onMinChanged;
   final ValueChanged<String> onMaxChanged;
 
+  Widget _numberField(
+    TextEditingController controller,
+    String hint,
+    ValueChanged<String> onChanged, {
+    FocusNode? focusNode,
+  }) => ParfaitTextField(
+    controller: controller,
+    focusNode: focusNode,
+    keyboardType: TextInputType.number,
+    dense: true,
+    hintText: hint,
+    // A pasted "-5" or "1.5" keeps only its digits, in sight: the field
+    // never holds text that is quietly dropped.
+    inputFormatters: [
+      FilteringTextInputFormatter.digitsOnly,
+      LengthLimitingTextInputFormatter(_maxBoundDigits),
+    ],
+    onChanged: onChanged,
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
+    final l10n = context.l10n;
     final label = this.label;
     final errorText = this.errorText;
     final fields = Row(
+      spacing: ParfaitSpacing.md,
       children: [
         if (label != null) SizedBox(width: 48, child: Text(label)),
         Expanded(
-          child: _NumberField(
-            controller: minController,
-            hint: minHint,
-            onChanged: onMinChanged,
+          child: _numberField(
+            bound.min,
+            l10n.searchMin,
+            onMinChanged,
+            focusNode: bound.focus,
           ),
         ),
-        const SizedBox(width: ParfaitSpacing.md),
-        Expanded(
-          child: _NumberField(
-            controller: maxController,
-            hint: maxHint,
-            onChanged: onMaxChanged,
-          ),
-        ),
+        Expanded(child: _numberField(bound.max, l10n.searchMax, onMaxChanged)),
       ],
     );
     // One tree shape with or without the error: the fields keep their
     // element, so the one being typed in keeps focus as the error appears.
     return Column(
+      key: bound.key,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         fields,

@@ -98,5 +98,21 @@ void main() {
       expect(r.state.uri.queryParameters['first'], 'true');
       expect(r.state.uri.queryParameters['return'], 'true');
     });
+
+    testWidgets(
+      'user agreement shows Android clipboard clause only on Android',
+      (tester) async {
+        await pumpFlow(tester, initialLocation: '/user-agreement');
+        expect(find.textContaining('Android 13'), findsOneWidget);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets('user agreement omits Android clipboard clause on desktop', (
+      tester,
+    ) async {
+      await pumpFlow(tester, initialLocation: '/user-agreement');
+      expect(find.textContaining('Android 13'), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   });
 }

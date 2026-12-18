@@ -3940,4 +3940,39 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get recommendationProfileLoadFailed => 'プロフィールの読み込みに失敗しました';
+
+  @override
+  String get networkOfflineBanner => 'オフライン';
+
+  @override
+  String networkOfflineWithPending(int count) {
+    return 'オフライン · $count 件保留中';
+  }
+
+  @override
+  String get feedSlowLoadingHint => '読み込みに時間がかかっています。ネットワーク設定を確認してください';
+
+  @override
+  String get startupTakingLong => '起動に時間がかかっています…';
+
+  @override
+  String get secretShow => '表示';
+
+  @override
+  String get secretHide => '非表示';
+
+  @override
+  String get mutedTagEmpty => 'ミュートするタグを入力してください';
+
+  @override
+  String get mutedTagAlreadyExists => 'このタグはすでにミュート済みです';
+
+  @override
+  String get themeCustomColorHue => '色相';
+
+  @override
+  String get themeCustomColorSaturation => '彩度';
+
+  @override
+  String get themeCustomColorBrightness => '明度';
 }

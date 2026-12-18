@@ -607,4 +607,32 @@ void main() {
       expect(find.text('粘贴登录链接或授权码'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'manual callback dialog validates inline before popping and keeps user text',
+    (tester) async {
+      final oauth = _HeldExchange();
+      await pumpLoginPage(tester, service: oauth);
+      await tester.tapAndSettle(find.byTooltip('粘贴登录链接或授权码'));
+      expect(find.byType(ParfaitDialog), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'invalid-input');
+      await tester.tapAndSettle(find.text('完成登录'));
+      expect(find.byType(ParfaitDialog), findsOneWidget);
+      expect(find.text('登录链接或授权码无效，请重试'), findsOneWidget);
+      expect(find.text('invalid-input'), findsOneWidget);
+
+      await tester.enterText(
+        find.byType(TextField),
+        'pixiv://account/login?code=manual_ok_123',
+      );
+      await tester.tap(find.text('完成登录'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(ParfaitDialog), findsNothing);
+      expect(find.byType(ParfaitSpinner), findsOneWidget);
+      oauth.result.complete(_exchanged);
+      await tester.pumpAndSettle();
+    },
+  );
 }

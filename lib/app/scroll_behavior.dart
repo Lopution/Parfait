@@ -182,13 +182,22 @@ class FuncScrollBehavior extends ScrollBehavior {
     BuildContext context,
     Widget child,
     ScrollableDetails details,
-  ) => switch (getPlatform(context)) {
-    TargetPlatform.linux ||
-    TargetPlatform.macOS ||
-    TargetPlatform.windows => _desktopScrollbar(child, details),
-    _ => mouseScrollbar(child, details),
-  };
+  ) => platformScrollbar(getPlatform(context), child, details);
 }
+
+/// Shared vertical scrollbar across [FuncScrollBehavior] and
+/// `PullToRefresh` feeds: desktop uses [ParfaitScrollbar] directly, while
+/// touch platforms attach it only when a mouse is connected.
+Widget platformScrollbar(
+  TargetPlatform platform,
+  Widget child,
+  ScrollableDetails details,
+) => switch (platform) {
+  TargetPlatform.linux ||
+  TargetPlatform.macOS ||
+  TargetPlatform.windows => _desktopScrollbar(child, details),
+  _ => mouseScrollbar(child, details),
+};
 
 ScrollController? _verticalScrollbarController(ScrollableDetails details) {
   final controller = details.controller;

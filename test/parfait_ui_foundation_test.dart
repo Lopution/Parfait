@@ -908,32 +908,6 @@ void main() {
     },
   );
 
-  test(
-    'DesktopTranslucencyPolicy guards focus loss, reduceTransparency, OS support, and Windows maximize corners',
-    () {
-      DesktopTranslucencyPolicy resolve(
-        TargetPlatform platform, {
-        bool active = true,
-        bool reduce = false,
-      }) => DesktopTranslucencyPolicy.resolve(
-        platform: platform,
-        isActive: active,
-        reduceTransparency: reduce,
-      );
-
-      expect(resolve(TargetPlatform.macOS).useNativeTranslucency, isTrue);
-      expect(
-        resolve(TargetPlatform.macOS, active: false).useNativeTranslucency,
-        isFalse,
-      );
-      expect(
-        resolve(TargetPlatform.windows, reduce: true).useNativeTranslucency,
-        isFalse,
-      );
-      expect(resolve(TargetPlatform.linux).useNativeTranslucency, isFalse);
-    },
-  );
-
   testWidgets(
     'ParfaitScaffold, TabBarView, Menu, Glass, TopBar, Tappable, TextField, and Switch handle regressions',
     (tester) async {

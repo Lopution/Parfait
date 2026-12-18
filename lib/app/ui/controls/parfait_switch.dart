@@ -3,12 +3,18 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../motion/motion_tokens.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
+import '../tokens/parfait_spacing.dart';
+
+const _inset = 4.0;
+const _restThumbW = 22.0;
+const _stretchedThumbW = 29.0;
+const _restThumbH = 22.0;
+const _stretchedThumbH = 23.5;
 
 /// Elastic pill switch built purely on `flutter/widgets.dart` (`0` `material_ui`):
 /// pressing or dragging stretches and lifts the thumb horizontally, supporting
@@ -32,11 +38,6 @@ class ParfaitSwitch extends StatefulWidget {
 
   static const trackWidth = 50.0;
   static const trackHeight = 30.0;
-  static const _inset = 4.0;
-  static const _restThumbWidth = 22.0;
-  static const _stretchedThumbWidth = 29.0;
-  static const _restThumbHeight = 22.0;
-  static const _stretchedThumbHeight = 23.5;
 
   @override
   State<ParfaitSwitch> createState() => _ParfaitSwitchState();
@@ -57,26 +58,26 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
   bool _pressed = false;
   bool _dragging = false;
   bool _focused = false;
+  bool _hovered = false;
   double _dragPos = 0.0;
 
   bool get _enabled => widget.onChanged != null;
+  double get _dir => Directionality.of(context) == TextDirection.rtl ? -1 : 1;
 
-  void _springTo(AnimationController controller, double target) {
+  void _setHovered(bool next) {
+    if (_hovered != next) setState(() => _hovered = next);
+  }
+
+  void _springTo(AnimationController c, double target) {
     final spring = MotionTokens.spring(context, MotionSpring.spatialFast);
     if (spring == null) {
-      controller.stop();
-      controller.value = target;
+      c.stop();
+      c.value = target;
       return;
     }
     unawaited(
-      controller.animateWith(
-        SpringSimulation(
-          spring,
-          controller.value,
-          target,
-          controller.velocity,
-          snapToEnd: true,
-        ),
+      c.animateWith(
+        SpringSimulation(spring, c.value, target, c.velocity, snapToEnd: true),
       ),
     );
   }
@@ -87,9 +88,8 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
     if (widget.value != oldWidget.value && !_dragging) {
       _springTo(_pos, widget.value ? 1.0 : 0.0);
     }
-    if (!_enabled && (_pressed || _dragging)) {
-      _pressed = false;
-      _dragging = false;
+    if (!_enabled && (_pressed || _dragging || _hovered)) {
+      _pressed = _dragging = _hovered = false;
       _springTo(_stretch, 0.0);
       _springTo(_pos, widget.value ? 1.0 : 0.0);
     }
@@ -108,7 +108,7 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
     _springTo(_stretch, next ? 1.0 : 0.0);
   }
 
-  void _onDragStart(DragStartDetails details) {
+  void _onDragStart(DragStartDetails _) {
     if (!_enabled) return;
     _dragging = true;
     _dragPos = _pos.value.clamp(0.0, 1.0);
@@ -117,23 +117,18 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
 
   void _onDragUpdate(DragUpdateDetails details) {
     if (!_dragging || !_enabled) return;
-    final dir = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
-    final travel =
-        ParfaitSwitch.trackWidth -
-        ParfaitSwitch._inset * 2 -
-        ParfaitSwitch._stretchedThumbWidth;
-    if (travel <= 0) return;
-    _dragPos = (_dragPos + dir * details.delta.dx / travel).clamp(0.0, 1.0);
-    _pos.stop();
-    _pos.value = _dragPos;
+    const travel = ParfaitSwitch.trackWidth - _inset * 2 - _stretchedThumbW;
+    _dragPos = (_dragPos + _dir * details.delta.dx / travel).clamp(0.0, 1.0);
+    _pos
+      ..stop()
+      ..value = _dragPos;
   }
 
   void _onDragEnd(DragEndDetails details) {
     if (!_dragging) return;
     _dragging = false;
     _setPressed(false);
-    final dir = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
-    final vx = dir * details.velocity.pixelsPerSecond.dx;
+    final vx = _dir * details.velocity.pixelsPerSecond.dx;
     final next = vx.abs() > 120 ? vx > 0 : _dragPos >= 0.5;
     if (next != widget.value) {
       widget.onChanged?.call(next);
@@ -141,8 +136,7 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
       // declines the update on the next frame, settle back to `widget.value`.
       _springTo(_pos, next ? 1.0 : 0.0);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _dragging) return;
-        if (widget.value != next) {
+        if (mounted && !_dragging && widget.value != next) {
           _springTo(_pos, widget.value ? 1.0 : 0.0);
         }
       });
@@ -164,18 +158,17 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
     widget.onChanged?.call(!widget.value);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = ParfaitTheme.of(context);
+  Widget _buildTrack(
+    BuildContext context,
+    ParfaitThemeData theme,
+    bool showLocked,
+  ) {
     final colors = theme.colors;
     final dark = theme.isDark;
     final insetDeep = SurfaceScope.resolveSurface(
       context,
       level: SurfaceLevel.insetDeep,
     );
-    final showLocked = widget.locked && widget.value && !_enabled;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-
     final offTrack = dark
         ? insetDeep
         : Color.alphaBlend(
@@ -187,19 +180,81 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
         : showLocked
         ? Color.alphaBlend(colors.accentFill.withValues(alpha: 0.40), insetDeep)
         : offTrack;
-    final disabledFactor = _enabled || showLocked ? 1.0 : 0.45;
-    final offThumbFill = _enabled
+    final mutedThumb = colors.textPrimary.withValues(alpha: 0.38);
+    final offThumb = _enabled
         ? (dark
               ? colors.textPrimary.withValues(alpha: 0.88)
               : const Color(0xFFFFFFFF))
-        : colors.textPrimary.withValues(alpha: 0.38);
-    final onThumbFill = showLocked || _enabled
-        ? colors.onAccent
-        : colors.textPrimary.withValues(alpha: 0.38);
+        : mutedThumb;
+    final onThumb = showLocked || _enabled ? colors.onAccent : mutedThumb;
     final lockedIconColor = dark && colors.onAccent.computeLuminance() > 0.5
         ? colors.accentSoft
         : colors.accentText;
+    final t = _pos.value.clamp(0.0, 1.0);
+    final s = _stretch.value.clamp(0.0, 1.0);
+    final baseTrack = Color.lerp(offTrack, onTrack, t)!;
+    final trackColor =
+        (_enabled && _hovered
+                ? Color.alphaBlend(colors.hoverOverlay, baseTrack)
+                : baseTrack)
+            .withValues(alpha: _enabled || showLocked ? 1.0 : 0.45);
+    final thumbW = lerpDouble(_restThumbW, _stretchedThumbW, s)!;
+    final thumbH = lerpDouble(_restThumbH, _stretchedThumbH, s)!;
+    final maxLeft = ParfaitSwitch.trackWidth - _inset * 2 - thumbW;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final thumbLeft = _inset + maxLeft * (rtl ? 1.0 - t : t);
+    final thumbTop = (ParfaitSwitch.trackHeight - thumbH) / 2;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: trackColor,
+        shape: StadiumBorder(
+          side: _focused
+              ? BorderSide(color: colors.focusRing, width: 2)
+              : BorderSide.none,
+        ),
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: thumbLeft,
+            top: thumbTop,
+            width: thumbW,
+            height: thumbH,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: Color.lerp(offThumb, onThumb, t)!,
+                shape: const StadiumBorder(),
+                shadows: [
+                  BoxShadow(
+                    color: const Color(
+                      0xFF000000,
+                    ).withValues(alpha: (dark ? 0.34 : 0.16) + 0.08 * s),
+                    blurRadius: 3.0 + 3.0 * s,
+                    offset: Offset(0, 1.0 + 0.8 * s),
+                  ),
+                ],
+              ),
+              child: showLocked && widget.lockedIcon != null
+                  ? Center(
+                      child: Icon(
+                        widget.lockedIcon,
+                        size: 12,
+                        color: lockedIconColor,
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
+  @override
+  Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final showLocked = widget.locked && widget.value && !_enabled;
     return Semantics(
       toggled: widget.value,
       enabled: _enabled,
@@ -209,12 +264,7 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
         onShowFocusHighlight: (show) {
           if (_focused != show) setState(() => _focused = show);
         },
-        shortcuts: const <ShortcutActivator, Intent>{
-          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-          SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
-          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-        },
-        actions: <Type, Action<Intent>>{
+        actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (_) {
               _onTap();
@@ -226,6 +276,8 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
           cursor: _enabled
               ? SystemMouseCursors.click
               : SystemMouseCursors.basic,
+          onEnter: _enabled ? (_) => _setHovered(true) : null,
+          onExit: (_) => _setHovered(false),
           child: Listener(
             behavior: HitTestBehavior.opaque,
             onPointerDown: _enabled ? (_) => _setPressed(true) : null,
@@ -239,88 +291,22 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
               onHorizontalDragUpdate: _enabled ? _onDragUpdate : null,
               onHorizontalDragEnd: _enabled ? _onDragEnd : null,
               onHorizontalDragCancel: _enabled ? _onDragCancel : null,
-              child: SizedBox(
-                width: ParfaitSwitch.trackWidth,
-                height: ParfaitSwitch.trackHeight,
-                child: AnimatedBuilder(
-                  animation: _motion,
-                  builder: (context, _) {
-                    final t = _pos.value.clamp(0.0, 1.0);
-                    final s = _stretch.value.clamp(0.0, 1.0);
-                    final trackColor = Color.lerp(
-                      offTrack,
-                      onTrack,
-                      t,
-                    )!.withValues(alpha: disabledFactor);
-                    final thumbW = lerpDouble(
-                      ParfaitSwitch._restThumbWidth,
-                      ParfaitSwitch._stretchedThumbWidth,
-                      s,
-                    )!;
-                    final thumbH = lerpDouble(
-                      ParfaitSwitch._restThumbHeight,
-                      ParfaitSwitch._stretchedThumbHeight,
-                      s,
-                    )!;
-                    final maxLeft =
-                        ParfaitSwitch.trackWidth -
-                        ParfaitSwitch._inset * 2 -
-                        thumbW;
-                    final visualT = rtl ? 1.0 - t : t;
-                    final thumbLeft = ParfaitSwitch._inset + maxLeft * visualT;
-                    final thumbTop = (ParfaitSwitch.trackHeight - thumbH) / 2;
-
-                    final thumbColor = Color.lerp(
-                      offThumbFill,
-                      onThumbFill,
-                      t,
-                    )!;
-                    return DecoratedBox(
-                      decoration: ShapeDecoration(
-                        color: trackColor,
-                        shape: StadiumBorder(
-                          side: _focused
-                              ? BorderSide(color: colors.focusRing, width: 2)
-                              : BorderSide.none,
-                        ),
-                      ),
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Positioned(
-                            left: thumbLeft,
-                            top: thumbTop,
-                            width: thumbW,
-                            height: thumbH,
-                            child: DecoratedBox(
-                              decoration: ShapeDecoration(
-                                color: thumbColor,
-                                shape: const StadiumBorder(),
-                                shadows: [
-                                  BoxShadow(
-                                    color: const Color(0xFF000000).withValues(
-                                      alpha: (dark ? 0.34 : 0.16) + 0.08 * s,
-                                    ),
-                                    blurRadius: 3.0 + 3.0 * s,
-                                    offset: Offset(0, 1.0 + 0.8 * s),
-                                  ),
-                                ],
-                              ),
-                              child: showLocked && widget.lockedIcon != null
-                                  ? Center(
-                                      child: Icon(
-                                        widget.lockedIcon,
-                                        size: 12,
-                                        color: lockedIconColor,
-                                      ),
-                                    )
-                                  : null,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: ParfaitSwitch.trackWidth,
+                  minHeight: ParfaitSpacing.touchMin,
+                ),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: SizedBox(
+                    width: ParfaitSwitch.trackWidth,
+                    height: ParfaitSwitch.trackHeight,
+                    child: AnimatedBuilder(
+                      animation: _motion,
+                      builder: (ctx, _) => _buildTrack(ctx, theme, showLocked),
+                    ),
+                  ),
                 ),
               ),
             ),

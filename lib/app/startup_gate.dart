@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -402,7 +403,7 @@ class _WarmupEvenOddClipper extends CustomClipper<Path> {
 /// the WelcomePage, which is the flash a signed-in user saw on cold start.
 /// The splash is neutral content that hands off seamlessly once the gate
 /// resolves.
-class SplashPage extends StatelessWidget {
+class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
 
   /// Android 12+ shows the launcher icon's 72dp visible area at 160dp on the
@@ -410,15 +411,74 @@ class SplashPage extends StatelessWidget {
   /// place when the system splash hands over to this page.
   static const double markSize = 160;
 
+  /// Delay before surfacing a calm loading reassurance cue on stalled cold
+  /// starts so fast startups stay completely free of chrome.
+  static const Duration stallDelay = Duration(seconds: 3);
+
+  @override
+  State<SplashPage> createState() => _SplashPageState();
+}
+
+class _SplashPageState extends State<SplashPage> {
+  Timer? _stallTimer;
+  bool _stalled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _stallTimer = Timer(SplashPage.stallDelay, () {
+      if (mounted) setState(() => _stalled = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _stallTimer?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = context.maybeL10n;
+    final theme = ParfaitTheme.of(context);
     return ParfaitScaffold(
-      body: Center(
-        child: Image.asset(
-          'assets/branding/parfait_icon.png',
-          width: markSize,
-          height: markSize,
-        ),
+      body: Stack(
+        children: [
+          Center(
+            child: Image.asset(
+              'assets/branding/parfait_icon.png',
+              width: SplashPage.markSize,
+              height: SplashPage.markSize,
+              excludeFromSemantics: true,
+            ),
+          ),
+          if (_stalled)
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: SafeArea(
+                minimum: const EdgeInsets.all(ParfaitSpacing.xxl),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ParfaitSpinner(semanticsLabel: l10n?.contentLoading),
+                      if (l10n != null) ...[
+                        const SizedBox(height: ParfaitSpacing.md),
+                        Text(
+                          l10n.startupTakingLong,
+                          style: theme.typography.bodySmall.copyWith(
+                            color: theme.colors.textSecondary,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

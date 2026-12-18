@@ -253,6 +253,16 @@ void main() {
         (await storedSettings().load()).downloadSubfolderMode,
         DownloadSubfolderMode.byArtistAndSeries,
       );
+
+      // Pressing Enter on an invalid naming template runs validation and focuses.
+      await tester.enterText(find.byType(TextField), 'bad/template');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('模板包含不支持的变量或非法字符'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
@@ -330,4 +340,87 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'NetworkAdvancedSettingsPage shows inline DoH/ECH errors, focuses first invalid field, and guards dirty pop',
+    (tester) async {
+      await seedSettings(baseTestSettings());
+      await _pumpPage(tester, const NetworkAdvancedSettingsPage());
+
+      final dohField = find.byType(TextField).at(0);
+      final echField = find.byType(TextField).at(1);
+      await tester.enterText(dohField, 'http://not-https');
+      await tester.enterText(echField, 'bad host !!');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ParfaitButton, '保存'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('DoH 地址列表无效'), findsOneWidget);
+      expect(find.text('前置主机名无效'), findsOneWidget);
+      expect(tester.widget<TextField>(dohField).focusNode!.hasFocus, isTrue);
+
+      // Fix DoH, leave ECH invalid: focus moves to ECH.
+      await tester.enterText(dohField, 'https://1.1.1.1/dns-query');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ParfaitButton, '保存'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('DoH 地址列表无效'), findsNothing);
+      expect(find.text('前置主机名无效'), findsOneWidget);
+      expect(tester.widget<TextField>(echField).focusNode!.hasFocus, isTrue);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('放弃未保存的修改？'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'DownloadDestinationPage reports invalid album inline and locks duplicate folder pickers',
+    (tester) async {
+      final picker = _CompleterSafTreePicker();
+      await seedSettings(baseTestSettings());
+      await _pumpPage(
+        tester,
+        const DownloadDestinationPage(),
+        overrides: [safTreePickerProvider.overrideWithValue(picker)],
+      );
+
+      await tester.enterText(find.byType(TextField), '../bad/name');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ParfaitButton, '保存'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('相册名称无效'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
+
+      // Tapping the SAF folder picker twice while a pick is in flight opens it once.
+      await tester.tap(find.text('文件夹（系统目录选择）'));
+      await tester.pump();
+      await tester.tap(find.text('文件夹（系统目录选择）'));
+      await tester.pump();
+      expect(picker.calls, 1);
+
+      picker.pending.complete('content://tree/primary:Art');
+      await tester.pumpAndSettle();
+      expect(
+        (await storedSettings().load()).downloadDestination,
+        DownloadDestination.safFolder('content://tree/primary:Art'),
+      );
+    },
+  );
+}
+
+class _CompleterSafTreePicker implements SafTreePicker {
+  final Completer<String?> pending = Completer<String?>();
+  var calls = 0;
+
+  @override
+  Future<String?> pickTree() {
+    calls++;
+    return pending.future;
+  }
 }

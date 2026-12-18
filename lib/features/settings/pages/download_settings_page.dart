@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,7 +14,6 @@ import '../../../app/widgets/settings/settings_menu_tile.dart';
 import '../../../app/widgets/settings/settings_tile.dart';
 import '../../../core/download/caption_exporter.dart';
 import '../../../core/download/naming_rule.dart';
-import '../../../core/platform/platform_caps.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../core/settings/settings_enums.dart';
 import '../../../l10n/app_localizations.dart';
@@ -50,22 +51,15 @@ class DownloadSettingsPage extends ConsumerStatefulWidget {
       _DownloadSettingsPageState();
 }
 
-class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
+class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage>
+    with SettingsBusyMixin {
   static const int _templateMaxLength = 128;
 
-  late final TextEditingController _templateController;
-  late final FocusNode _templateFocusNode;
+  final _templateController = TextEditingController();
+  final _templateFocusNode = FocusNode();
   int? _draftMaxDownloads;
   bool _templateDirty = false;
   bool _templateSubmitted = false;
-  bool _savingTemplate = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _templateController = TextEditingController();
-    _templateFocusNode = FocusNode();
-  }
 
   @override
   void dispose() {
@@ -89,16 +83,13 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
         _templateController.text = namingRule.template ?? '';
       }
       final destination = settings.downloadDestination;
-      final platform = ParfaitTheme.of(context).platform;
-      final caps = ref.watch(platformCapsProvider);
+      final caps = settingsPlatformCaps(context);
       final captionFitsHere = captionFits(
         destination,
         isAndroid: caps.supportsMediaStore,
         isIOS: caps.supportsPhotoLibrary,
       );
-      final showSubfolders =
-          Setting.downloadSubfolderMode.available &&
-          platform != TargetPlatform.iOS;
+      final showSubfolders = caps.supportsDownloadSubfolder;
       return [
         SettingsGroup(
           title: Text(context.l10n.downloadGroupTasks),
@@ -200,8 +191,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
             ),
           ],
         ),
-        if (SettingsPageRef.novelExportDestination.available &&
-            platform != TargetPlatform.iOS)
+        if (caps.supportsCustomDownloadPath)
           SettingsGroup(
             title: Text(context.l10n.downloadGroupNovels),
             children: [
@@ -247,6 +237,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
     return SettingsGroupContent(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: ParfaitSpacing.sm,
         children: [
           ParfaitTextField(
             controller: _templateController,
@@ -265,10 +256,9 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                 : null,
             maxLength: _templateMaxLength,
             onChanged: (_) => setState(() => _templateDirty = true),
+            onSubmitted: (_) => unawaited(_saveTemplate()),
           ),
-          const SizedBox(height: ParfaitSpacing.sm),
           _variableChips(context),
-          const SizedBox(height: ParfaitSpacing.sm),
           Text(
             l10n.labelValue(
               l10n.namingPreview,
@@ -280,11 +270,11 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
             ),
             style: ParfaitTheme.of(context).typography.bodySmall,
           ),
-          const SizedBox(height: ParfaitSpacing.sm),
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: ParfaitButton.primary(
-              onPressed: !_savingTemplate && valid ? _saveTemplate : null,
+              loading: isBusy,
+              onPressed: valid ? _saveTemplate : null,
               child: Text(l10n.save),
             ),
           ),
@@ -382,14 +372,18 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
   }
 
   Future<void> _saveTemplate() async {
-    if (_savingTemplate) return;
+    if (isBusy) return;
     final template = _templateController.text.trim();
     if (!NamingRule.isValidTemplate(template)) {
       setState(() => _templateSubmitted = true);
+      reportFieldError(
+        context,
+        _templateFocusNode,
+        context.l10n.namingTemplateInvalid,
+      );
       return;
     }
-    setState(() => _savingTemplate = true);
-    try {
+    await runBusy(() async {
       final saved = await persistSettings(
         context,
         () => ref
@@ -411,9 +405,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
         });
         showAppSnackBar(context, context.l10n.saved);
       }
-    } finally {
-      if (mounted) setState(() => _savingTemplate = false);
-    }
+    });
   }
 
   Future<void> _saveMaxDownloads(int value) async {

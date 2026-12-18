@@ -487,6 +487,83 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.textContaining('Choose image'), findsOneWidget);
     });
+
+    testWidgets(
+      'save bar avoids 2x keyboard inset, guards picker before await, and focuses first error',
+      (tester) async {
+        final platform = _CountingImagePlatform();
+        final session = _session(
+          await _repository(_ProfileApi(), webSession: true),
+        );
+        final container = _editorContainer();
+        await _loaded(session, container);
+        setViewSize(tester, const Size(400, 800));
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(400, 800),
+              viewInsets: EdgeInsets.only(bottom: 300),
+            ),
+            child: localizedApp(
+              container: container,
+              locale: const Locale('en', 'US'),
+              builder: promptHostBuilder,
+              home: ProfileEditPage(
+                userId: 42,
+                session: session,
+                imagePlatform: platform,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // ParfaitScaffold already lifts bottomNavigationBar by 300px; Save
+        // must sit just above y=500, never double-lifted near y=200.
+        final saveRect = tester.getRect(
+          find.widgetWithText(ParfaitButton, 'Save profile'),
+        );
+        expect(saveRect.bottom, greaterThan(450));
+        expect(saveRect.bottom, lessThanOrEqualTo(500));
+
+        // Pre-await picker lock: double tap before pickImage() settles opens
+        // only one picker and disables Save until resolved.
+        platform.pickGate = Completer<ReverseImageInputReference?>();
+        await tester.ensureVisible(avatar);
+        await tester.pumpAndSettle();
+        await tester.tap(avatar);
+        await tester.pump();
+        await tester.tap(avatar, warnIfMissed: false);
+        await tester.pump();
+        expect(platform.picks, 1);
+        expect(
+          tester
+              .widget<ParfaitButton>(
+                find.widgetWithText(ParfaitButton, 'Save profile'),
+              )
+              .onPressed,
+          isNull,
+        );
+        platform.pickGate!.complete(null);
+        await tester.pumpAndSettle();
+
+        // Invalid webpage submit scrolls to and focuses the webpage field.
+        final webpageField = find.byType(ParfaitTextField).at(2);
+        await tester.ensureVisible(webpageField);
+        await tester.pumpAndSettle();
+        await tester.enterText(webpageField, 'javascript:alert(1)');
+        await tester.pump();
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.ensureVisible(background);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ParfaitButton, 'Save profile'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<ParfaitTextField>(webpageField).focusNode!.hasFocus,
+          isTrue,
+        );
+      },
+    );
   });
 
   test('an image picked mid-submit is released, not sent later', () async {
@@ -580,12 +657,14 @@ ProfileEditOwner _owner() => const ProfileEditOwner(accountId: 'account-a');
 /// [copy] set, a picked image whose copy waits on it.
 class _CountingImagePlatform implements ReverseImageInputPlatform {
   int picks = 0;
+  Completer<ReverseImageInputReference?>? pickGate;
   Completer<String>? copy;
   Object? pickError;
 
   @override
   Future<ReverseImageInputReference?> pickImage() async {
     picks++;
+    if (pickGate case final gate?) return gate.future;
     if (pickError != null) throw pickError!;
     return copy == null ? null : _pickerRef;
   }

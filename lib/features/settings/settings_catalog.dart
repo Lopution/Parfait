@@ -1,7 +1,8 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart' show immutable;
 
 import '../../app/navigation/route_facade.dart';
 import '../../app/widgets/settings/settings_anchor.dart';
+import '../../core/platform/platform_caps.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/lookup.dart';
 import 'settings_helpers.dart' show languageItems;
@@ -73,7 +74,7 @@ enum SettingsPageRef implements SettingsEntry {
 
   bool get available =>
       this != novelExportDestination ||
-      defaultTargetPlatform != TargetPlatform.iOS;
+      PlatformCaps.current().supportsCustomDownloadPath;
 
   @override
   String title(AppLocalizations l10n) => l10nLookup(l10n, titleKey);
@@ -395,28 +396,21 @@ enum Setting implements SettingsEntry {
 
   /// Whether the setting exists on this platform; the page shows the row
   /// under the same condition.
-  bool get available => switch (this) {
-    hapticStrength =>
-      defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS,
-    followSystemColors ||
-    saveLocationSafFolder ||
-    novelExportFollowDownload ||
-    novelExportCustomFolder ||
-    downloadSubfolderMode ||
-    downloadMultiPageSubfolder => defaultTargetPlatform != TargetPlatform.iOS,
-    interfaceForm || closeToTray || desktopDetailMode => _desktop,
-    aboutDisplayRefreshRate =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
-    _ => true,
-  };
-
-  static bool get _desktop => switch (defaultTargetPlatform) {
-    TargetPlatform.windows ||
-    TargetPlatform.linux ||
-    TargetPlatform.macOS => true,
-    _ => false,
-  };
+  bool get available {
+    final caps = PlatformCaps.current();
+    return switch (this) {
+      hapticStrength => caps.supportsMobileMotionSettings,
+      followSystemColors => caps.supportsDynamicColor,
+      saveLocationSafFolder ||
+      novelExportFollowDownload ||
+      novelExportCustomFolder => caps.supportsCustomDownloadPath,
+      downloadSubfolderMode ||
+      downloadMultiPageSubfolder => caps.supportsDownloadSubfolder,
+      interfaceForm || closeToTray || desktopDetailMode => caps.isDesktop,
+      aboutDisplayRefreshRate => caps.supportsHighRefreshToggle,
+      _ => true,
+    };
+  }
 
   @override
   String get id => name;
@@ -474,43 +468,27 @@ class SettingsSearchResult {
 
 final RegExp _whitespacePattern = RegExp(r'\s+');
 
+typedef _IndexedPage = ({
+  SettingsPageRef page,
+  String title,
+  String normTitle,
+  List<String> normAliases,
+  List<String> path,
+});
+
+typedef _IndexedItem = ({
+  Setting setting,
+  String? title,
+  String? normTitle,
+  List<(String, String)> others,
+  List<String> path,
+});
+
 String? _cachedSearchLocale;
-List<_IndexedSettingPage>? _cachedSearchPages;
-List<_IndexedSettingItem>? _cachedSearchItems;
+List<_IndexedPage>? _cachedSearchPages;
+List<_IndexedItem>? _cachedSearchItems;
 
-class _IndexedSettingPage {
-  const _IndexedSettingPage({
-    required this.page,
-    required this.title,
-    required this.normalizedTitle,
-    required this.normalizedAliases,
-    required this.path,
-  });
-
-  final SettingsPageRef page;
-  final String title;
-  final String normalizedTitle;
-  final List<String> normalizedAliases;
-  final List<String> path;
-}
-
-class _IndexedSettingItem {
-  const _IndexedSettingItem({
-    required this.setting,
-    required this.title,
-    required this.normalizedTitle,
-    required this.others,
-    required this.path,
-  });
-
-  final Setting setting;
-  final String? title;
-  final String? normalizedTitle;
-  final List<(String label, String normalized)> others;
-  final List<String> path;
-}
-
-(List<_IndexedSettingPage>, List<_IndexedSettingItem>) _searchIndexFor(
+(List<_IndexedPage>, List<_IndexedItem>) _searchIndexFor(
   AppLocalizations l10n,
 ) {
   if (_cachedSearchLocale == l10n.localeName &&
@@ -525,13 +503,11 @@ class _IndexedSettingItem {
   final pages = [
     for (final page in SettingsPageRef.values)
       if (page.available)
-        _IndexedSettingPage(
+        (
           page: page,
           title: page.title(l10n),
-          normalizedTitle: _normalize(page.title(l10n)),
-          normalizedAliases: [
-            for (final alias in page.searchAliases) _normalize(alias),
-          ],
+          normTitle: _normalize(page.title(l10n)),
+          normAliases: [for (final a in page.searchAliases) _normalize(a)],
           path: pathOf(page.parent),
         ),
   ];
@@ -540,10 +516,10 @@ class _IndexedSettingItem {
       if (setting.available)
         () {
           final title = setting.title(l10n);
-          return _IndexedSettingItem(
+          return (
             setting: setting,
             title: title,
-            normalizedTitle: title == null ? null : _normalize(title),
+            normTitle: title == null ? null : _normalize(title),
             others: [
               for (final text in [
                 ...setting.options(l10n),
@@ -570,31 +546,31 @@ List<SettingsSearchResult> searchSettings(AppLocalizations l10n, String query) {
   final (pages, items) = _searchIndexFor(l10n);
   final ranked = <(int, SettingsSearchResult)>[];
 
-  int? matchRank(String haystack) {
-    if (haystack.startsWith(needle)) return 0;
-    if (haystack.contains(needle)) return 1;
-    return null;
-  }
+  int? matchRank(String haystack) => haystack.startsWith(needle)
+      ? 0
+      : haystack.contains(needle)
+      ? 1
+      : null;
 
   for (final entry in pages) {
     final rank =
-        matchRank(entry.normalizedTitle) ??
-        entry.normalizedAliases.map(matchRank).nonNulls.firstOrNull;
-    if (rank == null) continue;
-    ranked.add((
-      rank,
-      SettingsSearchResult(
-        entry: entry.page,
-        label: entry.title,
-        location: entry.page.path,
-        path: entry.path,
-      ),
-    ));
+        matchRank(entry.normTitle) ??
+        entry.normAliases.map(matchRank).nonNulls.firstOrNull;
+    if (rank != null) {
+      ranked.add((
+        rank,
+        SettingsSearchResult(
+          entry: entry.page,
+          label: entry.title,
+          location: entry.page.path,
+          path: entry.path,
+        ),
+      ));
+    }
   }
 
   for (final entry in items) {
-    final normTitle = entry.normalizedTitle;
-    final rank = normTitle == null ? null : matchRank(normTitle);
+    final rank = entry.normTitle == null ? null : matchRank(entry.normTitle!);
     if (rank != null) {
       ranked.add((
         rank,
@@ -607,23 +583,18 @@ List<SettingsSearchResult> searchSettings(AppLocalizations l10n, String query) {
       ));
       continue;
     }
-    String? other;
-    for (final (label, normalized) in entry.others) {
-      if (normalized.contains(needle)) {
-        other = label;
-        break;
-      }
+    final hit = entry.others.where((e) => e.$2.contains(needle)).firstOrNull;
+    if (hit != null) {
+      ranked.add((
+        2,
+        SettingsSearchResult(
+          entry: entry.setting,
+          label: hit.$1,
+          location: entry.setting.location,
+          path: [...entry.path, ?entry.title],
+        ),
+      ));
     }
-    if (other == null) continue;
-    ranked.add((
-      2,
-      SettingsSearchResult(
-        entry: entry.setting,
-        label: other,
-        location: entry.setting.location,
-        path: [...entry.path, ?entry.title],
-      ),
-    ));
   }
 
   // List.sort is not stable; the index keeps catalog order within a rank.
