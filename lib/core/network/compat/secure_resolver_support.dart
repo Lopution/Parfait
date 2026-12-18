@@ -334,6 +334,7 @@ http.ByteStream cancellableByteStream(
   }
   late final StreamController<List<int>> controller;
   controller = StreamController<List<int>>(
+    sync: true,
     onListen: () {
       if (cancelSignal.isCancelled) {
         unawaited(source.drain<void>().catchError((Object _) {}));
@@ -363,37 +364,30 @@ http.ByteStream cancellableByteStream(
           unawaited(controller.close());
         },
       );
+      void onCancelled() {
+        if (finished) return;
+        finished = true;
+        unawaited(sub.cancel());
+        if (!controller.isClosed) {
+          controller.addError(
+            const NetworkFailureException(NetworkFailureKind.cancelled),
+          );
+          unawaited(controller.close());
+        }
+      }
+
       controller
         ..onPause = sub.pause
         ..onResume = sub.resume
         ..onCancel = () {
+          if (finished) return null;
           finished = true;
           return sub.cancel();
         };
       unawaited(
         cancelSignal.whenCancel.then<void>(
-          (_) {
-            if (finished) return;
-            finished = true;
-            unawaited(sub.cancel());
-            if (!controller.isClosed) {
-              controller.addError(
-                const NetworkFailureException(NetworkFailureKind.cancelled),
-              );
-              unawaited(controller.close());
-            }
-          },
-          onError: (_, _) {
-            if (finished) return;
-            finished = true;
-            unawaited(sub.cancel());
-            if (!controller.isClosed) {
-              controller.addError(
-                const NetworkFailureException(NetworkFailureKind.cancelled),
-              );
-              unawaited(controller.close());
-            }
-          },
+          (_) => onCancelled(),
+          onError: (_, _) => onCancelled(),
         ),
       );
     },
