@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/log.dart';
-import 'theme/func_tokens.dart';
 
 /// The only file that may construct `SystemUiOverlayStyle` / write
 /// `AnnotatedRegion<SystemUiOverlayStyle>` / call `SystemChrome` (design §6,
@@ -105,13 +104,13 @@ SystemUiOverlayStyle funcSystemBarsStyle(
       under == Brightness.dark ? Brightness.light : Brightness.dark;
   final bottomBackground = navBarBackground ?? statusBarBackground;
   return SystemUiOverlayStyle(
-    statusBarColor: FuncTokens.transparent,
+    statusBarColor: const Color(0x00000000),
     // iOS reads the *bar's* brightness and derives icon colour itself.
     statusBarBrightness: statusBarBackground,
     statusBarIconBrightness: iconsOver(statusBarBackground),
-    systemNavigationBarColor: FuncTokens.transparent,
+    systemNavigationBarColor: const Color(0x00000000),
     systemNavigationBarIconBrightness: iconsOver(bottomBackground),
-    systemNavigationBarDividerColor: FuncTokens.transparent,
+    systemNavigationBarDividerColor: const Color(0x00000000),
     // systemNavigationBarContrastEnforced stays unset: with three-button
     // navigation the platform decides whether to add a scrim.
   );

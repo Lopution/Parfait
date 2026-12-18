@@ -304,6 +304,29 @@ void main() {
     );
   });
 
+  test('WorkerImageProvider equality includes maxDecodePixels', () async {
+    final harness = await _served();
+    const u = 'https://i.pximg.net/img-original/a.png';
+    final a = WorkerImageProvider(
+      harness.backend,
+      u,
+      priority: ImageFetchPriority.foreground,
+      maxDecodePixels: 4096,
+    );
+    final b = WorkerImageProvider(
+      harness.backend,
+      u,
+      priority: ImageFetchPriority.background,
+      maxDecodePixels: 4096,
+    );
+    final c = WorkerImageProvider(harness.backend, u, maxDecodePixels: 8192);
+    final d = WorkerImageProvider(harness.backend, u);
+    expect(a, b);
+    expect(a.hashCode, b.hashCode);
+    expect(a, isNot(c));
+    expect(a, isNot(d));
+  });
+
   testWidgets('the provider resolves a worker-fetched file into an image', (
     tester,
   ) async {

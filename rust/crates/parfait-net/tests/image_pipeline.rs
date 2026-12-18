@@ -1792,3 +1792,153 @@ fn cache_clock_epoch_sanity_for_key_constants() {
     assert_eq!(ImageStall::MAX_HEDGES, 3);
     assert_eq!(ImageStall::MAX_HEDGE_BYTES, 8 << 20);
 }
+
+#[tokio::test]
+async fn cache_clear_during_deferred_scan_discards_pre_clear_entries_and_deletes_disk_files() {
+    let dir = TestDir::new("parfait-dcache-clear-vs-scan");
+
+    // 1. Race `clear()` concurrently with `finish_scan()` across multiple rounds.
+    for round in 0..12usize {
+        // Seed 24 pre-clear files on disk.
+        let seed = DiskImageCache::open(dir.path()).expect("seed open");
+        let mut pre_urls = Vec::new();
+        for i in 0..24usize {
+            let url = format!("https://i.pximg.net/pre_{round}_{i}.jpg");
+            seed.store_bytes(&url, pattern_bytes(i, 256)).await.unwrap();
+            pre_urls.push(url);
+        }
+        drop(seed);
+
+        let cache = DiskImageCache::open_deferred(dir.path()).expect("open deferred");
+        assert!(cache.is_scanning());
+
+        let c_scan = cache.clone();
+        let c_clear = cache.clone();
+        let scan_task = tokio::spawn(async move { c_scan.finish_scan().await });
+        let clear_task = tokio::spawn(async move { c_clear.clear().await.unwrap() });
+        let (scan_res, clear_res) = tokio::join!(scan_task, clear_task);
+        scan_res.unwrap();
+        clear_res.unwrap();
+
+        assert!(!cache.is_scanning());
+        assert_eq!(
+            cache.entry_count(),
+            0,
+            "round {round}: pre-clear scanned entries must NEVER resurrect after clear()"
+        );
+        assert_eq!(cache.total_bytes(), 0);
+        for url in &pre_urls {
+            assert!(cache.lookup(url).await.is_none());
+            let disk_path = dir.path().join(DiskImageCache::key_for(url));
+            assert!(
+                !disk_path.exists(),
+                "round {round}: pre-clear file must be deleted from disk: {}",
+                disk_path.display()
+            );
+        }
+    }
+
+    // 2. `clear()` BEFORE `finish_scan()` followed by post-clear `store_bytes()` must
+    //    delete all pre-clear files while keeping post-clear entries intact.
+    let seed = DiskImageCache::open(dir.path()).expect("seed2");
+    let pre_url = "https://i.pximg.net/pre_before_scan.jpg";
+    seed.store_bytes(pre_url, pattern_bytes(7, 512))
+        .await
+        .unwrap();
+    drop(seed);
+
+    let cache = DiskImageCache::open_deferred(dir.path()).expect("open deferred 2");
+    cache.clear().await.unwrap();
+    let post_url = "https://i.pximg.net/post_after_clear.jpg";
+    cache
+        .store_bytes(post_url, pattern_bytes(11, 333))
+        .await
+        .unwrap();
+    cache.finish_scan().await;
+
+    assert!(cache.lookup(pre_url).await.is_none());
+    assert!(!dir.path().join(DiskImageCache::key_for(pre_url)).exists());
+    assert_eq!(
+        cache.lookup_entry(post_url, false).await.map(|(_, s)| s),
+        Some(333)
+    );
+    assert_eq!(cache.entry_count(), 1);
+    assert_eq!(cache.total_bytes(), 333);
+}
+
+#[tokio::test]
+async fn cache_store_cancellation_leaves_zero_tmp_files_and_accurate_total_bytes() {
+    let dir = TestDir::new("parfait-dcache-store-cancel");
+    let cache = DiskImageCache::open(dir.path()).expect("open");
+
+    // 1. Cancel while awaiting stream chunks after a 256 KiB write has flushed to disk.
+    let chunk_256k = Bytes::from(pattern_bytes(5, DiskImageCache::WRITE_BUFFER_BYTES));
+    for round in 0..8usize {
+        let (tx, rx) = mpsc::unbounded_channel::<Result<Bytes, Infallible>>();
+        let dropped = Arc::new(AtomicBool::new(false));
+        let stream = DropTrackingStream {
+            rx,
+            dropped: Arc::clone(&dropped),
+        };
+        let url = format!("https://i.pximg.net/cancel_mid_{round}.jpg");
+        let cache_clone = cache.clone();
+        let store_task = tokio::spawn(async move { cache_clone.store(&url, stream, None).await });
+
+        tx.send(Ok(chunk_256k.clone())).unwrap();
+        // Wait briefly so the blocking write begins or completes, then abort the outer Future.
+        tokio::time::sleep(Duration::from_millis((round as u64 % 4) * 2)).await;
+        store_task.abort();
+        let _ = store_task.await;
+        drop(tx);
+    }
+
+    // 2. Cancel right around commit (small immediate stream raced against abort).
+    for round in 0..20usize {
+        let url = format!("https://i.pximg.net/cancel_commit_{round}.jpg");
+        let payload = pattern_bytes(round, 4096);
+        let cache_clone = cache.clone();
+        let store_task = tokio::spawn(async move { cache_clone.store_bytes(&url, payload).await });
+        if round % 2 == 0 {
+            tokio::task::yield_now().await;
+        }
+        store_task.abort();
+        let _ = store_task.await;
+    }
+
+    // Wait briefly for any offloaded Drop blocking cleanup tasks to finish.
+    for _ in 0..100 {
+        let has_tmp = fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|e| e.file_name().to_string_lossy().contains(".tmp"));
+        if !has_tmp {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let mut disk_files = 0usize;
+    let mut disk_bytes = 0u64;
+    let mut tmp_files = 0usize;
+    for entry in fs::read_dir(dir.path()).unwrap().filter_map(Result::ok) {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.contains(".tmp") {
+            tmp_files += 1;
+        } else if DiskImageCache::is_valid_key(&name) {
+            disk_files += 1;
+            disk_bytes += entry.metadata().unwrap().len();
+        }
+    }
+
+    assert_eq!(tmp_files, 0, "cancelled stores must leave 0 .tmp-* files");
+    assert_eq!(
+        cache.entry_count(),
+        disk_files,
+        "every committed file on disk must be tracked in state.entries"
+    );
+    assert_eq!(
+        cache.total_bytes(),
+        disk_bytes,
+        "state.total_bytes must equal exact sum of committed files on disk"
+    );
+}

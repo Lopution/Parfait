@@ -2,31 +2,23 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/icons/app_icons.dart';
-import '../../app/motion/press_scale.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pixiv_image.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_grid.dart';
 import '../../app/widgets/feed/feed_states.dart';
+import '../../app/widgets/feed/illust_card.dart';
 import '../../app/widgets/skeleton/illust_grid_skeleton.dart';
 import '../../core/series/series_feed_controller.dart';
 import '../../core/series/series_models.dart';
 import '../../core/series/series_store.dart';
 import '../../l10n/context.dart';
+import 'profile_illust_feed.dart' show gridPadding;
 
 /// Profile work-tab section: the user's public illust series as a card
 /// grid (`/v1/user/illust-series`). Mounted inside the profile
 /// NestedScrollView, so it keeps the nested refresh contract of the
 /// sibling work feeds.
-/// Grid padding and spacing shared by this feed and its first-load
-/// skeleton.
-const _gridPadding = EdgeInsets.symmetric(
-  horizontal: FuncSpacing.md,
-  vertical: FuncSpacing.sm,
-);
-const _gridMainAxisSpacing = FuncSpacing.sm;
-
 class UserSeriesFeed extends ConsumerWidget {
   const UserSeriesFeed({super.key, required this.userId});
 
@@ -44,11 +36,8 @@ class UserSeriesFeed extends ConsumerWidget {
       retryLabel: l10n.retry,
       useBodySnapshot: false,
       listenRefreshError: false,
-      loadingBuilder: (_) => IllustGridSkeleton(
-        label: l10n.contentLoading,
-        padding: _gridPadding,
-        mainAxisSpacing: _gridMainAxisSpacing,
-      ),
+      loadingBuilder: (_) =>
+          IllustGridSkeleton(label: l10n.contentLoading, padding: gridPadding),
       dataBuilder: (context, ref, feed) {
         final store = ref.watch(illustSeriesStoreProvider);
         final entities = [
@@ -73,8 +62,7 @@ class UserSeriesFeed extends ConsumerWidget {
               )
             else
               IllustFeedGrid(
-                padding: _gridPadding,
-                mainAxisSpacing: _gridMainAxisSpacing,
+                padding: gridPadding,
                 itemIds: [for (final e in entities) e.id],
                 itemCount: entities.length,
                 items: entities,
@@ -101,33 +89,50 @@ class _UserSeriesCardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final typography = ParfaitTheme.typographyOf(context);
+    final theme = ParfaitTheme.of(context);
+    final typography = theme.typography;
     final cover = series.coverUrl;
-    return PressScale(
-      child: ParfaitSurface(
-        level: SurfaceLevel.group,
-        borderRadius: ParfaitShape.card,
-        clipContent: true,
+    final countText = series.workCount == null
+        ? null
+        : context.l10n.seriesWorksCount(series.workCount!);
+    void open() => openIllustSeries(context, series.id);
+    return Semantics(
+      container: true,
+      button: true,
+      image: cover != null,
+      label: [series.title, ?countText].join(', '),
+      onTap: open,
+      child: ExcludeSemantics(
         child: ParfaitTappable(
-          borderRadius: ParfaitShape.card,
-          onTap: () => openIllustSeries(context, series.id),
+          borderRadius: ParfaitShape.artwork,
+          onTap: open,
+          semanticButton: false,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (cover != null)
-                AspectRatio(
+              ClipRSuperellipse(
+                borderRadius: ParfaitShape.artwork,
+                child: AspectRatio(
                   aspectRatio: 1.4,
-                  child: PixivImage.feed(
-                    cover,
-                    layoutWidth: FeedItemExtent.maybeOf(context) ?? 180,
-                  ),
+                  child: cover != null
+                      ? PixivImage.feed(
+                          cover,
+                          layoutWidth: FeedItemExtent.maybeOf(context) ?? 180,
+                        )
+                      : ColoredBox(
+                          color: theme.colors.surfaces.inset,
+                          child: const Center(
+                            child: Icon(AppIcons.series, size: 36),
+                          ),
+                        ),
                 ),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  FuncSpacing.sm,
-                  FuncSpacing.xs,
-                  FuncSpacing.sm,
-                  FuncSpacing.sm,
+                  IllustCard.textIndent,
+                  ParfaitSpacing.xs,
+                  IllustCard.textIndent,
+                  ParfaitSpacing.xs,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,11 +143,8 @@ class _UserSeriesCardView extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    if (series.workCount != null)
-                      Text(
-                        context.l10n.seriesWorksCount(series.workCount!),
-                        style: typography.bodySmall,
-                      ),
+                    if (countText != null)
+                      Text(countText, style: typography.bodySmall),
                   ],
                 ),
               ),

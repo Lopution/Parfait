@@ -11,11 +11,12 @@ import '../../icons/ui_icons.dart';
 import '../../layout/form_factor.dart';
 import '../../motion/app_overlays.dart';
 import '../../pixiv_image.dart';
-import '../../theme/func_semantic_tokens.dart';
 import '../../ui/containers/parfait_row.dart';
 import '../../ui/controls/parfait_button.dart';
 import '../../ui/primitives/parfait_divider.dart';
 import '../../ui/theme/parfait_theme_data.dart';
+import '../../ui/tokens/parfait_shape.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 import '../../window/desktop_workspace_tabs.dart';
 import '../display_actions.dart';
 import '../feed/feed_selection.dart';
@@ -181,15 +182,15 @@ class _SheetHeader extends ConsumerWidget {
     final url = entity.squareUrlAt(0);
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
-        FuncSpacing.lg,
-        FuncSpacing.sm,
-        onClose != null ? FuncSpacing.sm : FuncSpacing.lg,
-        FuncSpacing.sm,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.sm,
+        onClose != null ? ParfaitSpacing.sm : ParfaitSpacing.lg,
+        ParfaitSpacing.sm,
       ),
       child: Row(
         children: [
           ClipRSuperellipse(
-            borderRadius: FuncShape.cover,
+            borderRadius: ParfaitShape.cover,
             child: SizedBox.square(
               dimension: thumbnailSize,
               child: muted || url == null
@@ -197,10 +198,10 @@ class _SheetHeader extends ConsumerWidget {
                   : PixivImage.feed(url, layoutWidth: thumbnailSize),
             ),
           ),
-          const SizedBox(width: FuncSpacing.md),
+          const SizedBox(width: ParfaitSpacing.md),
           Expanded(child: CardActionEntityHeader(entity: entity)),
           if (onClose != null) ...[
-            const SizedBox(width: FuncSpacing.xs),
+            const SizedBox(width: ParfaitSpacing.xs),
             ParfaitButton.iconCircle(
               tooltip: context.maybeL10n?.closeButtonTooltip ?? 'Close',
               onPressed: onClose,

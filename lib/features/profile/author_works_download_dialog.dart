@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../app/ui/ui.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/settings/settings_control.dart';
@@ -13,7 +14,6 @@ import '../../core/network/pixiv_http_client.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/settings/settings_enums.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 
 /// Enumerating → confirming flow behind the author page's "download all"
 /// action. Pops with the submitted group size on
@@ -161,7 +161,7 @@ class _AuthorWorksDownloadDialogState
           mainAxisSize: MainAxisSize.min,
           children: [
             const ParfaitSpinner(size: 20, strokeWidth: 2),
-            const SizedBox(width: FuncSpacing.lg),
+            const SizedBox(width: ParfaitSpacing.lg),
             Flexible(child: Text(l10n.downloadAuthorEnumerating(_scanned))),
           ],
         ),
@@ -202,7 +202,7 @@ class _AuthorWorksDownloadDialogState
                     l10n.downloadAuthorConfirmBody(result.works.length, pages),
                   ),
                 if (result.truncated) ...[
-                  const SizedBox(height: FuncSpacing.sm),
+                  const SizedBox(height: ParfaitSpacing.sm),
                   Text(
                     l10n.downloadAuthorTruncated(
                       AuthorWorksEnumerator.maxWorks,
@@ -210,8 +210,9 @@ class _AuthorWorksDownloadDialogState
                   ),
                 ],
                 if (ugoiraCount > 0) ...[
-                  const SizedBox(height: FuncSpacing.sm),
+                  const SizedBox(height: ParfaitSpacing.sm),
                   SettingsControl(
+                    contentPadding: EdgeInsets.zero,
                     title: Text(l10n.downloadAuthorIncludeUgoira(ugoiraCount)),
                     value: _includeUgoira,
                     onChanged: _submitting
@@ -220,8 +221,9 @@ class _AuthorWorksDownloadDialogState
                   ),
                 ],
                 if (showArtistSubfolder) ...[
-                  const SizedBox(height: FuncSpacing.sm),
+                  const SizedBox(height: ParfaitSpacing.sm),
                   SettingsControl(
+                    contentPadding: EdgeInsets.zero,
                     title: Text(l10n.downloadAuthorSubfolderToggle),
                     value: _artistSubfolder,
                     onChanged: _submitting
@@ -245,7 +247,7 @@ class _AuthorWorksDownloadDialogState
                 _submitting || (_result!.works.isEmpty && !_includeUgoira)
                 ? null
                 : _confirm,
-            child: Text(l10n.confirm),
+            child: Text(l10n.cardActionDownload),
           ),
         ],
       ),

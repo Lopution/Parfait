@@ -8,7 +8,7 @@ import '../../../core/paging/paged_feed_controller.dart';
 import '../../../l10n/context.dart';
 import '../../motion/motion_tokens.dart' show TickerModeWatch;
 import '../../pull_to_refresh.dart';
-import '../../theme/func_semantic_tokens.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 import '../app_snack_bar.dart';
 import '../errors/error_details.dart';
 import 'feed_states.dart';
@@ -77,7 +77,7 @@ class ProviderFeedTail extends ConsumerWidget {
     this.errorTitle,
     required this.retryLabel,
     this.endMessage,
-    this.padding = const EdgeInsets.all(FuncSpacing.lg),
+    this.padding = const EdgeInsets.all(ParfaitSpacing.lg),
   });
 
   final ProviderListenable<AsyncValue<PagedFeedState>> provider;
@@ -101,7 +101,7 @@ class ProviderFeedTail extends ConsumerWidget {
         );
       }),
     );
-    if (slice == null) return const SizedBox(height: FuncSpacing.lg);
+    if (slice == null) return const SizedBox(height: ParfaitSpacing.lg);
     return FeedTail(
       feed: PagedFeedState(
         loadMorePhase: slice.loadMorePhase,

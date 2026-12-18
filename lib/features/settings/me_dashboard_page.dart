@@ -12,11 +12,9 @@ import '../../app/motion/app_overlays.dart';
 import '../../app/navigation/me_workspace_facade.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
-import '../../app/widgets/danger_filled_button.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/func_bottom_nav.dart';
 import '../../app/widgets/master_detail_workspace.dart';
@@ -244,8 +242,8 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
     return settingsNarrowBody(
       ListView(
         padding: const EdgeInsets.only(
-          top: FuncSpacing.sm,
-          bottom: FuncSpacing.xl,
+          top: ParfaitSpacing.sm,
+          bottom: ParfaitSpacing.xl,
         ),
         children: [
           MeAccountHeader(account: state?.current, detail: detail),
@@ -322,8 +320,8 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
         ),
         masterBody: ListView(
           padding: const EdgeInsets.only(
-            top: FuncSpacing.xs,
-            bottom: FuncSpacing.xl,
+            top: ParfaitSpacing.xs,
+            bottom: ParfaitSpacing.xl,
           ),
           children: [
             _MeNavGroups(
@@ -635,7 +633,7 @@ Future<void> _showOfflineQueueActions(
           onPressed: () => Navigator.pop(dialogContext),
           child: Text(l10n.cancel),
         ),
-        DangerFilledButton(
+        ParfaitButton.danger(
           onPressed: () => Navigator.pop(dialogContext, 'clear'),
           child: Text(l10n.offlineQueueClear),
         ),

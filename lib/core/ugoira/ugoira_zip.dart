@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:parfait_native/parfait_native.dart' as native;
 
-import '../network/rhttp_gate.dart';
+import '../network/native_runtime_gate.dart';
 import 'ugoira_limits.dart';
 import 'ugoira_metadata.dart';
 
@@ -151,7 +151,7 @@ class SafeZipIndex {
     required UgoiraMetadata metadata,
     UgoiraLimits limits = const UgoiraLimits(),
   }) async {
-    await (RhttpGate.ready ?? native.ParfaitNative.init());
+    await (NativeRuntimeGate.ready ?? native.ParfaitNative.init());
     final handle = await _runNativeAsync(
       () => native.ugoiraOpenFile(
         path: file.path,

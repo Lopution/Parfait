@@ -6,7 +6,6 @@ import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/navigation/route_facade.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../core/reverse_image/reverse_image_engine.dart';
 import '../../core/reverse_image/reverse_image_html_parser.dart';
@@ -56,14 +55,14 @@ class ReverseImageHtmlResultsView extends StatelessWidget {
     if (matches.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(FuncSpacing.xl),
+          padding: const EdgeInsets.all(ParfaitSpacing.xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(AppIcons.imageSearch, size: 48, color: colors.textSecondary),
-              const SizedBox(height: FuncSpacing.md),
+              const SizedBox(height: ParfaitSpacing.md),
               Text(l10n.searchReverseNoResults, textAlign: TextAlign.center),
-              const SizedBox(height: FuncSpacing.lg),
+              const SizedBox(height: ParfaitSpacing.lg),
               ParfaitButton.primary(
                 onPressed: () => unawaited(onOpenExternal(fallbackUri)),
                 icon: AppIcons.externalLink,
@@ -79,13 +78,13 @@ class ReverseImageHtmlResultsView extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: ContentWidths.article),
         child: ListView.separated(
-          padding: const EdgeInsets.all(FuncSpacing.lg),
+          padding: const EdgeInsets.all(ParfaitSpacing.lg),
           itemCount: matches.length + 1,
-          separatorBuilder: (_, _) => const SizedBox(height: FuncSpacing.sm),
+          separatorBuilder: (_, _) => const SizedBox(height: ParfaitSpacing.sm),
           itemBuilder: (context, index) {
             if (index == matches.length) {
               return Padding(
-                padding: const EdgeInsets.only(top: FuncSpacing.sm),
+                padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
                 child: Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: ParfaitButton.tonal(
@@ -138,7 +137,7 @@ class ReverseImageHtmlResultsView extends StatelessWidget {
                   children: [
                     if (match.similarity != null) ...[
                       ParfaitBadge(label: match.similarity!),
-                      const SizedBox(width: FuncSpacing.xs),
+                      const SizedBox(width: ParfaitSpacing.xs),
                     ],
                     Icon(
                       inApp ? UiIcons.chevronRight : AppIcons.externalLink,

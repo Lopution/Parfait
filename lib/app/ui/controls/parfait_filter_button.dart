@@ -44,56 +44,45 @@ class ParfaitFilterButton extends StatelessWidget {
         ? colors.accentText
         : colors.textPrimary;
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
-      child: Center(
-        widthFactor: 1,
-        heightFactor: 1,
-        child: ParfaitSurface(
-          color: bg,
-          borderRadius: ParfaitShape.pill,
-          child: ParfaitTappable(
-            onTap: onPressed,
-            enabled: enabled,
-            scaleOnPress: true,
-            semanticLabel: semanticLabel ?? label,
-            borderRadius: ParfaitShape.pill,
-            hoverColor: colors.hoverOverlay,
-            highlightColor: colors.pressOverlay,
-            focusRingColor: colors.focusRing,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: ParfaitSpacing.md,
-                vertical: ParfaitSpacing.sm,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (leadingIcon != null) ...[
-                    Icon(leadingIcon, size: 15, color: fg),
-                    const SizedBox(width: ParfaitSpacing.xs),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      style: theme.typography.labelMedium.copyWith(
-                        color: fg,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: ParfaitSpacing.xs),
-                  Icon(
-                    UiIcons.dropdown,
-                    size: 14,
-                    color: active ? colors.accentText : colors.textSecondary,
-                  ),
-                ],
+    return ParfaitTappable(
+      onTap: onPressed,
+      enabled: enabled,
+      scaleOnPress: true,
+      semanticLabel: semanticLabel ?? label,
+      borderRadius: ParfaitShape.pill,
+      minHitSize: const Size(0, ParfaitSpacing.touchMin),
+      child: ParfaitSurface(
+        color: bg,
+        borderRadius: ParfaitShape.pill,
+        padding: const EdgeInsets.symmetric(
+          horizontal: ParfaitSpacing.md,
+          vertical: ParfaitSpacing.sm,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (leadingIcon != null) ...[
+              Icon(leadingIcon, size: 15, color: fg),
+              const SizedBox(width: ParfaitSpacing.xs),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                style: theme.typography.labelMedium.copyWith(
+                  color: fg,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-          ),
+            const SizedBox(width: ParfaitSpacing.xs),
+            Icon(
+              UiIcons.dropdown,
+              size: 14,
+              color: active ? colors.accentText : colors.textSecondary,
+            ),
+          ],
         ),
       ),
     );

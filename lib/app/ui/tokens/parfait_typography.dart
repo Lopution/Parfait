@@ -28,26 +28,27 @@ class ParfaitTypography {
     required Color textSecondary,
     required TargetPlatform platform,
     Locale? locale,
+    String? fontFamily,
     List<String>? fontFamilyFallback,
   }) {
     final fallback =
         fontFamilyFallback ??
         platformFontFamilyFallback(platform, locale: locale);
-    final family = switch (platform) {
-      TargetPlatform.windows => 'Segoe UI',
-      TargetPlatform.iOS => 'CupertinoSystemText',
-      TargetPlatform.macOS => '.AppleSystemUIFont',
-      TargetPlatform.android ||
-      TargetPlatform.fuchsia ||
-      TargetPlatform.linux => 'Roboto',
-    };
+    final family =
+        fontFamily ??
+        switch (platform) {
+          TargetPlatform.windows => 'Segoe UI',
+          TargetPlatform.iOS => 'CupertinoSystemText',
+          TargetPlatform.macOS => '.AppleSystemUIFont',
+          _ => null,
+        };
 
     TextStyle style(
       double size,
-      FontWeight weight, {
-      required Color color,
-      double? height,
-      double? letterSpacing,
+      FontWeight weight,
+      double height, {
+      Color? color,
+      double letterSpacing = 0.0,
       bool tabular = false,
     }) => TextStyle(
       fontFamily: family,
@@ -55,78 +56,38 @@ class ParfaitTypography {
       fontSize: size,
       fontWeight: weight,
       height: height,
-      letterSpacing: letterSpacing ?? 0.0,
+      letterSpacing: letterSpacing,
       wordSpacing: 0.0,
-      color: color,
+      color: color ?? textPrimary,
       decoration: TextDecoration.none,
       fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
     );
 
     return ParfaitTypography(
-      displayLarge: style(
-        28,
-        FontWeight.w700,
-        color: textPrimary,
-        height: 1.2,
-        letterSpacing: -0.4,
-      ),
-      titleLarge: style(
-        22,
-        FontWeight.w700,
-        color: textPrimary,
-        height: 1.25,
-        letterSpacing: -0.25,
-      ),
-      titleMedium: style(17, FontWeight.w600, color: textPrimary, height: 1.3),
-      titleSmall: style(14.5, FontWeight.w600, color: textPrimary, height: 1.3),
-      bodyLarge: style(15.5, FontWeight.w500, color: textPrimary, height: 1.45),
-      bodyMedium: style(14, FontWeight.w400, color: textPrimary, height: 1.45),
-      bodySmall: style(
-        12.5,
-        FontWeight.w400,
-        color: textSecondary,
-        height: 1.4,
-      ),
-      labelLarge: style(
-        13.5,
-        FontWeight.w600,
-        color: textPrimary,
-        height: 1.25,
-      ),
-      labelMedium: style(
-        12.5,
-        FontWeight.w500,
-        color: textSecondary,
-        height: 1.25,
-      ),
-      labelSmall: style(11, FontWeight.w500, color: textSecondary, height: 1.2),
-      numeric: style(
-        13.5,
-        FontWeight.w600,
-        color: textPrimary,
-        height: 1.25,
-        tabular: true,
-      ),
-      workTitle: style(
-        23,
-        FontWeight.w700,
-        color: textPrimary,
-        height: 1.24,
-        letterSpacing: -0.25,
-      ),
+      displayLarge: style(28, FontWeight.w700, 1.2, letterSpacing: -0.4),
+      titleLarge: style(22, FontWeight.w700, 1.25, letterSpacing: -0.25),
+      titleMedium: style(17, FontWeight.w600, 1.3),
+      titleSmall: style(14.5, FontWeight.w600, 1.3),
+      bodyLarge: style(15.5, FontWeight.w500, 1.45),
+      bodyMedium: style(14, FontWeight.w400, 1.45),
+      bodySmall: style(12.5, FontWeight.w400, 1.4, color: textSecondary),
+      labelLarge: style(13.5, FontWeight.w600, 1.25),
+      labelMedium: style(12.5, FontWeight.w500, 1.25, color: textSecondary),
+      labelSmall: style(11, FontWeight.w500, 1.2, color: textSecondary),
+      numeric: style(13.5, FontWeight.w600, 1.25, tabular: true),
+      workTitle: style(23, FontWeight.w700, 1.24, letterSpacing: -0.25),
       rankPodium: style(
         22,
         FontWeight.w800,
-        color: textPrimary,
-        height: 1.05,
+        1.05,
         letterSpacing: -0.4,
         tabular: true,
       ),
       rank: style(
         16,
         FontWeight.w700,
+        1.1,
         color: textSecondary,
-        height: 1.1,
         tabular: true,
       ),
     );
@@ -187,4 +148,11 @@ class ParfaitTypography {
     rankPodium,
     rank,
   );
+}
+
+/// Digits of equal width, so a changing number does not shift its
+/// neighbours (counts, page numbers, progress).
+extension TabularFigures on TextStyle {
+  TextStyle get tabular =>
+      copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 }

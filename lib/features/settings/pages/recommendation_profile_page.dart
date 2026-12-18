@@ -8,7 +8,6 @@ import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import '../../../app/motion/removal.dart';
 import '../../../app/navigation/route_facade.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_snack_bar.dart';
@@ -16,8 +15,11 @@ import '../../../app/widgets/confirm_dialog.dart';
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
+import '../../../app/widgets/settings/settings_anchor.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_menu_tile.dart';
+import '../../../app/widgets/settings/settings_tile.dart';
+import '../../../app/widgets/settings_load_error.dart';
 import '../../../app/widgets/undo_snack_bar.dart';
 import '../../../core/auth/account_store.dart';
 import '../../../core/entity/illust_store.dart';
@@ -254,6 +256,7 @@ class _RecommendationProfilePageState
       scrollable: true,
       title: l10n.recommendationClearConfirmTitle,
       content: l10n.recommendationClearConfirmBody,
+      confirmLabel: l10n.recommendationClearData,
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -316,140 +319,159 @@ class _RecommendationProfilePageState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final asyncSnapshot = ref.watch(recommendationProfileProvider);
-    final appSettings =
-        ref.watch(settingsProvider).value ?? AppSettings.defaults();
-    final illusts = ref.watch(illustStoreProvider);
-    final busy = _rebuilding || _clearing;
-
+    final asyncSettings = ref.watch(settingsProvider);
+    final appSettings = asyncSettings.value;
+    final Widget body;
+    if (asyncSettings.hasError) {
+      body = SettingsLoadError(
+        error: asyncSettings.error!,
+        onRetry: () => ref.read(settingsProvider.notifier).reload(),
+      );
+    } else if (appSettings == null) {
+      body = const FeedLoading();
+    } else {
+      body = _buildProfileBody(context, appSettings);
+    }
     return SettingsPageScaffold(
       title: l10n.recommendationProfileSettings,
       wrapNarrowBody: false,
-      body: asyncSnapshot.when(
-        loading: () => const FeedLoading(),
-        error: (error, _) => FeedError(
-          title: l10n.recommendationProfileLoadFailed,
-          error: error,
-          retryLabel: l10n.retry,
-          onRetry: () => ref.invalidate(recommendationProfileProvider),
-        ),
-        data: (snapshot) {
-          final accountId = snapshot.accountId;
-          final tags = snapshot.profile.topTags
-              .take(_maxDisplayTags)
-              .toList(growable: false);
-          final authors = snapshot.profile.topAuthors
-              .take(_maxDisplayAuthors)
-              .toList(growable: false);
-          final dislikes = snapshot.softDislikes;
-          final theme = ParfaitTheme.of(context);
+      body: body,
+    );
+  }
 
-          return RemovalScope(
-            controller: _removals,
-            child: settingsNarrowBody(
-              ListView(
-                padding: const EdgeInsets.only(
-                  top: FuncSpacing.sm,
-                  bottom: FuncSpacing.xl,
-                ),
-                children: [
-                  SettingsGroup(
-                    children: [
-                      SettingsMenuTile<RecommendationMode>(
-                        setting: Setting.recommendationMode,
-                        value: appSettings.recommendationMode,
-                        options: [
-                          AppMenuEntry(
-                            value: RecommendationMode.official,
-                            label: l10n.recommendationModeOfficial,
-                          ),
-                          AppMenuEntry(
-                            value: RecommendationMode.personalized,
-                            label: l10n.recommendationModePersonalized,
-                          ),
-                        ],
-                        onChanged: persistSettingUpdate(
-                          context,
-                          ref,
-                          (s, m) => s.copyWith(recommendationMode: m),
+  Widget _buildProfileBody(BuildContext context, AppSettings appSettings) {
+    final l10n = context.l10n;
+    final asyncSnapshot = ref.watch(recommendationProfileProvider);
+    final illusts = ref.watch(illustStoreProvider);
+    final busy = _rebuilding || _clearing;
+    return asyncSnapshot.when(
+      loading: () => const FeedLoading(),
+      error: (error, _) => FeedError(
+        title: l10n.recommendationProfileLoadFailed,
+        error: error,
+        retryLabel: l10n.retry,
+        onRetry: () => ref.invalidate(recommendationProfileProvider),
+      ),
+      data: (snapshot) {
+        final accountId = snapshot.accountId;
+        final canMutate = accountId != null && !busy;
+        final tags = snapshot.profile.topTags
+            .take(_maxDisplayTags)
+            .toList(growable: false);
+        final authors = snapshot.profile.topAuthors
+            .take(_maxDisplayAuthors)
+            .toList(growable: false);
+        final dislikes = snapshot.softDislikes;
+        final theme = ParfaitTheme.of(context);
+        return RemovalScope(
+          controller: _removals,
+          child: settingsNarrowBody(
+            ListView(
+              padding: const EdgeInsets.only(
+                top: ParfaitSpacing.sm,
+                bottom: ParfaitSpacing.xl,
+              ),
+              children: [
+                SettingsGroup(
+                  children: [
+                    SettingsMenuTile<RecommendationMode>(
+                      setting: Setting.recommendationMode,
+                      value: appSettings.recommendationMode,
+                      options: [
+                        AppMenuEntry(
+                          value: RecommendationMode.official,
+                          label: l10n.recommendationModeOfficial,
                         ),
-                      ),
-                      SettingsMenuTile<ExplorationTilt>(
-                        setting: Setting.recommendationExploration,
-                        value: appSettings.recommendationExploration,
-                        options: [
-                          for (final tilt in ExplorationTilt.values)
-                            AppMenuEntry(
-                              value: tilt,
-                              label: _explorationText(context, tilt),
-                            ),
-                        ],
-                        onChanged: persistSettingUpdate(
-                          context,
-                          ref,
-                          (s, t) => s.copyWith(recommendationExploration: t),
+                        AppMenuEntry(
+                          value: RecommendationMode.personalized,
+                          label: l10n.recommendationModePersonalized,
                         ),
-                      ),
-                    ],
-                  ),
-                  if (!snapshot.isSignedIn)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        FuncSpacing.lg,
-                        FuncSpacing.xs,
-                        FuncSpacing.lg,
-                        FuncSpacing.md,
-                      ),
-                      child: Text(
-                        l10n.recommendationSignedOutHint,
-                        style: theme.typography.bodyMedium.copyWith(
-                          color: theme.colors.textSecondary,
-                        ),
+                      ],
+                      onChanged: persistSettingUpdate(
+                        context,
+                        ref,
+                        (s, m) => s.copyWith(recommendationMode: m),
                       ),
                     ),
-                  SettingsGroup(
-                    setting: Setting.recommendationProfileTags,
-                    title: Text(l10n.recommendationProfileTagsSection),
-                    footer: tags.isEmpty
-                        ? SettingsEmptyHint(l10n.recommendationEmptyTags)
-                        : null,
-                    children: [
-                      if (tags.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: FuncSpacing.md,
-                            vertical: FuncSpacing.sm,
+                    SettingsMenuTile<ExplorationTilt>(
+                      setting: Setting.recommendationExploration,
+                      value: appSettings.recommendationExploration,
+                      options: [
+                        for (final tilt in ExplorationTilt.values)
+                          AppMenuEntry(
+                            value: tilt,
+                            label: _explorationText(context, tilt),
                           ),
-                          child: Wrap(
-                            spacing: FuncSpacing.sm,
-                            children: [
-                              for (final tag in tags)
-                                _buildTagChip(
-                                  context: context,
-                                  accountId: accountId,
-                                  tag: tag,
-                                ),
-                            ],
-                          ),
-                        ),
-                    ],
+                      ],
+                      onChanged: persistSettingUpdate(
+                        context,
+                        ref,
+                        (s, t) => s.copyWith(recommendationExploration: t),
+                      ),
+                    ),
+                  ],
+                ),
+                if (!snapshot.isSignedIn)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      ParfaitSpacing.lg,
+                      ParfaitSpacing.xs,
+                      ParfaitSpacing.lg,
+                      ParfaitSpacing.md,
+                    ),
+                    child: Text(
+                      l10n.recommendationSignedOutHint,
+                      style: theme.typography.bodyMedium.copyWith(
+                        color: theme.colors.textSecondary,
+                      ),
+                    ),
                   ),
-                  SettingsGroup(
-                    setting: Setting.recommendationProfileAuthors,
-                    title: Text(l10n.recommendationProfileAuthorsSection),
-                    footer: authors.isEmpty
-                        ? SettingsEmptyHint(l10n.recommendationEmptyAuthors)
-                        : null,
-                    children: [
-                      for (final author in authors)
-                        Removable(
+                SettingsGroup(
+                  setting: Setting.recommendationProfileTags,
+                  title: Text(l10n.recommendationProfileTagsSection),
+                  footer: tags.isEmpty
+                      ? SettingsEmptyHint(l10n.recommendationEmptyTags)
+                      : null,
+                  children: [
+                    if (tags.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: ParfaitSpacing.md,
+                          vertical: ParfaitSpacing.sm,
+                        ),
+                        child: Wrap(
+                          spacing: ParfaitSpacing.sm,
+                          runSpacing: ParfaitSpacing.sm,
+                          children: [
+                            for (final tag in tags)
+                              _buildTagChip(
+                                context: context,
+                                accountId: accountId,
+                                tag: tag,
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+                SettingsGroup(
+                  setting: Setting.recommendationProfileAuthors,
+                  title: Text(l10n.recommendationProfileAuthorsSection),
+                  footer: authors.isEmpty
+                      ? SettingsEmptyHint(l10n.recommendationEmptyAuthors)
+                      : null,
+                  children: [
+                    for (final author in authors)
+                      () {
+                        final name = author.authorName.isEmpty
+                            ? '#${author.authorId}'
+                            : author.authorName;
+                        return Removable(
                           id: ('author', author.authorId),
                           child: SettingsActionTile(
                             icon: AppIcons.user,
                             title: Text(
-                              author.authorName.isEmpty
-                                  ? '#${author.authorId}'
-                                  : author.authorName,
+                              name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -461,32 +483,38 @@ class _RecommendationProfilePageState
                                     label: l10n.recommendationRemove,
                                     semanticsLabel: l10n.labelValue(
                                       l10n.recommendationRemove,
-                                      author.authorName.isEmpty
-                                          ? '#${author.authorId}'
-                                          : author.authorName,
+                                      name,
                                     ),
                                     onPressed: () => unawaited(
                                       _removeAuthor(accountId, author),
                                     ),
                                   ),
                           ),
-                        ),
-                    ],
-                  ),
-                  SettingsGroup(
-                    setting: Setting.recommendationProfileDislikes,
-                    title: Text(l10n.recommendationProfileDislikesSection),
-                    footer: dislikes.isEmpty
-                        ? SettingsEmptyHint(l10n.recommendationEmptyDislikes)
-                        : null,
-                    children: [
-                      for (final entry in dislikes)
-                        Removable(
-                          id: ('dislike', entry.targetKind, entry.targetKey),
+                        );
+                      }(),
+                  ],
+                ),
+                SettingsGroup(
+                  setting: Setting.recommendationProfileDislikes,
+                  title: Text(l10n.recommendationProfileDislikesSection),
+                  footer: dislikes.isEmpty
+                      ? SettingsEmptyHint(l10n.recommendationEmptyDislikes)
+                      : null,
+                  children: [
+                    for (final entry in dislikes)
+                      () {
+                        final title = _dislikeTitle(entry, illusts);
+                        final keyId = (
+                          'dislike',
+                          entry.targetKind,
+                          entry.targetKey,
+                        );
+                        return Removable(
+                          id: keyId,
                           child: SettingsActionTile(
                             icon: _dislikeIcon(entry.targetKind),
                             title: Text(
-                              _dislikeTitle(entry, illusts),
+                              title,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -494,56 +522,62 @@ class _RecommendationProfilePageState
                             trailing: accountId == null
                                 ? null
                                 : _rowActionButton(
-                                    keyId: (
-                                      'dislike',
-                                      entry.targetKind,
-                                      entry.targetKey,
-                                    ),
+                                    keyId: keyId,
                                     label: l10n.recommendationRestore,
                                     semanticsLabel: l10n.labelValue(
                                       l10n.recommendationRestore,
-                                      _dislikeTitle(entry, illusts),
+                                      title,
                                     ),
                                     onPressed: () => unawaited(
                                       _restoreDislike(accountId, entry),
                                     ),
                                   ),
                           ),
+                        );
+                      }(),
+                  ],
+                ),
+                SettingsGroup(
+                  title: Text(l10n.recommendationProfileMaintenanceSection),
+                  children: [
+                    SettingsActionTile(
+                      setting: Setting.recommendationRebuildProfile,
+                      icon: UiIcons.reset,
+                      subtitle: Text(l10n.recommendationRebuildHint),
+                      enabled: canMutate,
+                      trailing: _rebuilding ? const SettingsRowSpinner() : null,
+                      onTap: accountId == null
+                          ? null
+                          : () => unawaited(_rebuildProfile(accountId)),
+                    ),
+                    anchorSettingsRow(
+                      Setting.recommendationClearData,
+                      ParfaitRow(
+                        leading: Icon(
+                          AppIcons.trash,
+                          size: SettingsTile.leadingIconSize,
+                          color: canMutate ? theme.colors.danger : null,
                         ),
-                    ],
-                  ),
-                  SettingsGroup(
-                    title: Text(l10n.recommendationProfileMaintenanceSection),
-                    children: [
-                      SettingsActionTile(
-                        setting: Setting.recommendationRebuildProfile,
-                        icon: UiIcons.reset,
-                        subtitle: Text(l10n.recommendationRebuildHint),
-                        enabled: accountId != null && !busy,
-                        trailing: _rebuilding
-                            ? const SettingsRowSpinner()
-                            : null,
-                        onTap: accountId == null
-                            ? null
-                            : () => unawaited(_rebuildProfile(accountId)),
-                      ),
-                      SettingsActionTile(
-                        setting: Setting.recommendationClearData,
-                        icon: AppIcons.trash,
-                        enabled: accountId != null && !busy,
+                        title: Text(
+                          l10n.recommendationClearData,
+                          style: canMutate
+                              ? TextStyle(color: theme.colors.danger)
+                              : null,
+                        ),
+                        enabled: canMutate,
                         trailing: _clearing ? const SettingsRowSpinner() : null,
                         onTap: accountId == null
                             ? null
                             : () => unawaited(_confirmClearData(accountId)),
                       ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }

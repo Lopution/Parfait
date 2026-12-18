@@ -84,10 +84,9 @@ KeyEventResult handleNovelReaderKeyEvent(
     } else {
       delta = null;
     }
-    if (delta != null) {
-      readerHandle.scrollBy?.call(delta, animate: event is KeyDownEvent);
-      return KeyEventResult.handled;
-    }
+    if (delta == null) return KeyEventResult.ignored;
+    readerHandle.scrollBy?.call(delta, animate: event is KeyDownEvent);
+    return KeyEventResult.handled;
   }
 
   final int? step;

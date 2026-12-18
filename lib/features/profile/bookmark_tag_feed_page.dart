@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,7 +14,6 @@ import '../../l10n/context.dart';
 import 'profile_illust_feed.dart';
 import 'profile_novel_feed.dart';
 import '../../app/ui/ui.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/icons/app_icons.dart';
 
 /// The signed-in user's bookmarks of one [kind] filtered to one tag — the
@@ -53,7 +54,18 @@ class _BookmarkTagFeedPageState extends ConsumerState<BookmarkTagFeedPage> {
         (async) => async.value?.usableCurrent?.userId,
       ),
     );
+    final bodyStyle = ParfaitTheme.typographyOf(context).bodyLarge;
+    final bottomHeight = math.max(
+      60.0,
+      (MediaQuery.textScalerOf(context).scale(bodyStyle.fontSize ?? 15.5) *
+                  (bodyStyle.height ?? 1.45) +
+              ParfaitSpacing.xl +
+              ParfaitSpacing.sm)
+          .ceilToDouble(),
+    );
     return ParfaitScaffold(
+      // Keep the bookmark grid stable when the filter IME opens (LAYOUT-10).
+      resizeToAvoidBottomInset: false,
       appBar: AppTopBar(
         title: Builder(
           builder: (titleContext) {
@@ -87,13 +99,13 @@ class _BookmarkTagFeedPageState extends ConsumerState<BookmarkTagFeedPage> {
           },
         ),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(60),
+          preferredSize: Size.fromHeight(bottomHeight),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              FuncSpacing.lg,
+              ParfaitSpacing.lg,
               0,
-              FuncSpacing.lg,
-              FuncSpacing.sm,
+              ParfaitSpacing.lg,
+              ParfaitSpacing.sm,
             ),
             child: ParfaitPageSearchBar(
               controller: _filterController,

@@ -18,7 +18,6 @@ import '../../app/widgets/settings/settings_tile.dart';
 import '../../app/widgets/settings_load_error.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../app/ui/ui.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../core/auth/account_store.dart';
 import '../../core/translation/translation_service.dart';
 import '../../core/mute/mute_store.dart';
@@ -68,7 +67,7 @@ export 'pages/translate_settings_page.dart';
 /// Wraps a settings leaf route so wide desktop/tablet viewports open inside
 /// [MasterDetailWorkspace] with the target section active rather than dropping
 /// into an isolated single-column page.
-class SettingsAdaptiveHost extends StatelessWidget {
+class SettingsAdaptiveHost extends StatefulWidget {
   const SettingsAdaptiveHost({
     super.key,
     required this.location,
@@ -79,11 +78,22 @@ class SettingsAdaptiveHost extends StatelessWidget {
   final Widget narrowPage;
 
   @override
+  State<SettingsAdaptiveHost> createState() => _SettingsAdaptiveHostState();
+}
+
+class _SettingsAdaptiveHostState extends State<SettingsAdaptiveHost> {
+  final _leafKey = GlobalKey(debugLabel: 'settings-adaptive-leaf');
+
+  @override
   Widget build(BuildContext context) {
+    final leaf = KeyedSubtree(key: _leafKey, child: widget.narrowPage);
     if (MasterDetailWorkspace.canDisplay(context)) {
-      return SettingsPage(initialLocation: location);
+      return SettingsPage(
+        initialLocation: widget.location,
+        initialLeafPage: leaf,
+      );
     }
-    return narrowPage;
+    return leaf;
   }
 }
 
@@ -91,12 +101,17 @@ class SettingsAdaptiveHost extends StatelessWidget {
 /// (`/settings/all`, opened from the "me" dashboard or shell rail). While the
 /// search has text, its results replace the groups.
 class SettingsPage extends ConsumerStatefulWidget {
-  const SettingsPage({super.key, this.initialLocation});
+  const SettingsPage({super.key, this.initialLocation, this.initialLeafPage});
 
   /// Optional deep-link location (e.g. `/settings/about`, `/settings/network`,
   /// `/settings/all?section=account`) used to initialize the detail pane on
   /// wide master-detail workspaces.
   final String? initialLocation;
+
+  /// Optional pre-keyed leaf page handed over by [SettingsAdaptiveHost] so
+  /// unsaved drafts survive wide↔narrow layout transitions without doubling
+  /// the route's outer [SettingsFocusScope].
+  final Widget? initialLeafPage;
 
   @override
   ConsumerState<SettingsPage> createState() => _SettingsPageState();
@@ -113,6 +128,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   final _draftRegistry = SettingsDraftRegistry();
   late final _detailObserver = SettingsDetailStackObserver(_syncDetailCanPop);
   GoRouter? _router;
+  String? _revertedLocation;
   late SettingsPageRef _selectedPage;
   late String _initialDetailLocation;
   late bool _initialIsNestedChild;
@@ -148,26 +164,57 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
+  void _applyOrGuardDetailLocation(String nextLocation, String? previousRoute) {
+    if (!_draftRegistry.hasDirtyDraft) {
+      _applyDetailLocation(nextLocation);
+      return;
+    }
+    unawaited(
+      _draftRegistry.confirmDiscardIfDirty(context).then((leave) {
+        if (!mounted) return;
+        if (leave) {
+          _applyDetailLocation(nextLocation);
+        } else if (_router != null &&
+            previousRoute != null &&
+            liveRouterUri(_router!).toString() != previousRoute) {
+          _revertedLocation = previousRoute;
+          _router!.go(previousRoute);
+        }
+      }),
+    );
+  }
+
   @override
   void didUpdateWidget(covariant SettingsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialLocation != oldWidget.initialLocation &&
-        widget.initialLocation != null) {
-      final target = _resolveInitialTarget(widget.initialLocation);
-      _initialDetailLocation = target.detailLocation;
-      _initialIsNestedChild = target.isNestedChild;
-      if (MasterDetailWorkspace.canDisplay(context) &&
-          _detailNavigatorKey.currentState != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _applyDetailLocation(target.detailLocation);
-        });
-      } else if (_selectedPage != target.rootRef) {
-        setState(() {
-          _selectedPage = target.rootRef;
-          _pendingRevealSelected = _selectedPage != SettingsPageRef.account;
-          _revealAttempts = 0;
-        });
+    final nextLocation = widget.initialLocation;
+    if (nextLocation == oldWidget.initialLocation || nextLocation == null) {
+      return;
+    }
+    if (nextLocation == _revertedLocation) {
+      _revertedLocation = null;
+      return;
+    }
+    final target = _resolveInitialTarget(nextLocation);
+    if (MasterDetailWorkspace.canDisplay(context) &&
+        _detailNavigatorKey.currentState != null) {
+      if (!_detailCanPop && target.detailLocation == _initialDetailLocation) {
+        return;
       }
+      final prev = oldWidget.initialLocation;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _applyOrGuardDetailLocation(target.detailLocation, prev);
+      });
+      return;
+    }
+    _initialDetailLocation = target.detailLocation;
+    _initialIsNestedChild = target.isNestedChild;
+    if (_selectedPage != target.rootRef) {
+      setState(() {
+        _selectedPage = target.rootRef;
+        _pendingRevealSelected = _selectedPage != SettingsPageRef.account;
+        _revealAttempts = 0;
+      });
     }
   }
 
@@ -347,15 +394,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     unawaited(navigator.pushNamedAndRemoveUntil<void>(location, (_) => false));
   }
 
-  List<Route<dynamic>> _buildInitialDetailRoutes() {
-    if (_initialIsNestedChild && _initialDetailLocation != _selectedPage.path) {
-      return [
-        _buildDetailRoute(_selectedPage.path, instant: true),
-        _buildDetailRoute(_initialDetailLocation, instant: true),
-      ];
-    }
-    return [_buildDetailRoute(_initialDetailLocation, instant: true)];
-  }
+  List<Route<dynamic>> _buildInitialDetailRoutes() => [
+    if (_initialIsNestedChild && _initialDetailLocation != _selectedPage.path)
+      _buildDetailRoute(_selectedPage.path, instant: true),
+    _buildDetailRoute(
+      _initialDetailLocation,
+      instant: true,
+      useInitialLeaf: true,
+    ),
+  ];
 
   Future<void> _pushInDetailPane(String location) {
     final navigator = _detailNavigatorKey.currentState;
@@ -363,12 +410,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     return navigator.pushNamed<void>(location);
   }
 
-  Route<dynamic> _buildDetailRoute(String location, {bool instant = false}) {
+  Route<dynamic> _buildDetailRoute(
+    String location, {
+    bool instant = false,
+    bool useInitialLeaf = false,
+  }) {
     final uri = Uri.parse(location);
-    final page = SettingsFocusScope(
-      target: uri.queryParameters[focusQuery],
-      child: _buildDetailPage(uri),
-    );
+    final page = useInitialLeaf && widget.initialLeafPage != null
+        ? widget.initialLeafPage!
+        : SettingsFocusScope(
+            target: uri.queryParameters[focusQuery],
+            child: _buildDetailPage(uri),
+          );
     return buildSettingsDetailRoute(
       context,
       location: location,
@@ -448,14 +501,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           error: error,
           onRetry: () => ref.read(settingsProvider.notifier).reload(),
         ),
-        data: (resolvedSettings) => _SettingsIndexList(
+        data: (resolvedSettings) => _buildSettingsIndexList(
+          context,
+          ref,
           settings: resolvedSettings,
           query: query,
           selectedPage: masterDetail ? _selectedPage : null,
           selectedTileKey: masterDetail ? _selectedTileKey : null,
           showChevron: !masterDetail,
           onSelectLocation: masterDetail ? _openInDetailPane : null,
-          header: null,
         ),
       ),
     );
@@ -498,10 +552,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             context,
             dockTopRight: true,
             padding: const EdgeInsets.fromLTRB(
-              FuncSpacing.md,
-              FuncSpacing.sm,
-              FuncSpacing.md,
-              FuncSpacing.xs,
+              ParfaitSpacing.md,
+              ParfaitSpacing.sm,
+              ParfaitSpacing.md,
+              ParfaitSpacing.xs,
             ),
           ),
           masterBody: body,
@@ -541,110 +595,89 @@ const settingsPageIcons = <SettingsPageRef, IconData>{
   SettingsPageRef.about: AppIcons.info,
 };
 
-List<Widget> _searchResultGroups(
+Widget _buildSettingsIndexList(
   BuildContext context,
-  List<SettingsSearchResult> results, {
+  WidgetRef ref, {
+  required AppSettings settings,
+  required String query,
+  SettingsPageRef? selectedPage,
+  GlobalKey? selectedTileKey,
   bool showChevron = true,
   ValueChanged<String>? onSelectLocation,
-}) => [
-  SettingsGroup(
-    children: [
-      for (final result in results)
-        SettingsTile(
-          title: result.label,
-          showChevron: showChevron,
-          subtitle: result.path.isEmpty ? null : Text(result.path.join(' › ')),
-          onTap: () {
-            final select = onSelectLocation;
-            if (select != null) {
-              select(result.location);
-            } else {
-              openSettingsPage(context, result.location);
-            }
-          },
-        ),
-    ],
-  ),
-];
-
-class _SettingsIndexList extends ConsumerWidget {
-  const _SettingsIndexList({
-    required this.settings,
-    required this.query,
-    this.selectedPage,
-    this.selectedTileKey,
-    this.showChevron = true,
-    this.onSelectLocation,
-    this.header,
-  });
-
-  final AppSettings settings;
-  final String query;
-  final SettingsPageRef? selectedPage;
-  final GlobalKey? selectedTileKey;
-  final bool showChevron;
-  final ValueChanged<String>? onSelectLocation;
-  final Widget? header;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final trimmedQuery = query.trim();
-    final List<Widget> items;
-    if (trimmedQuery.isEmpty) {
-      items = _indexGroups(
-        context,
-        ref,
-        settings,
-        selectedPage: selectedPage,
-        selectedTileKey: selectedTileKey,
-        showChevron: showChevron,
-        onSelectLocation: onSelectLocation,
-      );
+}) {
+  void openLocation(String location) {
+    if (onSelectLocation != null) {
+      onSelectLocation(location);
     } else {
-      final results = searchSettings(context.l10n, query);
-      items = results.isEmpty
-          ? [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xxl),
-                child: FeedEmpty(
-                  icon: AppIcons.searchOff,
-                  title: context.l10n.settingsSearchEmpty,
-                ),
-              ),
-            ]
-          : _searchResultGroups(
-              context,
-              results,
-              showChevron: showChevron,
-              onSelectLocation: onSelectLocation,
-            );
+      openSettingsPage(context, location);
     }
+  }
 
-    return NotificationListener<ScrollStartNotification>(
-      onNotification: (notification) {
-        if (notification.dragDetails != null) {
-          FocusManager.instance.primaryFocus?.unfocus();
-        }
-        return false;
-      },
-      child: settingsNarrowBody(
-        SmoothWheelScroll(
-          builder: (context, controller, physics) => DeferredCacheListView(
-            controller: controller,
-            physics: physics,
-            // A bounded ~15-tile list: prebuilding it, from the second frame,
-            // keeps maxScrollExtent stable during a fling.
-            scrollCacheExtent: const ScrollCacheExtent.pixels(2000),
-            padding: EdgeInsets.only(
-              top: FuncSpacing.xs,
-              bottom: FuncSpacing.xl + BottomInsetScope.of(context),
+  final trimmedQuery = query.trim();
+  final List<Widget> items;
+  if (trimmedQuery.isEmpty) {
+    items = _indexGroups(
+      context,
+      ref,
+      settings,
+      selectedPage: selectedPage,
+      selectedTileKey: selectedTileKey,
+      showChevron: showChevron,
+      openLocation: openLocation,
+    );
+  } else {
+    final results = searchSettings(context.l10n, query);
+    items = results.isEmpty
+        ? [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xxl),
+              child: FeedEmpty(
+                icon: AppIcons.searchOff,
+                title: context.l10n.settingsSearchEmpty,
+              ),
             ),
-            children: [?header, ...items],
+          ]
+        : [
+            SettingsGroup(
+              children: [
+                for (final result in results)
+                  SettingsTile(
+                    title: result.label,
+                    showChevron: showChevron,
+                    subtitle: result.path.isEmpty
+                        ? null
+                        : Text(result.path.join(' › ')),
+                    onTap: () => openLocation(result.location),
+                  ),
+              ],
+            ),
+          ];
+  }
+
+  return NotificationListener<ScrollStartNotification>(
+    onNotification: (notification) {
+      if (notification.dragDetails != null) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
+      return false;
+    },
+    child: settingsNarrowBody(
+      SmoothWheelScroll(
+        builder: (context, controller, physics) => DeferredCacheListView(
+          controller: controller,
+          physics: physics,
+          // A bounded ~15-tile list: prebuilding it, from the second frame,
+          // keeps maxScrollExtent stable during a fling.
+          scrollCacheExtent: const ScrollCacheExtent.pixels(2000),
+          padding: EdgeInsets.only(
+            top: ParfaitSpacing.xs,
+            bottom: ParfaitSpacing.xl + BottomInsetScope.of(context),
           ),
+          children: items,
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// The settings pages grouped by intent, as the index lists them, each
@@ -656,14 +689,14 @@ List<Widget> _indexGroups(
   SettingsPageRef? selectedPage,
   GlobalKey? selectedTileKey,
   bool showChevron = true,
-  ValueChanged<String>? onSelectLocation,
+  required ValueChanged<String> openLocation,
 }) {
   final l10n = context.l10n;
-  final groups = <({String title, List<SettingsPageRef> pages})>[
-    (title: l10n.accountSettings, pages: const [SettingsPageRef.account]),
+  final groups = <(String, List<SettingsPageRef>)>[
+    (l10n.accountSettings, const [SettingsPageRef.account]),
     (
-      title: l10n.settingsGroupAppearance,
-      pages: const [
+      l10n.settingsGroupAppearance,
+      const [
         SettingsPageRef.theme,
         SettingsPageRef.language,
         SettingsPageRef.translate,
@@ -671,26 +704,26 @@ List<Widget> _indexGroups(
       ],
     ),
     (
-      title: l10n.settingsGroupBrowse,
-      pages: const [
+      l10n.settingsGroupBrowse,
+      const [
         SettingsPageRef.browse,
         SettingsPageRef.navigation,
         SettingsPageRef.muted,
       ],
     ),
     (
-      title: l10n.settingsGroupNetwork,
-      pages: const [SettingsPageRef.network, SettingsPageRef.download],
+      l10n.settingsGroupNetwork,
+      const [SettingsPageRef.network, SettingsPageRef.download],
     ),
-    (title: l10n.settingsGroupData, pages: const [SettingsPageRef.backup]),
-    (title: 'Parfait', pages: const [SettingsPageRef.about]),
+    (l10n.settingsGroupData, const [SettingsPageRef.backup]),
+    ('Parfait', const [SettingsPageRef.about]),
   ];
   return [
-    for (final group in groups)
+    for (final (title, pages) in groups)
       SettingsGroup(
-        title: Text(group.title),
+        title: Text(title),
         children: [
-          for (final page in group.pages)
+          for (final page in pages)
             KeyedSubtree(
               key: selectedPage == page ? selectedTileKey : null,
               child: SettingsTile.topLevel(
@@ -702,14 +735,7 @@ List<Widget> _indexGroups(
                 subtitle: _pageSummary(context, ref, settings, page),
                 selected: selectedPage == page,
                 showChevron: showChevron,
-                onTap: () {
-                  final select = onSelectLocation;
-                  if (select != null) {
-                    select(page.path);
-                  } else {
-                    openSettingsPage(context, page.path);
-                  }
-                },
+                onTap: () => openLocation(page.path),
               ),
             ),
         ],
@@ -728,47 +754,41 @@ Widget _pageSummary(
   SettingsPageRef page,
 ) {
   final l10n = context.l10n;
-  switch (page) {
-    case SettingsPageRef.account:
-      final account = ref.watch(accountStoreProvider).value?.current;
-      return Text(account?.name ?? l10n.signedOut);
-    case SettingsPageRef.theme:
-      return Text(themeModeLabel(context, settings.themeCode));
-    case SettingsPageRef.language:
-      return Text(languageDisplayName(settings.languageTag));
-    case SettingsPageRef.translate:
-      return _TranslationSummary(provider: settings.translationProvider);
-    case SettingsPageRef.motion:
-      return Text(
-        settings.reduceMotion
-            ? l10n.reduceMotion
-            : animationSpeedLabel(context, settings.animationSpeed),
-      );
-    case SettingsPageRef.browse:
-      return Text(l10n.settingsBrowseHint);
-    case SettingsPageRef.navigation:
-      return Text(l10n.settingsNavigationHint);
-    case SettingsPageRef.muted:
+  return switch (page) {
+    SettingsPageRef.account => Text(
+      ref.watch(accountStoreProvider).value?.current?.name ?? l10n.signedOut,
+    ),
+    SettingsPageRef.theme => Text(themeModeLabel(context, settings.themeCode)),
+    SettingsPageRef.language => Text(languageDisplayName(settings.languageTag)),
+    SettingsPageRef.translate => _TranslationSummary(
+      provider: settings.translationProvider,
+    ),
+    SettingsPageRef.motion => Text(
+      settings.reduceMotion
+          ? l10n.reduceMotion
+          : animationSpeedLabel(context, settings.animationSpeed),
+    ),
+    SettingsPageRef.browse => Text(l10n.settingsBrowseHint),
+    SettingsPageRef.navigation => Text(l10n.settingsNavigationHint),
+    SettingsPageRef.muted => () {
       final count = ref.watch(
         effectiveMutesProvider.select((m) => m.totalCount),
       );
       return Text(
         count == 0 ? l10n.mutedEmpty : l10n.settingsMutedSummary(count),
       );
-    case SettingsPageRef.network:
-      return Text(networkModeLabel(context, settings.networkMode));
-    case SettingsPageRef.download:
-      return Text(
-        '${namingPresetLabel(context, settings.namingRule.preset)}\n'
-        '${downloadDestinationLabel(context, settings.downloadDestination)}',
-      );
-    case SettingsPageRef.backup:
-      return Text(l10n.backupHint);
-    case SettingsPageRef.about:
-      return const _VersionSummary();
-    default:
-      throw ArgumentError.value(page, 'page', 'not on the settings index');
-  }
+    }(),
+    SettingsPageRef.network => Text(
+      networkModeLabel(context, settings.networkMode),
+    ),
+    SettingsPageRef.download => Text(
+      '${namingPresetLabel(context, settings.namingRule.preset)}\n'
+      '${downloadDestinationLabel(context, settings.downloadDestination)}',
+    ),
+    SettingsPageRef.backup => Text(l10n.backupHint),
+    SettingsPageRef.about => const _VersionSummary(),
+    _ => throw ArgumentError.value(page, 'page', 'not on the settings index'),
+  };
 }
 
 /// Translation summary = provider label, plus the configured/unconfigured

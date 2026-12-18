@@ -8,12 +8,11 @@ import 'package:flutter/widgets.dart';
 
 import '../haptics/app_haptics.dart';
 import '../motion/motion_tokens.dart';
-import '../theme/func_semantic_tokens.dart';
-import '../theme/func_tokens.dart';
 import '../ui/glass/liquid_glass_surface.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import 'func_bottom_nav_item.dart' show DockDirectTintScope;
 import 'func_bottom_nav_lens.dart';
 
@@ -176,7 +175,9 @@ ShapeDecoration navLensDecoration(
   final t = lift.clamp(0.0, 1.0);
   final alpha = opacity.clamp(0.0, 1.0);
 
-  final restingFill = colors.surfaces.inset;
+  final restingFill = dark
+      ? colors.elevatedSurfaces.floating
+      : colors.surfaces.inset;
   final liftedFill = dark
       ? Color.alphaBlend(
           const Color.from(alpha: 0.14, red: 1, green: 1, blue: 1),
@@ -258,12 +259,7 @@ class FuncBottomNavDock extends StatefulWidget {
   /// (or null on cancel). Returns true when the host took over settling and
   /// switching so the dock does not snap back or replay a full branch switch.
   final bool Function(int? targetIndex)? onLensScrubEnd;
-  final Widget Function(
-    int index,
-    bool highlighted,
-    double lensFocus,
-    VoidCallback onSemanticTap,
-  )
+  final Widget Function(int index, bool highlighted, VoidCallback onSemanticTap)
   itemBuilder;
 
   @override
@@ -401,10 +397,10 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   }
 
   double _slotPositionForDx(double dx, TextDirection direction) {
-    final trackWidth = math.max(1.0, _dockWidth - 2 * FuncSpacing.xs);
+    final trackWidth = math.max(1.0, _dockWidth - 2 * ParfaitSpacing.xs);
     final slotWidth = trackWidth / math.max(1, widget.count);
     final rawDx = direction == TextDirection.rtl ? _dockWidth - dx : dx;
-    final localDx = rawDx - FuncSpacing.xs;
+    final localDx = rawDx - ParfaitSpacing.xs;
     final raw = (localDx / slotWidth) - 0.5;
     if (raw < 0) return _asymptoticRubberBand(raw, _overdragSlots);
     if (raw > _lastIndex) {
@@ -493,7 +489,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
 
     if (commit && _dragging && tracker != null && widget.count > 1) {
       final vx = tracker.getVelocity().pixelsPerSecond.dx;
-      final trackWidth = math.max(1.0, _dockWidth - 2 * FuncSpacing.xs);
+      final trackWidth = math.max(1.0, _dockWidth - 2 * ParfaitSpacing.xs);
       final slotWidth = trackWidth / widget.count;
       final dir = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
       final lead = (vx / slotWidth) * dir * _flingLeadSeconds;
@@ -544,7 +540,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     final dockCore = LayoutBuilder(
       builder: (context, constraints) {
         _dockWidth = constraints.maxWidth;
-        final trackWidth = math.max(0.0, _dockWidth - 2 * FuncSpacing.xs);
+        final trackWidth = math.max(0.0, _dockWidth - 2 * ParfaitSpacing.xs);
         final slotWidth = widget.count > 0 ? trackWidth / widget.count : 0.0;
 
         final track = SizedBox(
@@ -585,7 +581,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.all(FuncSpacing.xs),
+                  padding: const EdgeInsets.all(ParfaitSpacing.xs),
                   child: AnimatedBuilder(
                     animation: _lensMotion,
                     builder: (context, itemsChild) {
@@ -605,7 +601,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                           : lensPos * slotWidth;
                       final trackHeight = math.max(
                         1.0,
-                        widget.height - 2 * FuncSpacing.xs,
+                        widget.height - 2 * ParfaitSpacing.xs,
                       );
                       final scaleX = 1.0 + _lensLiftScale * lift + jelly;
                       final scaleY = 1.0 + _lensLiftScale * lift - jelly * 0.65;
@@ -617,7 +613,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                         width: slotWidth * scaleX,
                         height: trackHeight * scaleY,
                       );
-                      final activeColor = theme.colors.accentGraphic;
+                      final activeColor = theme.colors.accentText;
                       // When the lens is settled on the active tab, paint the
                       // active tab's tint directly and disable DockLensComposite
                       // so normal home scrolling pays 0 ClipPath/ColorFilter
@@ -671,7 +667,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                             child: widget.itemBuilder(
                               i,
                               i == widget.selectedIndex,
-                              0.0,
                               () => widget.onSelected(i),
                             ),
                           ),
@@ -739,7 +734,7 @@ class _TouchGlowPainter extends CustomPainter {
         dark
             ? Color.from(alpha: peakAlpha, red: 1, green: 1, blue: 1)
             : Color.from(alpha: peakAlpha, red: 0, green: 0, blue: 0),
-        FuncTokens.transparent,
+        const Color(0x00000000),
       ]);
     canvas.drawRect(Offset.zero & size, paint);
   }

@@ -7,10 +7,8 @@ import '../../../app/format/app_format.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/person_avatar.dart';
 import '../../../app/pixiv_image.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/widgets/author_badge.dart';
 import '../../../app/widgets/comment_text.dart';
-import '../../../app/widgets/edge_icon_buttons.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/skeleton/func_skeleton.dart';
 import '../../../core/auth/account_store.dart';
@@ -43,7 +41,7 @@ class CommentsPreviewSlivers extends ConsumerWidget {
 
   /// The body's height while nothing is requested: the entry and two rows.
   static const _pendingHeight =
-      _CommentEntry.height + FuncSpacing.sm + 2 * _PreviewTile.restingHeight;
+      _CommentEntry.height + ParfaitSpacing.sm + 2 * _PreviewTile.restingHeight;
 
   final int illustId;
 
@@ -120,11 +118,11 @@ class _ClosedComments extends StatelessWidget {
       children: [
         DetailSectionHeader(title: context.l10n.commentTitle),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+          padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
           child: Row(
             children: [
               Icon(AppIcons.lock, size: 18, color: muted),
-              const SizedBox(width: FuncSpacing.sm),
+              const SizedBox(width: ParfaitSpacing.sm),
               Expanded(
                 child: Text(
                   context.l10n.commentsClosed,
@@ -179,14 +177,14 @@ class _PreviewBody extends ConsumerWidget {
       onRetry: () =>
           ref.read(commentFeedProvider(query).notifier).retryInitial(),
       child: Padding(
-        // A note row ends in a text button: its label, not its 12dp
+        // A note row ends in a text button: its label, not its 8dp
         // padding, ends on the margin (LAYOUT-15).
         padding: kind == _PreviewKind.error
             ? const EdgeInsetsDirectional.only(
-                start: FuncSpacing.lg,
-                end: FuncSpacing.lg - EdgeIconButtons.glyphInset,
+                start: ParfaitSpacing.lg,
+                end: ParfaitSpacing.lg - ParfaitSpacing.sm,
               )
-            : const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+            : const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
         child: switch (kind) {
           // The entry shows while loading only on a work known to take
           // comments; otherwise its place is held, so nothing shifts.
@@ -197,7 +195,7 @@ class _PreviewBody extends ConsumerWidget {
                 entry(l10n.commentInput)
               else
                 const SizedBox(height: _CommentEntry.height),
-              const SizedBox(height: FuncSpacing.sm),
+              const SizedBox(height: ParfaitSpacing.sm),
               FuncSkeleton(
                 label: l10n.contentLoading,
                 child: const _PreviewBones(),
@@ -219,7 +217,7 @@ class _PreviewBody extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               entry(l10n.commentInput),
-              const SizedBox(height: FuncSpacing.sm),
+              const SizedBox(height: ParfaitSpacing.sm),
               for (final comment in comments)
                 _PreviewTile(
                   comment: comment,
@@ -256,8 +254,11 @@ class _CommentEntry extends ConsumerWidget {
     );
     return ParfaitSurface(
       key: const Key('illust-comment-entry'),
-      // A step above the page ground, so the pill reads as a control.
-      color: colors.surfaces.inset,
+      // A step above the page ground, so the pill reads as a control: on
+      // the grouped inspector canvas that step is `group`, not `inset`.
+      color: SurfaceScope.canvasOf(context) == SurfaceCanvas.grouped
+          ? colors.surfaces.group
+          : colors.surfaces.inset,
       borderRadius: ParfaitShape.pill,
       clipContent: true,
       child: Row(
@@ -276,14 +277,14 @@ class _CommentEntry extends ConsumerWidget {
                   constraints: const BoxConstraints(minHeight: height),
                   child: Padding(
                     padding: const EdgeInsetsDirectional.only(
-                      start: FuncSpacing.sm,
-                      top: FuncSpacing.xxs,
-                      bottom: FuncSpacing.xxs,
+                      start: ParfaitSpacing.sm,
+                      top: ParfaitSpacing.xxs,
+                      bottom: ParfaitSpacing.xxs,
                     ),
                     child: Row(
                       children: [
                         PersonAvatar(imageUrl: avatarUrl, radius: 16),
-                        const SizedBox(width: FuncSpacing.md),
+                        const SizedBox(width: ParfaitSpacing.md),
                         Expanded(
                           // Wraps in full on a narrow screen in a long
                           // language; the pill grows with it.
@@ -322,7 +323,7 @@ class _PreviewTile extends StatelessWidget {
   });
 
   /// A row of one text line or less: avatar height and its padding.
-  static const restingHeight = 32.0 + 2 * FuncSpacing.sm;
+  static const restingHeight = 32.0 + 2 * ParfaitSpacing.sm;
 
   final CommentEntity comment;
   final bool byAuthor;
@@ -331,9 +332,9 @@ class _PreviewTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ParfaitTappable(
     onTap: onTap,
-    borderRadius: FuncShape.control,
+    borderRadius: ParfaitShape.control,
     child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
+      padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
       child: _content(context),
     ),
   );
@@ -345,7 +346,7 @@ class _PreviewTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         PersonAvatar(imageUrl: comment.user.profileImageUrl, radius: 16),
-        const SizedBox(width: FuncSpacing.md),
+        const SizedBox(width: ParfaitSpacing.md),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -361,12 +362,12 @@ class _PreviewTile extends StatelessWidget {
                     ),
                   ),
                   if (byAuthor) ...[
-                    const SizedBox(width: FuncSpacing.xs),
+                    const SizedBox(width: ParfaitSpacing.xs),
                     const AuthorBadge(),
                   ],
                 ],
               ),
-              const SizedBox(height: FuncSpacing.xxs),
+              const SizedBox(height: ParfaitSpacing.xxs),
               if (comment.stampId != null && stampUrl != null)
                 PixivImage.feed(
                   stampUrl,
@@ -400,7 +401,7 @@ class _PreviewBones extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SkeletonBone.circle(diameter: 32),
-        const SizedBox(width: FuncSpacing.md),
+        const SizedBox(width: ParfaitSpacing.md),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -409,7 +410,7 @@ class _PreviewBones extends StatelessWidget {
                 width: 96,
                 child: SkeletonBone.text(style: typography.labelLarge),
               ),
-              const SizedBox(height: FuncSpacing.xxs),
+              const SizedBox(height: ParfaitSpacing.xxs),
               SkeletonBone.text(style: typography.bodyMedium),
             ],
           ),
@@ -420,7 +421,7 @@ class _PreviewBones extends StatelessWidget {
       children: [
         for (var i = 0; i < 2; i++)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
+            padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
             child: row(),
           ),
       ],

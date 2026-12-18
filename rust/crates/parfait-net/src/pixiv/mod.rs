@@ -1,16 +1,13 @@
 //! Flutter-free Pixiv authentication and App API client core:
-//! - [`TokenRefreshGate`]: per-account single-flight refresh coordinator with
-//!   stale-token deduplication and waiter cancellation isolation.
 //! - [`OAuthService`]: strict `oauth.secure.pixiv.net` PKCE session lifecycle,
 //!   `X-Client-Time`/`X-Client-Hash` signing, and token exchange/refresh.
-//! - [`PixivHttpClient`]: centralized headers, GET in-flight coalescing keyed by
-//!   `(url, token, accept_language)`, per-account 429 cooldowns (`NET-09`),
-//!   401/400-`invalid_grant` single-flight refresh + `allow_auth_replay` (`NET-06`),
-//!   and redacted `Debug` (`NET-13`).
+//! - [`PixivClientCore`]: centralized headers, GET in-flight coalescing keyed by
+//!   `(url, token, accept_language)` with per-waiter cancellation and timeout
+//!   isolation (`NET-10`), per-account 429 cooldowns (`NET-09`), POST response
+//!   validation (`validate_post_response_json`), and redacted `Debug` (`NET-13`).
 
 pub mod client;
 pub mod oauth;
-pub mod refresh_gate;
 
 use std::fmt;
 use std::future::Future;
@@ -32,14 +29,13 @@ use tokio_util::sync::CancellationToken;
 use crate::policy::{ParfaitNetworkPolicy, PolicyError, PolicyHttpRequest};
 
 pub use client::{
-    validate_post_response_json, PixivApiError, PixivAuthSession, PixivClientCore, PixivHttpClient,
-    PixivHttpClientConfig, PixivMultipartPart, PixivPostValidationError,
+    validate_post_response_json, PixivApiError, PixivClientCore, PixivHttpClientConfig,
+    PixivPostValidationError,
 };
 pub use oauth::{
     OAuthBeginResult, OAuthError, OAuthErrorKind, OAuthService, OAuthServiceConfig,
     OAuthTokenRequest, RedirectDecision,
 };
-pub use refresh_gate::{RefreshCancelled, RefreshFailure, RefreshOutcome, TokenRefreshGate};
 
 /// Standard Pixiv Android `X-Client-Hash` MD5 salt (`md5(X-Client-Time + salt)`).
 pub const PIXIV_HASH_SECRET: &str =
@@ -144,36 +140,6 @@ fn push_form_component(out: &mut String, input: &str) {
             }
         }
     }
-}
-
-/// Builds a `multipart/form-data` body from fields and binary file parts.
-pub fn build_multipart_body(
-    boundary: &str,
-    fields: &[(String, String)],
-    files: &[PixivMultipartPart],
-) -> Vec<u8> {
-    let mut buf = Vec::new();
-    for (name, value) in fields {
-        buf.extend_from_slice(
-            format!(
-                "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
-            )
-            .as_bytes(),
-        );
-    }
-    for file in files {
-        buf.extend_from_slice(
-            format!(
-                "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\nContent-Type: {}\r\n\r\n",
-                file.name, file.filename, file.content_type
-            )
-            .as_bytes(),
-        );
-        buf.extend_from_slice(&file.bytes);
-        buf.extend_from_slice(b"\r\n");
-    }
-    buf.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
-    buf
 }
 
 /// Sanitizes a non-2xx API response body snippet for diagnostics (`NET-13`):
@@ -311,12 +277,16 @@ impl fmt::Debug for PixivRawRequest {
     }
 }
 
-/// Pluggable async transport boundary for [`OAuthService`] and [`PixivHttpClient`].
+/// Pluggable async transport boundary for [`OAuthService`] and [`PixivClientCore`].
+///
+/// When `timeout` is `None` (used by coalesced GET leaders whose active waiters
+/// each enforce their own deadline), the transport relies on `cancel` and its
+/// underlying policy tier budgets rather than a single static request timeout.
 pub trait PixivHttpTransport: Send + Sync {
     fn send(
         &self,
         request: PixivRawRequest,
-        timeout: Duration,
+        timeout: Option<Duration>,
         cancel: Option<CancellationToken>,
     ) -> BoxFuture<'_, Result<PixivRawResponse, PixivTransportError>>;
 }
@@ -337,7 +307,7 @@ impl PixivHttpTransport for PolicyPixivTransport {
     fn send(
         &self,
         request: PixivRawRequest,
-        timeout: Duration,
+        timeout: Option<Duration>,
         cancel: Option<CancellationToken>,
     ) -> BoxFuture<'_, Result<PixivRawResponse, PixivTransportError>> {
         let policy = Arc::clone(&self.policy);
@@ -359,18 +329,32 @@ impl PixivHttpTransport for PolicyPixivTransport {
                 track: None,
             };
             let fut = policy.execute_buffered_keep_side_effects(req, Some(child.clone()));
-            let timed = tokio::time::timeout(timeout, fut);
-            let res = tokio::select! {
-                biased;
-                _ = token.cancelled() => {
-                    child.cancel();
-                    return Err(PixivTransportError::Cancelled);
+            let res = match timeout {
+                Some(limit) => {
+                    let timed = tokio::time::timeout(limit, fut);
+                    tokio::select! {
+                        biased;
+                        _ = token.cancelled() => {
+                            child.cancel();
+                            return Err(PixivTransportError::Cancelled);
+                        }
+                        out = timed => match out {
+                            Ok(r) => r,
+                            Err(_) => {
+                                child.cancel();
+                                return Err(PixivTransportError::Timeout);
+                            }
+                        }
+                    }
                 }
-                out = timed => match out {
-                    Ok(r) => r,
-                    Err(_) => {
-                        child.cancel();
-                        return Err(PixivTransportError::Timeout);
+                None => {
+                    tokio::select! {
+                        biased;
+                        _ = token.cancelled() => {
+                            child.cancel();
+                            return Err(PixivTransportError::Cancelled);
+                        }
+                        out = fut => out,
                     }
                 }
             };

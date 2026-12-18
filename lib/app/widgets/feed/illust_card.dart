@@ -13,8 +13,9 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
 import '../../layout/input_modality.dart';
-import '../../theme/func_semantic_tokens.dart';
 import '../../ui/theme/parfait_theme_data.dart';
+import '../../ui/tokens/parfait_shape.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 import '../../motion/hero_transition.dart';
 import '../../motion/motion_tokens.dart';
 import '../smooth_wheel_scroll.dart';
@@ -58,7 +59,7 @@ class IllustCard extends StatefulWidget {
 
   /// Left indent of the title/author block under the card image. The
   /// skeleton's text bones use the same value.
-  static const textIndent = FuncSpacing.md;
+  static const textIndent = ParfaitSpacing.md;
 
   final IllustEntity entity;
   final String heroScope;
@@ -184,7 +185,7 @@ class _IllustCardBody extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildPreview(context, ref),
-        const SizedBox(height: FuncSpacing.xs),
+        const SizedBox(height: ParfaitSpacing.xs),
         _buildTitle(context),
       ],
     );
@@ -529,7 +530,7 @@ class _IllustCardBody extends ConsumerWidget {
                             child: IgnorePointer(
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
-                                  borderRadius: FuncShape.card,
+                                  borderRadius: ParfaitShape.artwork,
                                   border: Border.all(
                                     color: ParfaitTheme.colorsOf(
                                       context,
@@ -653,7 +654,7 @@ class _IllustCardBody extends ConsumerWidget {
     return Row(
       children: [
         EntityRankLabel(rank),
-        const SizedBox(width: FuncSpacing.sm),
+        const SizedBox(width: ParfaitSpacing.sm),
         Expanded(child: lines),
       ],
     );
@@ -757,7 +758,7 @@ class _HoverLayerState extends State<_HoverLayer> {
           : theme.colors.textPrimary.withValues(alpha: 0.24);
       decoration = BoxDecoration(
         border: Border.all(color: hoverBorder, width: 1.5),
-        borderRadius: FuncShape.card,
+        borderRadius: ParfaitShape.artwork,
       );
     }
     return ScrollAwareHoverRegion(
@@ -829,7 +830,7 @@ class _CardFocusState extends State<_CardFocus> {
                   color: ParfaitTheme.colorsOf(context).focusRing,
                   width: 2,
                 ),
-                borderRadius: FuncShape.card,
+                borderRadius: ParfaitShape.artwork,
               )
             : const BoxDecoration(),
         child: widget.child,

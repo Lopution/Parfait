@@ -47,6 +47,10 @@ pub enum ContinuedFetchError {
     Mismatch(String),
     /// Transfer cancelled cooperatively (`NET-16`).
     Cancelled,
+    /// Owning network policy was disposed mid-transfer (`NET-12`).
+    Disposed,
+    /// Destination resolved or matched a blocked local-network host (`NET-17`).
+    LocalNetworkBlocked(String),
     /// Underlying transport/socket failure after continuations were exhausted (`NET-16`).
     Transport(NetworkFailureKind, String),
 }
@@ -56,6 +60,10 @@ impl fmt::Display for ContinuedFetchError {
         match self {
             Self::Mismatch(msg) => write!(f, "ContinuedFetchMismatch: {msg}"),
             Self::Cancelled => f.write_str("ContinuedFetchCancelled"),
+            Self::Disposed => f.write_str("ContinuedFetchDisposed"),
+            Self::LocalNetworkBlocked(host) => {
+                write!(f, "local network access blocked for {host}")
+            }
             Self::Transport(kind, msg) => write!(f, "NetworkFailure({kind:?}): {msg}"),
         }
     }
@@ -421,6 +429,11 @@ impl<S: AsyncChunkStream, O: ContinuationOpener<S>> ContinuedFetchStream<S, O> {
                         .await?;
                     }
                 },
+                Err(crate::error::TransportError::ClientDisposed) => {
+                    self.tracker.close();
+                    self.abort_live();
+                    return Err(ContinuedFetchError::Disposed);
+                }
                 Err(err) => {
                     let kind = crate::policy::state::classify_transport_error(&err);
                     self.continue_after(ContinuedFetchError::Transport(kind, err.to_string()))
@@ -492,6 +505,14 @@ impl<S: AsyncChunkStream, O: ContinuationOpener<S>> ContinuedFetchStream<S, O> {
                 Err(ContinuedFetchError::Cancelled) => {
                     self.tracker.close();
                     return Err(ContinuedFetchError::Cancelled);
+                }
+                Err(ContinuedFetchError::Disposed) => {
+                    self.tracker.close();
+                    return Err(ContinuedFetchError::Disposed);
+                }
+                Err(ContinuedFetchError::LocalNetworkBlocked(host)) => {
+                    self.tracker.close();
+                    return Err(ContinuedFetchError::LocalNetworkBlocked(host));
                 }
                 Err(ContinuedFetchError::Mismatch(msg)) => {
                     self.tracker.close();
@@ -712,5 +733,55 @@ mod tests {
         assert_eq!(recorded.len(), 2);
         assert!(!recorded[0].elsewhere);
         assert!(recorded[1].elsewhere);
+    }
+
+    #[tokio::test]
+    async fn continued_fetch_disposed_is_terminal_without_retrying() {
+        struct DisposedOpener {
+            calls: Arc<std::sync::atomic::AtomicUsize>,
+        }
+
+        impl ContinuationOpener<VecStream> for DisposedOpener {
+            fn open(
+                &self,
+                _start_byte: u64,
+                _if_range: Option<String>,
+                _elsewhere: bool,
+                _cancel: CancellationToken,
+            ) -> OpenRangeFuture<'_, VecStream> {
+                self.calls.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+                Box::pin(async { Err(ContinuedFetchError::Disposed) })
+            }
+        }
+
+        let (tx, rx) = mpsc::unbounded_channel();
+        tx.send(Ok(vec![1, 2, 3, 4])).unwrap();
+        drop(tx); // truncated EOF triggers continuation
+
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let first = OpenedRangeResponse {
+            status_code: 206,
+            content_range: Some("bytes 0-7/8".to_owned()),
+            etag: None,
+            stream: VecStream { rx },
+            abort_token: CancellationToken::new(),
+        };
+        let mut cf = ContinuedFetchStream::new(
+            first,
+            DisposedOpener {
+                calls: Arc::clone(&calls),
+            },
+            ContinuedFetchConfig {
+                max_continuations: 4,
+                ..ContinuedFetchConfig::default()
+            },
+            CancellationToken::new(),
+        )
+        .unwrap();
+
+        assert_eq!(cf.next_chunk().await.unwrap(), Some(vec![1, 2, 3, 4]));
+        assert_eq!(cf.next_chunk().await, Err(ContinuedFetchError::Disposed));
+        assert_eq!(calls.load(std::sync::atomic::Ordering::Acquire), 1);
+        assert!(cf.tracker().is_closed());
     }
 }

@@ -16,11 +16,10 @@ use parfait_core::net::destination::{
 use parfait_net::client::{ParfaitClientConfig, ParfaitTransportClient, TransportRequest};
 use parfait_net::pixiv::{
     compute_client_hash, validate_post_response_json, BoxFuture, OAuthBeginResult, OAuthError,
-    OAuthErrorKind, OAuthService, OAuthServiceConfig, PixivApiError, PixivAuthSession,
-    PixivClientCore, PixivHttpClient, PixivHttpClientConfig, PixivHttpTransport,
-    PixivPostValidationError, PixivRawRequest, PixivRawResponse, PixivTransportError,
-    PolicyPixivTransport, RedirectDecision, RefreshFailure, RefreshOutcome, TokenRefreshGate,
-    PIXIV_CLIENT_ID, PIXIV_CLIENT_SECRET, PIXIV_OAUTH_REDIRECT_URI,
+    OAuthErrorKind, OAuthService, OAuthServiceConfig, PixivApiError, PixivClientCore,
+    PixivHttpClientConfig, PixivHttpTransport, PixivPostValidationError, PixivRawRequest,
+    PixivRawResponse, PixivTransportError, PolicyPixivTransport, RedirectDecision, PIXIV_CLIENT_ID,
+    PIXIV_CLIENT_SECRET, PIXIV_OAUTH_REDIRECT_URI,
 };
 use parfait_net::policy::{ParfaitNetworkPolicy, PolicyConfig, PolicySideEffect, RouteGroup};
 use parfait_net::resolver::{
@@ -28,7 +27,7 @@ use parfait_net::resolver::{
 };
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use tokio::net::TcpListener;
-use tokio::sync::{Barrier, Notify};
+use tokio::sync::Notify;
 use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 
@@ -40,7 +39,7 @@ impl PixivHttpTransport for LoopbackTransport {
     fn send(
         &self,
         req: PixivRawRequest,
-        timeout: Duration,
+        timeout: Option<Duration>,
         cancel: Option<CancellationToken>,
     ) -> BoxFuture<'_, Result<PixivRawResponse, PixivTransportError>> {
         Box::pin(async move {
@@ -53,12 +52,15 @@ impl PixivHttpTransport for LoopbackTransport {
                 },
                 cancel,
             );
-            let resp = tokio::time::timeout(timeout, fut)
-                .await
-                .map_err(|_| PixivTransportError::Timeout)?
-                .map_err(|e| {
-                    PixivTransportError::Network(NetworkFailureKind::Connect, e.to_string())
-                })?;
+            let resp = match timeout {
+                Some(limit) => tokio::time::timeout(limit, fut)
+                    .await
+                    .map_err(|_| PixivTransportError::Timeout)?,
+                None => fut.await,
+            }
+            .map_err(|e| {
+                PixivTransportError::Network(NetworkFailureKind::Connect, e.to_string())
+            })?;
             Ok(PixivRawResponse {
                 status_code: resp.status_code,
                 headers: resp.headers,
@@ -406,51 +408,18 @@ impl PixivHttpTransport for ScriptedTransport {
     fn send(
         &self,
         req: PixivRawRequest,
-        _timeout: Duration,
+        timeout: Option<Duration>,
         cancel: Option<CancellationToken>,
     ) -> BoxFuture<'_, Result<PixivRawResponse, PixivTransportError>> {
-        (self.handler)(req, cancel)
-    }
-}
-
-type RefreshHandler = Arc<dyn Fn(&str) -> BoxFuture<'static, RefreshOutcome> + Send + Sync>;
-
-struct MockAuthSession {
-    current_id: Mutex<Option<String>>,
-    tokens: Mutex<HashMap<String, String>>,
-    refresh_calls: AtomicUsize,
-    reauth_marked: Mutex<Vec<String>>,
-    refresh_fn: RefreshHandler,
-}
-
-impl PixivAuthSession for MockAuthSession {
-    fn usable_current_account_id(&self) -> BoxFuture<'_, Option<String>> {
-        let id = self.current_id.lock().unwrap().clone();
-        Box::pin(async move { id })
-    }
-
-    fn read_access_token(&self, account_id: String) -> BoxFuture<'_, Option<String>> {
-        let tok = self.tokens.lock().unwrap().get(&account_id).cloned();
-        Box::pin(async move { tok })
-    }
-
-    fn refresh_account(&self, account_id: String) -> BoxFuture<'_, RefreshOutcome> {
-        self.refresh_calls.fetch_add(1, Ordering::SeqCst);
-        let fut = (self.refresh_fn)(&account_id);
-        let tokens = self.tokens.lock().unwrap().clone();
-        let _ = tokens;
+        let fut = (self.handler)(req, cancel);
         Box::pin(async move {
-            let outcome = fut.await;
-            if let RefreshOutcome::Refreshed(ref tok) = outcome {
-                self.tokens.lock().unwrap().insert(account_id, tok.clone());
+            match timeout {
+                Some(limit) => tokio::time::timeout(limit, fut)
+                    .await
+                    .map_err(|_| PixivTransportError::Timeout)?,
+                None => fut.await,
             }
-            outcome
         })
-    }
-
-    fn mark_reauth_required(&self, account_id: String) -> BoxFuture<'_, ()> {
-        self.reauth_marked.lock().unwrap().push(account_id);
-        Box::pin(async {})
     }
 }
 
@@ -614,201 +583,115 @@ async fn pixiv_client_cancels_underlying_flight_when_sole_waiter_cancels() {
         .expect("sole waiter cancel must abort underlying transport flight");
 }
 
-#[tokio::test]
-async fn pixiv_client_401_and_400_invalid_grant_single_flight_refresh_under_concurrency() {
-    for reject_status in [401u16, 400u16] {
-        let refresh_gate = Arc::new(TokenRefreshGate::new());
-        let session = Arc::new(MockAuthSession {
-            current_id: Mutex::new(Some("100".to_owned())),
-            tokens: Mutex::new(HashMap::from([(
-                "100".to_owned(),
-                "stale-token".to_owned(),
-            )])),
-            refresh_calls: AtomicUsize::new(0),
-            reauth_marked: Mutex::new(Vec::new()),
-            refresh_fn: Arc::new(|_| {
-                Box::pin(async {
-                    tokio::time::sleep(Duration::from_millis(25)).await;
-                    RefreshOutcome::Refreshed("fresh-token".to_owned())
-                })
-            }),
-        });
-
-        let transport: Arc<dyn PixivHttpTransport> = Arc::new(ScriptedTransport {
-            handler: Arc::new(move |req, _| {
-                Box::pin(async move {
-                    let auth = req
-                        .headers
-                        .iter()
-                        .find(|(k, _)| k.eq_ignore_ascii_case("authorization"))
-                        .map(|(_, v)| v.as_str())
-                        .unwrap_or("");
-                    if auth == "Bearer stale-token" {
-                        return Ok(PixivRawResponse {
-                            status_code: reject_status,
-                            headers: Vec::new(),
-                            body: br#"{"error":"invalid_grant"}"#.to_vec(),
-                        });
-                    }
-                    Ok(PixivRawResponse {
-                        status_code: 200,
-                        headers: Vec::new(),
-                        body: br#"{"ok":true}"#.to_vec(),
-                    })
-                })
-            }),
-        });
-
-        let client = Arc::new(PixivHttpClient::new(
-            PixivHttpClientConfig::default(),
-            transport,
-            Arc::clone(&session),
-            refresh_gate,
-            Arc::new(|| 1_700_000_000_000),
-        ));
-
-        let n = 12;
-        let barrier = Arc::new(Barrier::new(n));
-        let mut handles = Vec::with_capacity(n);
-        for i in 0..n {
-            let c = Arc::clone(&client);
-            let b = Arc::clone(&barrier);
-            handles.push(tokio::spawn(async move {
-                b.wait().await;
-                let url = format!("https://app-api.pixiv.net/v1/illust/detail?illust_id={i}");
-                c.get(&url, None, None).await
-            }));
-        }
-        for h in handles {
-            let resp = h
-                .await
-                .unwrap()
-                .expect("succeeds after single-flight refresh");
-            assert_eq!(resp.status_code, 200);
-        }
-        assert_eq!(session.refresh_calls.load(Ordering::SeqCst), 1);
-    }
-}
-
-#[tokio::test]
-async fn pixiv_client_plain_400_never_triggers_refresh_and_allow_auth_replay_enforced() {
-    let session = Arc::new(MockAuthSession {
-        current_id: Mutex::new(Some("100".to_owned())),
-        tokens: Mutex::new(HashMap::from([(
-            "100".to_owned(),
-            "stale-token".to_owned(),
-        )])),
-        refresh_calls: AtomicUsize::new(0),
-        reauth_marked: Mutex::new(Vec::new()),
-        refresh_fn: Arc::new(|_| {
-            Box::pin(async { RefreshOutcome::Refreshed("fresh-token".to_owned()) })
-        }),
-    });
-    let api_hits = Arc::new(AtomicUsize::new(0));
-    let api_hits_t = Arc::clone(&api_hits);
+#[tokio::test(start_paused = true)]
+async fn pixiv_client_coalescing_short_waiter_timeout_does_not_fail_longer_waiter() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let cancelled = Arc::new(AtomicUsize::new(0));
+    let calls_t = Arc::clone(&calls);
+    let cancelled_t = Arc::clone(&cancelled);
 
     let transport: Arc<dyn PixivHttpTransport> = Arc::new(ScriptedTransport {
-        handler: Arc::new(move |req, _| {
-            let hits = Arc::clone(&api_hits_t);
+        handler: Arc::new(move |_req, cancel| {
+            let calls_inner = Arc::clone(&calls_t);
+            let cancelled_inner = Arc::clone(&cancelled_t);
             Box::pin(async move {
-                hits.fetch_add(1, Ordering::SeqCst);
-                if req.url.contains("plain-400") {
-                    return Ok(PixivRawResponse {
-                        status_code: 400,
-                        headers: Vec::new(),
-                        body: br#"{"error":{"message":"Illust not found"}}"#.to_vec(),
-                    });
+                let n = calls_inner.fetch_add(1, Ordering::SeqCst) + 1;
+                let work = tokio::time::sleep(Duration::from_millis(120));
+                if let Some(c) = cancel {
+                    tokio::select! {
+                        _ = c.cancelled() => {
+                            cancelled_inner.fetch_add(1, Ordering::SeqCst);
+                            return Err(PixivTransportError::Cancelled);
+                        }
+                        _ = work => {}
+                    }
+                } else {
+                    work.await;
                 }
-                // Always 401 for bookmark tests.
                 Ok(PixivRawResponse {
-                    status_code: 401,
+                    status_code: 200,
                     headers: Vec::new(),
-                    body: br#"{"error":"invalid_grant"}"#.to_vec(),
+                    body: format!(r#"{{"call":{n}}}"#).into_bytes(),
                 })
             })
         }),
     });
 
-    let client = PixivHttpClient::new(
+    let core = Arc::new(PixivClientCore::new(
         PixivHttpClientConfig::default(),
-        transport,
-        Arc::clone(&session),
-        Arc::new(TokenRefreshGate::new()),
+        Some(transport),
         Arc::new(|| 1_700_000_000_000),
-    );
-
-    // 1. Plain 400 never triggers refresh.
-    let err = client
-        .get("https://app-api.pixiv.net/v1/plain-400", None, None)
-        .await
-        .expect_err("plain 400");
-    assert!(matches!(
-        err,
-        PixivApiError::Http {
-            status_code: 400,
-            ..
-        }
     ));
-    assert_eq!(session.refresh_calls.load(Ordering::SeqCst), 0);
 
-    // 2. POST with allow_auth_replay=false refreshes once and suppresses replay (NET-06).
-    api_hits.store(0, Ordering::SeqCst);
-    let err = client
-        .post_form(
-            "https://app-api.pixiv.net/v2/illust/bookmark/add",
-            &[("illust_id", "42")],
-            false,
+    let url = "https://app-api.pixiv.net/v1/illust/detail?illust_id=99";
+    let c1 = Arc::clone(&core);
+    let c2 = Arc::clone(&core);
+
+    // Waiter #1 has a 50ms budget; Waiter #2 joins with a 300ms budget.
+    let t1 = tokio::spawn(async move {
+        c1.issue_with_timeout(
+            url,
+            "GET",
+            Vec::new(),
             None,
+            "tok-1",
+            Some("zh-CN"),
+            Duration::from_millis(50),
             None,
         )
         .await
-        .expect_err("replay suppressed");
-    assert!(matches!(err, PixivApiError::Unauthorized(_)));
-    assert_eq!(session.refresh_calls.load(Ordering::SeqCst), 1);
-    assert_eq!(api_hits.load(Ordering::SeqCst), 1);
-
-    // 3. POST with allow_auth_replay=true replays at most once then fails on second 401.
-    api_hits.store(0, Ordering::SeqCst);
-    session
-        .tokens
-        .lock()
-        .unwrap()
-        .insert("100".to_owned(), "stale-again".to_owned());
-    let err = client
-        .post_form(
-            "https://app-api.pixiv.net/v2/illust/bookmark/add",
-            &[("illust_id", "42")],
-            true,
+    });
+    tokio::task::yield_now().await;
+    let t2 = tokio::spawn(async move {
+        c2.issue_with_timeout(
+            url,
+            "GET",
+            Vec::new(),
             None,
+            "tok-1",
+            Some("zh-CN"),
+            Duration::from_millis(300),
             None,
         )
         .await
-        .expect_err("second 401 fatal");
-    assert!(matches!(err, PixivApiError::Unauthorized(_)));
-    assert_eq!(api_hits.load(Ordering::SeqCst), 2);
+    });
+    tokio::task::yield_now().await;
+
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    // Advance past Waiter #1's 50ms timeout: Waiter #1 fails with Timeout,
+    // while the shared leader stays alive for Waiter #2.
+    tokio::time::advance(Duration::from_millis(55)).await;
+    assert_eq!(t1.await.unwrap().unwrap_err(), PixivApiError::Timeout);
+    assert_eq!(cancelled.load(Ordering::SeqCst), 0);
+
+    // Advance past the server's 120ms response: Waiter #2 succeeds from the same flight.
+    tokio::time::advance(Duration::from_millis(75)).await;
+    let resp = t2.await.unwrap().expect("waiter #2 must succeed");
+    assert_eq!(resp.status_code, 200);
+    assert_eq!(resp.body, br#"{"call":1}"#);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(cancelled.load(Ordering::SeqCst), 0);
 }
 
-#[tokio::test]
-async fn pixiv_client_429_per_account_cooldown_blocks_get_not_post_and_clamps_retry_after() {
-    let now_ms = Arc::new(AtomicI64::new(1_000_000));
-    let now_clock = Arc::clone(&now_ms);
-    let sent_methods = Arc::new(Mutex::new(Vec::<String>::new()));
-    let sent_t = Arc::clone(&sent_methods);
-    let first_429 = Arc::new(AtomicUsize::new(0));
-    let first_t = Arc::clone(&first_429);
+#[tokio::test(start_paused = true)]
+async fn pixiv_client_coalescing_staggered_default_timeout_does_not_truncate_second_waiter() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let calls_t = Arc::clone(&calls);
 
     let transport: Arc<dyn PixivHttpTransport> = Arc::new(ScriptedTransport {
-        handler: Arc::new(move |req, _| {
-            let sent = Arc::clone(&sent_t);
-            let first = Arc::clone(&first_t);
+        handler: Arc::new(move |_req, cancel| {
+            let calls_inner = Arc::clone(&calls_t);
             Box::pin(async move {
-                sent.lock().unwrap().push(req.method.clone());
-                if req.method == "GET" && first.fetch_add(1, Ordering::SeqCst) == 0 {
-                    return Ok(PixivRawResponse {
-                        status_code: 429,
-                        headers: vec![("Retry-After".to_owned(), "9999".to_owned())],
-                        body: b"limited".to_vec(),
-                    });
+                calls_inner.fetch_add(1, Ordering::SeqCst);
+                let work = tokio::time::sleep(Duration::from_millis(120));
+                if let Some(c) = cancel {
+                    tokio::select! {
+                        _ = c.cancelled() => return Err(PixivTransportError::Cancelled),
+                        _ = work => {}
+                    }
+                } else {
+                    work.await;
                 }
                 Ok(PixivRawResponse {
                     status_code: 200,
@@ -819,162 +702,172 @@ async fn pixiv_client_429_per_account_cooldown_blocks_get_not_post_and_clamps_re
         }),
     });
 
-    let session = Arc::new(MockAuthSession {
-        current_id: Mutex::new(Some("100".to_owned())),
-        tokens: Mutex::new(HashMap::from([
-            ("100".to_owned(), "tok-100".to_owned()),
-            ("200".to_owned(), "tok-200".to_owned()),
-        ])),
-        refresh_calls: AtomicUsize::new(0),
-        reauth_marked: Mutex::new(Vec::new()),
-        refresh_fn: Arc::new(|_| {
-            Box::pin(async { RefreshOutcome::Failed(RefreshFailure::Terminal("n/a".to_owned())) })
-        }),
+    // Both waiters use the client's 100ms default request_timeout via `issue()`.
+    let core = Arc::new(PixivClientCore::new(
+        PixivHttpClientConfig {
+            request_timeout: Duration::from_millis(100),
+            ..PixivHttpClientConfig::default()
+        },
+        Some(transport),
+        Arc::new(|| 1_700_000_000_000),
+    ));
+
+    let url = "https://app-api.pixiv.net/v1/illust/recommended";
+    let c1 = Arc::clone(&core);
+    let t1 = tokio::spawn(async move {
+        c1.issue(url, "GET", Vec::new(), None, "tok-1", None, None)
+            .await
     });
+    tokio::task::yield_now().await;
 
-    let client = PixivHttpClient::new(
-        PixivHttpClientConfig::default(),
-        transport,
-        Arc::clone(&session),
-        Arc::new(TokenRefreshGate::new()),
-        Arc::new(move || now_clock.load(Ordering::SeqCst)),
-    );
+    // Waiter #2 arrives at t=60ms (its own 100ms budget runs until t=160ms).
+    tokio::time::advance(Duration::from_millis(60)).await;
+    let c2 = Arc::clone(&core);
+    let t2 = tokio::spawn(async move {
+        c2.issue(url, "GET", Vec::new(), None, "tok-1", None, None)
+            .await
+    });
+    tokio::task::yield_now().await;
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
 
-    // 429 installs clamped 120s cooldown for account 100.
-    let err = client
-        .get("https://app-api.pixiv.net/v1/feed", None, None)
+    // At t=105ms, Waiter #1 exceeds its 100ms budget and times out,
+    // but Waiter #2 still has 55ms left and succeeds when the response arrives at t=120ms.
+    tokio::time::advance(Duration::from_millis(45)).await;
+    assert_eq!(t1.await.unwrap().unwrap_err(), PixivApiError::Timeout);
+
+    tokio::time::advance(Duration::from_millis(25)).await;
+    let resp = t2
         .await
-        .expect_err("429");
-    assert_eq!(
-        err,
-        PixivApiError::RateLimited {
-            retry_after_ms: Some(9_999_000)
-        }
-    );
-
-    // Subsequent GET on account 100 fails fast with clamped remaining (120s - 5s = 115s).
-    now_ms.fetch_add(5_000, Ordering::SeqCst);
-    let err = client
-        .get("https://app-api.pixiv.net/v1/feed", None, None)
-        .await
-        .expect_err("cooling down");
-    assert_eq!(
-        err,
-        PixivApiError::RateLimited {
-            retry_after_ms: Some(115_000)
-        }
-    );
-
-    // POST on account 100 still goes through.
-    client
-        .post_form(
-            "https://app-api.pixiv.net/v2/illust/bookmark/add",
-            &[("illust_id", "1")],
-            false,
-            None,
-            None,
-        )
-        .await
-        .expect("POST passes during read cooldown");
-
-    // Account 200 GET is unaffected.
-    *session.current_id.lock().unwrap() = Some("200".to_owned());
-    client
-        .get("https://app-api.pixiv.net/v1/feed", None, None)
-        .await
-        .expect("account 200 unaffected");
-
-    // Switch back to 100 and advance past 120s -> GET resumes.
-    *session.current_id.lock().unwrap() = Some("100".to_owned());
-    now_ms.fetch_add(115_000, Ordering::SeqCst);
-    client
-        .get("https://app-api.pixiv.net/v1/feed", None, None)
-        .await
-        .expect("cooldown expired");
-
-    assert_eq!(
-        *sent_methods.lock().unwrap(),
-        vec!["GET", "POST", "GET", "GET"]
-    );
+        .unwrap()
+        .expect("later waiter must retain its full timeout budget");
+    assert_eq!(resp.status_code, 200);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
-#[tokio::test]
-async fn pixiv_client_get_with_credential_enforces_allowlist_and_skips_refresh() {
-    let session = Arc::new(MockAuthSession {
-        current_id: Mutex::new(None),
-        tokens: Mutex::new(HashMap::new()),
-        refresh_calls: AtomicUsize::new(0),
-        reauth_marked: Mutex::new(Vec::new()),
-        refresh_fn: Arc::new(|_| {
-            Box::pin(async { RefreshOutcome::Refreshed("unused".to_owned()) })
-        }),
-    });
+#[tokio::test(start_paused = true)]
+async fn pixiv_client_coalescing_cancels_leader_when_all_waiters_cancel_timeout_or_drop() {
+    let flight_aborted = Arc::new(Notify::new());
+    let started = Arc::new(Notify::new());
+    let aborted_count = Arc::new(AtomicUsize::new(0));
+    let aborted_t = Arc::clone(&flight_aborted);
+    let started_t = Arc::clone(&started);
+    let aborted_count_t = Arc::clone(&aborted_count);
+
     let transport: Arc<dyn PixivHttpTransport> = Arc::new(ScriptedTransport {
-        handler: Arc::new(|req, _| {
+        handler: Arc::new(move |_req, cancel| {
+            let aborted_inner = Arc::clone(&aborted_t);
+            let started_inner = Arc::clone(&started_t);
+            let aborted_count_inner = Arc::clone(&aborted_count_t);
             Box::pin(async move {
-                let auth = req
-                    .headers
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case("authorization"))
-                    .map(|(_, v)| v.as_str())
-                    .unwrap_or("");
-                if auth == "Bearer good-import" {
-                    Ok(PixivRawResponse {
-                        status_code: 200,
-                        headers: Vec::new(),
-                        body: br#"{"user":{}}"#.to_vec(),
-                    })
-                } else {
-                    Ok(PixivRawResponse {
-                        status_code: 401,
-                        headers: Vec::new(),
-                        body: br#"{"error":"invalid_grant"}"#.to_vec(),
-                    })
+                started_inner.notify_one();
+                if let Some(c) = cancel {
+                    c.cancelled().await;
+                    aborted_count_inner.fetch_add(1, Ordering::SeqCst);
+                    aborted_inner.notify_one();
+                    return Err(PixivTransportError::Cancelled);
                 }
+                std::future::pending().await
             })
         }),
     });
-    let client = PixivHttpClient::new(
+
+    let core = Arc::new(PixivClientCore::new(
         PixivHttpClientConfig::default(),
-        transport,
-        Arc::clone(&session),
-        Arc::new(TokenRefreshGate::new()),
+        Some(transport),
         Arc::new(|| 1_700_000_000_000),
-    );
-
-    // Non-allowlisted host is rejected before transport.
-    assert_eq!(
-        client
-            .get_with_credential("https://evil.example.com/v1/user", "good-import", None)
-            .await
-            .expect_err("evil host"),
-        PixivApiError::DestinationNotAllowed(PixivDestinationPurpose::AppApi)
-    );
-
-    // Rejected token returns Unauthorized without triggering refresh.
-    assert!(matches!(
-        client
-            .get_with_credential(
-                "https://app-api.pixiv.net/v1/user/detail",
-                "bad-import",
-                None
-            )
-            .await
-            .expect_err("bad cred"),
-        PixivApiError::Unauthorized(_)
     ));
-    assert_eq!(session.refresh_calls.load(Ordering::SeqCst), 0);
+    let url = "https://app-api.pixiv.net/v1/illust/follow";
 
-    // Valid token succeeds even when no account is signed in.
-    let resp = client
-        .get_with_credential(
-            "https://app-api.pixiv.net/v1/user/detail",
-            "good-import",
+    // Case 1: Waiter #1 cancels via CancellationToken; Waiter #2 is dropped/aborted.
+    let cancel_1 = CancellationToken::new();
+    let c1 = Arc::clone(&core);
+    let c2 = Arc::clone(&core);
+    let tok1 = cancel_1.clone();
+    let t1 = tokio::spawn(async move {
+        c1.issue(url, "GET", Vec::new(), None, "tok-1", None, Some(tok1))
+            .await
+    });
+    started.notified().await;
+    let t2 = tokio::spawn(async move {
+        c2.issue(url, "GET", Vec::new(), None, "tok-1", None, None)
+            .await
+    });
+    tokio::task::yield_now().await;
+
+    cancel_1.cancel();
+    assert_eq!(t1.await.unwrap().unwrap_err(), PixivApiError::Cancelled);
+    assert_eq!(aborted_count.load(Ordering::SeqCst), 0);
+
+    // Dropping the last active waiter must abort the underlying leader cleanly.
+    t2.abort();
+    let _ = t2.await;
+    flight_aborted.notified().await;
+    assert_eq!(aborted_count.load(Ordering::SeqCst), 1);
+
+    // Case 2: Both waiters time out (50ms and 150ms) -> leader cancels only when the
+    // second waiter times out, leaving zero zombie tasks.
+    let c3 = Arc::clone(&core);
+    let c4 = Arc::clone(&core);
+    let t3 = tokio::spawn(async move {
+        c3.issue_with_timeout(
+            url,
+            "GET",
+            Vec::new(),
+            None,
+            "tok-1",
+            None,
+            Duration::from_millis(50),
             None,
         )
         .await
-        .expect("ok");
-    assert_eq!(resp.status_code, 200);
+    });
+    started.notified().await;
+    let t4 = tokio::spawn(async move {
+        c4.issue_with_timeout(
+            url,
+            "GET",
+            Vec::new(),
+            None,
+            "tok-1",
+            None,
+            Duration::from_millis(150),
+            None,
+        )
+        .await
+    });
+    tokio::task::yield_now().await;
+
+    tokio::time::advance(Duration::from_millis(55)).await;
+    assert_eq!(t3.await.unwrap().unwrap_err(), PixivApiError::Timeout);
+    assert_eq!(aborted_count.load(Ordering::SeqCst), 1);
+
+    tokio::time::advance(Duration::from_millis(105)).await;
+    assert_eq!(t4.await.unwrap().unwrap_err(), PixivApiError::Timeout);
+    flight_aborted.notified().await;
+    assert_eq!(aborted_count.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn pixiv_client_core_429_per_account_cooldown_clamps_retry_after_and_expires() {
+    let now_ms = Arc::new(AtomicI64::new(1_000_000));
+    let now_clock = Arc::clone(&now_ms);
+    let core = PixivClientCore::new(
+        PixivHttpClientConfig::default(),
+        None,
+        Arc::new(move || now_clock.load(Ordering::SeqCst)),
+    );
+
+    // 429 with huge Retry-After reports raw parsed duration (9999s) while clamping
+    // the active read cooldown to 120s for account 100 only.
+    assert_eq!(core.record_429("100", Some("9999"), None), Some(9_999_000));
+
+    now_ms.fetch_add(5_000, Ordering::SeqCst);
+    assert_eq!(core.check_read_cooldown("100", None), Some(115_000));
+    assert_eq!(core.check_read_cooldown("200", None), None);
+
+    // Advance past 120s -> account 100 cooldown expires cleanly.
+    now_ms.fetch_add(115_000, Ordering::SeqCst);
+    assert_eq!(core.check_read_cooldown("100", None), None);
 }
 
 #[test]
@@ -983,6 +876,8 @@ fn pixiv_validate_post_response_json_and_redacted_debug_net13() {
     assert!(validate_post_response_json(204, b"").is_ok());
     assert!(validate_post_response_json(200, b"{}").is_ok());
     assert!(validate_post_response_json(200, b"[]").is_ok());
+    assert!(validate_post_response_json(200, br#"{"is_success":true}"#).is_ok());
+    assert!(validate_post_response_json(200, br#"{"error":null}"#).is_ok());
     assert_eq!(
         validate_post_response_json(500, b"{}").unwrap_err(),
         PixivPostValidationError::Http {
@@ -998,13 +893,41 @@ fn pixiv_validate_post_response_json_and_redacted_debug_net13() {
             detail: Some("denied".to_owned())
         }
     );
-    assert!(matches!(
+    assert_eq!(
+        validate_post_response_json(200, br#"{"is_success":false,"message":""}"#).unwrap_err(),
+        PixivPostValidationError::Http {
+            status_code: 200,
+            detail: Some(String::new())
+        }
+    );
+    assert_eq!(
+        validate_post_response_json(200, br#"{"is_success":false,"message":null}"#).unwrap_err(),
+        PixivPostValidationError::Http {
+            status_code: 200,
+            detail: None
+        }
+    );
+    assert_eq!(
+        validate_post_response_json(200, br#"{"is_success":false}"#).unwrap_err(),
+        PixivPostValidationError::Http {
+            status_code: 200,
+            detail: None
+        }
+    );
+    assert_eq!(
         validate_post_response_json(200, br#"{"error":"boom"}"#).unwrap_err(),
         PixivPostValidationError::Http {
             status_code: 200,
-            detail: Some(_)
+            detail: Some("boom".to_owned())
         }
-    ));
+    );
+    assert_eq!(
+        validate_post_response_json(200, br#"{"error":{"user_message":"bad"}}"#).unwrap_err(),
+        PixivPostValidationError::Http {
+            status_code: 200,
+            detail: Some(r#"{"user_message":"bad"}"#.to_owned())
+        }
+    );
     assert!(matches!(
         validate_post_response_json(200, b"not-json").unwrap_err(),
         PixivPostValidationError::Parse(_)
@@ -1021,9 +944,6 @@ fn pixiv_validate_post_response_json_and_redacted_debug_net13() {
     let req_dbg = format!("{req:?}");
     assert!(!req_dbg.contains(secret));
     assert!(!req_dbg.contains("Bearer"));
-
-    let outcome = RefreshOutcome::Refreshed(secret.to_owned());
-    assert!(!format!("{outcome:?}").contains(secret));
 
     let net_err = PixivApiError::Network(NetworkFailureKind::Connect, format!("Bearer {secret}"));
     assert!(!format!("{net_err:?}").contains(secret));
@@ -1231,7 +1151,7 @@ async fn policy_pixiv_transport_preserves_learned_side_effects_local_block_and_d
                 headers: Vec::new(),
                 body: Vec::new(),
             },
-            Duration::from_secs(5),
+            Some(Duration::from_secs(5)),
             None,
         )
         .await
@@ -1239,4 +1159,168 @@ async fn policy_pixiv_transport_preserves_learned_side_effects_local_block_and_d
     assert_eq!(tx_err, PixivTransportError::PolicyDisposed);
 
     server.abort();
+}
+
+#[tokio::test]
+async fn pixiv_client_and_oauth_support_live_language_update_cooldown_clear_and_cert_failure_kind()
+{
+    use parfait_core::net::destination::NetworkFailureKind;
+
+    // 1. Live language tag update preserves 429 cooldowns; clear_429_cooldown clears per-account or all.
+    let core = PixivClientCore::new(
+        PixivHttpClientConfig {
+            language_tag: "zh-CN".to_owned(),
+            ..PixivHttpClientConfig::default()
+        },
+        None,
+        Arc::new(|| 1_000),
+    );
+    core.record_429("acc-1", Some("12"), Some(1_000));
+    core.record_429("acc-2", Some("12"), Some(1_000));
+    core.set_language_tag("ja-JP");
+    assert_eq!(core.language_tag(), "ja-JP");
+    let headers = core.api_headers(Some("tok"), None, Some(1_000));
+    assert!(headers
+        .iter()
+        .any(|(k, v)| k == "Accept-Language" && v == "ja-JP"));
+    assert_eq!(core.check_read_cooldown("acc-1", Some(2_000)), Some(11_000));
+
+    core.clear_429_cooldown(Some("acc-1"));
+    assert_eq!(core.check_read_cooldown("acc-1", Some(2_000)), None);
+    assert_eq!(core.check_read_cooldown("acc-2", Some(2_000)), Some(11_000));
+    core.clear_429_cooldown(None);
+    assert_eq!(core.check_read_cooldown("acc-2", Some(2_000)), None);
+
+    // 2. OAuthService live language update preserves live PKCE session and updates token headers.
+    struct CertMismatchTransport;
+    impl PixivHttpTransport for CertMismatchTransport {
+        fn send(
+            &self,
+            _request: PixivRawRequest,
+            _timeout: Option<Duration>,
+            _cancel: Option<CancellationToken>,
+        ) -> BoxFuture<'_, Result<PixivRawResponse, PixivTransportError>> {
+            Box::pin(async {
+                Err(PixivTransportError::Network(
+                    NetworkFailureKind::CertificateMismatch,
+                    "forged cert".to_owned(),
+                ))
+            })
+        }
+    }
+
+    let oauth = OAuthService::new(
+        OAuthServiceConfig {
+            language_tag: "zh-CN".to_owned(),
+            ..OAuthServiceConfig::default()
+        },
+        Some(Arc::new(CertMismatchTransport)),
+    )
+    .expect("oauth");
+    let _session = oauth.begin_session().expect("begin");
+    assert!(oauth.has_live_session());
+    oauth.set_language_tag("en-US");
+    assert!(oauth.has_live_session());
+    let refresh_req = oauth.build_refresh_request("r-tok");
+    assert!(refresh_req
+        .headers
+        .iter()
+        .any(|(k, v)| k == "Accept-Language" && v == "en-US"));
+
+    // 3. CertificateMismatch preserves structured NetworkFailureKind on OAuthError (NET-07).
+    let cert_err = oauth
+        .refresh_session("r-tok", None)
+        .await
+        .expect_err("cert mismatch");
+    assert_eq!(cert_err.kind, OAuthErrorKind::Network);
+    assert_eq!(
+        cert_err.failure_kind,
+        Some(NetworkFailureKind::CertificateMismatch)
+    );
+}
+
+#[tokio::test]
+async fn pixiv_client_core_dispose_cancels_active_coalesced_get_and_rejects_subsequent_requests() {
+    use tokio::sync::Notify;
+
+    struct BlockingTransport {
+        calls: AtomicUsize,
+        entered: Arc<Notify>,
+        cancelled: Arc<Notify>,
+    }
+
+    impl PixivHttpTransport for BlockingTransport {
+        fn send(
+            &self,
+            _request: PixivRawRequest,
+            _timeout: Option<Duration>,
+            cancel: Option<CancellationToken>,
+        ) -> BoxFuture<'_, Result<PixivRawResponse, PixivTransportError>> {
+            self.calls.fetch_add(1, Ordering::AcqRel);
+            let entered = Arc::clone(&self.entered);
+            let cancelled = Arc::clone(&self.cancelled);
+            Box::pin(async move {
+                entered.notify_waiters();
+                if let Some(tok) = cancel {
+                    tok.cancelled().await;
+                    cancelled.notify_waiters();
+                } else {
+                    std::future::pending::<()>().await;
+                }
+                Err(PixivTransportError::Cancelled)
+            })
+        }
+    }
+
+    let entered = Arc::new(Notify::new());
+    let cancelled = Arc::new(Notify::new());
+    let transport = Arc::new(BlockingTransport {
+        calls: AtomicUsize::new(0),
+        entered: Arc::clone(&entered),
+        cancelled: Arc::clone(&cancelled),
+    });
+    let core = Arc::new(PixivClientCore::new(
+        PixivHttpClientConfig::default(),
+        Some(Arc::clone(&transport) as Arc<dyn PixivHttpTransport>),
+        Arc::new(|| 1_000),
+    ));
+
+    let url = "https://app-api.pixiv.net/v1/illust/recommended";
+    let c1 = Arc::clone(&core);
+    let c2 = Arc::clone(&core);
+    let f1 = tokio::spawn(async move {
+        c1.issue(url, "GET", Vec::new(), None, "tok", None, None)
+            .await
+    });
+    let f2 = tokio::spawn(async move {
+        c2.issue(url, "GET", Vec::new(), None, "tok", None, None)
+            .await
+    });
+
+    tokio::time::timeout(Duration::from_secs(2), entered.notified())
+        .await
+        .expect("coalesced GET entered transport");
+    assert_eq!(transport.calls.load(Ordering::Acquire), 1);
+
+    core.dispose();
+    assert!(core.is_disposed());
+
+    tokio::time::timeout(Duration::from_secs(2), cancelled.notified())
+        .await
+        .expect("dispose cancelled active coalesced GET flight");
+    assert_eq!(f1.await.unwrap(), Err(PixivApiError::Cancelled));
+    assert_eq!(f2.await.unwrap(), Err(PixivApiError::Cancelled));
+
+    // Subsequent GET and POST requests fail immediately without touching transport.
+    assert_eq!(
+        core.issue(url, "GET", Vec::new(), None, "tok", None, None)
+            .await,
+        Err(PixivApiError::Cancelled)
+    );
+    assert_eq!(
+        core.issue(url, "POST", b"a=1".to_vec(), None, "tok", None, None)
+            .await,
+        Err(PixivApiError::Cancelled)
+    );
+    assert_eq!(transport.calls.load(Ordering::Acquire), 1);
 }

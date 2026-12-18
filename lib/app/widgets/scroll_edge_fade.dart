@@ -26,7 +26,7 @@ class ScrollEdgeFade extends StatefulWidget {
   final bool initialAfter;
   final Color? fadeColor;
 
-  static const _defaultFadeExtent = ParfaitSpacing.xxxl;
+  static const _defaultFadeExtent = ParfaitSpacing.xxl;
 
   @override
   State<ScrollEdgeFade> createState() => ScrollEdgeFadeState();

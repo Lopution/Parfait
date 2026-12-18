@@ -5,7 +5,6 @@
 //! shells, CLIs, and headless tests.
 
 pub mod auth;
-pub mod host;
 pub mod media;
 pub mod net;
 pub mod recommend;

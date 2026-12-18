@@ -69,9 +69,9 @@ final networkAccessPolicyProvider = Provider<NetworkAccessPolicy>((ref) {
             NetworkMode.directOnly => contracts.NetworkMode.directOnly,
             NetworkMode.compatPrefer => contracts.NetworkMode.compatPrefer,
           },
-    clientFactory: loopbackOrigin == null
+    transportOverride: loopbackOrigin == null
         ? null
-        : loopbackNetworkClientFactory(loopbackOrigin),
+        : LoopbackPolicyTransport(loopbackOrigin),
   );
 
   // A network change (Wi-Fi↔cellular, VPN toggle, captive portal escape)

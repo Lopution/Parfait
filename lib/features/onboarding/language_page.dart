@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/navigation/route_facade.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/replica_scaffold.dart';
@@ -61,6 +60,7 @@ class LanguagePage extends ConsumerWidget {
     }
 
     return ScrollableFormShell(
+      brandGlow: true,
       // Wrapping centered title — long translations take a second line
       // instead of shrinking to an unreadable size.
       header: Text(
@@ -69,6 +69,7 @@ class LanguagePage extends ConsumerWidget {
         style: ParfaitTheme.of(context).typography.displayLarge,
       ),
       content: SettingsGroup(
+        horizontalPadding: 0,
         children: [
           for (final (name, tag) in _items)
             SettingsChoiceTile(
@@ -80,15 +81,11 @@ class LanguagePage extends ConsumerWidget {
             ),
         ],
       ),
-      // Inset like the group's cards, so the two share their edges.
-      primaryAction: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
-        child: ParfaitButton.primary(
-          large: true,
-          expand: true,
-          onPressed: next,
-          child: Text(text('next'), textAlign: TextAlign.center),
-        ),
+      primaryAction: ParfaitButton.primary(
+        large: true,
+        expand: true,
+        onPressed: next,
+        child: Text(text('next'), textAlign: TextAlign.center),
       ),
     );
   }

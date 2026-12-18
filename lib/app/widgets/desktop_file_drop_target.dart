@@ -4,11 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
 import '../../core/platform/desktop_file_drop.dart';
 import '../../core/platform/platform_caps.dart';
 import '../motion/motion_tokens.dart';
-import '../theme/func_semantic_tokens.dart';
 
 /// Wraps a desktop page body to accept OS file drag-and-drop while the route
 /// is active, painting a themed highlight scrim during drag hover.
@@ -117,7 +118,7 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
               },
               child: _dragging || _overlayMounted
                   ? Padding(
-                      padding: const EdgeInsets.all(FuncSpacing.lg),
+                      padding: const EdgeInsets.all(ParfaitSpacing.lg),
                       child: DecoratedBox(
                         key: _dragging
                             ? const ValueKey('desktop-file-drop-overlay')
@@ -127,7 +128,7 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
                             alpha: 0.92,
                           ),
                           shape: RoundedSuperellipseBorder(
-                            borderRadius: FuncShape.panel,
+                            borderRadius: ParfaitShape.group,
                             side: BorderSide(
                               color: colors.accentFill,
                               width: 2,
@@ -136,7 +137,7 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
                         ),
                         child: Center(
                           child: Padding(
-                            padding: const EdgeInsets.all(FuncSpacing.xl),
+                            padding: const EdgeInsets.all(ParfaitSpacing.xl),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -145,7 +146,7 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
                                   size: 40,
                                   color: colors.accentFill,
                                 ),
-                                const SizedBox(height: FuncSpacing.md),
+                                const SizedBox(height: ParfaitSpacing.md),
                                 Text(
                                   widget.hint,
                                   textAlign: TextAlign.center,

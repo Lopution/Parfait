@@ -9,7 +9,6 @@ import '../../../app/motion/app_overlays.dart';
 import '../../../app/motion/removal.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/person_avatar.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/confirm_dialog.dart';
@@ -35,22 +34,15 @@ import '../settings_page_scaffold.dart';
 String _accountSubtitle(BuildContext context, Account account) =>
     context.l10n.labelValue(context.l10n.accountId, account.id);
 
-class _AccountAvatar extends StatelessWidget {
-  const _AccountAvatar({required this.account});
-
-  final Account? account;
-
-  @override
-  Widget build(BuildContext context) {
-    final url = account?.profileImageUrl;
-    return SizedBox.square(
-      dimension: 58,
-      child: PersonAvatar(
-        imageUrl: url == null || url.isEmpty ? null : url,
-        radius: 29,
-      ),
-    );
-  }
+Widget _accountAvatar(Account? account) {
+  final url = account?.profileImageUrl;
+  return SizedBox.square(
+    dimension: 58,
+    child: PersonAvatar(
+      imageUrl: url == null || url.isEmpty ? null : url,
+      radius: 29,
+    ),
+  );
 }
 
 class AccountSettingsPage extends ConsumerStatefulWidget {
@@ -76,9 +68,11 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
   /// tap/remove affordances disable while it runs so a second switch or a
   /// remove cannot race the commit.
   String? _switchingTo;
+  bool _removing = false;
+  bool get _busy => _switchingTo != null || _removing;
 
   Future<void> _switchTo(Account account) async {
-    if (_switchingTo != null) return;
+    if (_busy) return;
     setState(() => _switchingTo = account.id);
     try {
       await persistSettings(
@@ -123,8 +117,8 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                   controller: _removals,
                   child: ListView(
                     padding: const EdgeInsets.only(
-                      top: FuncSpacing.sm,
-                      bottom: FuncSpacing.xl,
+                      top: ParfaitSpacing.sm,
+                      bottom: ParfaitSpacing.xl,
                     ),
                     children: [
                       SettingsGroup(
@@ -136,7 +130,7 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                               child: ParfaitRow(
                                 selected: state.currentId == account.id,
                                 hasSelectedState: true,
-                                leading: _AccountAvatar(account: account),
+                                leading: _accountAvatar(account),
                                 title: Text(account.name),
                                 subtitle: Text(
                                   _accountSubtitle(context, account),
@@ -162,15 +156,13 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
                                         context,
                                       ).colors.danger,
                                       icon: AppIcons.trash,
-                                      onPressed: _switchingTo == null
+                                      onPressed: !_busy
                                           ? () => _confirmRemove(account)
                                           : null,
                                     ),
                                   ],
                                 ),
-                                onTap:
-                                    state.currentId == account.id ||
-                                        _switchingTo != null
+                                onTap: state.currentId == account.id || _busy
                                     ? null
                                     : () => _switchTo(account),
                               ),
@@ -194,28 +186,34 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
   }
 
   Future<void> _confirmRemove(Account account) async {
-    final remove = await showAppConfirmDialog(
-      context,
-      title: context.l10n.removeAccount,
-      content: context.l10n.removeAccountConfirm,
-      confirmLabel: context.l10n.downloadRemoveRecord,
-      destructive: true,
-    );
-    if (!remove || !mounted) return;
-    // The row leaves first; a failed save brings it back. Confirmed is
-    // confirmed: a page closed mid-exit still removes, and its failure
-    // still reaches the prompt host taken here.
-    final store = ref.read(accountStoreProvider.notifier);
-    final reportFailure = deferErrorSnackBar(
-      context,
-      action: context.l10n.settingsWriteFailed,
-    );
-    await _removals.playExit([account.id]);
+    if (_busy) return;
+    setState(() => _removing = true);
     try {
-      await store.removeAccount(account.id);
-    } on Object catch (error, stack) {
-      reportFailure(error, stack);
-      if (mounted) _removals.restore([account.id]);
+      final remove = await showAppConfirmDialog(
+        context,
+        title: context.l10n.removeAccount,
+        content: context.l10n.removeAccountConfirm,
+        confirmLabel: context.l10n.removeAccount,
+        destructive: true,
+      );
+      if (!remove || !mounted) return;
+      // The row leaves first; a failed save brings it back. Confirmed is
+      // confirmed: a page closed mid-exit still removes, and its failure
+      // still reaches the prompt host taken here.
+      final store = ref.read(accountStoreProvider.notifier);
+      final reportFailure = deferErrorSnackBar(
+        context,
+        action: context.l10n.settingsWriteFailed,
+      );
+      await _removals.playExit([account.id]);
+      try {
+        await store.removeAccount(account.id);
+      } on Object catch (error, stack) {
+        reportFailure(error, stack);
+        if (mounted) _removals.restore([account.id]);
+      }
+    } finally {
+      if (mounted) setState(() => _removing = false);
     }
   }
 
@@ -240,7 +238,7 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
           ),
           ParfaitButton.primary(
             onPressed: () => Navigator.pop(context, 'envelope'),
-            child: Text(l10n.confirm),
+            child: Text(l10n.copy),
           ),
         ],
       ),
@@ -283,27 +281,35 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage> {
       } on AccountTransferException catch (error) {
         if (!mounted) return;
         showAppSnackBar(context, _transferErrorText(context, error.code));
+      } on Object catch (error, stack) {
+        if (!mounted) return;
+        showErrorSnackBar(
+          context,
+          action: context.l10n.accountTransferExportTitle,
+          error: error,
+          stack: stack,
+        );
       }
     }());
   }
 }
 
-String _transferErrorText(BuildContext context, AccountTransferErrorCode code) {
-  final key = switch (code) {
-    AccountTransferErrorCode.corrupt => 'accountTransferCorrupt',
-    AccountTransferErrorCode.credentialInvalid =>
-      'accountTransferCredentialInvalid',
-    AccountTransferErrorCode.verificationUnavailable =>
-      'accountTransferVerificationUnavailable',
-    AccountTransferErrorCode.noUsableAccount => 'accountTransferNoAccount',
-    AccountTransferErrorCode.credentialUnavailable =>
-      'accountTransferCredentialUnavailable',
-    AccountTransferErrorCode.clipboardUnavailable =>
-      'accountTransferClipboardUnavailable',
-    AccountTransferErrorCode.storageFailure => 'accountTransferStorageFailure',
-  };
-  return settingsText(context, key);
-}
+String _transferErrorText(
+  BuildContext context,
+  AccountTransferErrorCode code,
+) => settingsText(context, switch (code) {
+  AccountTransferErrorCode.corrupt => 'accountTransferCorrupt',
+  AccountTransferErrorCode.credentialInvalid =>
+    'accountTransferCredentialInvalid',
+  AccountTransferErrorCode.verificationUnavailable =>
+    'accountTransferVerificationUnavailable',
+  AccountTransferErrorCode.noUsableAccount => 'accountTransferNoAccount',
+  AccountTransferErrorCode.credentialUnavailable =>
+    'accountTransferCredentialUnavailable',
+  AccountTransferErrorCode.clipboardUnavailable =>
+    'accountTransferClipboardUnavailable',
+  AccountTransferErrorCode.storageFailure => 'accountTransferStorageFailure',
+});
 
 /// Server-authoritative display preferences of the current account. The
 /// toggles update optimistically through [ServerDisplaySettingsController]

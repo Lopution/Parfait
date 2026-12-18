@@ -76,6 +76,7 @@ Widget localeLayoutApp({
   final app = MaterialApp(
     theme: replicaTheme(
       Brightness.light,
+      fontFamily: layoutFontFamily,
       fontFamilyFallback: layoutFontFallback,
     ),
     locale: locale,

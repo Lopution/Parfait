@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-import '../theme/func_semantic_tokens.dart';
+import '../ui/tokens/parfait_spacing.dart';
 import '../widgets/prompt_host.dart';
 import 'motion_tokens.dart';
 import 'overlay_transitions.dart';
@@ -127,7 +127,7 @@ class AppAdaptivePopoverRoute<T> extends PopupRoute<T> {
           anchor: liveAnchor,
           padding:
               MediaQuery.paddingOf(context) +
-              const EdgeInsets.all(FuncSpacing.md),
+              const EdgeInsets.all(ParfaitSpacing.md),
           textDirection: direction,
           preferPointOrigin: preferPointOrigin,
           minWidth: minWidth,

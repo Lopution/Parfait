@@ -9,7 +9,7 @@ import '../network/compat/network_contracts.dart';
 import '../network/compat/network_policy.dart';
 import '../network/compat/network_providers.dart';
 import '../network/dev_transport_override.dart';
-import '../network/rhttp_gate.dart';
+import '../network/native_runtime_gate.dart';
 import '../platform/app_storage_paths.dart';
 import '../settings/app_settings.dart';
 import '../settings/settings_controller.dart';
@@ -60,8 +60,8 @@ final imageWorkerProvider = Provider<ImageWorker>((ref) {
       ImageWorker(
           config: config,
           start: (config, demand) async {
-            final rhttpReady = RhttpGate.ready;
-            if (rhttpReady != null) await rhttpReady;
+            final nativeReady = NativeRuntimeGate.ready;
+            if (nativeReady != null) await nativeReady;
             if (config.devLoopbackOrigin == null &&
                 !native.ParfaitTransport.isLiveEnabled) {
               throw const ImageWorkerUnavailable(
@@ -109,6 +109,7 @@ final imageWorkerProvider = Provider<ImageWorker>((ref) {
   ref
     ..listen<NetworkAccessPolicy>(networkAccessPolicyProvider, (_, policy) {
       policy.onRevisionAdvanced = (NetworkRevision _) => push();
+      if (worker.live case final NativeImageWorkerBackend b) b.syncPolicy();
       push();
     }, fireImmediately: true)
     ..listen(imageMirrorProvider, (_, _) => push())

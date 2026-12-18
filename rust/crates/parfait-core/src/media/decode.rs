@@ -63,8 +63,17 @@ pub fn decode_frame_to_rgba(
 
 fn decode_jpeg_rgba(bytes: &[u8], limits: &UgoiraLimits) -> Result<DecodedRgbaFrame, MediaError> {
     let max_dim = (limits.max_frame_dimension as usize).min(usize::from(u16::MAX));
+    // Always request `ColorSpace::RGB` before `decode_headers()`:
+    // 1. zune-jpeg 0.4.21 locks `color_convert_16` during `decode_headers()` and
+    //    `set_options()` afterwards does not update it, so switching RGBA -> RGB
+    //    post-header panics in YCCK's SIMD YCbCr pass ("Slice to small").
+    // 2. `(RGB, RGBA)` is unimplemented (Adobe APP14 transform=0 3-ch RGB) and
+    //    `(CMYK | YCCK, RGBA)` hardcode 3-byte strides, corrupting pixels/alpha.
+    // Requesting `ColorSpace::RGB` up front converts YCbCr, RGB, CMYK, and YCCK
+    // cleanly (while 1-ch grayscale still auto-selects `Luma`), then we expand
+    // to opaque RGBA8 below.
     let options = DecoderOptions::default()
-        .jpeg_set_out_colorspace(ColorSpace::RGBA)
+        .jpeg_set_out_colorspace(ColorSpace::RGB)
         .set_max_width(max_dim)
         .set_max_height(max_dim);
     let mut decoder = JpegDecoder::new_with_options(bytes, options);
@@ -76,25 +85,12 @@ fn decode_jpeg_rgba(bytes: &[u8], limits: &UgoiraLimits) -> Result<DecodedRgbaFr
         .ok_or_else(|| MediaError::DecodeFailed("missing JPEG frame header".to_owned()))?;
     let width = u32::from(info.width);
     let height = u32::from(info.height);
-    let components = info.components;
     check_decoded_bounds(width, height, limits)?;
-
-    // zune-jpeg 0.4.21 marks Adobe APP14 transform=0 as CMYK during header
-    // parsing and reclassifies 3-component frames to RGB inside `decode()`,
-    // where `(RGB, RGBA)` is unimplemented while `(RGB, RGB)` is supported.
-    let is_rgb_jpeg = matches!(decoder.get_input_colorspace(), Some(ColorSpace::RGB))
-        || (components == 3 && decoder.get_input_colorspace() == Some(ColorSpace::CMYK));
-    if is_rgb_jpeg {
-        let opts = decoder
-            .get_options()
-            .jpeg_set_out_colorspace(ColorSpace::RGB);
-        decoder.set_options(opts);
-    }
 
     let raw = decoder
         .decode()
         .map_err(|e| MediaError::DecodeFailed(e.to_string()))?;
-    let colorspace = decoder.get_output_colorspace().unwrap_or(ColorSpace::RGBA);
+    let colorspace = decoder.get_output_colorspace().unwrap_or(ColorSpace::RGB);
     let rgba = normalize_jpeg_colorspace(&raw, width as usize, height as usize, colorspace)?;
     Ok(DecodedRgbaFrame {
         width,
@@ -146,21 +142,6 @@ fn normalize_jpeg_colorspace(
             let mut out = Vec::with_capacity(pixels * 4);
             for ya in raw.as_chunks::<2>().0 {
                 out.extend_from_slice(&[ya[0], ya[0], ya[0], ya[1]]);
-            }
-            Ok(out)
-        }
-        ColorSpace::CMYK | ColorSpace::YCCK => {
-            if raw.len() != pixels * 4 {
-                return Err(MediaError::InvalidBufferSize);
-            }
-            let mut out = Vec::with_capacity(pixels * 4);
-            for cmyk in raw.as_chunks::<4>().0 {
-                // Adobe inverted CMYK convention used in JPEGs: R = C*K/255.
-                let k = u16::from(cmyk[3]);
-                let r = ((u16::from(cmyk[0]) * k + 127) / 255) as u8;
-                let g = ((u16::from(cmyk[1]) * k + 127) / 255) as u8;
-                let b = ((u16::from(cmyk[2]) * k + 127) / 255) as u8;
-                out.extend_from_slice(&[r, g, b, 255]);
             }
             Ok(out)
         }
@@ -282,4 +263,127 @@ fn check_decoded_bounds(width: u32, height: u32, limits: &UgoiraLimits) -> Resul
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use jpeg_encoder::{ColorType, Encoder};
+
+    use super::*;
+
+    fn blinn_8x8(a: u8, b: u8) -> u8 {
+        let t = u16::from(a) * u16::from(b) + 128;
+        ((t + (t >> 8)) >> 8) as u8
+    }
+
+    fn expected_rgb_from_cmyk(cmyk: [u8; 4]) -> [u8; 3] {
+        let k = 255 - cmyk[3];
+        [
+            blinn_8x8(255 - cmyk[0], k),
+            blinn_8x8(255 - cmyk[1], k),
+            blinn_8x8(255 - cmyk[2], k),
+        ]
+    }
+
+    fn two_stripe_cmyk_buffer(width: u16, height: u16, top: [u8; 4], bottom: [u8; 4]) -> Vec<u8> {
+        let mut buf = Vec::with_capacity(usize::from(width) * usize::from(height) * 4);
+        for y in 0..height {
+            let px = if y < height / 2 { top } else { bottom };
+            for _ in 0..width {
+                buf.extend_from_slice(&px);
+            }
+        }
+        buf
+    }
+
+    fn encode_4ch_jpeg(width: u16, height: u16, data: &[u8], color_type: ColorType) -> Vec<u8> {
+        let mut out = Vec::new();
+        let encoder = Encoder::new(&mut out, 100);
+        encoder.encode(data, width, height, color_type).unwrap();
+        out
+    }
+
+    #[test]
+    fn decodes_4_component_cmyk_jpeg_to_exact_rgba_without_stride_corruption() {
+        let top_cmyk = [0, 255, 255, 0]; // pure red: [255, 0, 0]
+        let bottom_cmyk = [51, 153, 204, 51]; // [163, 82, 41]
+        let cmyk_buf = two_stripe_cmyk_buffer(16, 16, top_cmyk, bottom_cmyk);
+        let jpg = encode_4ch_jpeg(16, 16, &cmyk_buf, ColorType::Cmyk);
+
+        let mut probe = JpegDecoder::new(jpg.as_slice());
+        probe.decode_headers().unwrap();
+        assert_eq!(probe.info().unwrap().components, 4);
+        assert_eq!(probe.get_input_colorspace(), Some(ColorSpace::CMYK));
+
+        let decoded = decode_frame_to_rgba(&jpg, &UgoiraLimits::default()).unwrap();
+        assert_eq!((decoded.width, decoded.height), (16, 16));
+        assert_eq!(decoded.rgba.len(), 16 * 16 * 4);
+
+        let top_rgb = expected_rgb_from_cmyk(top_cmyk);
+        let bottom_rgb = expected_rgb_from_cmyk(bottom_cmyk);
+        assert_eq!(top_rgb, [255, 0, 0]);
+        assert_eq!(bottom_rgb, [163, 82, 41]);
+
+        for y in 0..16usize {
+            let want = if y < 8 { top_rgb } else { bottom_rgb };
+            for x in 0..16usize {
+                let idx = (y * 16 + x) * 4;
+                assert_eq!(
+                    &decoded.rgba[idx..idx + 4],
+                    &[want[0], want[1], want[2], 255],
+                    "CMYK mismatch at ({x}, {y})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn decodes_4_component_ycck_jpeg_to_exact_rgba_without_stride_corruption() {
+        let top_cmyk = [255, 0, 255, 0]; // pure green: [0, 255, 0]
+        let bottom_cmyk = [255, 255, 0, 0]; // pure blue: [0, 0, 255]
+        let cmyk_buf = two_stripe_cmyk_buffer(16, 16, top_cmyk, bottom_cmyk);
+        let jpg = encode_4ch_jpeg(16, 16, &cmyk_buf, ColorType::CmykAsYcck);
+
+        let mut probe = JpegDecoder::new(jpg.as_slice());
+        probe.decode_headers().unwrap();
+        assert_eq!(probe.info().unwrap().components, 4);
+        assert_eq!(probe.get_input_colorspace(), Some(ColorSpace::YCCK));
+
+        let decoded = decode_frame_to_rgba(&jpg, &UgoiraLimits::default()).unwrap();
+        assert_eq!((decoded.width, decoded.height), (16, 16));
+        assert_eq!(decoded.rgba.len(), 16 * 16 * 4);
+
+        let top_rgb = expected_rgb_from_cmyk(top_cmyk);
+        let bottom_rgb = expected_rgb_from_cmyk(bottom_cmyk);
+        assert_eq!(top_rgb, [0, 255, 0]);
+        assert_eq!(bottom_rgb, [0, 0, 255]);
+
+        for y in 0..16usize {
+            let want = if y < 8 { top_rgb } else { bottom_rgb };
+            for x in 0..16usize {
+                let idx = (y * 16 + x) * 4;
+                assert_eq!(decoded.rgba[idx + 3], 255, "alpha mismatch at ({x}, {y})");
+                assert!(
+                    decoded.rgba[idx].abs_diff(want[0]) <= 2
+                        && decoded.rgba[idx + 1].abs_diff(want[1]) <= 2
+                        && decoded.rgba[idx + 2].abs_diff(want[2]) <= 2,
+                    "YCCK mismatch at ({x}, {y}): got {:?}, want {:?}",
+                    &decoded.rgba[idx..idx + 4],
+                    [want[0], want[1], want[2], 255]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn decodes_grayscale_luma_jpeg_when_rgb_output_requested_up_front() {
+        let gray = vec![140u8; 16 * 16];
+        let jpg = encode_4ch_jpeg(16, 16, &gray, ColorType::Luma);
+
+        let decoded = decode_frame_to_rgba(&jpg, &UgoiraLimits::default()).unwrap();
+        assert_eq!((decoded.width, decoded.height), (16, 16));
+        for &px in decoded.rgba.as_chunks::<4>().0 {
+            assert_eq!(px, [140, 140, 140, 255]);
+        }
+    }
 }

@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../theme/func_semantic_tokens.dart';
 import '../ui/controls/parfait_button.dart';
 import '../ui/tokens/parfait_spacing.dart';
 
@@ -40,7 +39,7 @@ Widget startEdgeTextButton({
   key: key,
   onPressed: onPressed,
   icon: icon,
-  padding: const EdgeInsetsDirectional.only(end: FuncSpacing.md),
+  padding: const EdgeInsetsDirectional.only(end: ParfaitSpacing.md),
   minSize: const Size(ParfaitSpacing.touchMin, 40),
   child: child,
 );

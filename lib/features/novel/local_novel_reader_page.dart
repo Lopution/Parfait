@@ -1,11 +1,8 @@
 import 'dart:io';
-import '../../app/ui/chrome/parfait_scaffold.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../../app/ui/theme/parfait_theme_data.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/motion/app_overlays.dart';
@@ -24,7 +21,7 @@ import '../../l10n/context.dart';
 import 'novel_layout.dart';
 import 'novel_reader.dart';
 import 'novel_reader_stage.dart';
-import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 
 /// Pre-indexed local novel built once off the UI isolate so widget rebuilds
 /// allocate zero paragraph lists and progress load/save stay O(log N) / O(1).
@@ -155,12 +152,13 @@ class _LocalNovelInfoSheet extends StatelessWidget {
     final l10n = context.l10n;
     final desktop = useWideOverlay(context);
     return SafeArea(
-      child: Padding(
+      top: desktop,
+      child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
-          FuncSpacing.xl,
-          desktop ? FuncSpacing.xl : 0,
-          FuncSpacing.xl,
-          FuncSpacing.xl,
+          ParfaitSpacing.xl,
+          desktop ? ParfaitSpacing.xl : 0,
+          ParfaitSpacing.xl,
+          ParfaitSpacing.xl,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -175,14 +173,14 @@ class _LocalNovelInfoSheet extends StatelessWidget {
             // No author row when the import recorded none — local TXT
             // imports never carry one today, so the row is conditional.
             if (novel.author != null) ...[
-              const SizedBox(height: FuncSpacing.sm),
+              const SizedBox(height: ParfaitSpacing.sm),
               Text(novel.author!),
             ],
-            const SizedBox(height: FuncSpacing.sm),
+            const SizedBox(height: ParfaitSpacing.sm),
             Text(l10n.localNovelsChars(novel.charCount)),
-            const SizedBox(height: FuncSpacing.xs),
+            const SizedBox(height: ParfaitSpacing.xs),
             Text(l10n.localNovelFileEncoding(_encodingLabel(novel.encoding))),
-            const SizedBox(height: FuncSpacing.xs),
+            const SizedBox(height: ParfaitSpacing.xs),
             Text(
               l10n.localNovelFileImportedAt(
                 AppFormat.date(context, novel.importedAt, withTime: true),

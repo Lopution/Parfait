@@ -12,8 +12,8 @@ import '../motion/hero_transition.dart'
     show HeroBarsCover, HeroLiftHole, HeroPageCover;
 import '../motion/motion_tokens.dart';
 import '../motion/page_transitions.dart';
-import '../theme/func_semantic_tokens.dart' show FuncShape;
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_shape.dart';
 import 'frozen_while_hidden.dart';
 import 'home_shell_metrics.dart';
 import 'route_animation.dart';
@@ -259,15 +259,20 @@ class _FuncPageRoute<T> extends PageRoute<T> {
           reverseCurve: Curves.easeInOutCubic,
         );
 
-  /// Layer opacity for [_sharedElementStage]: `1.0` (zero `OpacityLayer`)
-  /// whenever the opaque backdrop lets the foreground cover veil handle the
-  /// fade. Subscribes directly to [controller] + [_canvasBackdropFactor] so
-  /// each 120Hz frame notifies listeners once rather than twice.
+  /// Layer opacity for [_sharedElementStage]: `1.0` when the foreground veil
+  /// fades content, `1/255` strictly on takeoff frame 0 (`t == 0`), and `0`
+  /// across `t ∈ (0, 0.3]` (zero full-screen `OpacityLayer` during flight).
   late final Animation<double> _contentLayerOpacity = _CombinedAnimation(
     controller!,
     _canvasBackdropFactor,
     _contentFade,
-    () => _veilAlpha() > 0.0 ? 1.0 : _contentFade.value.clamp(0.0, 1.0),
+    () => _veilAlpha() > 0.0
+        ? 1.0
+        : _backdrop &&
+              controller!.status == AnimationStatus.forward &&
+              controller!.value == 0.0
+        ? _Primed._faintest
+        : _contentFade.value.clamp(0.0, 1.0),
   );
 
   double _veilAlpha() {
@@ -464,7 +469,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
                 borderRadius: hasMotionDrag
                     ? BorderRadius.lerp(
                         BorderRadius.zero,
-                        FuncShape.dialog,
+                        ParfaitShape.dialog,
                         drag.progress.clamp(0.0, 1.0),
                       )!
                     : BorderRadius.zero,
@@ -1378,9 +1383,7 @@ class _IosBackGestureController<T> extends _IosRouteGestureController {
         );
       }
     } else {
-      if (isCurrent) {
-        navigator.pop();
-      }
+      if (isCurrent) navigator.pop();
       if (controller.isAnimating) {
         if (dropDuration == Duration.zero) {
           controller.value = 0.0;
@@ -1395,11 +1398,8 @@ class _IosBackGestureController<T> extends _IosRouteGestureController {
     }
 
     if (controller.isAnimating) {
-      _statusListener = (AnimationStatus status) {
-        if (status == AnimationStatus.completed ||
-            status == AnimationStatus.dismissed) {
-          complete();
-        }
+      _statusListener = (status) {
+        if (status.isCompleted || status.isDismissed) complete();
       };
       controller.addStatusListener(_statusListener!);
     } else {
@@ -1431,9 +1431,7 @@ bool underSharedElement(Route<dynamic> route) {
 /// first raster pass into the Hero flight.
 class _Primed extends Curve {
   const _Primed(this.curve);
-
   final Curve curve;
-
   static const _faintest = 1 / 255;
 
   @override

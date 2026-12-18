@@ -16,12 +16,9 @@ import 'api/recommend.dart';
 import 'api/storage.dart';
 import 'api/transport.dart';
 import 'api/ugoira.dart';
-
 import 'dart:async';
 import 'dart:convert';
-
 import 'frb_generated.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
@@ -337,6 +334,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PixivApiRequestDto dco_decode_box_autoadd_pixiv_api_request_dto(dynamic raw);
 
   @protected
+  PixivNetworkFailureKindDto
+  dco_decode_box_autoadd_pixiv_network_failure_kind_dto(dynamic raw);
+
+  @protected
   PolicyFailureKindDto dco_decode_box_autoadd_policy_failure_kind_dto(
     dynamic raw,
   );
@@ -571,6 +572,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  PixivNetworkFailureKindDto?
+  dco_decode_opt_box_autoadd_pixiv_network_failure_kind_dto(dynamic raw);
+
+  @protected
   PolicyFailureKindDto? dco_decode_opt_box_autoadd_policy_failure_kind_dto(
     dynamic raw,
   );
@@ -638,6 +643,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PixivFfiErrorKindDto dco_decode_pixiv_ffi_error_kind_dto(dynamic raw);
 
   @protected
+  PixivNetworkFailureKindDto dco_decode_pixiv_network_failure_kind_dto(
+    dynamic raw,
+  );
+
+  @protected
   PolicyBufferedResponseDto dco_decode_policy_buffered_response_dto(
     dynamic raw,
   );
@@ -661,6 +671,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PolicyHttpRequestDto dco_decode_policy_http_request_dto(dynamic raw);
+
+  @protected
+  PolicyProbeResultDto dco_decode_policy_probe_result_dto(dynamic raw);
 
   @protected
   PolicyStreamEventDto dco_decode_policy_stream_event_dto(dynamic raw);
@@ -773,6 +786,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecWorkSubtypeDto dco_decode_rec_work_subtype_dto(dynamic raw);
+
+  @protected
+  RecommendFfiError dco_decode_recommend_ffi_error(dynamic raw);
 
   @protected
   (PlatformInt64, double) dco_decode_record_i_64_f_64(dynamic raw);
@@ -1162,6 +1178,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PixivNetworkFailureKindDto
+  sse_decode_box_autoadd_pixiv_network_failure_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PolicyFailureKindDto sse_decode_box_autoadd_policy_failure_kind_dto(
     SseDeserializer deserializer,
   );
@@ -1466,6 +1488,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  PixivNetworkFailureKindDto?
+  sse_decode_opt_box_autoadd_pixiv_network_failure_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PolicyFailureKindDto? sse_decode_opt_box_autoadd_policy_failure_kind_dto(
     SseDeserializer deserializer,
   );
@@ -1549,6 +1577,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PixivNetworkFailureKindDto sse_decode_pixiv_network_failure_kind_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PolicyBufferedResponseDto sse_decode_policy_buffered_response_dto(
     SseDeserializer deserializer,
   );
@@ -1578,6 +1611,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PolicyHttpRequestDto sse_decode_policy_http_request_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PolicyProbeResultDto sse_decode_policy_probe_result_dto(
     SseDeserializer deserializer,
   );
 
@@ -1732,6 +1770,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RecWorkSubtypeDto sse_decode_rec_work_subtype_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RecommendFfiError sse_decode_recommend_ffi_error(
     SseDeserializer deserializer,
   );
 
@@ -2215,6 +2258,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_pixiv_network_failure_kind_dto(
+    PixivNetworkFailureKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_policy_failure_kind_dto(
     PolicyFailureKindDto self,
     SseSerializer serializer,
@@ -2593,6 +2642,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_pixiv_network_failure_kind_dto(
+    PixivNetworkFailureKindDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_policy_failure_kind_dto(
     PolicyFailureKindDto? self,
     SseSerializer serializer,
@@ -2695,6 +2750,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_pixiv_network_failure_kind_dto(
+    PixivNetworkFailureKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_policy_buffered_response_dto(
     PolicyBufferedResponseDto self,
     SseSerializer serializer,
@@ -2733,6 +2794,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_policy_http_request_dto(
     PolicyHttpRequestDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_policy_probe_result_dto(
+    PolicyProbeResultDto self,
     SseSerializer serializer,
   );
 
@@ -2940,6 +3007,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_rec_work_subtype_dto(
     RecWorkSubtypeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_recommend_ffi_error(
+    RecommendFfiError self,
     SseSerializer serializer,
   );
 

@@ -1,7 +1,8 @@
 import 'package:flutter/widgets.dart';
 
-import '../theme/func_semantic_tokens.dart';
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_spacing.dart';
+import '../ui/tokens/parfait_typography.dart';
 
 /// One fact of a work's metadata line (views, length, date, …): a small
 /// glyph in the text's colour, then the text, in [MetaFact.style].
@@ -34,7 +35,7 @@ class MetaFact extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       Icon(icon, size: glyph, color: style.color),
-      const SizedBox(width: FuncSpacing.xs),
+      const SizedBox(width: ParfaitSpacing.xs),
       // A long fact (a tools list, a series title) wraps inside itself.
       Flexible(child: Text(text, style: style)),
     ],

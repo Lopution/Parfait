@@ -14,7 +14,7 @@ import 'app/window/desktop_window.dart';
 import 'core/image/legacy_image_cache.dart';
 import 'core/log.dart';
 import 'core/logging/crash_log.dart';
-import 'core/network/rhttp_gate.dart';
+import 'core/network/native_runtime_gate.dart';
 import 'core/platform/app_root_pipeline_owner.dart';
 import 'core/platform/app_storage_paths.dart';
 import 'core/platform/native_warmup.dart';
@@ -164,7 +164,7 @@ Future<void> _run({
   // Initialize the unified Rust native library (parfait_native) before runApp
   // so synchronous parfait-core FFI helpers and the parfait-net transport are
   // ready on the first frame.
-  await (RhttpGate.ready = native.ParfaitTransport.init());
+  await (NativeRuntimeGate.ready = native.ParfaitTransport.init());
   if (PlatformCaps.system().isAndroid) unawaited(freeRasterThreads());
   // The desktop window is placed before the first frame: the saved size and
   // position, fitted to a display's work area, instead of the runner's

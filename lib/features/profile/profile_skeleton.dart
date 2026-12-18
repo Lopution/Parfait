@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import '../../app/layout/app_breakpoints.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/navigation/home_shell_metrics.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -39,13 +38,13 @@ class ProfileSkeleton extends StatelessWidget {
 
   Widget _wideStatBones(ParfaitTypography typography) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 36),
+      constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final width in const [56.0, 64.0])
             Padding(
-              padding: const EdgeInsetsDirectional.only(end: FuncSpacing.md),
+              padding: const EdgeInsetsDirectional.only(end: ParfaitSpacing.md),
               child: SkeletonBone.text(
                 width: width,
                 style: typography.titleMedium.copyWith(
@@ -64,13 +63,15 @@ class ProfileSkeleton extends StatelessWidget {
       children: [
         for (final pair in const [(36.0, 48.0), (42.0, 52.0)])
           Padding(
-            padding: const EdgeInsetsDirectional.only(end: FuncSpacing.lg),
+            padding: const EdgeInsetsDirectional.only(end: ParfaitSpacing.lg),
             child: ConstrainedBox(
               constraints: const BoxConstraints(
                 minHeight: ParfaitSpacing.touchMin,
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xxs),
+                padding: const EdgeInsets.symmetric(
+                  vertical: ParfaitSpacing.xxs,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,7 +126,7 @@ class ProfileSkeleton extends StatelessWidget {
                           ),
                           Padding(
                             padding: const EdgeInsets.only(
-                              bottom: FuncSpacing.lg,
+                              bottom: ParfaitSpacing.lg,
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -135,16 +136,16 @@ class ProfileSkeleton extends StatelessWidget {
                                   constraints: const BoxConstraints(
                                     minHeight:
                                         _wideAvatarDiameter / 2 +
-                                        FuncSpacing.md,
+                                        ParfaitSpacing.md,
                                   ),
                                   child: Padding(
                                     padding:
                                         const EdgeInsetsDirectional.fromSTEB(
-                                          FuncSpacing.lg +
+                                          ParfaitSpacing.lg +
                                               _wideAvatarDiameter +
-                                              FuncSpacing.lg,
-                                          FuncSpacing.sm,
-                                          FuncSpacing.lg -
+                                              ParfaitSpacing.lg,
+                                          ParfaitSpacing.sm,
+                                          ParfaitSpacing.lg -
                                               EdgeIconButtons.glyphInset,
                                           0,
                                         ),
@@ -168,7 +169,7 @@ class ProfileSkeleton extends StatelessWidget {
                                                     ),
                                               ),
                                               const SizedBox(
-                                                height: FuncSpacing.xxs,
+                                                height: ParfaitSpacing.xxs,
                                               ),
                                               SkeletonBone.text(
                                                 width: 112,
@@ -177,13 +178,17 @@ class ProfileSkeleton extends StatelessWidget {
                                             ],
                                           ),
                                         ),
-                                        const SizedBox(width: FuncSpacing.lg),
+                                        const SizedBox(
+                                          width: ParfaitSpacing.lg,
+                                        ),
                                         const SkeletonBone(
                                           width: 116,
                                           height: 42,
-                                          borderRadius: FuncShape.pill,
+                                          borderRadius: ParfaitShape.pill,
                                         ),
-                                        const SizedBox(width: FuncSpacing.xs),
+                                        const SizedBox(
+                                          width: ParfaitSpacing.xs,
+                                        ),
                                         const SizedBox.square(
                                           dimension: ParfaitSpacing.touchMin,
                                           child: Center(
@@ -198,7 +203,7 @@ class ProfileSkeleton extends StatelessWidget {
                                 ),
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: FuncSpacing.lg,
+                                    horizontal: ParfaitSpacing.lg,
                                   ),
                                   child: Align(
                                     alignment: AlignmentDirectional.topStart,
@@ -212,11 +217,11 @@ class ProfileSkeleton extends StatelessWidget {
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           const SizedBox(
-                                            height: FuncSpacing.xs,
+                                            height: ParfaitSpacing.xs,
                                           ),
                                           _wideStatBones(typography),
                                           const SizedBox(
-                                            height: FuncSpacing.xs,
+                                            height: ParfaitSpacing.xs,
                                           ),
                                           SkeletonBone.text(
                                             width: 340,
@@ -233,7 +238,7 @@ class ProfileSkeleton extends StatelessWidget {
                         ],
                       ),
                       const PositionedDirectional(
-                        start: FuncSpacing.lg,
+                        start: ParfaitSpacing.lg,
                         top: _wideBannerHeight - _wideAvatarDiameter / 2,
                         child: SkeletonBone.circle(
                           key: ValueKey('profile-skeleton-avatar'),
@@ -250,9 +255,12 @@ class ProfileSkeleton extends StatelessWidget {
                     child: SizedBox(
                       key: const ValueKey('profile-skeleton-tabs'),
                       width: double.infinity,
-                      height: useDesktopChrome
-                          ? kDesktopPageHeaderHeight
-                          : _toolbarHeight,
+                      height: profileTabBarHeight(
+                        context,
+                        base: useDesktopChrome
+                            ? kDesktopPageHeaderHeight
+                            : _toolbarHeight,
+                      ),
                     ),
                   ),
                   Expanded(
@@ -331,18 +339,18 @@ class ProfileSkeleton extends StatelessWidget {
                       // starts under the banner.
                       SizedBox(
                         height: short
-                            ? FuncSpacing.sm
+                            ? ParfaitSpacing.sm
                             : ReplicaProfileHeaderGeometry.nameRowBelowBanner,
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: FuncSpacing.lg,
+                          horizontal: ParfaitSpacing.lg,
                         ),
                         child: Row(
                           children: [
                             if (short) ...[
                               avatar,
-                              const SizedBox(width: FuncSpacing.md),
+                              const SizedBox(width: ParfaitSpacing.md),
                             ],
                             Expanded(
                               child: Column(
@@ -380,14 +388,14 @@ class ProfileSkeleton extends StatelessWidget {
                       if (!statsInRow)
                         Padding(
                           padding: const EdgeInsetsDirectional.fromSTEB(
-                            FuncSpacing.lg,
-                            FuncSpacing.xs,
-                            FuncSpacing.lg,
+                            ParfaitSpacing.lg,
+                            ParfaitSpacing.xs,
+                            ParfaitSpacing.lg,
                             0,
                           ),
                           child: statBones,
                         ),
-                      const SizedBox(height: FuncSpacing.sm),
+                      const SizedBox(height: ParfaitSpacing.sm),
                       // The tab strip's slot: the band stays empty — fake tab
                       // captions would read as content, not placeholder.
                       DecoratedBox(
@@ -395,9 +403,12 @@ class ProfileSkeleton extends StatelessWidget {
                           color: colors.surfaces.pageGallery,
                           border: Border(bottom: BorderSide(color: hairline)),
                         ),
-                        child: const SizedBox(
-                          key: ValueKey('profile-skeleton-tabs'),
-                          height: _toolbarHeight,
+                        child: SizedBox(
+                          key: const ValueKey('profile-skeleton-tabs'),
+                          height: profileTabBarHeight(
+                            context,
+                            base: _toolbarHeight,
+                          ),
                         ),
                       ),
                       // Unbounded here, so the grid paints three cards per
@@ -412,7 +423,7 @@ class ProfileSkeleton extends StatelessWidget {
                   // real header.
                   if (!short)
                     PositionedDirectional(
-                      start: FuncSpacing.lg,
+                      start: ParfaitSpacing.lg,
                       top: bannerHeight - avatarRadius,
                       child: avatar,
                     ),
@@ -423,8 +434,8 @@ class ProfileSkeleton extends StatelessWidget {
         ),
         if (canPop && !suppressDesktopBack)
           PositionedDirectional(
-            top: topInset + FuncSpacing.xs,
-            start: FuncSpacing.sm,
+            top: topInset + ParfaitSpacing.xs,
+            start: ParfaitSpacing.sm,
             child: const ParfaitBackButton(),
           ),
       ],

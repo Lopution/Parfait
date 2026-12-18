@@ -7,7 +7,6 @@ import '../../app/format/app_format.dart';
 import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/ui/ui.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/author_badge.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -61,9 +60,9 @@ class _CommentItemState extends ConsumerState<CommentItem>
         _workAuthorId(ref, widget.comment) == widget.comment.user.id;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.lg,
-        FuncSpacing.md,
-        FuncSpacing.lg,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.md,
+        ParfaitSpacing.lg,
         0,
       ),
       child: Column(
@@ -73,7 +72,7 @@ class _CommentItemState extends ConsumerState<CommentItem>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _Avatar(comment: widget.comment),
-              const SizedBox(width: FuncSpacing.sm),
+              const SizedBox(width: ParfaitSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -97,13 +96,13 @@ class _CommentItemState extends ConsumerState<CommentItem>
                                 ),
                               ),
                               if (byAuthor) ...[
-                                const SizedBox(width: FuncSpacing.xs),
+                                const SizedBox(width: ParfaitSpacing.xs),
                                 const AuthorBadge(),
                               ],
                             ],
                           ),
                         ),
-                        const SizedBox(width: FuncSpacing.sm),
+                        const SizedBox(width: ParfaitSpacing.sm),
                         Text(
                           AppFormat.relative(context, widget.comment.createdAt),
                           style: parfait.typography.bodySmall.copyWith(
@@ -112,7 +111,7 @@ class _CommentItemState extends ConsumerState<CommentItem>
                         ),
                       ],
                     ),
-                    const SizedBox(height: FuncSpacing.sm),
+                    const SizedBox(height: ParfaitSpacing.sm),
                     _CommentBody(comment: widget.comment),
                     // Translation, its progress or its failure open below
                     // the body instead of popping in.
@@ -141,7 +140,7 @@ class _CommentItemState extends ConsumerState<CommentItem>
           ),
           // With the next comment's top padding, space and no line
           // separates comments, as on the detail page's preview.
-          const SizedBox(height: FuncSpacing.md),
+          const SizedBox(height: ParfaitSpacing.md),
         ],
       ),
     );
@@ -168,13 +167,19 @@ class _Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final canOpen = comment.user.id > 0;
     // A circular ripple the size of the avatar: the press shows on the
-    // shape that is tapped (MOTION-06).
+    // shape that is tapped (MOTION-06), while minHitSize keeps a >= 48dp
+    // touch target around the 42dp avatar.
     return ParfaitTappable(
-      onTap: comment.user.id > 0
-          ? () => openUser(context, comment.user.id)
-          : null,
+      onTap: canOpen ? () => openUser(context, comment.user.id) : null,
       borderRadius: ParfaitShape.pill,
+      minHitSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
+      semanticButton: canOpen,
+      semanticLabel: canOpen
+          ? '${commentAuthorDisplayName(context, comment.user)}, '
+                '${context.l10n.openAuthorProfile}'
+          : null,
       // Keep comment/profile avatars on the same placeholder, cache and ring
       // contract as every other user surface.
       child: PersonAvatar(
@@ -201,16 +206,18 @@ class _CommentBody extends StatelessWidget {
               width: 180,
               height: 110,
               fit: BoxFit.contain,
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart.resolve(
+                Directionality.of(context),
+              ),
             );
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xs),
+        padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
         child: stamp,
       );
     }
     if (comment.content.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: FuncSpacing.xs),
+      padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
       child: CommentText(comment.content),
     );
   }
@@ -269,8 +276,8 @@ class _Actions extends StatelessWidget {
           // A Wrap, not an OverflowBar: one pill too many moves to the
           // next line alone instead of stacking the whole row.
           child: Wrap(
-            spacing: FuncSpacing.sm,
-            runSpacing: FuncSpacing.xs,
+            spacing: ParfaitSpacing.sm,
+            runSpacing: ParfaitSpacing.xs,
             children: [
               if (onReply != null)
                 ParfaitButton.tonal(

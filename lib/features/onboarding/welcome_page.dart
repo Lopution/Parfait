@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/scrollable_form_shell.dart';
 import '../../l10n/lookup.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 
 /// First page of the guide: the app mark, a title and one line on what
 /// comes next (language, then sign-in).
@@ -34,13 +33,13 @@ class WelcomePage extends StatelessWidget {
             height: _iconSize,
             excludeFromSemantics: true,
           ),
-          const SizedBox(height: FuncSpacing.lg),
+          const SizedBox(height: ParfaitSpacing.lg),
           Text(
             text('welcome1'),
             textAlign: TextAlign.center,
             style: theme.typography.displayLarge,
           ),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           Text(
             text('welcome2'),
             textAlign: TextAlign.center,

@@ -9,13 +9,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:parfait/app/layout/input_modality.dart';
 import 'package:parfait/app/navigation/func_page.dart';
 import 'package:parfait/app/navigation/home_shell_metrics.dart';
-import 'package:parfait/app/ui/controls/parfait_slider.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/novel/novel_entity.dart';
 import 'package:parfait/core/novel/reader_settings.dart';
 import 'package:parfait/core/translation/translation_service.dart';
 import 'package:parfait/core/user/user_entity.dart';
 import 'package:parfait/features/novel/novel_layout.dart';
 import 'package:parfait/features/novel/novel_reader.dart';
+import 'package:parfait/features/novel/novel_reader_footer.dart';
+import 'package:parfait/features/novel/novel_reader_progress_pill.dart';
 import 'package:parfait/features/novel/novel_reader_stage.dart';
 import 'package:parfait/app/widgets/prompt_host.dart';
 
@@ -71,6 +73,20 @@ void main() {
     );
     await pumpNovelLayout(tester);
     expect(find.byType(PageView), findsNothing);
+    expect(binding.saves, isEmpty);
+
+    // ArrowLeft/ArrowRight in vertical scroll mode must not fall through to stepPage.
+    final scrollBefore = tester
+        .state<ScrollableState>(find.byType(Scrollable))
+        .position
+        .pixels;
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
+      scrollBefore,
+    );
     expect(binding.saves, isEmpty);
 
     await tester.drag(find.byType(ListView), const Offset(0, -200));
@@ -228,24 +244,40 @@ void main() {
       );
       await pumpNovelLayout(tester);
 
+      Future<void> settleBilingualLayout() async {
+        // Chunked novel layout yields via Future.delayed(Duration.zero) on a
+        // 4ms wall-clock budget; drain both visible-page and lookahead
+        // relayouts deterministically even under concurrent CPU contention.
+        await tester.pumpAndSettle();
+        await pumpNovelLayout(tester);
+        await pumpNovelLayout(tester);
+        await tester.pumpAndSettle();
+      }
+
       await tester.tapAt(const Offset(400, 300));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('翻译本页'));
-      await tester.pumpAndSettle();
+      await settleBilingualLayout();
 
       // The opening page, then the page ahead — never the whole book.
       expect(engine.sources.first, 'paragraph 0');
       expect(engine.sources.length, lessThan(60));
       expect(find.text('译 paragraph 0'), findsOneWidget);
+      expect(
+        tester.widget<Icon>(find.byIcon(AppIcons.translate)).color,
+        ParfaitTheme.colorsOf(
+          tester.element(find.byIcon(AppIcons.translate)),
+        ).accentText,
+      );
       final translated = engine.sources.length;
 
       await tester.tapAt(const Offset(780, 300));
-      await tester.pumpAndSettle();
+      await settleBilingualLayout();
       expect(engine.sources.length, greaterThan(translated));
       expect(find.textContaining('译 '), findsWidgets);
 
       await tester.tap(find.byTooltip('收起翻译'));
-      await tester.pumpAndSettle();
+      await settleBilingualLayout();
       expect(find.textContaining('译 '), findsNothing);
     },
   );
@@ -352,6 +384,92 @@ void main() {
       } finally {
         semantics.dispose();
       }
+    },
+  );
+
+  testWidgets(
+    'bottom chrome clears cutouts, fits 2.0x on 360dp, opens 2-detent sheet, and RTL footer uses physical cutouts',
+    (tester) async {
+      setViewSize(tester, const Size(844, 390));
+      const cutouts = FakeViewPadding(left: 44, top: 0, right: 44, bottom: 20);
+      tester.view.padding = cutouts;
+      tester.view.viewPadding = cutouts;
+      await tester.pumpWidget(_stageApp(_RecordingBinding()));
+      await pumpNovelLayout(tester);
+
+      await tester.tapAt(const Offset(422, 195));
+      await tester.pumpAndSettle();
+      final barRect = tester.getRect(
+        find.ancestor(
+          of: find.byType(NovelReaderProgressPill),
+          matching: find.byType(ParfaitSurface),
+        ),
+      );
+      expect(barRect.left, greaterThanOrEqualTo(44 + ParfaitSpacing.md));
+      expect(barRect.right, lessThanOrEqualTo(844 - 44 - ParfaitSpacing.md));
+
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.padding = FakeViewPadding.zero;
+      tester.view.viewPadding = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byType(NovelReaderProgressPill)).height,
+        greaterThanOrEqualTo(48),
+      );
+
+      await tester.tap(find.byIcon(AppIcons.info));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ParfaitSheet>(find.byType(ParfaitSheet))
+            .isScrollControlled,
+        isFalse,
+      );
+      Navigator.of(tester.element(find.byType(ParfaitSheet))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(
+        localizedApp(
+          body: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Stack(
+              children: [
+                NovelReaderFooterStrip(
+                  title: 'A very long novel title',
+                  suffix: ' · 123/456 · 100% · translating',
+                  hintStyle: const TextStyle(fontSize: 12.5),
+                  fontSize: 17,
+                  stableInsets: const EdgeInsets.fromLTRB(44, 0, 12, 20),
+                  bookLeft: null,
+                  isSpread: false,
+                  isPointer: true,
+                  cueForeground: const Color(0xFF000000),
+                  cueBackground: const Color(0xFFFFFFFF),
+                  showToolbarLabel: '工具栏',
+                  onShowChrome: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final footerPadding = tester.widget<Padding>(
+        find
+            .descendant(
+              of: find.byType(NovelReaderFooterStrip),
+              matching: find.byType(Padding),
+            )
+            .first,
+      );
+      expect(
+        footerPadding.padding.resolve(TextDirection.rtl),
+        const EdgeInsets.only(left: 44, right: 12),
+      );
     },
   );
 }

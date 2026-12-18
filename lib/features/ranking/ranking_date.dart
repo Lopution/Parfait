@@ -2,10 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/motion/app_overlays.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/ui/controls/parfait_button.dart';
-import '../../app/ui/theme/parfait_theme_data.dart';
-import '../../app/widgets/edge_icon_buttons.dart';
+import '../../app/ui/ui.dart';
 import '../../core/illust/ranking_repository.dart';
 import '../../l10n/context.dart';
 
@@ -55,31 +52,41 @@ class RankingDateBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final parfait = ParfaitTheme.of(context);
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: minHeight),
+      constraints: const BoxConstraints(
+        minWidth: double.infinity,
+        minHeight: minHeight,
+      ),
       child: Padding(
-        // The button's label, not its padding, ends on the margin.
+        // The button's label, not its 8dp quiet padding, ends on the margin.
         padding: const EdgeInsetsDirectional.only(
-          start: FuncSpacing.lg,
-          end: FuncSpacing.lg - EdgeIconButtons.glyphInset,
+          start: ParfaitSpacing.lg,
+          end: ParfaitSpacing.sm,
         ),
-        child: Row(
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          runAlignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: ParfaitSpacing.sm,
           children: [
-            Expanded(
-              child: Text(
-                context.l10n.rankingDateLabel(AppFormat.date(context, date)),
-                style: parfait.typography.bodyMedium.copyWith(
-                  color: parfait.colors.textSecondary,
-                ),
+            Text(
+              context.l10n.rankingDateLabel(AppFormat.date(context, date)),
+              style: parfait.typography.bodyMedium.copyWith(
+                color: parfait.colors.textSecondary,
               ),
             ),
-            if (onPickDate != null)
-              ParfaitButton.quiet(
-                onPressed: onPickDate,
-                child: Text(context.l10n.rankingPickDate),
-              ),
-            ParfaitButton.quiet(
-              onPressed: onBackToLatest,
-              child: Text(context.l10n.rankingBackToLatest),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (onPickDate != null)
+                  ParfaitButton.quiet(
+                    onPressed: onPickDate,
+                    child: Text(context.l10n.rankingPickDate),
+                  ),
+                ParfaitButton.quiet(
+                  onPressed: onBackToLatest,
+                  child: Text(context.l10n.rankingBackToLatest),
+                ),
+              ],
             ),
           ],
         ),

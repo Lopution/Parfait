@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/icons/app_icons.dart';
 import '../../../app/pixiv_image.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/display_actions.dart';
@@ -102,7 +101,7 @@ class DownloadRowThumbnail extends StatelessWidget {
     final colors = ParfaitTheme.of(context).colors;
     final url = this.url;
     return ClipRSuperellipse(
-      borderRadius: FuncShape.cover,
+      borderRadius: ParfaitShape.cover,
       child: SizedBox.square(
         dimension: size,
         child: ColoredBox(
@@ -137,7 +136,7 @@ class DownloadRowStatusLine extends StatelessWidget {
           size: 16,
           color: downloadVisualIconColor(theme.colors, state),
         ),
-        const SizedBox(width: FuncSpacing.xs),
+        const SizedBox(width: ParfaitSpacing.xs),
         Flexible(
           child: Text(
             text,

@@ -1,10 +1,11 @@
 import 'dart:async';
+
 import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/format/app_format.dart';
-import 'package:parfait/app/theme/func_semantic_tokens.dart';
+import 'package:parfait/app/person_avatar.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/translation/translation_service.dart';
 import 'package:parfait/core/entity/comment_entity.dart';
@@ -99,7 +100,7 @@ void main() {
     );
     expect(
       tester.getTopRight(find.text(date)).dx,
-      tester.getTopRight(item).dx - FuncSpacing.lg,
+      tester.getTopRight(item).dx - ParfaitSpacing.lg,
     );
 
     await tester.tap(moreActions);
@@ -155,5 +156,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('你好'), findsOneWidget);
     expect(find.widgetWithText(ParfaitButton, '收起翻译'), findsOneWidget);
+  });
+
+  testWidgets('avatar exposes a >= 48dp hit target with localized semantics', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await pumpItem(tester, sampleComment(40, userId: 20));
+
+      final avatarTarget = find.ancestor(
+        of: find.byType(PersonAvatar),
+        matching: find.byType(ParfaitTappable),
+      );
+      expect(avatarTarget, findsOneWidget);
+      final size = tester.getSize(avatarTarget);
+      expect(size.width, greaterThanOrEqualTo(ParfaitSpacing.touchMin));
+      expect(size.height, greaterThanOrEqualTo(ParfaitSpacing.touchMin));
+      expect(
+        tester.getSemantics(avatarTarget),
+        isSemantics(
+          label: 'user 20, 打开作者主页',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+    } finally {
+      semantics.dispose();
+    }
   });
 }

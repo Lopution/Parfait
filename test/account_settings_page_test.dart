@@ -54,7 +54,7 @@ void main() {
         preferences.writeGate = Future<void>.error(StateError('disk full'))
           ..ignore();
 
-        await tester.tap(find.text('移除'));
+        await tester.tap(find.widgetWithText(ParfaitButton, '移除账号'));
         await tester.pump();
         if (closed) {
           // The stack is replaced, without a transition, while the row

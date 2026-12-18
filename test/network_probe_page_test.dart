@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
-import 'package:parfait/app/theme/func_tokens.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart'
     hide NetworkMode;
+import 'package:parfait/core/network/compat/network_policy.dart';
 import 'package:parfait/core/network/compat/network_probe.dart';
+import 'package:parfait/core/network/compat/network_providers.dart';
+import 'package:parfait/core/network/compat/secure_resolver.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/features/settings/network_probe_page.dart';
@@ -70,9 +76,12 @@ void main() {
     // Counts row: one badge per observed conclusion plus its count, and the
     // failed-probe tally.
     expect(find.text('可访问'), findsOneWidget);
+    final okText = find.text('可访问');
     expect(
-      tester.widget<Text>(find.text('可访问')).style?.color,
-      FuncTokens.white,
+      tester.widget<Text>(okText).style?.color,
+      ParfaitTheme.colorsOf(
+        tester.element(okText),
+      ).networkProbeSuccess.foreground,
     );
     expect(find.text(' ×2'), findsOneWidget);
     // The worst conclusion appears twice: the counts row and the worst row.
@@ -153,4 +162,92 @@ void main() {
       expect(container.read(dohEnabledProvider), isFalse);
     },
   );
+
+  testWidgets('disposing NetworkProbePage mid-probe does not throw StateError', (
+    tester,
+  ) async {
+    await seedSettings(_zhSettings);
+    PackageInfo.setMockInitialValues(
+      appName: 'Parfait',
+      packageName: 'io.github.lopution.parfait',
+      version: '0.1.0',
+      buildNumber: '1',
+      buildSignature: '',
+    );
+    final resolveStarted = Completer<void>();
+    final releaseResolve = Completer<void>();
+    var echLookups = 0;
+    final resolver = _GatedEchResolver(
+      onResolve: () {
+        if (!resolveStarted.isCompleted) resolveStarted.complete();
+        return releaseResolve.future;
+      },
+      onEchLookup: () => echLookups++,
+    );
+    final policy = NetworkAccessPolicy(resolver: resolver);
+    addTearDown(policy.dispose);
+    final container = ProviderContainer.test(
+      overrides: [networkAccessPolicyProvider.overrideWithValue(policy)],
+    );
+    await container.read(settingsProvider.future);
+
+    await tester.pumpWidget(
+      localizedApp(
+        container: container,
+        home: NetworkProbePage(systemLookup: (_) async => const []),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('开始探测'));
+    await tester.pump();
+    await resolveStarted.future;
+
+    // Dispose mid-probe while DoH is pending; releasing DoH exercises _probeRoute
+    // and echConfigLookup after unmount and must never touch `ref` or throw.
+    await tester.pumpWidget(const SizedBox.shrink());
+    releaseResolve.complete();
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(echLookups, 0);
+  });
+}
+
+final class _GatedEchResolver implements SecureResolver, EchConfigResolver {
+  _GatedEchResolver({required this.onResolve, required this.onEchLookup});
+
+  final Future<void> Function() onResolve;
+  final void Function() onEchLookup;
+
+  @override
+  Future<ResolvedHost> resolve(
+    String host, {
+    required NetworkRevision revision,
+    NetworkCancelSignal? cancelSignal,
+  }) async {
+    await onResolve();
+    return ResolvedHost(
+      host: host,
+      addresses: const [],
+      dnsSource: DnsSource.doh,
+      revision: revision,
+    );
+  }
+
+  @override
+  Future<EchConfigResult> lookupEchConfig(
+    String frontHost, {
+    required NetworkRevision revision,
+    NetworkCancelSignal? cancelSignal,
+  }) async {
+    onEchLookup();
+    return EchConfigResult(
+      echConfig: const [1, 2, 3],
+      ttl: const Duration(seconds: 30),
+    );
+  }
+
+  @override
+  Future<void> dispose() async {}
 }

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/pixiv_image.dart';
+import 'package:parfait/core/image/image_worker.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
 import 'package:parfait/core/network/network_restore_signal.dart';
 
@@ -26,7 +27,7 @@ const _blurredUrl = 'https://i.pximg.net/img-master/retry-blurred.jpg';
 /// What the network does on one attempt; [garbage] is a 200 whose body is
 /// no image, as a portal's error page, and [cut] an image body cut short:
 /// its header decodes, its pixels do not.
-enum _Outcome { transient, notFound, garbage, cut, image }
+enum _Outcome { transient, notFound, localNetwork, garbage, cut, image }
 
 /// The worker's network behind one script. The retry policy above it is
 /// the same for a capped image, an original fetched in ranges (the script
@@ -47,6 +48,7 @@ class _Pipeline {
         return switch (script(requests)) {
           _Outcome.transient => throw const SocketException('connection reset'),
           _Outcome.notFound => http.Response('', 404),
+          _Outcome.localNetwork => throw const LocalNetworkBlocked('nas.local'),
           _Outcome.garbage => http.Response('<html>busy</html>', 200),
           _Outcome.cut => http.Response.bytes(onePixelPng.sublist(0, 45), 200),
           _Outcome.image => http.Response.bytes(onePixelPng, 200),
@@ -212,6 +214,7 @@ void main() {
   for (final (outcome, reloads) in [
     (_Outcome.transient, true),
     (_Outcome.notFound, false),
+    (_Outcome.localNetwork, false),
   ]) {
     testWidgets('a regained network reloads a failed image: ${outcome.name}', (
       tester,

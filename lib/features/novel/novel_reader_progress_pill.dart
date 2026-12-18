@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 
 import '../../app/icons/ui_icons.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 
 /// Outlined progress pill shown in the novel reader bottom chrome bar.
@@ -26,28 +25,34 @@ class NovelReaderProgressPill extends StatelessWidget {
     final style = ParfaitTheme.of(
       context,
     ).typography.bodyMedium.copyWith(color: foreground).tabular;
-    return ParfaitSurface(
-      color: const Color(0x00000000),
+    return ParfaitTappable(
       borderRadius: ParfaitShape.pill,
-      borderSide: BorderSide(color: foreground.withValues(alpha: outlineAlpha)),
-      child: ParfaitTappable(
+      minHitSize: const Size.square(ParfaitSpacing.touchMin),
+      onTap: onTap,
+      child: ParfaitSurface(
+        color: const Color(0x00000000),
         borderRadius: ParfaitShape.pill,
-        onTap: onTap,
+        borderSide: BorderSide(
+          color: foreground.withValues(alpha: outlineAlpha),
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: FuncSpacing.md,
-            vertical: FuncSpacing.xs,
+            horizontal: ParfaitSpacing.md,
+            vertical: ParfaitSpacing.xs,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                label,
-                semanticsLabel: semanticsLabel,
-                maxLines: 1,
-                style: style,
+              Flexible(
+                child: Text(
+                  label,
+                  semanticsLabel: semanticsLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
               ),
-              const SizedBox(width: FuncSpacing.xs),
+              const SizedBox(width: ParfaitSpacing.xs),
               Icon(UiIcons.expandLess, size: 18, color: foreground),
             ],
           ),

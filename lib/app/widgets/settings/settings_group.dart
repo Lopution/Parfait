@@ -20,6 +20,7 @@ class SettingsGroup extends StatelessWidget {
     this.title,
     this.footer,
     this.setting,
+    this.horizontalPadding,
     required this.children,
   });
 
@@ -29,6 +30,7 @@ class SettingsGroup extends StatelessWidget {
 
   final Widget? title;
   final Widget? footer;
+  final double? horizontalPadding;
   final List<Widget> children;
 
   @override
@@ -39,38 +41,30 @@ class SettingsGroup extends StatelessWidget {
     final title = this.title;
     final footer = this.footer;
     final setting = this.setting;
+    final padH =
+        horizontalPadding ??
+        (inMasterIndex
+            ? ParfaitSpacing.sm + ParfaitSpacing.xxs
+            : ParfaitSpacing.lg);
+    final textPadH = inMasterIndex ? ParfaitSpacing.md : ParfaitSpacing.lg;
     final group = Padding(
-      padding: inMasterIndex
-          ? const EdgeInsets.fromLTRB(
-              ParfaitSpacing.sm + ParfaitSpacing.xxs,
-              0,
-              ParfaitSpacing.sm + ParfaitSpacing.xxs,
-              ParfaitSpacing.lg,
-            )
-          : const EdgeInsets.fromLTRB(
-              ParfaitSpacing.lg,
-              0,
-              ParfaitSpacing.lg,
-              ParfaitSpacing.xl,
-            ),
+      padding: EdgeInsets.fromLTRB(
+        padH,
+        0,
+        padH,
+        inMasterIndex ? ParfaitSpacing.lg : ParfaitSpacing.lgPlus,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title != null)
             Padding(
-              padding: inMasterIndex
-                  ? const EdgeInsets.fromLTRB(
-                      ParfaitSpacing.md,
-                      ParfaitSpacing.xs,
-                      ParfaitSpacing.md,
-                      ParfaitSpacing.xs,
-                    )
-                  : const EdgeInsets.fromLTRB(
-                      ParfaitSpacing.lg,
-                      0,
-                      ParfaitSpacing.lg,
-                      ParfaitSpacing.sm,
-                    ),
+              padding: EdgeInsets.fromLTRB(
+                textPadH,
+                inMasterIndex ? ParfaitSpacing.xs : 0,
+                textPadH,
+                inMasterIndex ? ParfaitSpacing.xs : ParfaitSpacing.sm,
+              ),
               child: DefaultTextStyle.merge(
                 style:
                     (inMasterIndex
@@ -87,9 +81,9 @@ class SettingsGroup extends StatelessWidget {
           if (footer != null)
             Padding(
               padding: EdgeInsets.fromLTRB(
-                inMasterIndex ? ParfaitSpacing.md : ParfaitSpacing.lg,
+                textPadH,
                 ParfaitSpacing.sm,
-                inMasterIndex ? ParfaitSpacing.md : ParfaitSpacing.lg,
+                textPadH,
                 0,
               ),
               child: DefaultTextStyle.merge(
@@ -123,44 +117,35 @@ class SettingsGroup extends StatelessWidget {
     Set<Object> leaving, {
     required bool inMasterIndex,
   }) {
-    if (inMasterIndex) {
-      final rows = <Widget>[];
-      var position = 0;
-      for (final child in children) {
-        final isLeaving = child is Removable && leaving.contains(child.id);
+    final motion = inMasterIndex
+        ? null
+        : MotionTokens.springCurve(context, MotionSpring.spatialFast);
+    final rows = <Widget>[];
+    var position = 0;
+    for (final child in children) {
+      final isLeaving = child is Removable && leaving.contains(child.id);
+      if (inMasterIndex) {
         if (!isLeaving && position > 0) {
           rows.add(const SizedBox(height: ParfaitSpacing.xxs));
         }
         rows.add(child);
-        if (!isLeaving) position++;
+      } else {
+        rows.add(
+          _Row(
+            key: child is Removable ? ValueKey(child.id) : null,
+            showDivider: !isLeaving && position > 0,
+            motion: motion!,
+            child: child,
+          ),
+        );
       }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: rows,
-      );
-    }
-    final motion = MotionTokens.springCurve(context, MotionSpring.spatialFast);
-    final rows = <Widget>[];
-    var position = 0;
-    for (final child in children) {
-      final key = child is Removable ? ValueKey(child.id) : null;
-      final isLeaving = child is Removable && leaving.contains(child.id);
-      rows.add(
-        _Row(
-          key: key,
-          showDivider: !isLeaving && position > 0,
-          motion: motion,
-          child: child,
-        ),
-      );
       if (!isLeaving) position++;
     }
-    return SettingsCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: rows,
-      ),
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
     );
+    return inMasterIndex ? column : SettingsCard(child: column);
   }
 }
 
@@ -221,7 +206,11 @@ class SettingsCard extends StatelessWidget {
     final mark = SettingHighlight.maybeOf(context);
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final onPaper = SurfaceScope.canvasOf(context) == SurfaceCanvas.grouped;
+    final canvas = SurfaceScope.canvasOf(context);
+    final elevated = SurfaceScope.isElevatedOf(context);
+    final onPaper =
+        canvas == SurfaceCanvas.grouped &&
+        SurfaceScope.levelOf(context) == SurfaceLevel.page;
     final surfaceColor = SurfaceScope.resolveSurface(
       context,
       level: SurfaceLevel.group,
@@ -230,7 +219,9 @@ class SettingsCard extends StatelessWidget {
         ? BorderSide.none
         : BorderSide(color: colors.divider);
     return SurfaceScope(
+      canvas: canvas,
       level: SurfaceLevel.group,
+      elevated: elevated,
       child: ParfaitSurface(
         color: surfaceColor,
         borderRadius: ParfaitShape.group,

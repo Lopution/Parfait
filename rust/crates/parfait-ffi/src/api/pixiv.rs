@@ -4,10 +4,11 @@
 //! - OAuth lifecycle + PKCE + request signing + response parsing multiplex over
 //!   `pixiv_oauth_control_sync`; live OAuth exchange/refresh runs natively via
 //!   `pixiv_oauth_execute` over shared `NativeNetworkPolicy`.
-//! - Pixiv App API cooldowns + signed headers multiplex over
-//!   `pixiv_client_control_sync`; live API requests run natively via
-//!   `pixiv_client_execute` with Rust GET coalescing keyed by
-//!   `(url, access_token, accept_language)` and `NET-13` redacted `Debug`.
+//! - Pixiv App API cooldowns, signed headers, and POST JSON response validation
+//!   multiplex over `pixiv_client_control_sync`; live API requests run natively
+//!   via `pixiv_client_execute` (returning raw status/headers/body) with Rust
+//!   GET coalescing keyed by `(url, access_token, accept_language)` and
+//!   `NET-13` redacted `Debug`.
 
 use std::fmt;
 use std::sync::Arc;
@@ -15,10 +16,11 @@ use std::time::Duration;
 
 use flutter_rust_bridge::frb;
 use parfait_core::auth::oauth::OAuthTokenResult;
+use parfait_core::net::destination::NetworkFailureKind;
 use parfait_net::pixiv::{
-    sanitize_error_body_detail, system_now_ms, OAuthError, OAuthErrorKind, OAuthService,
-    OAuthServiceConfig, OAuthTokenRequest, PixivApiError, PixivClientCore, PixivHttpClientConfig,
-    RedirectDecision,
+    sanitize_error_body_detail, system_now_ms, validate_post_response_json, OAuthError,
+    OAuthErrorKind, OAuthService, OAuthServiceConfig, OAuthTokenRequest, PixivApiError,
+    PixivClientCore, PixivHttpClientConfig, PixivPostValidationError, RedirectDecision,
 };
 use serde::{Deserialize, Serialize};
 
@@ -50,9 +52,44 @@ pub enum PixivFfiErrorKindDto {
     RateLimited,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PixivNetworkFailureKindDto {
+    Dns,
+    Connect,
+    Timeout,
+    Reset,
+    TlsHandshake,
+    CertificateMismatch,
+    LocalNetworkBlocked,
+    Cancelled,
+    Redirect,
+    Unknown,
+}
+
+impl From<NetworkFailureKind> for PixivNetworkFailureKindDto {
+    fn from(kind: NetworkFailureKind) -> Self {
+        match kind {
+            NetworkFailureKind::Dns => Self::Dns,
+            NetworkFailureKind::Connect => Self::Connect,
+            NetworkFailureKind::Timeout => Self::Timeout,
+            NetworkFailureKind::Reset => Self::Reset,
+            NetworkFailureKind::TlsHandshake => Self::TlsHandshake,
+            NetworkFailureKind::CertificateMismatch => Self::CertificateMismatch,
+            NetworkFailureKind::Cancelled => Self::Cancelled,
+            NetworkFailureKind::Redirect => Self::Redirect,
+            NetworkFailureKind::Http
+            | NetworkFailureKind::Auth
+            | NetworkFailureKind::RateLimit
+            | NetworkFailureKind::Parse
+            | NetworkFailureKind::Unknown => Self::Unknown,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct PixivFfiError {
     pub kind: PixivFfiErrorKindDto,
+    pub failure_kind: Option<PixivNetworkFailureKindDto>,
     pub status_code: Option<u16>,
     pub retry_after_ms: Option<i64>,
     pub message: String,
@@ -62,6 +99,7 @@ impl fmt::Debug for PixivFfiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PixivFfiError")
             .field("kind", &self.kind)
+            .field("failure_kind", &self.failure_kind)
             .field("status_code", &self.status_code)
             .field("retry_after_ms", &self.retry_after_ms)
             .field("message", &self.message)
@@ -79,18 +117,37 @@ impl std::error::Error for PixivFfiError {}
 
 impl From<OAuthError> for PixivFfiError {
     fn from(err: OAuthError) -> Self {
-        let kind = match err.kind {
-            OAuthErrorKind::Session => PixivFfiErrorKindDto::Session,
-            OAuthErrorKind::Http => PixivFfiErrorKindDto::Http,
-            OAuthErrorKind::Timeout => PixivFfiErrorKindDto::Timeout,
-            OAuthErrorKind::Network => PixivFfiErrorKindDto::Network,
-            OAuthErrorKind::Format => PixivFfiErrorKindDto::Format,
-            OAuthErrorKind::DestinationNotAllowed => PixivFfiErrorKindDto::DestinationNotAllowed,
-            OAuthErrorKind::LocalNetworkBlocked => PixivFfiErrorKindDto::LocalNetworkBlocked,
-            OAuthErrorKind::Disposed => PixivFfiErrorKindDto::Disposed,
+        let (kind, failure_kind) = match err.kind {
+            OAuthErrorKind::Session => (PixivFfiErrorKindDto::Session, None),
+            OAuthErrorKind::Http => (PixivFfiErrorKindDto::Http, None),
+            OAuthErrorKind::Timeout => (
+                PixivFfiErrorKindDto::Timeout,
+                Some(PixivNetworkFailureKindDto::Timeout),
+            ),
+            OAuthErrorKind::Network => match err.failure_kind {
+                Some(NetworkFailureKind::Cancelled) => (
+                    PixivFfiErrorKindDto::Cancelled,
+                    Some(PixivNetworkFailureKindDto::Cancelled),
+                ),
+                Some(fk) => (PixivFfiErrorKindDto::Network, Some(fk.into())),
+                None => (
+                    PixivFfiErrorKindDto::Network,
+                    Some(PixivNetworkFailureKindDto::Unknown),
+                ),
+            },
+            OAuthErrorKind::Format => (PixivFfiErrorKindDto::Format, None),
+            OAuthErrorKind::DestinationNotAllowed => {
+                (PixivFfiErrorKindDto::DestinationNotAllowed, None)
+            }
+            OAuthErrorKind::LocalNetworkBlocked => (
+                PixivFfiErrorKindDto::LocalNetworkBlocked,
+                Some(PixivNetworkFailureKindDto::LocalNetworkBlocked),
+            ),
+            OAuthErrorKind::Disposed => (PixivFfiErrorKindDto::Disposed, None),
         };
         Self {
             kind,
+            failure_kind,
             status_code: err.status_code,
             retry_after_ms: None,
             message: err.message,
@@ -101,38 +158,44 @@ impl From<OAuthError> for PixivFfiError {
 impl From<PixivApiError> for PixivFfiError {
     fn from(err: PixivApiError) -> Self {
         match err {
-            PixivApiError::Network(_, _) => Self {
+            PixivApiError::Network(fk, _) => Self {
                 kind: PixivFfiErrorKindDto::Network,
+                failure_kind: Some(fk.into()),
                 status_code: None,
                 retry_after_ms: None,
                 message: "network error".to_owned(),
             },
             PixivApiError::Timeout => Self {
                 kind: PixivFfiErrorKindDto::Timeout,
+                failure_kind: Some(PixivNetworkFailureKindDto::Timeout),
                 status_code: None,
                 retry_after_ms: None,
                 message: "request timed out".to_owned(),
             },
             PixivApiError::Cancelled => Self {
                 kind: PixivFfiErrorKindDto::Cancelled,
+                failure_kind: Some(PixivNetworkFailureKindDto::Cancelled),
                 status_code: None,
                 retry_after_ms: None,
                 message: "request cancelled".to_owned(),
             },
             PixivApiError::DestinationNotAllowed(_) => Self {
                 kind: PixivFfiErrorKindDto::DestinationNotAllowed,
+                failure_kind: None,
                 status_code: None,
                 retry_after_ms: None,
                 message: "destination not allowed".to_owned(),
             },
             PixivApiError::LocalNetworkBlocked(host) => Self {
                 kind: PixivFfiErrorKindDto::LocalNetworkBlocked,
+                failure_kind: Some(PixivNetworkFailureKindDto::LocalNetworkBlocked),
                 status_code: None,
                 retry_after_ms: None,
                 message: host,
             },
             PixivApiError::PolicyDisposed => Self {
                 kind: PixivFfiErrorKindDto::Disposed,
+                failure_kind: None,
                 status_code: None,
                 retry_after_ms: None,
                 message: "network policy is disposed".to_owned(),
@@ -142,24 +205,28 @@ impl From<PixivApiError> for PixivFfiError {
                 detail,
             } => Self {
                 kind: PixivFfiErrorKindDto::Http,
+                failure_kind: None,
                 status_code: Some(status_code),
                 retry_after_ms: None,
                 message: detail.unwrap_or_else(|| format!("http {status_code}")),
             },
             PixivApiError::Unauthorized(msg) => Self {
                 kind: PixivFfiErrorKindDto::Unauthorized,
+                failure_kind: None,
                 status_code: Some(401),
                 retry_after_ms: None,
                 message: msg,
             },
             PixivApiError::RateLimited { retry_after_ms } => Self {
                 kind: PixivFfiErrorKindDto::RateLimited,
+                failure_kind: None,
                 status_code: Some(429),
                 retry_after_ms,
                 message: "rate limited".to_owned(),
             },
             PixivApiError::Parse(msg) => Self {
                 kind: PixivFfiErrorKindDto::Format,
+                failure_kind: None,
                 status_code: None,
                 retry_after_ms: None,
                 message: msg,
@@ -255,6 +322,10 @@ enum OAuthControlReq {
         body: String,
         #[serde(default, rename = "isRefresh")]
         is_refresh: bool,
+    },
+    SetLanguageTag {
+        #[serde(rename = "languageTag")]
+        language_tag: String,
     },
 }
 
@@ -355,15 +426,37 @@ enum ClientControlReq {
         #[serde(rename = "bodyUtf8")]
         body_utf8: String,
     },
+    ValidatePostResponse {
+        #[serde(rename = "statusCode")]
+        status_code: u16,
+        #[serde(default)]
+        body: String,
+    },
+    SetLanguageTag {
+        #[serde(rename = "languageTag")]
+        language_tag: String,
+    },
+    #[serde(rename = "clear_429_cooldown")]
+    Clear429Cooldown {
+        #[serde(default, rename = "accountId")]
+        account_id: Option<String>,
+    },
+    Dispose,
+}
+
+fn format_error(message: String) -> PixivFfiError {
+    PixivFfiError {
+        kind: PixivFfiErrorKindDto::Format,
+        failure_kind: None,
+        status_code: None,
+        retry_after_ms: None,
+        message,
+    }
 }
 
 fn parse_oauth_config(config_json: &str) -> Result<OAuthServiceConfig, PixivFfiError> {
-    let parsed: OAuthConfigJson = serde_json::from_str(config_json).map_err(|e| PixivFfiError {
-        kind: PixivFfiErrorKindDto::Format,
-        status_code: None,
-        retry_after_ms: None,
-        message: format!("invalid oauth config JSON: {e}"),
-    })?;
+    let parsed: OAuthConfigJson = serde_json::from_str(config_json)
+        .map_err(|e| format_error(format!("invalid oauth config JSON: {e}")))?;
     let mut cfg = OAuthServiceConfig {
         token_endpoint: parsed.token_endpoint,
         authorize_endpoint: parsed.authorize_endpoint,
@@ -382,13 +475,8 @@ fn parse_oauth_config(config_json: &str) -> Result<OAuthServiceConfig, PixivFfiE
 }
 
 fn parse_client_config(config_json: &str) -> Result<PixivHttpClientConfig, PixivFfiError> {
-    let parsed: ClientConfigJson =
-        serde_json::from_str(config_json).map_err(|e| PixivFfiError {
-            kind: PixivFfiErrorKindDto::Format,
-            status_code: None,
-            retry_after_ms: None,
-            message: format!("invalid client config JSON: {e}"),
-        })?;
+    let parsed: ClientConfigJson = serde_json::from_str(config_json)
+        .map_err(|e| format_error(format!("invalid client config JSON: {e}")))?;
     let mut cfg = PixivHttpClientConfig::default();
     if let Some(lang) = parsed.language_tag {
         cfg.language_tag = lang;
@@ -400,12 +488,7 @@ fn parse_client_config(config_json: &str) -> Result<PixivHttpClientConfig, Pixiv
 }
 
 fn to_json_string<T: Serialize>(value: &T) -> Result<String, PixivFfiError> {
-    serde_json::to_string(value).map_err(|e| PixivFfiError {
-        kind: PixivFfiErrorKindDto::Format,
-        status_code: None,
-        retry_after_ms: None,
-        message: format!("serialization failed: {e}"),
-    })
+    serde_json::to_string(value).map_err(|e| format_error(format!("serialization failed: {e}")))
 }
 
 // ---------------------------------------------------------------------------
@@ -438,12 +521,8 @@ pub fn pixiv_oauth_control_sync(
     service: &NativeOAuthService,
     request_json: String,
 ) -> Result<String, PixivFfiError> {
-    let req: OAuthControlReq = serde_json::from_str(&request_json).map_err(|e| PixivFfiError {
-        kind: PixivFfiErrorKindDto::Format,
-        status_code: None,
-        retry_after_ms: None,
-        message: format!("invalid oauth control JSON: {e}"),
-    })?;
+    let req: OAuthControlReq = serde_json::from_str(&request_json)
+        .map_err(|e| format_error(format!("invalid oauth control JSON: {e}")))?;
     match req {
         OAuthControlReq::HasLiveSession => {
             to_json_string(&serde_json::json!({ "live": service.inner.has_live_session() }))
@@ -498,6 +577,10 @@ pub fn pixiv_oauth_control_sync(
                 OAuthService::parse_token_http_response(status_code, body.as_bytes(), is_refresh)?;
             to_json_string(&OAuthTokenResultJson::from(parsed))
         }
+        OAuthControlReq::SetLanguageTag { language_tag } => {
+            service.inner.set_language_tag(language_tag);
+            Ok(r#"{"ok":true}"#.to_owned())
+        }
     }
 }
 
@@ -506,12 +589,8 @@ pub async fn pixiv_oauth_execute(
     request_json: String,
     cancel_token: &NativeCancelToken,
 ) -> Result<String, PixivFfiError> {
-    let req: OAuthExecuteReq = serde_json::from_str(&request_json).map_err(|e| PixivFfiError {
-        kind: PixivFfiErrorKindDto::Format,
-        status_code: None,
-        retry_after_ms: None,
-        message: format!("invalid oauth execute JSON: {e}"),
-    })?;
+    let req: OAuthExecuteReq = serde_json::from_str(&request_json)
+        .map_err(|e| format_error(format!("invalid oauth execute JSON: {e}")))?;
     let cancel = Some(cancel_token.inner.clone());
     let token = match req {
         OAuthExecuteReq::ExchangeCode { code } => {
@@ -553,12 +632,8 @@ pub fn pixiv_client_control_sync(
     client: &NativePixivClient,
     request_json: String,
 ) -> Result<String, PixivFfiError> {
-    let req: ClientControlReq = serde_json::from_str(&request_json).map_err(|e| PixivFfiError {
-        kind: PixivFfiErrorKindDto::Format,
-        status_code: None,
-        retry_after_ms: None,
-        message: format!("invalid client control JSON: {e}"),
-    })?;
+    let req: ClientControlReq = serde_json::from_str(&request_json)
+        .map_err(|e| format_error(format!("invalid client control JSON: {e}")))?;
     match req {
         ClientControlReq::CheckReadCooldown { account_id, now_ms } => {
             let remaining = client.inner.check_read_cooldown(&account_id, now_ms);
@@ -590,6 +665,39 @@ pub fn pixiv_client_control_sync(
         ClientControlReq::SanitizeErrorBody { body_utf8 } => {
             let detail = sanitize_error_body_detail(body_utf8.as_bytes());
             to_json_string(&serde_json::json!({ "detail": detail }))
+        }
+        ClientControlReq::ValidatePostResponse { status_code, body } => {
+            match validate_post_response_json(status_code, body.as_bytes()) {
+                Ok(()) => Ok(r#"{"ok":true}"#.to_owned()),
+                Err(PixivPostValidationError::Http {
+                    status_code,
+                    detail,
+                }) => to_json_string(&serde_json::json!({
+                    "ok": false,
+                    "errorKind": "http",
+                    "statusCode": status_code,
+                    "detail": detail,
+                })),
+                Err(PixivPostValidationError::Parse(message)) => {
+                    to_json_string(&serde_json::json!({
+                        "ok": false,
+                        "errorKind": "parse",
+                        "message": message,
+                    }))
+                }
+            }
+        }
+        ClientControlReq::SetLanguageTag { language_tag } => {
+            client.inner.set_language_tag(language_tag);
+            Ok(r#"{"ok":true}"#.to_owned())
+        }
+        ClientControlReq::Clear429Cooldown { account_id } => {
+            client.inner.clear_429_cooldown(account_id.as_deref());
+            Ok(r#"{"ok":true}"#.to_owned())
+        }
+        ClientControlReq::Dispose => {
+            client.inner.dispose();
+            Ok(r#"{"ok":true}"#.to_owned())
         }
     }
 }
@@ -678,5 +786,271 @@ mod tests {
         )
         .expect("check_read_cooldown");
         assert!(rem.contains("5000"));
+
+        // Clear a single account cooldown, then clear all accounts.
+        let _ = pixiv_client_control_sync(
+            &client,
+            r#"{"op":"record_429","accountId":"200","retryAfterHeader":"9","nowMs":1000}"#
+                .to_owned(),
+        )
+        .expect("record_429 200");
+        let cleared_one = pixiv_client_control_sync(
+            &client,
+            r#"{"op":"clear_429_cooldown","accountId":"100"}"#.to_owned(),
+        )
+        .expect("clear_429_cooldown 100");
+        assert!(cleared_one.contains("\"ok\":true"));
+        let rem_100 = pixiv_client_control_sync(
+            &client,
+            r#"{"op":"check_read_cooldown","accountId":"100","nowMs":3000}"#.to_owned(),
+        )
+        .expect("check 100");
+        assert!(rem_100.contains("null"));
+        let rem_200 = pixiv_client_control_sync(
+            &client,
+            r#"{"op":"check_read_cooldown","accountId":"200","nowMs":3000}"#.to_owned(),
+        )
+        .expect("check 200");
+        assert!(rem_200.contains("7000"));
+
+        let cleared_all =
+            pixiv_client_control_sync(&client, r#"{"op":"clear_429_cooldown"}"#.to_owned())
+                .expect("clear_429_cooldown all");
+        assert!(cleared_all.contains("\"ok\":true"));
+        let rem_200_after = pixiv_client_control_sync(
+            &client,
+            r#"{"op":"check_read_cooldown","accountId":"200","nowMs":3000}"#.to_owned(),
+        )
+        .expect("check 200 after clear all");
+        assert!(rem_200_after.contains("null"));
+
+        // Update language tag in place without tearing down client.
+        let lang_ok = pixiv_client_control_sync(
+            &client,
+            r#"{"op":"set_language_tag","languageTag":"ja-JP"}"#.to_owned(),
+        )
+        .expect("set_language_tag");
+        assert!(lang_ok.contains("\"ok\":true"));
+        let headers = pixiv_client_control_sync(
+            &client,
+            r#"{"op":"api_headers","nowMs":1700000000000}"#.to_owned(),
+        )
+        .expect("api_headers");
+        assert!(headers.contains("ja-JP"));
+
+        // Logical dispose op is idempotent and flips core's disposed flag.
+        let disposed =
+            pixiv_client_control_sync(&client, r#"{"op":"dispose"}"#.to_owned()).expect("dispose");
+        assert!(disposed.contains("\"ok\":true"));
+        assert!(client.inner.is_disposed());
+        let disposed_again = pixiv_client_control_sync(&client, r#"{"op":"dispose"}"#.to_owned())
+            .expect("dispose twice");
+        assert!(disposed_again.contains("\"ok\":true"));
+    }
+
+    #[test]
+    fn client_control_sync_validates_post_responses_with_exact_contract() {
+        let client = pixiv_client_new("{}".to_owned()).expect("client");
+
+        for req in [
+            r#"{"op":"validate_post_response","statusCode":200,"body":""}"#,
+            r#"{"op":"validate_post_response","statusCode":204}"#,
+            r#"{"op":"validate_post_response","statusCode":200,"body":"{}"}"#,
+            r#"{"op":"validate_post_response","statusCode":200,"body":"[]"}"#,
+            r#"{"op":"validate_post_response","statusCode":200,"body":"{\"is_success\":true}"}"#,
+            r#"{"op":"validate_post_response","statusCode":200,"body":"{\"error\":null}"}"#,
+        ] {
+            let raw = pixiv_client_control_sync(&client, req.to_owned()).expect(req);
+            let val: serde_json::Value = serde_json::from_str(&raw).expect("json");
+            assert_eq!(val, serde_json::json!({"ok": true}), "req={req}");
+        }
+
+        // Non-2xx status fails with http errorKind and null detail.
+        let raw_500 = pixiv_client_control_sync(
+            &client,
+            r#"{"op":"validate_post_response","statusCode":500,"body":"{}"}"#.to_owned(),
+        )
+        .expect("500");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&raw_500).unwrap(),
+            serde_json::json!({
+                "ok": false,
+                "errorKind": "http",
+                "statusCode": 500,
+                "detail": null,
+            })
+        );
+
+        // is_success == false extracts message (string, empty string, null, or omitted).
+        for (body, expected_detail) in [
+            (
+                r#"{"is_success":false,"message":"denied"}"#,
+                serde_json::json!("denied"),
+            ),
+            (
+                r#"{"is_success":false,"message":""}"#,
+                serde_json::json!(""),
+            ),
+            (
+                r#"{"is_success":false,"message":null}"#,
+                serde_json::Value::Null,
+            ),
+            (r#"{"is_success":false}"#, serde_json::Value::Null),
+            (
+                r#"{"is_success":false,"message":42}"#,
+                serde_json::json!("42"),
+            ),
+        ] {
+            let req = serde_json::json!({
+                "op": "validate_post_response",
+                "statusCode": 200,
+                "body": body,
+            })
+            .to_string();
+            let raw = pixiv_client_control_sync(&client, req).expect(body);
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&raw).unwrap(),
+                serde_json::json!({
+                    "ok": false,
+                    "errorKind": "http",
+                    "statusCode": 200,
+                    "detail": expected_detail,
+                }),
+                "body={body}"
+            );
+        }
+
+        // Non-null error field extracts detail string or compact JSON.
+        let raw_err_str = pixiv_client_control_sync(
+            &client,
+            serde_json::json!({
+                "op": "validate_post_response",
+                "statusCode": 200,
+                "body": r#"{"error":"boom"}"#,
+            })
+            .to_string(),
+        )
+        .expect("error string");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&raw_err_str).unwrap(),
+            serde_json::json!({
+                "ok": false,
+                "errorKind": "http",
+                "statusCode": 200,
+                "detail": "boom",
+            })
+        );
+
+        let raw_err_obj = pixiv_client_control_sync(
+            &client,
+            serde_json::json!({
+                "op": "validate_post_response",
+                "statusCode": 200,
+                "body": r#"{"error":{"user_message":"bad"}}"#,
+            })
+            .to_string(),
+        )
+        .expect("error obj");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&raw_err_obj).unwrap(),
+            serde_json::json!({
+                "ok": false,
+                "errorKind": "http",
+                "statusCode": 200,
+                "detail": r#"{"user_message":"bad"}"#,
+            })
+        );
+
+        // Non-JSON non-empty body fails with parse errorKind.
+        let raw_parse = pixiv_client_control_sync(
+            &client,
+            r#"{"op":"validate_post_response","statusCode":200,"body":"not-json"}"#.to_owned(),
+        )
+        .expect("parse error");
+        let parsed: serde_json::Value = serde_json::from_str(&raw_parse).unwrap();
+        assert_eq!(parsed["ok"], serde_json::json!(false));
+        assert_eq!(parsed["errorKind"], serde_json::json!("parse"));
+        assert!(parsed["message"].as_str().is_some_and(|s| !s.is_empty()));
+    }
+
+    #[test]
+    fn oauth_control_sync_updates_language_tag_and_discards_session() {
+        let oauth = pixiv_oauth_new("{}".to_owned()).expect("oauth");
+        let _ = pixiv_oauth_control_sync(&oauth, r#"{"op":"begin_session"}"#.to_owned())
+            .expect("begin_session");
+        let lang_ok = pixiv_oauth_control_sync(
+            &oauth,
+            r#"{"op":"set_language_tag","languageTag":"zh-TW"}"#.to_owned(),
+        )
+        .expect("set_language_tag");
+        assert!(lang_ok.contains("\"ok\":true"));
+        let refresh = pixiv_oauth_control_sync(
+            &oauth,
+            r#"{"op":"build_refresh_request","refreshToken":"rt-1"}"#.to_owned(),
+        )
+        .expect("build_refresh_request");
+        assert!(refresh.contains("zh-TW"));
+
+        let discarded = pixiv_oauth_control_sync(
+            &oauth,
+            r#"{"op":"discard_session","forDispose":true}"#.to_owned(),
+        )
+        .expect("discard_session");
+        assert!(discarded.contains("\"ok\":true"));
+    }
+
+    #[test]
+    fn pixiv_ffi_error_exposes_structured_network_failure_kinds() {
+        let cert = PixivFfiError::from(PixivApiError::Network(
+            NetworkFailureKind::CertificateMismatch,
+            "tls mismatch".to_owned(),
+        ));
+        assert_eq!(cert.kind, PixivFfiErrorKindDto::Network);
+        assert_eq!(
+            cert.failure_kind,
+            Some(PixivNetworkFailureKindDto::CertificateMismatch)
+        );
+
+        let local = PixivFfiError::from(PixivApiError::LocalNetworkBlocked("192.168.1.5".into()));
+        assert_eq!(local.kind, PixivFfiErrorKindDto::LocalNetworkBlocked);
+        assert_eq!(
+            local.failure_kind,
+            Some(PixivNetworkFailureKindDto::LocalNetworkBlocked)
+        );
+        assert_eq!(local.message, "192.168.1.5");
+
+        let cancelled = PixivFfiError::from(PixivApiError::Cancelled);
+        assert_eq!(cancelled.kind, PixivFfiErrorKindDto::Cancelled);
+        assert_eq!(
+            cancelled.failure_kind,
+            Some(PixivNetworkFailureKindDto::Cancelled)
+        );
+
+        let timeout = PixivFfiError::from(PixivApiError::Timeout);
+        assert_eq!(timeout.kind, PixivFfiErrorKindDto::Timeout);
+        assert_eq!(
+            timeout.failure_kind,
+            Some(PixivNetworkFailureKindDto::Timeout)
+        );
+
+        let oauth_cert = PixivFfiError::from(OAuthError::network_with_kind(
+            NetworkFailureKind::CertificateMismatch,
+            "tls mismatch",
+        ));
+        assert_eq!(oauth_cert.kind, PixivFfiErrorKindDto::Network);
+        assert_eq!(
+            oauth_cert.failure_kind,
+            Some(PixivNetworkFailureKindDto::CertificateMismatch)
+        );
+
+        let oauth_cancel = PixivFfiError::from(OAuthError::network_with_kind(
+            NetworkFailureKind::Cancelled,
+            "cancelled",
+        ));
+        assert_eq!(oauth_cancel.kind, PixivFfiErrorKindDto::Cancelled);
+        assert_eq!(
+            oauth_cancel.failure_kind,
+            Some(PixivNetworkFailureKindDto::Cancelled)
+        );
     }
 }

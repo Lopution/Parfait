@@ -331,6 +331,10 @@ void main() {
     // A row-anchored menu with the one action, not a bottom sheet.
     expect(find.byType(ParfaitSheet), findsNothing);
     expect(find.widgetWithIcon(ParfaitMenuRow, AppIcons.trash), findsOneWidget);
+    expect(
+      tester.widget<Icon>(find.byIcon(AppIcons.trash)).color,
+      ParfaitTheme.colorsOf(tester.element(find.byIcon(AppIcons.trash))).danger,
+    );
 
     await tester.tap(find.byIcon(AppIcons.trash));
     await tester.pumpAndSettle();

@@ -3,12 +3,12 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/core/auth/oauth_service.dart';
 import 'package:parfait/core/auth/pkce.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 
 void main() {
   group('PKCE (RFC 7636)', () {
@@ -17,24 +17,6 @@ void main() {
       expect(
         Pkce.computeChallenge(verifier),
         'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
-      );
-    });
-
-    test('verifier uses secure random, RFC charset and valid length', () {
-      final verifiers = List.generate(20, (_) => Pkce.generateVerifier());
-      for (final verifier in verifiers) {
-        expect(verifier.length, Pkce.verifierLength);
-        expect(verifier.split('').every(Pkce.verifierCharset.contains), isTrue);
-      }
-      // Randomness sanity: 20 draws never repeat.
-      expect(verifiers.toSet().length, 20);
-    });
-
-    test('generateVerifier accepts an injected deterministic random', () {
-      final verifier = Pkce.generateVerifier(random: Random(1));
-      expect(
-        Pkce.computeChallenge(verifier),
-        Pkce.computeChallenge(Pkce.generateVerifier(random: Random(1))),
       );
     });
   });
@@ -161,6 +143,20 @@ void main() {
         exchangeTimeout: const Duration(milliseconds: -10),
       );
       service.beginSession();
+      expect(service.hasLiveSession, isFalse);
+    });
+
+    test('setLanguageTag updates in place and dispose releases session', () {
+      final service = OAuthService(languageTag: 'ja-JP');
+      final session = service.beginSession();
+      expect(service.languageTag, 'ja-JP');
+      service.setLanguageTag('en-US');
+      expect((service.languageTag, service.hasLiveSession), ('en-US', true));
+      service
+        ..dispose()
+        ..dispose()
+        ..discardSession(sessionId: session.sessionId, forDispose: true)
+        ..discardSession();
       expect(service.hasLiveSession, isFalse);
     });
   });
@@ -291,7 +287,13 @@ void main() {
     test('exchange without a live session fails', () async {
       await expectLater(
         service.exchangeCode('code'),
-        throwsA(isA<OAuthException>()),
+        throwsA(
+          isA<OAuthException>().having(
+            (e) => e.cause,
+            'cause',
+            isA<native.PixivFfiError>(),
+          ),
+        ),
       );
     });
 

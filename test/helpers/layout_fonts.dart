@@ -4,6 +4,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
+/// Primary Latin/Cyrillic family registered by [loadLayoutFonts] so test
+/// typography measures in Roboto instead of FlutterTest's 1em Ahem squares.
+const layoutFontFamily = 'Roboto';
+
 /// Fallback families for the locale layout harness, in the order the device
 /// reaches them: Cyrillic in Roboto (the AOSP system font), then CJK in a
 /// box font with real CJK advances.

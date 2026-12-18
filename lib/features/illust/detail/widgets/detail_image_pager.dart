@@ -11,8 +11,6 @@ import '../../../../app/motion/hero_transition.dart';
 import '../../../../app/motion/motion_tokens.dart';
 import '../../../../app/motion/swipe_paging.dart';
 import '../../../../app/pixiv_image.dart';
-import '../../../../app/theme/func_semantic_tokens.dart';
-import '../../../../app/theme/func_tokens.dart';
 import '../../../../app/widgets/artwork_controls.dart';
 import '../../../../core/entity/illust_entity.dart';
 import '../detail_page_activity.dart';
@@ -347,7 +345,7 @@ class _DetailImagePagerState extends State<DetailImagePager>
               ? Column(
                   children: [
                     Expanded(child: stage),
-                    const SizedBox(height: FuncSpacing.sm),
+                    const SizedBox(height: ParfaitSpacing.sm),
                     HeroChrome(
                       child: _DetailFilmstrip(
                         entity: entity,
@@ -371,20 +369,22 @@ class _DetailImagePagerState extends State<DetailImagePager>
     required VoidCallback onPressed,
   }) {
     final icon = isNext ? UiIcons.chevronRight : UiIcons.chevronLeft;
-    final isDark = ParfaitTheme.of(context).isDark;
+    final colors = ParfaitTheme.colorsOf(context);
     return PositionedDirectional(
-      start: isNext ? null : FuncSpacing.sm,
-      end: isNext ? FuncSpacing.sm : null,
-      bottom: FuncSpacing.md,
+      start: isNext ? null : ParfaitSpacing.sm,
+      end: isNext ? ParfaitSpacing.sm : null,
+      bottom: ParfaitSpacing.md,
       child: IgnorePointer(
         ignoring: !_hovered,
         child: AnimatedOpacity(
           opacity: _hovered ? 1.0 : 0.0,
           duration: MotionTokens.resolve(context, MotionTokens.stateFade),
           curve: MotionTokens.stateFadeCurve,
+          // Unboxed white glyph with a dark drop halo so the chevron reads on
+          // white and black artwork without occluding it with a disc.
           child: ArtworkControls(
-            glyph: isDark ? FuncTokens.white : null,
-            halo: isDark ? const Color(0xCC000000) : null,
+            glyph: colors.onImageControl,
+            halo: const Color(0xFF000000),
             child: ParfaitButton.iconCircle(
               key: Key(isNext ? 'detail-pager-next' : 'detail-pager-prev'),
               tooltip: tooltip,
@@ -411,6 +411,10 @@ class _DetailFilmstrip extends StatelessWidget {
 
   static const double _thumbExtent = 36;
 
+  /// A thumb with its padding and active outline, inside the strip's inset.
+  static const double _stripHeight =
+      _thumbExtent + ParfaitSpacing.xxs * 2 + ParfaitSpacing.xs * 2 + 3;
+
   final IllustEntity entity;
   final int count;
   final int currentPage;
@@ -433,11 +437,11 @@ class _DetailFilmstrip extends StatelessWidget {
         : colors.surfaces.group.withValues(alpha: 0.92);
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: _thumbExtent + 12),
+        constraints: const BoxConstraints(maxHeight: _stripHeight),
         child: ParfaitSurface(
           key: const Key('detail-stage-filmstrip'),
           color: stripBg,
-          borderRadius: FuncShape.card,
+          borderRadius: ParfaitShape.card,
           borderSide: BorderSide(color: colors.neutralHairline),
           clipContent: true,
           child: ConstrainedBox(
@@ -445,21 +449,18 @@ class _DetailFilmstrip extends StatelessWidget {
               maxWidth:
                   count *
                       (_DetailFilmstrip._thumbExtent +
-                          FuncSpacing.xxs * 2 +
+                          ParfaitSpacing.xxs * 2 +
                           3) +
-                  math.max(0, count - 1) * FuncSpacing.xs +
-                  FuncSpacing.xs * 2,
-              maxHeight:
-                  _DetailFilmstrip._thumbExtent +
-                  FuncSpacing.xxs * 2 +
-                  FuncSpacing.xs * 2 +
-                  3,
+                  math.max(0, count - 1) * ParfaitSpacing.xs +
+                  ParfaitSpacing.xs * 2,
+              maxHeight: _DetailFilmstrip._stripHeight,
             ),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.all(FuncSpacing.xs),
+              padding: const EdgeInsets.all(ParfaitSpacing.xs),
               itemCount: count,
-              separatorBuilder: (_, _) => const SizedBox(width: FuncSpacing.xs),
+              separatorBuilder: (_, _) =>
+                  const SizedBox(width: ParfaitSpacing.xs),
               itemBuilder: (_, i) => _FilmstripThumb(
                 url: _thumbUrl(i),
                 active: i == currentPage,
@@ -500,27 +501,25 @@ class _FilmstripThumb extends StatelessWidget {
           onTap: onTap,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: FuncShape.badge,
+              borderRadius: ParfaitShape.badge,
               border: Border.all(
                 color: active ? colors.accentGraphic : colors.neutralHairline,
                 width: active ? 1.5 : 1,
               ),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(FuncSpacing.xxs),
+              padding: const EdgeInsets.all(ParfaitSpacing.xxs),
               child: ClipRSuperellipse(
-                borderRadius: FuncShape.coverCompact,
+                borderRadius: ParfaitShape.coverCompact,
                 child: SizedBox.square(
                   dimension: _DetailFilmstrip._thumbExtent,
                   child: DecoratedBox(
+                    // A neutral dark veil on the other pages: a foreground
+                    // paint, no per-thumb opacity layer.
                     position: DecorationPosition.foreground,
                     decoration: active
                         ? const BoxDecoration()
-                        : BoxDecoration(
-                            color: colors.surfaces.floating.withValues(
-                              alpha: 0.35,
-                            ),
-                          ),
+                        : const BoxDecoration(color: Color(0x59000000)),
                     child: PixivImage.avatar(
                       url,
                       size: _DetailFilmstrip._thumbExtent,

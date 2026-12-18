@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -27,7 +28,6 @@ import '../../core/localnovel/local_novel_repository.dart';
 import '../../core/localnovel/local_novel_store.dart';
 import '../../core/platform/saf_tree.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/icons/app_icons.dart';
 
 /// The imported-TXT library: list rows (title/size/import time), an import
@@ -219,17 +219,17 @@ class _LocalNovelTile extends ConsumerWidget {
     return EntityRow(
       // The menu button's glyph ends on the margin (LAYOUT-15).
       padding: const EdgeInsetsDirectional.fromSTEB(
-        FuncSpacing.lg,
-        FuncSpacing.md,
-        FuncSpacing.lg - EdgeIconButtons.glyphInset,
-        FuncSpacing.md,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.md,
+        ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
+        ParfaitSpacing.md,
       ),
       leading: Container(
         width: 48,
         height: 48,
         decoration: BoxDecoration(
           color: ParfaitTheme.colorsOf(context).surfaces.inset,
-          borderRadius: FuncShape.cover,
+          borderRadius: ParfaitShape.cover,
         ),
         child: const Icon(AppIcons.localNovel),
       ),
@@ -252,6 +252,7 @@ class _LocalNovelTile extends ConsumerWidget {
             value: _LocalNovelAction.delete,
             icon: AppIcons.trash,
             label: context.l10n.localNovelsDelete,
+            destructive: true,
           ),
         ],
         onSelected: (_, action) => switch (action) {

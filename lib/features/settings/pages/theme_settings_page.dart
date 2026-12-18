@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/haptics/app_haptics.dart';
 import '../../../app/icons/ui_icons.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/theme/replica_theme.dart';
 import '../../../app/theme/system_colors.dart';
 import '../../../app/ui/ui.dart';
@@ -20,6 +20,29 @@ import '../../../l10n/context.dart';
 import '../settings_catalog.dart';
 import '../settings_helpers.dart';
 import '../settings_page_scaffold.dart';
+
+Widget _segmentedGroup<T>({
+  required Setting setting,
+  required String title,
+  String? footer,
+  required T selected,
+  required List<ParfaitSegmentOption<T>> options,
+  required ValueChanged<T> onSelected,
+}) => SettingsGroup(
+  setting: setting,
+  title: Text(title),
+  footer: footer == null ? null : Text(footer),
+  children: [
+    Padding(
+      padding: ParfaitSpacing.allMd,
+      child: ParfaitSegmented<T>(
+        selected: selected,
+        options: options,
+        onSelected: onSelected,
+      ),
+    ),
+  ],
+);
 
 class ThemeSettingsPage extends ConsumerWidget {
   const ThemeSettingsPage({super.key});
@@ -41,6 +64,7 @@ class ThemeSettingsPage extends ConsumerWidget {
       pureBlackDarkMode: pureBlackDarkMode,
     );
     if (!context.mounted || result == null) return;
+    AppHaptics.select();
     await persistSettings(
       context,
       () => ref.read(settingsProvider.notifier).patch((s) {
@@ -80,8 +104,8 @@ class ThemeSettingsPage extends ConsumerWidget {
       );
       return SingleChildScrollView(
         padding: const EdgeInsets.only(
-          top: FuncSpacing.sm,
-          bottom: FuncSpacing.xl,
+          top: ParfaitSpacing.sm,
+          bottom: ParfaitSpacing.xl,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -107,6 +131,8 @@ class ThemeSettingsPage extends ConsumerWidget {
                   floatingBottomBar: settings.floatingBottomBar,
                   lightAccent: lightAccent,
                   darkAccent: darkAccent,
+                  colorStyle: appearance.colorStyle,
+                  glassMode: appearance.glassMode,
                   onSelected: persistSetting(
                     context,
                     ref,
@@ -119,8 +145,11 @@ class ThemeSettingsPage extends ConsumerWidget {
               setting: Setting.accentPalette,
               title: Text(l10n.themeAccentPalette),
               children: [
-                _AccentPalettePicker(
-                  selected: appearance.accentPalette,
+                _buildAccentPalettePicker(
+                  context,
+                  selected: systemColors != null
+                      ? null
+                      : appearance.accentPalette,
                   customArgb: appearance.customAccentArgb,
                   onSelected: (palette) => persistSettings(
                     context,
@@ -150,7 +179,8 @@ class ThemeSettingsPage extends ConsumerWidget {
               setting: Setting.colorStyle,
               title: Text(l10n.themeColorStyle),
               children: [
-                _ColorStyleThumbStrip(
+                _buildColorStyleStrip(
+                  context,
                   selected: appearance.colorStyle,
                   palette: appearance.accentPalette,
                   customAccentArgb: appearance.customAccentArgb,
@@ -167,84 +197,54 @@ class ThemeSettingsPage extends ConsumerWidget {
                 ),
               ],
             ),
-            SettingsGroup(
+            _segmentedGroup<GlassMaterialMode>(
               setting: Setting.glassMaterial,
-              title: Text(l10n.themeGlassMaterial),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    ParfaitSpacing.md,
-                    ParfaitSpacing.md,
-                    ParfaitSpacing.md,
-                    ParfaitSpacing.xs,
-                  ),
-                  child: ParfaitSegmented<GlassMaterialMode>(
-                    selected: appearance.glassMode,
-                    options: [
-                      ParfaitSegmentOption(
-                        value: GlassMaterialMode.none,
-                        label: l10n.themeGlassNone,
-                      ),
-                      ParfaitSegmentOption(
-                        value: GlassMaterialMode.standard,
-                        label: l10n.themeGlassStandard,
-                      ),
-                      ParfaitSegmentOption(
-                        value: GlassMaterialMode.ultra,
-                        label: l10n.themeGlassUltra,
-                      ),
-                    ],
-                    onSelected: persistSetting(
-                      context,
-                      ref,
-                      (n, mode) => n.setGlassMaterialMode(mode),
-                    ),
-                  ),
+              title: l10n.themeGlassMaterial,
+              footer: l10n.themeGlassMaterialHint,
+              selected: appearance.glassMode,
+              options: [
+                ParfaitSegmentOption(
+                  value: GlassMaterialMode.none,
+                  label: l10n.themeGlassNone,
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    ParfaitSpacing.md,
-                    ParfaitSpacing.xs,
-                    ParfaitSpacing.md,
-                    ParfaitSpacing.md,
-                  ),
-                  child: Text(
-                    l10n.themeGlassMaterialHint,
-                    style: ParfaitTheme.of(context).typography.bodySmall,
-                  ),
+                ParfaitSegmentOption(
+                  value: GlassMaterialMode.standard,
+                  label: l10n.themeGlassStandard,
+                ),
+                ParfaitSegmentOption(
+                  value: GlassMaterialMode.ultra,
+                  label: l10n.themeGlassUltra,
                 ),
               ],
+              onSelected: persistSetting(
+                context,
+                ref,
+                (n, mode) => n.setGlassMaterialMode(mode),
+              ),
             ),
-            SettingsGroup(
+            _segmentedGroup<TabTransitionStyle>(
               setting: Setting.tabTransition,
-              title: Text(l10n.themeTabTransition),
-              children: [
-                Padding(
-                  padding: ParfaitSpacing.allMd,
-                  child: ParfaitSegmented<TabTransitionStyle>(
-                    selected: appearance.tabTransition,
-                    options: [
-                      ParfaitSegmentOption(
-                        value: TabTransitionStyle.slide,
-                        label: l10n.themeTabTransitionSlide,
-                      ),
-                      ParfaitSegmentOption(
-                        value: TabTransitionStyle.fade,
-                        label: l10n.themeTabTransitionFade,
-                      ),
-                      ParfaitSegmentOption(
-                        value: TabTransitionStyle.none,
-                        label: l10n.themeTabTransitionNone,
-                      ),
-                    ],
-                    onSelected: persistSetting(
-                      context,
-                      ref,
-                      (n, style) => n.setTabTransitionStyle(style),
-                    ),
-                  ),
+              title: l10n.themeTabTransition,
+              selected: appearance.tabTransition,
+              options: [
+                ParfaitSegmentOption(
+                  value: TabTransitionStyle.slide,
+                  label: l10n.themeTabTransitionSlide,
+                ),
+                ParfaitSegmentOption(
+                  value: TabTransitionStyle.fade,
+                  label: l10n.themeTabTransitionFade,
+                ),
+                ParfaitSegmentOption(
+                  value: TabTransitionStyle.none,
+                  label: l10n.themeTabTransitionNone,
                 ),
               ],
+              onSelected: persistSetting(
+                context,
+                ref,
+                (n, style) => n.setTabTransitionStyle(style),
+              ),
             ),
             SettingsGroup(
               children: [
@@ -279,182 +279,147 @@ class ThemeSettingsPage extends ConsumerWidget {
   );
 }
 
-class _ColorStyleThumbStrip extends StatelessWidget {
-  const _ColorStyleThumbStrip({
-    required this.selected,
-    required this.palette,
-    required this.customAccentArgb,
-    required this.pureBlack,
-    this.systemAccentSeed,
-    required this.onSelected,
-  });
-
-  final ThemeColorStyle selected;
-  final AccentPalette palette;
-  final int? customAccentArgb;
-  final bool pureBlack;
-  final Color? systemAccentSeed;
-  final ValueChanged<ThemeColorStyle> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final brightness = ParfaitTheme.of(context).brightness;
-    final entries = <(ThemeColorStyle, String)>[
-      (ThemeColorStyle.vivid, l10n.themeColorStyleVivid),
-      (ThemeColorStyle.tinted, l10n.themeColorStyleTinted),
-      (ThemeColorStyle.soft, l10n.themeColorStyleSoft),
-      (ThemeColorStyle.monochrome, l10n.themeColorStyleMonochrome),
-    ];
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: ParfaitSpacing.sm,
-        vertical: ParfaitSpacing.sm,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (style, label) in entries)
-            Expanded(
-              child: MiniScreenThumb(
-                label: label,
-                selected: selected == style,
-                onTap: () => onSelected(style),
-                preview: _ColorStylePreviewBox(
-                  tokens: ParfaitColorEngine.resolve(
-                    brightness: brightness,
-                    pureBlack: pureBlack,
-                    accentPalette: palette,
-                    customAccentArgb: customAccentArgb,
-                    colorStyle: style,
-                    systemAccentSeed: systemAccentSeed,
-                  ),
+Widget _buildColorStyleStrip(
+  BuildContext context, {
+  required ThemeColorStyle selected,
+  required AccentPalette palette,
+  required int? customAccentArgb,
+  required bool pureBlack,
+  Color? systemAccentSeed,
+  required ValueChanged<ThemeColorStyle> onSelected,
+}) {
+  final l10n = context.l10n;
+  final brightness = ParfaitTheme.of(context).brightness;
+  final entries = <(ThemeColorStyle, String)>[
+    (ThemeColorStyle.vivid, l10n.themeColorStyleVivid),
+    (ThemeColorStyle.tinted, l10n.themeColorStyleTinted),
+    (ThemeColorStyle.soft, l10n.themeColorStyleSoft),
+    (ThemeColorStyle.monochrome, l10n.themeColorStyleMonochrome),
+  ];
+  return Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: ParfaitSpacing.sm,
+      vertical: ParfaitSpacing.sm,
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (style, label) in entries)
+          Expanded(
+            child: MiniScreenThumb(
+              label: label,
+              selected: selected == style,
+              onTap: () {
+                if (selected != style) AppHaptics.select();
+                onSelected(style);
+              },
+              preview: _colorStylePreview(
+                ParfaitColorEngine.resolve(
+                  brightness: brightness,
+                  pureBlack: pureBlack,
+                  accentPalette: palette,
+                  customAccentArgb: customAccentArgb,
+                  colorStyle: style,
+                  systemAccentSeed: systemAccentSeed,
                 ),
               ),
             ),
-        ],
-      ),
-    );
-  }
+          ),
+      ],
+    ),
+  );
 }
 
-class _ColorStylePreviewBox extends StatelessWidget {
-  const _ColorStylePreviewBox({required this.tokens});
-
-  final ParfaitColorTokens tokens;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: tokens.surfaces.pageGrouped,
-      child: Padding(
-        padding: const EdgeInsets.all(ParfaitSpacing.xs),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+Widget _colorStylePreview(ParfaitColorTokens tokens) => ColoredBox(
+  color: tokens.surfaces.pageGrouped,
+  child: Padding(
+    padding: const EdgeInsets.all(ParfaitSpacing.xs),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.surfaces.group,
+            borderRadius: ParfaitShape.chip,
+          ),
+          child: const SizedBox(height: 11),
+        ),
+        Row(
           children: [
+            Expanded(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tokens.accentFill,
+                  borderRadius: ParfaitShape.pill,
+                ),
+                child: const SizedBox(height: 8),
+              ),
+            ),
+            const SizedBox(width: ParfaitSpacing.xs),
             DecoratedBox(
               decoration: BoxDecoration(
-                color: tokens.surfaces.group,
-                borderRadius: ParfaitShape.chip,
+                color: tokens.accentSoft,
+                borderRadius: ParfaitShape.pill,
               ),
-              child: const SizedBox(height: 11),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: tokens.accentFill,
-                      borderRadius: ParfaitShape.pill,
-                    ),
-                    child: const SizedBox(height: 8),
-                  ),
-                ),
-                const SizedBox(width: ParfaitSpacing.xs),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: tokens.accentSoft,
-                    borderRadius: ParfaitShape.pill,
-                  ),
-                  child: const SizedBox(width: 14, height: 8),
-                ),
-              ],
+              child: const SizedBox(width: 14, height: 8),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
+      ],
+    ),
+  ),
+);
 
-class _AccentPalettePicker extends StatelessWidget {
-  const _AccentPalettePicker({
-    required this.selected,
-    required this.customArgb,
-    required this.onSelected,
-    required this.onPickCustom,
-  });
+String _paletteLabel(AppLocalizations l10n, AccentPalette palette) =>
+    switch (palette) {
+      AccentPalette.sakura => l10n.themePaletteSakura,
+      AccentPalette.azure => l10n.themePaletteAzure,
+      AccentPalette.amber => l10n.themePaletteAmber,
+      AccentPalette.emerald => l10n.themePaletteEmerald,
+      AccentPalette.iris => l10n.themePaletteIris,
+      AccentPalette.monochrome => l10n.themePaletteMonochrome,
+      AccentPalette.custom => l10n.themePaletteCustom,
+    };
 
-  final AccentPalette selected;
-  final int? customArgb;
-  final ValueChanged<AccentPalette> onSelected;
-  final VoidCallback onPickCustom;
-
-  static String _labelFor(AppLocalizations l10n, AccentPalette palette) =>
-      switch (palette) {
-        AccentPalette.sakura => l10n.themePaletteSakura,
-        AccentPalette.azure => l10n.themePaletteAzure,
-        AccentPalette.amber => l10n.themePaletteAmber,
-        AccentPalette.emerald => l10n.themePaletteEmerald,
-        AccentPalette.iris => l10n.themePaletteIris,
-        AccentPalette.monochrome => l10n.themePaletteMonochrome,
-        AccentPalette.custom => l10n.themePaletteCustom,
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = ParfaitTheme.of(context);
-    final colors = theme.colors;
-    final customSeed = customArgb != null
-        ? Color(0xFF000000 | customArgb!)
-        : ParfaitPaletteSeeds.sakura;
-
-    return Padding(
-      padding: ParfaitSpacing.allMd,
-      child: Wrap(
-        spacing: ParfaitSpacing.sm,
-        runSpacing: ParfaitSpacing.sm,
-        children: [
-          for (final palette in ParfaitPaletteSeeds.presets)
-            _PaletteSwatch(
-              seed: ParfaitPaletteSeeds.seedFor(palette),
-              label: _labelFor(l10n, palette),
-              selected: selected == palette,
-              textColor: colors.textPrimary,
-              ringColor: colors.focusRing,
-              hoverColor: colors.hoverOverlay,
-              pressColor: colors.pressOverlay,
-              onTap: () => onSelected(palette),
-            ),
+Widget _buildAccentPalettePicker(
+  BuildContext context, {
+  required AccentPalette? selected,
+  required int? customArgb,
+  required ValueChanged<AccentPalette> onSelected,
+  required VoidCallback onPickCustom,
+}) {
+  final l10n = context.l10n;
+  final customSeed = customArgb != null
+      ? Color(0xFF000000 | customArgb)
+      : ParfaitPaletteSeeds.sakura;
+  return Padding(
+    padding: ParfaitSpacing.allMd,
+    child: Wrap(
+      spacing: ParfaitSpacing.sm,
+      runSpacing: ParfaitSpacing.sm,
+      children: [
+        for (final palette in ParfaitPaletteSeeds.presets)
           _PaletteSwatch(
-            key: const ValueKey('theme-palette-custom-button'),
-            seed: customSeed,
-            label: l10n.themePaletteCustom,
-            selected: selected == AccentPalette.custom,
-            showPaletteIcon: true,
-            textColor: colors.textPrimary,
-            ringColor: colors.focusRing,
-            hoverColor: colors.hoverOverlay,
-            pressColor: colors.pressOverlay,
-            onTap: onPickCustom,
+            seed: ParfaitPaletteSeeds.seedFor(palette),
+            label: _paletteLabel(l10n, palette),
+            selected: selected == palette,
+            onTap: () {
+              if (selected != palette) AppHaptics.select();
+              onSelected(palette);
+            },
           ),
-        ],
-      ),
-    );
-  }
+        _PaletteSwatch(
+          key: const ValueKey('theme-palette-custom-button'),
+          seed: customSeed,
+          label: l10n.themePaletteCustom,
+          selected: selected == AccentPalette.custom,
+          showPaletteIcon: true,
+          onTap: onPickCustom,
+        ),
+      ],
+    ),
+  );
 }
 
 class _PaletteSwatch extends StatelessWidget {
@@ -463,10 +428,6 @@ class _PaletteSwatch extends StatelessWidget {
     required this.seed,
     required this.label,
     required this.selected,
-    required this.textColor,
-    required this.ringColor,
-    required this.hoverColor,
-    required this.pressColor,
     required this.onTap,
     this.showPaletteIcon = false,
   });
@@ -474,28 +435,30 @@ class _PaletteSwatch extends StatelessWidget {
   final Color seed;
   final String label;
   final bool selected;
-  final Color textColor;
-  final Color ringColor;
-  final Color hoverColor;
-  final Color pressColor;
   final VoidCallback onTap;
   final bool showPaletteIcon;
 
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final iconColor = seed.computeLuminance() > 0.45
         ? const Color(0xFF14161A)
         : const Color(0xFFFFFFFF);
+    final icon = selected
+        ? UiIcons.check
+        : showPaletteIcon
+        ? UiIcons.add
+        : null;
     return ParfaitTappable(
       onTap: onTap,
       selected: selected,
       scaleOnPress: true,
       semanticLabel: label,
       borderRadius: ParfaitShape.control,
-      hoverColor: hoverColor,
-      highlightColor: pressColor,
-      focusRingColor: ringColor,
+      hoverColor: colors.hoverOverlay,
+      highlightColor: colors.pressOverlay,
+      focusRingColor: colors.focusRing,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: ParfaitSpacing.sm,
@@ -511,22 +474,16 @@ class _PaletteSwatch extends StatelessWidget {
               ),
               child: SizedBox.square(
                 dimension: 22,
-                child: selected
-                    ? Center(
-                        child: Icon(UiIcons.check, size: 13, color: iconColor),
-                      )
-                    : showPaletteIcon
-                    ? Center(
-                        child: Icon(UiIcons.add, size: 13, color: iconColor),
-                      )
-                    : null,
+                child: icon == null
+                    ? null
+                    : Center(child: Icon(icon, size: 13, color: iconColor)),
               ),
             ),
             const SizedBox(width: ParfaitSpacing.sm),
             Text(
               label,
               style: theme.typography.labelMedium.copyWith(
-                color: textColor,
+                color: colors.textPrimary,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
               ),
             ),

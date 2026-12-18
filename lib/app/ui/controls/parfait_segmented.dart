@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart'
+    show KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import '../../haptics/app_haptics.dart';
@@ -27,7 +29,7 @@ class ParfaitSegmentOption<T> {
 ///
 /// Reserved strictly for compact 2–4 option mode, filter, or Theme Studio
 /// toggles; peer page-level navigation stays on `ParfaitTabBar`.
-class ParfaitSegmented<T> extends StatelessWidget {
+class ParfaitSegmented<T> extends StatefulWidget {
   const ParfaitSegmented({
     super.key,
     required this.options,
@@ -42,158 +44,206 @@ class ParfaitSegmented<T> extends StatelessWidget {
   final bool expand;
 
   @override
+  State<ParfaitSegmented<T>> createState() => _ParfaitSegmentedState<T>();
+}
+
+class _ParfaitSegmentedState<T> extends State<ParfaitSegmented<T>> {
+  late final List<FocusNode> _focusNodes = List.generate(
+    widget.options.length,
+    (_) => FocusNode(),
+  );
+
+  @override
+  void didUpdateWidget(ParfaitSegmented<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    while (_focusNodes.length < widget.options.length) {
+      _focusNodes.add(FocusNode());
+    }
+    while (_focusNodes.length > widget.options.length) {
+      _focusNodes.removeLast().dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final node in _focusNodes) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  KeyEventResult _handleKey(KeyEvent event, int resolvedIndex, bool rtl) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final delta = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowRight => rtl ? -1 : 1,
+      LogicalKeyboardKey.arrowLeft => rtl ? 1 : -1,
+      _ => 0,
+    };
+    if (delta == 0) return KeyEventResult.ignored;
+    final options = widget.options;
+    final next = (resolvedIndex + delta + options.length) % options.length;
+    if (next != resolvedIndex) {
+      AppHaptics.select();
+      _focusNodes[next].requestFocus();
+      widget.onSelected!(options[next].value);
+    }
+    return KeyEventResult.handled;
+  }
+
+  Widget _buildOption(ParfaitThemeData theme, int index, {Color? thumbColor}) {
+    final option = widget.options[index];
+    final isSelected = option.value == widget.selected;
+    final onSelected = widget.onSelected;
+    final colors = theme.colors;
+    final fg = isSelected ? colors.textPrimary : colors.textSecondary;
+    final padH = widget.options.length >= 4
+        ? ParfaitSpacing.sm
+        : ParfaitSpacing.md;
+    Widget visual = Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: padH,
+        vertical: ParfaitSpacing.sm,
+      ),
+      child: Center(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (option.icon != null) ...[
+              Icon(option.icon, size: 15, color: fg),
+              const SizedBox(width: ParfaitSpacing.xs),
+            ],
+            Flexible(
+              child: Text(
+                option.label,
+                textAlign: TextAlign.center,
+                style: theme.typography.labelMedium.copyWith(
+                  color: fg,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (thumbColor != null) {
+      visual = ParfaitSurface(
+        color: isSelected ? thumbColor : const Color(0x00000000),
+        borderRadius: ParfaitShape.chip,
+        borderSide: isSelected && theme.isDark
+            ? BorderSide(color: colors.specularBorder)
+            : BorderSide.none,
+        shadows: isSelected && !theme.isDark
+            ? ParfaitElevation.groupLight
+            : ParfaitElevation.none,
+        child: visual,
+      );
+    }
+    return ParfaitTappable(
+      focusNode: _focusNodes[index],
+      selected: isSelected,
+      enabled: onSelected != null,
+      borderRadius: ParfaitShape.chip,
+      hoverColor: isSelected ? const Color(0x00000000) : null,
+      highlightColor: isSelected ? const Color(0x00000000) : null,
+      minSize: const Size(0, 40),
+      minHitSize: const Size(0, ParfaitSpacing.touchMin),
+      onTap: onSelected == null
+          ? null
+          : () {
+              if (isSelected) return;
+              AppHaptics.select();
+              onSelected(option.value);
+            },
+      child: visual,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final options = widget.options;
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final elevated = SurfaceScope.isElevatedOf(context);
-    final trackColor = SurfaceScope.resolveColor(
-      colors,
-      level: SurfaceLevel.inset,
-      elevated: elevated,
-    );
-    final activeThumb = SurfaceScope.resolveColor(
-      colors,
-      level: SurfaceLevel.floating,
-      elevated: elevated,
-    );
+    final surfaces = SurfaceScope.isElevatedOf(context)
+        ? colors.elevatedSurfaces
+        : colors.surfaces;
     final (duration, curve) = MotionTokens.springCurve(
       context,
       MotionSpring.spatialFast,
     );
-    final selectedIndex = options.indexWhere((o) => o.value == selected);
+    final selectedIndex = options.indexWhere((o) => o.value == widget.selected);
     final resolvedIndex = selectedIndex < 0 ? 0 : selectedIndex;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
 
-    return ParfaitSurface(
-      color: trackColor,
-      borderRadius: ParfaitShape.control,
-      padding: ParfaitSpacing.allXs,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final useFullWidth = expand && constraints.hasBoundedWidth;
-          final slotWidth = useFullWidth
-              ? constraints.maxWidth / options.length
-              : null;
-
-          Widget buildOption(ParfaitSegmentOption<T> option, bool isSelected) {
-            final fg = isSelected ? colors.textPrimary : colors.textSecondary;
-            final label = Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (option.icon != null) ...[
-                  Icon(option.icon, size: 15, color: fg),
-                  const SizedBox(width: ParfaitSpacing.xs),
-                ],
-                Flexible(
-                  child: Text(
-                    option.label,
-                    textAlign: TextAlign.center,
-                    style: theme.typography.labelMedium.copyWith(
-                      color: fg,
-                      fontWeight: isSelected
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            );
-
-            final padH = options.length >= 4
-                ? ParfaitSpacing.sm
-                : ParfaitSpacing.md;
-            return ParfaitTappable(
-              selected: isSelected,
-              enabled: onSelected != null,
-              borderRadius: ParfaitShape.chip,
-              hoverColor: isSelected
-                  ? const Color(0x00000000)
-                  : colors.hoverOverlay,
-              highlightColor: colors.pressOverlay,
-              focusRingColor: colors.focusRing,
-              minSize: const Size(0, 36),
-              onTap: onSelected == null || isSelected
-                  ? null
-                  : () {
-                      AppHaptics.select();
-                      onSelected!(option.value);
-                    },
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: padH,
-                  vertical: ParfaitSpacing.sm,
-                ),
-                child: Center(child: label),
-              ),
-            );
-          }
-
-          if (!useFullWidth || slotWidth == null) {
-            return Wrap(
-              spacing: ParfaitSpacing.xs,
-              runSpacing: ParfaitSpacing.xs,
-              children: [
-                for (final option in options)
-                  ParfaitSurface(
-                    color: option.value == selected
-                        ? activeThumb
-                        : const Color(0x00000000),
-                    borderRadius: ParfaitShape.chip,
-                    borderSide: option.value == selected && theme.isDark
-                        ? BorderSide(color: colors.specularBorder)
-                        : BorderSide.none,
-                    shadows: option.value == selected && !theme.isDark
-                        ? ParfaitElevation.groupLight
-                        : ParfaitElevation.none,
-                    child: buildOption(option, option.value == selected),
-                  ),
-              ],
-            );
-          }
-
-          final rtl = Directionality.of(context) == TextDirection.rtl;
-          final visualIndex = rtl
-              ? options.length - 1 - resolvedIndex
-              : resolvedIndex;
-          final alignX = options.length <= 1
-              ? 0.0
-              : -1.0 + (2.0 * visualIndex / (options.length - 1));
-
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              Positioned.fill(
-                child: AnimatedAlign(
-                  alignment: Alignment(alignX, 0),
-                  duration: duration,
-                  curve: curve,
-                  child: SizedBox(
-                    width: slotWidth,
-                    height: double.infinity,
-                    child: ParfaitSurface(
-                      color: activeThumb,
-                      borderRadius: ParfaitShape.chip,
-                      borderSide: theme.isDark
-                          ? BorderSide(color: colors.specularBorder)
-                          : BorderSide.none,
-                      shadows: theme.isDark
-                          ? ParfaitElevation.none
-                          : ParfaitElevation.groupLight,
-                    ),
-                  ),
-                ),
-              ),
-              Row(
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: widget.onSelected == null
+          ? null
+          : (_, event) => _handleKey(event, resolvedIndex, rtl),
+      child: ParfaitSurface(
+        color: surfaces.inset,
+        borderRadius: ParfaitShape.control,
+        padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final useFullWidth = widget.expand && constraints.hasBoundedWidth;
+            if (!useFullWidth) {
+              return Wrap(
+                spacing: ParfaitSpacing.xs,
+                runSpacing: ParfaitSpacing.xs,
                 children: [
-                  for (final option in options)
-                    Expanded(
-                      child: buildOption(option, option.value == selected),
-                    ),
+                  for (var i = 0; i < options.length; i++)
+                    _buildOption(theme, i, thumbColor: surfaces.floating),
                 ],
-              ),
-            ],
-          );
-        },
+              );
+            }
+            final slotWidth = constraints.maxWidth / options.length;
+            final visualIndex = rtl
+                ? options.length - 1 - resolvedIndex
+                : resolvedIndex;
+            final alignX = -1.0 + (2.0 * visualIndex / (options.length - 1));
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: ParfaitSpacing.xs,
+                    ),
+                    child: AnimatedAlign(
+                      alignment: Alignment(alignX, 0),
+                      duration: duration,
+                      curve: curve,
+                      child: SizedBox(
+                        width: slotWidth,
+                        height: double.infinity,
+                        child: ParfaitSurface(
+                          color: surfaces.floating,
+                          borderRadius: ParfaitShape.chip,
+                          borderSide: theme.isDark
+                              ? BorderSide(color: colors.specularBorder)
+                              : BorderSide.none,
+                          shadows: theme.isDark
+                              ? ParfaitElevation.none
+                              : ParfaitElevation.groupLight,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    for (var i = 0; i < options.length; i++)
+                      Expanded(child: _buildOption(theme, i)),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

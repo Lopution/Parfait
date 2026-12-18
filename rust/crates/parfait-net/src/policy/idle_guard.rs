@@ -334,5 +334,113 @@ mod tests {
         stream.cancel();
         assert!(abort.is_cancelled());
         assert_eq!(*outcome.lock().unwrap(), Some(BodyOutcome::Abandoned));
+        // Late error after cancel is dropped cleanly and next_chunk returns Ok(None).
+        let _ = _tx.send(Err(TransportError::Connection("late error".into())));
+        assert_eq!(stream.next_chunk().await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn guard_headers_times_out_and_aborts_and_tracks_headers_stall_threshold() {
+        // 1. Headers timeout aborts the underlying request token immediately.
+        let abort = CancellationToken::new();
+        let stalled_cb = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stalled_ref = Arc::clone(&stalled_cb);
+        let cfg = IdleGuardConfig {
+            headers_timeout: Duration::from_millis(40),
+            idle_timeout: Duration::from_secs(5),
+            headers_stall: Duration::from_millis(20),
+            body_stall: Duration::from_secs(2),
+        };
+        let err = guard_headers(
+            std::future::pending::<Result<(), TransportError>>(),
+            cfg,
+            &CancellationToken::new(),
+            &abort,
+            move || stalled_ref.store(true, std::sync::atomic::Ordering::Release),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, TransportError::Timeout(_)));
+        assert!(abort.is_cancelled());
+
+        // 2. Caller cancel BEFORE headers_stall does NOT trigger on_stalled_abort.
+        let caller_fast = CancellationToken::new();
+        let abort_fast = CancellationToken::new();
+        let fast_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let fast_ref = Arc::clone(&fast_flag);
+        caller_fast.cancel();
+        let err_fast = guard_headers(
+            std::future::pending::<Result<(), TransportError>>(),
+            IdleGuardConfig {
+                headers_timeout: Duration::from_secs(5),
+                idle_timeout: Duration::from_secs(5),
+                headers_stall: Duration::from_millis(50),
+                body_stall: Duration::from_secs(2),
+            },
+            &caller_fast,
+            &abort_fast,
+            move || fast_ref.store(true, std::sync::atomic::Ordering::Release),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err_fast, TransportError::Cancel);
+        assert!(abort_fast.is_cancelled());
+        assert!(!fast_flag.load(std::sync::atomic::Ordering::Acquire));
+
+        // 3. Caller cancel AFTER headers_stall triggers on_stalled_abort.
+        let caller_slow = CancellationToken::new();
+        let caller_slow_bg = caller_slow.clone();
+        let abort_slow = CancellationToken::new();
+        let slow_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let slow_ref = Arc::clone(&slow_flag);
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(60)).await;
+            caller_slow_bg.cancel();
+        });
+        let err_slow = guard_headers(
+            std::future::pending::<Result<(), TransportError>>(),
+            IdleGuardConfig {
+                headers_timeout: Duration::from_secs(5),
+                idle_timeout: Duration::from_secs(5),
+                headers_stall: Duration::from_millis(30),
+                body_stall: Duration::from_secs(2),
+            },
+            &caller_slow,
+            &abort_slow,
+            move || slow_ref.store(true, std::sync::atomic::Ordering::Release),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err_slow, TransportError::Cancel);
+        assert!(abort_slow.is_cancelled());
+        assert!(slow_flag.load(std::sync::atomic::Ordering::Acquire));
+    }
+
+    #[tokio::test]
+    async fn idle_guard_cancel_after_body_stall_reports_failed() {
+        let (_tx, rx) = mpsc::unbounded_channel();
+        let abort = CancellationToken::new();
+        let outcome = Arc::new(Mutex::new(None));
+        let outcome_ref = Arc::clone(&outcome);
+        let cfg = IdleGuardConfig {
+            headers_timeout: Duration::from_secs(5),
+            idle_timeout: Duration::from_secs(5),
+            headers_stall: Duration::from_secs(2),
+            body_stall: Duration::from_millis(20),
+        };
+        let mut stream = IdleGuardedStream::new(
+            dummy_head(),
+            ChannelStream { rx },
+            cfg,
+            CancellationToken::new(),
+            abort.clone(),
+            Instant::now(),
+            Duration::from_millis(1),
+            Some(Box::new(move |o| *outcome_ref.lock().unwrap() = Some(o))),
+        );
+        tokio::time::sleep(Duration::from_millis(35)).await;
+        stream.cancel();
+        assert!(abort.is_cancelled());
+        assert_eq!(*outcome.lock().unwrap(), Some(BodyOutcome::Failed));
     }
 }

@@ -10,6 +10,7 @@ import '../controls/parfait_text_field.dart';
 import '../glass/liquid_glass_surface.dart';
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
+import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
@@ -140,13 +141,56 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
     if (!keepFocus) _focusNode.unfocus();
   }
 
+  Widget _buildSearchRow(
+    BuildContext context, {
+    required bool compact,
+    required bool hasText,
+    required bool focused,
+  }) {
+    final colors = ParfaitTheme.colorsOf(context);
+    final l10n = context.maybeL10n;
+    return Row(
+      children: [
+        Icon(
+          AppIcons.search,
+          size: compact ? 18 : 19,
+          color: focused ? colors.accentGraphic : colors.textTertiary,
+        ),
+        const SizedBox(width: ParfaitSpacing.sm),
+        Expanded(
+          child: ParfaitTextField(
+            controller: widget.controller,
+            focusNode: _focusNode,
+            hintText: widget.hintText ?? l10n?.pageSearchHint ?? 'Search',
+            borderless: true,
+            dense: true,
+            contentPadding: EdgeInsets.symmetric(
+              vertical: compact ? ParfaitSpacing.sm : ParfaitSpacing.md,
+            ),
+            autofocus: widget.autofocus,
+            textInputAction: TextInputAction.search,
+            onChanged: widget.onChanged,
+            onSubmitted: widget.onSubmitted,
+          ),
+        ),
+        BarItemPresence(
+          visible: hasText,
+          child: ParfaitButton.iconCircle(
+            icon: UiIcons.close,
+            tooltip: l10n?.clearSearchTooltip ?? 'Clear search',
+            diameter: compact ? 32 : 34,
+            iconSize: 16,
+            onPressed: () => _handleClear(keepFocus: true),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final l10n = context.maybeL10n;
-    final hint = widget.hintText ?? l10n?.pageSearchHint ?? 'Search';
-    final clearTip = l10n?.clearSearchTooltip ?? 'Clear search';
     final hasText = widget.controller.text.isNotEmpty;
     final focused = _focusNode.hasFocus;
 
@@ -154,7 +198,10 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
       return ConstrainedBox(
         constraints: BoxConstraints(maxWidth: widget.maxWidth, minHeight: 38),
         child: ParfaitSurface(
-          color: colors.surfaces.inset,
+          color: SurfaceScope.resolveSurface(
+            context,
+            level: SurfaceLevel.inset,
+          ),
           borderRadius: ParfaitShape.pill,
           borderSide: BorderSide(
             color: focused ? colors.focusRing : colors.divider,
@@ -163,41 +210,11 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
             start: ParfaitSpacing.md,
             end: hasText ? ParfaitSpacing.xs : ParfaitSpacing.md,
           ),
-          child: Row(
-            children: [
-              Icon(
-                AppIcons.search,
-                size: 18,
-                color: focused ? colors.accentGraphic : colors.textTertiary,
-              ),
-              const SizedBox(width: ParfaitSpacing.sm),
-              Expanded(
-                child: ParfaitTextField(
-                  controller: widget.controller,
-                  focusNode: _focusNode,
-                  hintText: hint,
-                  borderless: true,
-                  dense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    vertical: ParfaitSpacing.sm,
-                  ),
-                  autofocus: widget.autofocus,
-                  textInputAction: TextInputAction.search,
-                  onChanged: widget.onChanged,
-                  onSubmitted: widget.onSubmitted,
-                ),
-              ),
-              BarItemPresence(
-                visible: hasText,
-                child: ParfaitButton.iconCircle(
-                  icon: UiIcons.close,
-                  tooltip: clearTip,
-                  diameter: 32,
-                  iconSize: 16,
-                  onPressed: () => _handleClear(keepFocus: true),
-                ),
-              ),
-            ],
+          child: _buildSearchRow(
+            context,
+            compact: true,
+            hasText: hasText,
+            focused: focused,
           ),
         ),
       );
@@ -210,41 +227,11 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
           start: ParfaitSpacing.lg,
           end: hasText ? ParfaitSpacing.xs : ParfaitSpacing.lg,
         ),
-        child: Row(
-          children: [
-            Icon(
-              AppIcons.search,
-              size: 19,
-              color: focused ? colors.accentGraphic : colors.textTertiary,
-            ),
-            const SizedBox(width: ParfaitSpacing.sm),
-            Expanded(
-              child: ParfaitTextField(
-                controller: widget.controller,
-                focusNode: _focusNode,
-                hintText: hint,
-                borderless: true,
-                dense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  vertical: ParfaitSpacing.md,
-                ),
-                autofocus: widget.autofocus,
-                textInputAction: TextInputAction.search,
-                onChanged: widget.onChanged,
-                onSubmitted: widget.onSubmitted,
-              ),
-            ),
-            BarItemPresence(
-              visible: hasText,
-              child: ParfaitButton.iconCircle(
-                icon: UiIcons.close,
-                tooltip: clearTip,
-                diameter: 34,
-                iconSize: 16,
-                onPressed: () => _handleClear(keepFocus: true),
-              ),
-            ),
-          ],
+        child: _buildSearchRow(
+          context,
+          compact: false,
+          hasText: hasText,
+          focused: focused,
         ),
       ),
     );
@@ -257,7 +244,10 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
     );
     final Widget pill = widget.searchInBar
         ? ParfaitSurface(
-            color: colors.surfaces.inset,
+            color: SurfaceScope.resolveSurface(
+              context,
+              level: SurfaceLevel.inset,
+            ),
             borderRadius: ParfaitShape.pill,
             borderSide: borderSide,
             shadows: ParfaitElevation.none,
@@ -265,7 +255,10 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
           )
         : LiquidGlassSurface(
             borderRadius: ParfaitShape.pill,
-            opaqueColor: colors.surfaces.floating,
+            opaqueColor: SurfaceScope.resolveSurface(
+              context,
+              level: SurfaceLevel.floating,
+            ),
             borderSide: borderSide,
             shadows: theme.isDark
                 ? ParfaitElevation.floatingDark

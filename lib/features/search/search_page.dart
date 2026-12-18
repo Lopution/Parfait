@@ -6,20 +6,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/haptics/app_haptics.dart';
 import '../../app/layout/sliver_width_builder.dart';
-import '../../app/motion/press_scale.dart';
 import '../../app/motion/state_fade.dart';
 import '../../app/navigation/home_shell_metrics.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/navigation/route_search_facade.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/pull_to_refresh.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/theme/func_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/display_actions.dart';
-import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/illust_card.dart';
 import '../../app/widgets/feed/spotlight_article_card.dart';
@@ -147,8 +143,8 @@ class _GuideHeaderSearch extends StatelessWidget {
   final SearchResultType type;
 
   static const EdgeInsetsGeometry _padding = EdgeInsetsDirectional.only(
-    start: FuncSpacing.sm,
-    end: FuncSpacing.lg,
+    start: ParfaitSpacing.sm,
+    end: ParfaitSpacing.lg,
   );
 
   @override
@@ -245,7 +241,7 @@ class _TrendingTab extends ConsumerWidget {
               data: (tags) => tags.isEmpty
                   ? SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.all(FuncSpacing.xxl),
+                        padding: const EdgeInsets.all(ParfaitSpacing.xxl),
                         child: Center(
                           child: Text(context.l10n.searchNoTrending),
                         ),
@@ -277,7 +273,7 @@ class _SpotlightSection extends ConsumerWidget {
   static const int maxArticles = 5;
   static const double minCardWidth = 200;
   static const double maxCardWidth = 320;
-  static const double _spacing = FuncSpacing.sm;
+  static const double _spacing = ParfaitSpacing.sm;
 
   static double _resolvedCardWidth(double innerWidth, int count) {
     if (count <= 0) return minCardWidth;
@@ -308,7 +304,7 @@ class _SpotlightSection extends ConsumerWidget {
       builder: (context, constraints) {
         final innerWidth = math.max(
           0.0,
-          constraints.maxWidth - 2 * FuncSpacing.lg,
+          constraints.maxWidth - 2 * ParfaitSpacing.lg,
         );
         final count = articles.length;
         final cardWidth = _resolvedCardWidth(innerWidth, count);
@@ -317,7 +313,7 @@ class _SpotlightSection extends ConsumerWidget {
             : innerWidth;
         final maxSectionWidth = articles.isNotEmpty && innerWidth > stripSpan
             ? math.max(stripSpan, math.min(innerWidth, 480.0)) +
-                  2 * FuncSpacing.lg
+                  2 * ParfaitSpacing.lg
             : constraints.maxWidth;
         return Align(
           alignment: AlignmentDirectional.topStart,
@@ -356,7 +352,7 @@ class _SpotlightSection extends ConsumerWidget {
   Widget _strip(List<SpotlightArticle> articles, double cardWidth) =>
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+        padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -383,10 +379,10 @@ class _SpotlightSection extends ConsumerWidget {
       error: error,
       onRetry: retry,
       child: Padding(
-        // The retry label, not its padding, ends on the margin.
+        // The retry label, not its 8dp quiet padding, ends on the margin.
         padding: const EdgeInsetsDirectional.only(
-          start: FuncSpacing.lg,
-          end: FuncSpacing.lg - EdgeIconButtons.glyphInset,
+          start: ParfaitSpacing.lg,
+          end: ParfaitSpacing.sm,
         ),
         child: Row(
           children: [
@@ -416,19 +412,19 @@ class _SpotlightStripSkeleton extends StatelessWidget {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+        padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (var i = 0; i < cards; i++) ...[
-              if (i > 0) const SizedBox(width: FuncSpacing.sm),
+              if (i > 0) const SizedBox(width: ParfaitSpacing.sm),
               SizedBox(
                 width: cardWidth,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ClipRSuperellipse(
-                      borderRadius: FuncShape.card,
+                      borderRadius: ParfaitShape.artwork,
                       child: const AspectRatio(
                         aspectRatio: SpotlightArticleCard.imageAspectRatio,
                         child: SkeletonBone(borderRadius: BorderRadius.zero),
@@ -437,9 +433,9 @@ class _SpotlightStripSkeleton extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
                         IllustCard.textIndent,
-                        FuncSpacing.xs,
+                        ParfaitSpacing.xs,
                         IllustCard.textIndent,
-                        FuncSpacing.sm,
+                        ParfaitSpacing.sm,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -451,7 +447,7 @@ class _SpotlightStripSkeleton extends StatelessWidget {
                               style: typography.titleSmall,
                             ),
                           ),
-                          const SizedBox(height: FuncSpacing.xs),
+                          const SizedBox(height: ParfaitSpacing.xs),
                           FractionallySizedBox(
                             widthFactor: 0.4,
                             child: SkeletonBone.text(
@@ -489,10 +485,10 @@ class _TrendingGrid extends StatelessWidget {
       count >= columns ? count - count % columns : count;
 
   static const padding = EdgeInsets.fromLTRB(
-    FuncSpacing.lg,
-    FuncSpacing.xs,
-    FuncSpacing.lg,
-    FuncSpacing.xxl,
+    ParfaitSpacing.lg,
+    ParfaitSpacing.xs,
+    ParfaitSpacing.lg,
+    ParfaitSpacing.xxl,
   );
 
   /// The SliverGridDelegateWithMaxCrossAxisExtent formula, floored at three
@@ -574,7 +570,7 @@ class _TrendingGridSkeleton extends StatelessWidget {
                         SkeletonBone(
                           width: tile,
                           height: tile,
-                          borderRadius: FuncShape.card,
+                          borderRadius: ParfaitShape.artwork,
                         ),
                       ],
                     ],
@@ -618,7 +614,9 @@ class _TrendingTagTile extends ConsumerWidget {
       overflow: TextOverflow.ellipsis,
       textAlign: representative == null ? TextAlign.center : TextAlign.start,
       style: theme.typography.labelMedium.copyWith(
-        color: representative == null ? colors.textPrimary : FuncTokens.white,
+        color: representative == null
+            ? colors.textPrimary
+            : colors.onImageControl,
         fontWeight: FontWeight.w600,
       ),
     );
@@ -639,77 +637,75 @@ class _TrendingTagTile extends ConsumerWidget {
         novelFilters: ref.read(searchNovelFiltersProvider),
       ),
     );
-    return PressScale(
-      child: Semantics(
-        button: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onSecondaryTapUp: openWork == null
-              ? null
-              : (details) => unawaited(
-                  showDisplayActions(
-                    context,
-                    position: details.globalPosition,
-                    onLongPress: openWork,
-                    actions: [
-                      DisplayAction(
-                        icon: AppIcons.externalLink,
-                        label: context.l10n.downloadOpenWork,
-                        onSelected: openWork,
-                      ),
-                    ],
-                  ),
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onSecondaryTapUp: openWork == null
+            ? null
+            : (details) => unawaited(
+                showDisplayActions(
+                  context,
+                  position: details.globalPosition,
+                  onLongPress: openWork,
+                  actions: [
+                    DisplayAction(
+                      icon: AppIcons.externalLink,
+                      label: context.l10n.downloadOpenWork,
+                      onSelected: openWork,
+                    ),
+                  ],
                 ),
-          child: ParfaitSurface(
-            color: colors.surfaces.inset,
-            borderRadius: FuncShape.card,
-            clipContent: true,
-            child: ParfaitTappable(
-              borderRadius: FuncShape.card,
-              semanticButton: false,
-              onTap: searchTag,
-              onLongPress: openWork,
-              child: representative == null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(FuncSpacing.sm),
-                        child: label,
+              ),
+        child: ParfaitSurface(
+          color: colors.surfaces.inset,
+          borderRadius: ParfaitShape.artwork,
+          clipContent: true,
+          child: ParfaitTappable(
+            borderRadius: ParfaitShape.artwork,
+            semanticButton: false,
+            onTap: searchTag,
+            onLongPress: openWork,
+            child: representative == null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(ParfaitSpacing.sm),
+                      child: label,
+                    ),
+                  )
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PixivImage.feed(
+                        representative.imageUrls.squareMedium,
+                        layoutWidth: tileWidth,
+                        fit: BoxFit.cover,
                       ),
-                    )
-                  : Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        PixivImage.feed(
-                          representative.imageUrls.squareMedium,
-                          layoutWidth: tileWidth,
-                          fit: BoxFit.cover,
-                        ),
-                        const Align(
-                          alignment: Alignment.bottomCenter,
-                          child: FractionallySizedBox(
-                            widthFactor: 1,
-                            heightFactor: _scrimFraction,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [Color(0x00000000), _scrimColor],
-                                ),
+                      const Align(
+                        alignment: Alignment.bottomCenter,
+                        child: FractionallySizedBox(
+                          widthFactor: 1,
+                          heightFactor: _scrimFraction,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Color(0x00000000), _scrimColor],
                               ),
                             ),
                           ),
                         ),
-                        Align(
-                          alignment: Alignment.bottomLeft,
-                          child: Padding(
-                            padding: const EdgeInsets.all(FuncSpacing.sm),
-                            child: label,
-                          ),
+                      ),
+                      Align(
+                        alignment: Alignment.bottomLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.all(ParfaitSpacing.sm),
+                          child: label,
                         ),
-                      ],
-                    ),
-            ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),

@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../motion/motion_tokens.dart';
 import '../chrome/parfait_scaffold.dart';
+import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
@@ -240,7 +241,7 @@ class ParfaitSheetState extends State<ParfaitSheet>
     if (dismiss > 0.0) {
       unawaited(
         _dismissController.animateWith(
-          SpringSimulation(spring, dismiss, 0.0, velocityY),
+          SpringSimulation(spring, dismiss, 0.0, velocityY, snapToEnd: true),
         ),
       );
     }
@@ -256,6 +257,7 @@ class ParfaitSheetState extends State<ParfaitSheet>
             _expandController.value,
             targetExpand,
             (-velocityY / expandTravel).clamp(-8.0, 8.0),
+            snapToEnd: true,
           ),
         ),
       );
@@ -273,7 +275,13 @@ class ParfaitSheetState extends State<ParfaitSheet>
     }
     unawaited(
       _expandController.animateWith(
-        SpringSimulation(spring, _expandController.value, target, 0.0),
+        SpringSimulation(
+          spring,
+          _expandController.value,
+          target,
+          0.0,
+          snapToEnd: true,
+        ),
       ),
     );
   }
@@ -405,6 +413,7 @@ class ParfaitSheetState extends State<ParfaitSheet>
         final Widget surfaceContent;
         if (!transparentHost) {
           surfaceContent = SurfaceScope(
+            level: SurfaceLevel.floating,
             elevated: true,
             child: Builder(
               builder: (elevatedContext) {
@@ -415,38 +424,29 @@ class ParfaitSheetState extends State<ParfaitSheet>
                       level: SurfaceLevel.floating,
                     );
                 return DecoratedBox(
-                  decoration: BoxDecoration(
+                  position: DecorationPosition.foreground,
+                  decoration: ShapeDecoration(
+                    shape: ParfaitShape.superellipse(
+                      borderRadius,
+                      side: BorderSide(color: colors.specularBorder),
+                    ),
+                  ),
+                  child: ParfaitSurface(
+                    color: bg,
                     borderRadius: borderRadius,
-                    boxShadow: isDark
+                    shadows: isDark
                         ? ParfaitElevation.floatingDark
                         : ParfaitElevation.floatingLight,
-                  ),
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: bg,
-                      shape: ParfaitShape.superellipse(borderRadius),
-                    ),
-                    child: DecoratedBox(
-                      position: DecorationPosition.foreground,
-                      decoration: ShapeDecoration(
-                        shape: ParfaitShape.superellipse(
-                          borderRadius,
-                          side: BorderSide(color: colors.specularBorder),
-                        ),
+                    clipContent: true,
+                    child: DefaultTextStyle(
+                      style: theme.typography.bodyMedium.copyWith(
+                        color: colors.textPrimary,
                       ),
-                      child: ClipRSuperellipse(
-                        borderRadius: borderRadius,
-                        child: DefaultTextStyle(
-                          style: theme.typography.bodyMedium.copyWith(
-                            color: colors.textPrimary,
-                          ),
-                          child:
-                              ParfaitScaffold.hostSurfaceBridge?.call(
-                                constrainedBody,
-                              ) ??
-                              constrainedBody,
-                        ),
-                      ),
+                      child:
+                          ParfaitScaffold.hostSurfaceBridge?.call(
+                            constrainedBody,
+                          ) ??
+                          constrainedBody,
                     ),
                   ),
                 );

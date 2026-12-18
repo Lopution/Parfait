@@ -7,8 +7,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../../app/layout/content_widths.dart';
 import '../../../app/motion/motion_tokens.dart';
 import '../../../app/navigation/func_page.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
+import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_group_content.dart';
 import '../../../app/widgets/settings/settings_tile.dart';
@@ -36,10 +36,10 @@ class AboutAppHeader extends StatelessWidget {
     return Padding(
       // A group's margin and its rows' inset: where the titles start.
       padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.xxl,
-        FuncSpacing.sm,
-        FuncSpacing.xxl,
-        FuncSpacing.xl,
+        ParfaitSpacing.xxl,
+        ParfaitSpacing.sm,
+        ParfaitSpacing.xxl,
+        ParfaitSpacing.xl,
       ),
       child: Row(
         children: [
@@ -50,13 +50,13 @@ class AboutAppHeader extends StatelessWidget {
             height: _artworkSize,
             excludeFromSemantics: true,
           ),
-          const SizedBox(width: FuncSpacing.lg),
+          const SizedBox(width: ParfaitSpacing.lg),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(name, style: theme.typography.titleLarge),
-                const SizedBox(height: FuncSpacing.xxs),
+                const SizedBox(height: ParfaitSpacing.xxs),
                 DefaultTextStyle.merge(
                   style: theme.typography.bodyMedium.copyWith(
                     color: theme.colors.textSecondary,
@@ -84,7 +84,9 @@ class LicensesSettingsPage extends StatefulWidget {
 }
 
 class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
-  late final Future<_LicenseCatalog> _catalog = _load();
+  late Future<_LicenseCatalog> _catalog = _load();
+
+  void _retry() => setState(() => _catalog = _load());
 
   Future<_LicenseCatalog> _load() async {
     final results = await Future.wait<Object>([
@@ -126,13 +128,24 @@ class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
       body: FutureBuilder<_LicenseCatalog>(
         future: _catalog,
         builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: ParfaitSpinner());
+          }
+          if (snapshot.hasError) {
+            return FeedError(
+              title: materialL10n.loginPageLoadFailed,
+              error: snapshot.error!,
+              retryLabel: materialL10n.retry,
+              onRetry: _retry,
+            );
+          }
           final data = snapshot.data;
           if (data == null) return const Center(child: ParfaitSpinner());
           final effectiveVersion = widget.applicationVersion ?? data.version;
           return ListView(
             padding: const EdgeInsets.only(
-              top: FuncSpacing.sm,
-              bottom: FuncSpacing.xl,
+              top: ParfaitSpacing.sm,
+              bottom: ParfaitSpacing.xl,
             ),
             children: [
               AboutAppHeader(
@@ -206,16 +219,18 @@ class _PackageLicensesPage extends StatelessWidget {
     title: packageName,
     contentWidth: contentWidth,
     children: [
-      SettingsGroup(
-        children: [
-          for (final block in blocks)
-            SettingsGroupContent(
-              child: ParfaitSelectableText(
-                block,
-                style: ParfaitTheme.typographyOf(context).bodyMedium,
+      ParfaitSelectionArea(
+        child: SettingsGroup(
+          children: [
+            for (final block in blocks)
+              SettingsGroupContent(
+                child: Text(
+                  block,
+                  style: ParfaitTheme.typographyOf(context).bodyMedium,
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     ],
   );

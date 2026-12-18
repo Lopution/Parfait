@@ -8,8 +8,6 @@ import '../../../../app/format/app_format.dart';
 import '../../../../app/layout/form_factor.dart';
 import '../../../../app/layout/input_modality.dart';
 import '../../../../app/navigation/route_facade.dart';
-import '../../../../app/theme/func_semantic_tokens.dart';
-import '../../../../app/theme/func_tokens.dart';
 import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/author_summary.dart';
 import '../../../../app/widgets/edge_icon_buttons.dart';
@@ -34,13 +32,13 @@ import 'detail_section_header.dart';
 import '../../../../app/icons/app_icons.dart';
 
 /// The page margin of the info area, the app's (LAYOUT-14).
-const _margin = EdgeInsets.symmetric(horizontal: FuncSpacing.lg);
+const _margin = EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg);
 
 /// The margin of a row that ends in an icon button: its glyph, not its
 /// target, ends on the margin (LAYOUT-15).
 const _buttonRowMargin = EdgeInsetsDirectional.only(
-  start: FuncSpacing.lg,
-  end: FuncSpacing.lg - EdgeIconButtons.glyphInset,
+  start: ParfaitSpacing.lg,
+  end: ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
 );
 
 Widget _inMargin(Widget child) => Padding(padding: _margin, child: child);
@@ -94,7 +92,7 @@ class InfoBlock extends StatelessWidget {
           key: anchorKey,
           child: Padding(
             padding: EdgeInsets.only(
-              top: showAuthor ? FuncSpacing.sm : FuncSpacing.md,
+              top: showAuthor ? ParfaitSpacing.sm : ParfaitSpacing.md,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -116,14 +114,14 @@ class InfoBlock extends StatelessWidget {
         if (showAuthor)
           _KeptPart(
             child: Padding(
-              padding: _margin.copyWith(top: FuncSpacing.sm),
+              padding: _margin.copyWith(top: ParfaitSpacing.sm),
               child: DetailAuthorCard(entity: entity),
             ),
           ),
         _KeptPart(
           child: Padding(
             padding: _margin.copyWith(
-              top: showAuthor ? FuncSpacing.md : FuncSpacing.sm,
+              top: showAuthor ? ParfaitSpacing.md : ParfaitSpacing.sm,
             ),
             child: DetailMarksAndStats(entity: entity),
           ),
@@ -147,7 +145,7 @@ class InfoBlock extends StatelessWidget {
         _KeptPart(
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: FuncSpacing.lg - _FactsRow.inset.left,
+              horizontal: ParfaitSpacing.lg - _FactsRow.inset.left,
             ),
             child: _FactsRow(entity: entity),
           ),
@@ -206,7 +204,7 @@ class DetailAuthorCard extends ConsumerWidget {
         decoration: ShapeDecoration(
           color: parfait.isDark ? colors.surfaces.inset : colors.surfaces.group,
           shape: RoundedSuperellipseBorder(
-            borderRadius: FuncShape.panel,
+            borderRadius: ParfaitShape.card,
             side: BorderSide(color: colors.neutralHairline),
           ),
         ),
@@ -220,8 +218,8 @@ class DetailAuthorCard extends ConsumerWidget {
               ),
           child: PersonCard(
             key: const Key('illust-author-row'),
-            color: FuncTokens.transparent,
-            borderRadius: FuncShape.panel,
+            color: const Color(0x00000000),
+            borderRadius: ParfaitShape.card,
             onTap: () => openUser(context, author.id),
             tapHint: context.l10n.openAuthorProfile,
             trailing: author.id == ownUserId
@@ -339,7 +337,7 @@ class _TagsSectionState extends ConsumerState<_TagsSection> {
       heading: blockMode
           ? context.l10n.tagActionMuteMode
           : context.l10n.detailSectionTags,
-      horizontalInset: FuncSpacing.lg - FuncSpacing.xs,
+      horizontalInset: ParfaitSpacing.lg - ParfaitSpacing.xs,
       action: blockMode
           ? ParfaitButton.quiet(
               onPressed: widget.onToggleBlockMode,
@@ -479,12 +477,12 @@ class _Mark extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: accent.withValues(alpha: _groundAlpha),
-        borderRadius: FuncShape.badge,
+        borderRadius: ParfaitShape.badge,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: FuncSpacing.sm,
-          vertical: FuncSpacing.xxs,
+          horizontal: ParfaitSpacing.sm,
+          vertical: ParfaitSpacing.xxs,
         ),
         child: Text(
           label,
@@ -529,14 +527,14 @@ class DetailMarksAndStats extends StatelessWidget {
             : l10n.detailStatsSemantics(views, bookmarks, date),
         child: ExcludeSemantics(
           child: Wrap(
-            spacing: FuncSpacing.md,
-            runSpacing: FuncSpacing.xs,
+            spacing: ParfaitSpacing.md,
+            runSpacing: ParfaitSpacing.xs,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (marks.isNotEmpty)
                 Row(
                   mainAxisSize: MainAxisSize.min,
-                  spacing: FuncSpacing.xs,
+                  spacing: ParfaitSpacing.xs,
                   children: marks,
                 ),
               MetaFact(icon: AppIcons.eye, text: views, style: style),
@@ -564,8 +562,8 @@ class _FactsRow extends StatelessWidget {
   /// the same box, so every wrapped line has the same height and starts
   /// its text on the margin.
   static const inset = EdgeInsets.symmetric(
-    horizontal: FuncSpacing.xs,
-    vertical: FuncSpacing.sm,
+    horizontal: ParfaitSpacing.xs,
+    vertical: ParfaitSpacing.sm,
   );
 
   @override
@@ -575,7 +573,7 @@ class _FactsRow extends StatelessWidget {
     return Wrap(
       key: const Key('illust-detail-facts'),
       // With the boxes, 12dp between two facts' text.
-      spacing: FuncSpacing.md - inset.horizontal,
+      spacing: ParfaitSpacing.md - inset.horizontal,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         boxed(
@@ -625,7 +623,7 @@ class _CopyableId extends StatelessWidget {
       message: l10n.copyArtworkId,
       child: ParfaitTappable(
         key: const Key('illust-detail-id'),
-        borderRadius: FuncShape.badge,
+        borderRadius: ParfaitShape.badge,
         onTap: () => unawaited(
           copyToClipboard(context, '$id', message: l10n.artworkIdCopied),
         ),
@@ -635,9 +633,9 @@ class _CopyableId extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(AppIcons.tag, size: MetaFact.glyph, color: style.color),
-              const SizedBox(width: FuncSpacing.xxs),
+              const SizedBox(width: ParfaitSpacing.xxs),
               Text('$id', style: style),
-              const SizedBox(width: FuncSpacing.xs),
+              const SizedBox(width: ParfaitSpacing.xs),
               Icon(AppIcons.copy, size: MetaFact.glyph, color: style.color),
             ],
           ),
@@ -763,7 +761,7 @@ class _Section extends StatelessWidget {
     required this.heading,
     required this.child,
     this.action,
-    this.horizontalInset = FuncSpacing.lg,
+    this.horizontalInset = ParfaitSpacing.lg,
   });
 
   final String heading;

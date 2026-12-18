@@ -54,7 +54,6 @@ import '../../core/series/series_store.dart';
 import '../../core/share/share_service.dart';
 import '../../core/user/user_detail_controller.dart';
 import '../../l10n/context.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/clipboard.dart';
 
 import 'profile_about_tab.dart';
@@ -534,21 +533,21 @@ class _UserPageState extends ConsumerState<UserPage>
     ),
     ProfileStatisticData(
       id: 'illust',
-      icon: AppIcons.palette,
+      icon: AppIcons.illust,
       label: context.l10n.profileIllust,
       value: user.totalIllusts,
       onTap: _openTab(_ProfileTab.illust),
     ),
     ProfileStatisticData(
       id: 'manga',
-      icon: AppIcons.novel,
+      icon: AppIcons.multiPage,
       label: context.l10n.profileManga,
       value: user.totalManga,
       onTap: _openTab(_ProfileTab.manga),
     ),
     ProfileStatisticData(
       id: 'novel',
-      icon: AppIcons.localNovel,
+      icon: AppIcons.novel,
       label: context.l10n.profileNovel,
       value: user.totalNovels,
       onTap: _openTab(_ProfileTab.novel),
@@ -781,6 +780,7 @@ class _UserPageState extends ConsumerState<UserPage>
                     labels: [for (final tab in _tabs) _tabLabel(tab)],
                     onTabTap: _onTabTap,
                     scrolled: innerBoxIsScrolled,
+                    tabBarHeight: profileTabBarHeight(context),
                   ),
                 ),
               ],
@@ -867,8 +867,8 @@ class _UserPageState extends ConsumerState<UserPage>
     final Widget? primaryAction = hasEditAction
         ? ParfaitButton.tonal(
             padding: const EdgeInsets.symmetric(
-              horizontal: FuncSpacing.md,
-              vertical: FuncSpacing.xs,
+              horizontal: ParfaitSpacing.md,
+              vertical: ParfaitSpacing.xs,
             ),
             minSize: const Size(0, 42),
             onPressed: widget.onEditProfile,
@@ -942,6 +942,12 @@ class _UserPageState extends ConsumerState<UserPage>
                       muted: muted,
                       selectedTabKey: _selectedTab,
                       hairline: hairline,
+                      tabBarHeight: profileTabBarHeight(
+                        context,
+                        base: useDesktopChrome
+                            ? kDesktopPageHeaderHeight
+                            : 56.0,
+                      ),
                       trailing: useDesktopChrome
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
@@ -950,7 +956,7 @@ class _UserPageState extends ConsumerState<UserPage>
                                   visible: _showsIllustGallery(_selectedTab),
                                 ),
                                 overflowMenu,
-                                const SizedBox(width: FuncSpacing.xs),
+                                const SizedBox(width: ParfaitSpacing.xs),
                               ],
                             )
                           : null,
@@ -1024,7 +1030,7 @@ class _ProfileStatusPage extends StatelessWidget {
     return ReplicaScaffold(
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.all(FuncSpacing.xl),
+          padding: const EdgeInsets.all(ParfaitSpacing.xl),
           child: FeedEmpty(
             icon: icon,
             title: title,

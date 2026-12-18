@@ -199,9 +199,9 @@ class _WorksTotal extends StatelessWidget {
     final theme = ParfaitTheme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.lg,
-        FuncSpacing.sm,
-        FuncSpacing.lg,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.sm,
+        ParfaitSpacing.lg,
         0,
       ),
       child: Align(

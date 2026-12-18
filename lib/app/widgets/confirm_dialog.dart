@@ -4,7 +4,6 @@ import '../../l10n/context.dart';
 import '../motion/app_overlays.dart';
 import '../ui/controls/parfait_button.dart';
 import '../ui/overlays/parfait_dialog.dart';
-import 'danger_filled_button.dart';
 
 /// Standard two-button confirmation dialog (`cancel` + primary/danger/quiet
 /// confirm). Returns `true` only when the confirm button is pressed.
@@ -32,7 +31,7 @@ Future<bool> showAppConfirmDialog(
           child: Text(cancelLabel ?? l10n.cancel),
         ),
         if (destructive)
-          DangerFilledButton(
+          ParfaitButton.danger(
             onPressed: () => Navigator.pop(dialogContext, true),
             child: Text(label),
           )

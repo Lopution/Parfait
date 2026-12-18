@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
+import 'package:meta/meta.dart';
 import 'package:parfait_native/parfait_native.dart' as native;
 
 import '../auth/credential.dart';
@@ -70,10 +71,12 @@ class PixivHttpClient {
     http.Client? client,
     required PixivAuthSession authSession,
     TokenRefreshGate? refreshGate,
-    this.languageTag = 'zh-CN',
+    String languageTag = 'zh-CN',
     this.requestTimeout = defaultRequestTimeout,
     DataWorker dataWorker = const InlineDataWorker(),
   }) : _client = client ?? http.Client(),
+       _ownsClient = client == null,
+       _languageTag = languageTag,
        _dataWorker = dataWorker,
        _authSession = authSession,
        _refreshGate = refreshGate ?? TokenRefreshGate(),
@@ -81,12 +84,10 @@ class PixivHttpClient {
            client is PixivPolicyHttpClient && client.policy.usesNativeTransport
            ? client.policy
            : null {
-    final timeoutMs = requestTimeout.inMilliseconds < 0
-        ? 0
-        : requestTimeout.inMilliseconds;
+    final ms = requestTimeout.inMilliseconds;
     final configJson = jsonEncode({
-      'languageTag': languageTag,
-      'requestTimeoutMs': timeoutMs,
+      'languageTag': _languageTag,
+      'requestTimeoutMs': ms < 0 ? 0 : ms,
     });
     _native = _nativePolicy != null
         ? native.pixivClientNewWithPolicy(
@@ -102,15 +103,38 @@ class PixivHttpClient {
   static const maxRateLimitCooldown = Duration(minutes: 2);
 
   final http.Client _client;
+  final bool _ownsClient;
   final PixivAuthSession _authSession;
   final TokenRefreshGate _refreshGate;
   final DataWorker _dataWorker;
   final NetworkAccessPolicy? _nativePolicy;
   late final native.NativePixivClient _native;
   DataWorker get dataWorker => _dataWorker;
-  final String languageTag;
+  String _languageTag;
+  bool _disposed = false;
+  String get languageTag => _languageTag;
   final Duration requestTimeout;
   final Map<String, Future<http.Response>> _getFlights = {};
+
+  void setLanguageTag(String tag) {
+    if (_languageTag == tag || _disposed) return;
+    _ctl('set_language_tag', {'languageTag': _languageTag = tag});
+  }
+
+  void clearRateLimitCooldown([String? accountId]) {
+    if (!_disposed) _ctl('clear_429_cooldown', {'accountId': ?accountId});
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _ctl('dispose');
+    if (_ownsClient) _client.close();
+  }
+
+  void _checkOpen([CancelToken? t]) {
+    if (_disposed || (t?.isCancelled ?? false)) throw const ApiCancelled();
+  }
 
   Map<String, dynamic> _ctl(String op, [Map<String, Object?>? args]) =>
       native.ParfaitPixivBridge.clientControl(_native, op, args);
@@ -133,7 +157,7 @@ class PixivHttpClient {
         label: 'parse ${bytes.length ~/ 1024}KB',
       );
     } on Object catch (error) {
-      if (cancelToken?.isCancelled ?? false) throw const ApiCancelled();
+      _checkOpen(cancelToken);
       if (error is FormatException) throw ApiParseError(error);
       rethrow;
     }
@@ -241,11 +265,11 @@ class PixivHttpClient {
     CancelToken? cancelToken,
     bool allowAuthReplay = true,
   }) async {
-    if (cancelToken?.isCancelled ?? false) throw const ApiCancelled();
+    _checkOpen(cancelToken);
     final (:accountId, accessToken: firstToken) = await _requireContext(
       owner: requestAccount(),
     );
-    if (cancelToken?.isCancelled ?? false) throw const ApiCancelled();
+    _checkOpen(cancelToken);
     if (method == 'GET') _throwIfReadsCoolingDown(accountId);
     var usedToken = firstToken;
     var response = await _issue(
@@ -267,7 +291,7 @@ class PixivHttpClient {
         currentToken: storedToken,
         perform: () => _authSession.refreshAccount(accountId),
       );
-      if (cancelToken?.isCancelled ?? false) throw const ApiCancelled();
+      _checkOpen(cancelToken);
       switch (outcome) {
         case AlreadyRefreshed(:final accessToken) ||
             Refreshed(:final accessToken):
@@ -300,14 +324,15 @@ class PixivHttpClient {
       throw const ApiUnauthorized('oauth invalid_grant after retry');
     }
     if (response.statusCode == 429) {
-      final retryMs =
-          (_ctl('record_429', {
-                    'accountId': accountId,
-                    'retryAfterHeader': response.headers['retry-after'],
-                    'nowMs': clock.now().millisecondsSinceEpoch,
-                  })['retryAfterMs']
-                  as num?)
-              ?.toInt();
+      final retryMs = _disposed
+          ? _parseRetryAfter(response.headers)?.inMilliseconds
+          : (_ctl('record_429', {
+                      'accountId': accountId,
+                      'retryAfterHeader': response.headers['retry-after'],
+                      'nowMs': clock.now().millisecondsSinceEpoch,
+                    })['retryAfterMs']
+                    as num?)
+                ?.toInt();
       throw ApiRateLimited(
         retryMs == null ? null : Duration(milliseconds: retryMs),
       );
@@ -319,25 +344,23 @@ class PixivHttpClient {
   }
 
   void _throwIfReadsCoolingDown(String accountId) {
-    final remMs =
-        (_ctl('check_read_cooldown', {
-                  'accountId': accountId,
-                  'nowMs': clock.now().millisecondsSinceEpoch,
-                })['remainingMs']
-                as num?)
-            ?.toInt();
-    if (remMs != null && remMs > 0) {
-      throw ApiRateLimited(Duration(milliseconds: remMs));
+    if (_disposed) return;
+    final res = _ctl('check_read_cooldown', {
+      'accountId': accountId,
+      'nowMs': clock.now().millisecondsSinceEpoch,
+    });
+    if (res['remainingMs'] case final num rem when rem > 0) {
+      throw ApiRateLimited(Duration(milliseconds: rem.toInt()));
     }
   }
 
   String? _errorBodyDetail(http.Response response) {
+    if (_disposed) return null;
     try {
       final body = utf8.decode(response.bodyBytes);
-      return body.isEmpty
-          ? null
-          : _ctl('sanitize_error_body', {'bodyUtf8': body})['detail']
-                as String?;
+      if (body.isEmpty) return null;
+      return _ctl('sanitize_error_body', {'bodyUtf8': body})['detail']
+          as String?;
     } on FormatException {
       return null;
     }
@@ -357,17 +380,36 @@ class PixivHttpClient {
     Uint8List? bodyBytes,
     String? contentType,
     CancelToken? cancelToken,
-  }) {
-    if (_nativePolicy != null) {
-      return _issueNative(
-        uri,
-        method,
-        body,
-        accessToken,
-        bodyBytes: bodyBytes,
-        contentType: contentType,
-        cancelToken: cancelToken,
-      );
+  }) async {
+    if (_nativePolicy case final policy?) {
+      final isPost = method == 'POST';
+      final payload = !isPost
+          ? Uint8List(0)
+          : bodyBytes ??
+                Uint8List.fromList(
+                  utf8.encode(Uri(queryParameters: body).query),
+                );
+      await policy.prepareNativeExit();
+      _checkOpen(cancelToken);
+      try {
+        return await native.ParfaitPixivBridge.clientExecute(
+          client: _native,
+          method: method,
+          uri: uri,
+          body: payload,
+          contentType: isPost && bodyBytes == null
+              ? 'application/x-www-form-urlencoded; charset=utf-8'
+              : contentType,
+          accessToken: accessToken,
+          acceptLanguage: _languageTag,
+          isCancelled: cancelToken?.isCancelled ?? false,
+          whenCancel: cancelToken?.whenCancel,
+        );
+      } on native.PixivFfiError catch (error) {
+        throw mapFfiError(error);
+      } finally {
+        policy.drainNativeSideEffects();
+      }
     }
     if (method != 'GET' || cancelToken != null) {
       return _issueMock(
@@ -380,7 +422,7 @@ class PixivHttpClient {
         cancelToken: cancelToken,
       );
     }
-    final key = '$uri\x00$accessToken\x00$languageTag';
+    final key = '$uri\x00$accessToken\x00$_languageTag';
     final pending = _getFlights[key];
     if (pending != null) return pending;
     final future = _issueMock(uri, method, body, accessToken);
@@ -395,43 +437,6 @@ class PixivHttpClient {
     return future;
   }
 
-  Future<http.Response> _issueNative(
-    Uri uri,
-    String method,
-    Map<String, String> body,
-    String accessToken, {
-    Uint8List? bodyBytes,
-    String? contentType,
-    CancelToken? cancelToken,
-  }) async {
-    final isPost = method == 'POST';
-    final payload = !isPost
-        ? Uint8List(0)
-        : bodyBytes ??
-              Uint8List.fromList(utf8.encode(Uri(queryParameters: body).query));
-    final effectiveCt = isPost && bodyBytes == null
-        ? 'application/x-www-form-urlencoded; charset=utf-8'
-        : contentType;
-    await _nativePolicy?.prepareNativeExit();
-    try {
-      return await native.ParfaitPixivBridge.clientExecute(
-        client: _native,
-        method: method,
-        uri: uri,
-        body: payload,
-        contentType: effectiveCt,
-        accessToken: accessToken,
-        acceptLanguage: languageTag,
-        isCancelled: cancelToken?.isCancelled ?? false,
-        whenCancel: cancelToken?.whenCancel,
-      );
-    } on native.PixivFfiError catch (error) {
-      throw _mapFfiError(error);
-    } finally {
-      _nativePolicy?.drainNativeSideEffects();
-    }
-  }
-
   Future<http.Response> _issueMock(
     Uri uri,
     String method,
@@ -441,6 +446,7 @@ class PixivHttpClient {
     String? contentType,
     CancelToken? cancelToken,
   }) async {
+    _checkOpen(cancelToken);
     final request =
         http.AbortableRequest(
             method,
@@ -461,31 +467,20 @@ class PixivHttpClient {
       }
     }
     final completer = Completer<http.Response>();
-    final timer = Timer(requestTimeout, () {
-      if (!completer.isCompleted) completer.completeError(const ApiTimeout());
-    });
-    if (cancelToken != null) {
-      unawaited(
-        cancelToken.whenCancel.then((_) {
-          if (!completer.isCompleted) {
-            completer.completeError(const ApiCancelled());
-          }
-        }),
-      );
+    void fail(Object e, [StackTrace? s]) {
+      if (!completer.isCompleted) completer.completeError(e, s);
     }
-    unawaited(
-      _client
-          .send(request)
-          .then(http.Response.fromStream)
-          .then(
-            (v) {
-              if (!completer.isCompleted) completer.complete(v);
-            },
-            onError: (Object e, StackTrace s) {
-              if (!completer.isCompleted) completer.completeError(e, s);
-            },
-          ),
-    );
+
+    final timer = Timer(requestTimeout, () => fail(const ApiTimeout()));
+    cancelToken?.whenCancel.then((_) => fail(const ApiCancelled())).ignore();
+    _client
+        .send(request)
+        .then(http.Response.fromStream)
+        .then(
+          (v) => completer.isCompleted ? null : completer.complete(v),
+          onError: fail,
+        )
+        .ignore();
     try {
       return await completer.future;
     } on ApiError {
@@ -503,29 +498,33 @@ class PixivHttpClient {
     }
   }
 
-  static Object _mapFfiError(native.PixivFfiError error) =>
-      switch (error.kind) {
-        native.PixivFfiErrorKindDto.disposed => StateError(error.message),
-        native.PixivFfiErrorKindDto.localNetworkBlocked => ApiNetworkError(
-          LocalNetworkBlocked(error.message),
-        ),
-        native.PixivFfiErrorKindDto.cancelled => const ApiCancelled(),
-        native.PixivFfiErrorKindDto.timeout => const ApiTimeout(),
-        native.PixivFfiErrorKindDto.unauthorized => ApiUnauthorized(
-          error.message,
-        ),
-        native.PixivFfiErrorKindDto.rateLimited => ApiRateLimited(
-          error.retryAfterMs == null
-              ? null
-              : Duration(milliseconds: error.retryAfterMs!),
-        ),
-        native.PixivFfiErrorKindDto.http => ApiHttpError(
-          error.statusCode ?? 0,
-          error.message,
-        ),
-        native.PixivFfiErrorKindDto.format => ApiParseError(error.message),
-        _ => ApiNetworkError(error),
-      };
+  @visibleForTesting
+  static Object mapFfiError(native.PixivFfiError e) {
+    final fk = e.failureKind;
+    if (e.kind == native.PixivFfiErrorKindDto.localNetworkBlocked ||
+        fk == native.PixivNetworkFailureKindDto.localNetworkBlocked) {
+      return ApiNetworkError(LocalNetworkBlocked(e.message));
+    }
+    return switch (e.kind) {
+      native.PixivFfiErrorKindDto.disposed => StateError(e.message),
+      native.PixivFfiErrorKindDto.cancelled => const ApiCancelled(),
+      native.PixivFfiErrorKindDto.timeout => const ApiTimeout(),
+      native.PixivFfiErrorKindDto.unauthorized => ApiUnauthorized(e.message),
+      native.PixivFfiErrorKindDto.rateLimited => ApiRateLimited(
+        e.retryAfterMs == null ? null : Duration(milliseconds: e.retryAfterMs!),
+      ),
+      native.PixivFfiErrorKindDto.http => ApiHttpError(
+        e.statusCode ?? 0,
+        e.message,
+      ),
+      native.PixivFfiErrorKindDto.format => ApiParseError(e.message),
+      _ => switch (fk) {
+        native.PixivNetworkFailureKindDto.cancelled => const ApiCancelled(),
+        native.PixivNetworkFailureKindDto.timeout => const ApiTimeout(),
+        _ => ApiNetworkError(e),
+      },
+    };
+  }
 
   static ApiError _normalizeTransportError(
     Object error,
@@ -564,6 +563,32 @@ class PixivHttpClient {
     final seconds = int.tryParse(headers['retry-after'] ?? '');
     return seconds == null ? null : Duration(seconds: seconds);
   }
+
+  /// Throws unless [response] answers an App API write as done: a 2xx
+  /// status whose body, when there is one, is JSON reporting no failure
+  /// (`is_success: false`, or an `error`), delegated to Rust
+  /// `validate_post_response_json`.
+  void ensurePostSuccess(http.Response response) {
+    final args = <String, Object?>{'statusCode': response.statusCode};
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      try {
+        args['body'] = utf8.decode(response.bodyBytes);
+      } on FormatException catch (error) {
+        throw ApiParseError(error);
+      }
+    }
+    final res = _ctl('validate_post_response', args);
+    if (res['ok'] == true) return;
+    if (res['errorKind'] == 'parse') {
+      throw ApiParseError(
+        FormatException(res['message'] as String? ?? 'invalid JSON'),
+      );
+    }
+    throw ApiHttpError(
+      (res['statusCode'] as num?)?.toInt() ?? response.statusCode,
+      res['detail'] as String?,
+    );
+  }
 }
 
 /// A single file part of a multipart/form-data POST.
@@ -579,27 +604,4 @@ class PixivMultipartFile {
   final String filename;
   final List<int> bytes;
   final String contentType;
-}
-
-/// Throws unless [response] answers an App API write as done: a 2xx
-/// status whose body, when there is one, is JSON reporting no failure
-/// (`is_success: false`, or an `error`).
-void ensurePostSuccess(http.Response response) {
-  final statusCode = response.statusCode;
-  if (statusCode < 200 || statusCode >= 300) throw ApiHttpError(statusCode);
-  final body = utf8.decode(response.bodyBytes);
-  if (body.isEmpty) return;
-  final Object? decoded;
-  try {
-    decoded = jsonDecode(body);
-  } on FormatException catch (error) {
-    throw ApiParseError(error);
-  }
-  if (decoded is! Map<String, dynamic>) return;
-  if (decoded['is_success'] == false) {
-    throw ApiHttpError(statusCode, decoded['message']?.toString());
-  }
-  if (decoded['error'] case final error?) {
-    throw ApiHttpError(statusCode, '$error');
-  }
 }

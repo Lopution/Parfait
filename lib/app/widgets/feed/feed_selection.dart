@@ -19,7 +19,6 @@ import '../../motion/spring_size.dart';
 import '../../navigation/home_shell_metrics.dart';
 import '../../navigation/route_facade.dart';
 import '../../pull_to_refresh.dart';
-import '../../theme/func_semantic_tokens.dart';
 import '../../window/desktop_command_bar_scope.dart';
 import '../../ui/controls/parfait_button.dart';
 import '../../ui/primitives/parfait_surface.dart';
@@ -402,8 +401,8 @@ class _SelectableFeedHostState extends State<SelectableFeedHost> {
                       children: [
                         feedChild,
                         PositionedDirectional(
-                          start: FuncSpacing.lg,
-                          end: FuncSpacing.lg,
+                          start: ParfaitSpacing.lg,
+                          end: ParfaitSpacing.lg,
                           bottom:
                               math.max(
                                 MediaQuery.paddingOf(context).bottom,
@@ -412,7 +411,7 @@ class _SelectableFeedHostState extends State<SelectableFeedHost> {
                                     )?.bottomBarExtent ??
                                     0,
                               ) +
-                              FuncSpacing.lg,
+                              ParfaitSpacing.lg,
                           child: Center(
                             child: FeedBatchActionBar(controller: _controller),
                           ),
@@ -518,8 +517,8 @@ class FeedBatchActionBar extends ConsumerWidget {
           return Container(
             key: const Key('feed-batch-action-bar'),
             padding: const EdgeInsets.symmetric(
-              horizontal: FuncSpacing.lg - FuncSpacing.xxs,
-              vertical: FuncSpacing.xxs,
+              horizontal: ParfaitSpacing.lg - ParfaitSpacing.xxs,
+              vertical: ParfaitSpacing.xxs,
             ),
             decoration: BoxDecoration(
               color: pColors.surfaces.pageGrouped,
@@ -528,14 +527,14 @@ class FeedBatchActionBar extends ConsumerWidget {
             child: Row(
               children: [
                 Icon(UiIcons.checkCircle, size: 18, color: accent),
-                const SizedBox(width: FuncSpacing.sm),
+                const SizedBox(width: ParfaitSpacing.sm),
                 Text(
                   l10n.selectedCount(controller.selectedCount),
                   style: parfait.typography.labelLarge.copyWith(
                     color: pColors.accentText,
                   ),
                 ),
-                const SizedBox(width: FuncSpacing.md),
+                const SizedBox(width: ParfaitSpacing.md),
                 Expanded(
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
@@ -722,15 +721,15 @@ class _FeedSelectableCardDecoratorState
             FeedSelectionCornerScope(occupied: showBadge, child: child!),
             if (selected)
               Positioned(
-                left: -FuncSpacing.xs,
-                top: -FuncSpacing.xs,
-                right: -FuncSpacing.xs,
-                bottom: -(FuncSpacing.xs + FuncSpacing.xxs),
+                left: -ParfaitSpacing.xs,
+                top: -ParfaitSpacing.xs,
+                right: -ParfaitSpacing.xs,
+                bottom: -(ParfaitSpacing.xs + ParfaitSpacing.xxs),
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: colors.accentGraphic.withValues(alpha: 0.06),
-                      borderRadius: FuncShape.panel,
+                      borderRadius: ParfaitShape.card,
                       border: Border.all(color: colors.accentGraphic, width: 2),
                     ),
                   ),
@@ -738,8 +737,8 @@ class _FeedSelectableCardDecoratorState
               ),
             if (showBadge)
               PositionedDirectional(
-                top: FuncSpacing.xs + FuncSpacing.xxs,
-                start: FuncSpacing.xs + FuncSpacing.xxs,
+                top: ParfaitSpacing.xs + ParfaitSpacing.xxs,
+                start: ParfaitSpacing.xs + ParfaitSpacing.xxs,
                 child: Semantics(
                   button: true,
                   selected: selected,
@@ -751,7 +750,7 @@ class _FeedSelectableCardDecoratorState
                     behavior: HitTestBehavior.opaque,
                     onTap: () => _onBadgeTap(controller),
                     child: Padding(
-                      padding: const EdgeInsets.all(FuncSpacing.xxs),
+                      padding: const EdgeInsets.all(ParfaitSpacing.xxs),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
@@ -762,7 +761,7 @@ class _FeedSelectableCardDecoratorState
                                 ),
                         ),
                         child: Padding(
-                          padding: const EdgeInsets.all(FuncSpacing.xxs),
+                          padding: const EdgeInsets.all(ParfaitSpacing.xxs),
                           child: Icon(
                             selected
                                 ? UiIcons.checkCircle

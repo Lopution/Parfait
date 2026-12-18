@@ -1,7 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../../../app/theme/func_semantic_tokens.dart';
-import '../../../../app/theme/func_tokens.dart';
 import '../../../../app/ui/ui.dart';
 import '../../../../l10n/context.dart';
 
@@ -36,42 +34,45 @@ class UgoiraSpeedButton extends StatelessWidget {
           ),
       ],
       onSelected: (_, value) => onSelected(value),
-      builder: (context, open, _) => ParfaitTooltip(
-        message: label,
-        child: ParfaitTappable(
-          onTap: open,
-          semanticLabel: '$label: $text',
-          borderRadius: FuncShape.control,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            child: Center(
-              widthFactor: 1,
-              child: DecoratedBox(
-                decoration: const ShapeDecoration(
-                  color: FuncTokens.imageControl,
-                  shape: RoundedSuperellipseBorder(
-                    borderRadius: FuncShape.control,
+      builder: (context, open, _) {
+        final theme = ParfaitTheme.of(context);
+        return ParfaitTooltip(
+          message: label,
+          child: ParfaitTappable(
+            onTap: open,
+            semanticLabel: '$label: $text',
+            borderRadius: ParfaitShape.control,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Center(
+                widthFactor: 1,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: theme.colors.imageControl,
+                    shape: const RoundedSuperellipseBorder(
+                      borderRadius: ParfaitShape.control,
+                    ),
                   ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: FuncSpacing.sm,
-                    vertical: FuncSpacing.xs,
-                  ),
-                  child: ExcludeSemantics(
-                    child: Text(
-                      text,
-                      style: ParfaitTheme.typographyOf(
-                        context,
-                      ).labelMedium.copyWith(color: FuncTokens.white),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: ParfaitSpacing.sm,
+                      vertical: ParfaitSpacing.xs,
+                    ),
+                    child: ExcludeSemantics(
+                      child: Text(
+                        text,
+                        style: theme.typography.labelMedium.copyWith(
+                          color: theme.colors.onImageControl,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

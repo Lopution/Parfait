@@ -22,19 +22,27 @@ const _dataDateFormats = <String>{
   'lib/core/backup/backup_envelope.dart',
 };
 
+const _paletteOwner = 'lib/app/ui/tokens/parfait_palette.dart';
 const _primaryOwners = <String>{
-  'lib/app/theme/func_tokens.dart',
-  'lib/app/theme/replica_theme.dart',
-  'lib/app/ui/theme/material_host_adapter.dart',
+  _paletteOwner,
+  'lib/app/ui/tokens/parfait_color_engine.dart',
+  'lib/features/settings/pages/theme_settings_page.dart',
 };
 
 final _dateFormat = RegExp(r'\bDateFormat\b');
 final _dateInterpolation = RegExp(r'\$\{[^}]*\.(?:year|month|day)\}');
 final _numberFormat = RegExp(r'\bNumberFormat\b');
-final _brandPrimary = RegExp(
-  r'\bFuncTokens\.(primary|lightAccent|darkAccent|'
-  r'(light|dark)(On)?PrimaryContainer|(light|dark)InversePrimary)\b',
+final _brandSeed = RegExp(r'\bParfaitPaletteSeeds\.\w+\b');
+final _brandHex = RegExp(
+  r'\b0xFF(?:E55392|ED699F|E077A6|A83B68|EBA6C6|EC407A|F48FB1|'
+  r'2F7CF6|EB6E23|159E76|6D56F0|2B2F36)\b',
+  caseSensitive: false,
 );
+final _textStyleCall = RegExp(
+  r'(?:(?<![\w.])TextStyle|'
+  r'typography(?:Of\s*\([^)]*\))?\s*\.\s*\w+\s*\.\s*copyWith)\s*\(',
+);
+final _accentFillColor = RegExp(r'^color\s*:[\s\S]*\baccentFill\b');
 final _labelMeasure = RegExp(r'\bLabelFit\.(group|measureLabel)\(');
 final _identifier = RegExp(r'^[A-Za-z_]\w*$');
 final _clause = RegExp(r'^(?:for|if)\s*\(');
@@ -276,17 +284,21 @@ void main() {
   });
 
   test('the accent comes from the theme, not the brand constant', () {
-    final violations = _hits(
-      libNoComments,
-      _brandPrimary,
-      allowed: _primaryOwners,
-    );
+    final violations = [
+      ..._hits(libNoComments, _brandSeed, allowed: _primaryOwners),
+      ..._hits(libNoComments, _brandHex, allowed: const {_paletteOwner}),
+      for (final MapEntry(key: file, value: src) in libNoComments.entries)
+        for (final m in _textStyleCall.allMatches(src))
+          if (_arguments(src, m.end - 1).any(_accentFillColor.hasMatch))
+            '  $file:${src.substring(0, m.start).split('\n').length}',
+    ];
     expect(
       violations,
       isEmpty,
       reason:
-          'THEME-04 read Theme.of(context).colorScheme.primary so system '
-          'colors apply:\n${violations.join('\n')}',
+          'THEME-04/THEME-18 read ParfaitTheme.colorsOf(context).accentText '
+          '(text/icons) or accentFill (fills only) — never hardcode brand '
+          'seeds/hexes or paint text with accentFill:\n${violations.join('\n')}',
     );
   });
 

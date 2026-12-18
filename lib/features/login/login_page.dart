@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/layout/app_breakpoints.dart';
 import '../../app/motion/reveal.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/replica_scaffold.dart';
@@ -338,33 +337,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Widget _buildNetworkOptions(
     BuildContext context, {
     required String Function(String) text,
-  }) {
-    final typography = ParfaitTheme.of(context).typography;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SettingsCard(
-          child: SettingsControl(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: FuncSpacing.lg,
-              vertical: FuncSpacing.sm,
-            ),
-            value: _networkMode != NetworkMode.directOnly,
-            title: _buildNetworkTitle(context, text),
-            onChanged: (_) => _toggleNetworkMode(),
-          ),
+  }) => SettingsGroup(
+    horizontalPadding: 0,
+    footer: Text(text('loginProxyNoticeBody')),
+    children: [
+      SettingsControl(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: ParfaitSpacing.lg,
+          vertical: ParfaitSpacing.sm,
         ),
-        Padding(
-          padding: const EdgeInsets.only(top: FuncSpacing.sm),
-          child: Text(
-            text('loginProxyNoticeBody'),
-            style: typography.bodySmall,
-          ),
-        ),
-      ],
-    );
-  }
+        value: _networkMode != NetworkMode.directOnly,
+        title: _buildNetworkTitle(context, text),
+        onChanged: (_) => _toggleNetworkMode(),
+      ),
+    ],
+  );
 
   /// The register/login row is the page's primary action and stays in place
   /// regardless of the help toggle — `_help` only reveals the network
@@ -375,7 +362,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       children: [
         if (_callbackBusy)
           const Padding(
-            padding: EdgeInsets.only(bottom: FuncSpacing.md),
+            padding: EdgeInsets.only(bottom: ParfaitSpacing.md),
             child: ParfaitSpinner(size: 20, strokeWidth: 2),
           ),
         Row(
@@ -391,7 +378,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 child: Text(text('register'), textAlign: TextAlign.center),
               ),
             ),
-            const SizedBox(width: FuncSpacing.lg),
+            const SizedBox(width: ParfaitSpacing.lg),
             Expanded(
               child: ParfaitButton.primary(
                 large: true,
@@ -421,7 +408,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         Reveal(
           child: _help
               ? Padding(
-                  padding: const EdgeInsets.only(bottom: FuncSpacing.md),
+                  padding: const EdgeInsets.only(bottom: ParfaitSpacing.md),
                   child: Text(
                     text('networkCompatibilityHint'),
                     style: theme.typography.bodyMedium.copyWith(
@@ -443,7 +430,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             children: [
               if (_clipboardBusy) ...[
                 const ParfaitSpinner(size: 16, strokeWidth: 2),
-                const SizedBox(width: FuncSpacing.sm),
+                const SizedBox(width: ParfaitSpacing.sm),
               ],
               Flexible(
                 child: Text(
@@ -454,14 +441,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ],
           ),
         ),
-        const SizedBox(height: FuncSpacing.sm),
+        const SizedBox(height: ParfaitSpacing.sm),
         // The clipboard risk note, shared with the settings export dialog.
         Text(
           text('accountTransferWarning'),
           textAlign: TextAlign.center,
           style: theme.typography.bodySmall,
         ),
-        const SizedBox(height: FuncSpacing.md),
+        const SizedBox(height: ParfaitSpacing.md),
         Text(
           text('loginAgree'),
           textAlign: TextAlign.center,
@@ -470,14 +457,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         ParfaitButton.quiet(
           onPressed: () => context.push<void>('/user-agreement'),
           foregroundColor: colors.accentText,
-          padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.sm),
+          padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.sm),
           minSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
-          child: Text(
-            text('userAgreement'),
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
+          child: Text(text('userAgreement'), textAlign: TextAlign.center),
         ),
       ],
     );
@@ -498,10 +480,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ),
           ),
         ),
-        const SizedBox(width: FuncSpacing.sm),
+        const SizedBox(width: ParfaitSpacing.sm),
         ParfaitButton.iconCircle(
           onPressed: () => setState(() => _help = !_help),
-          tooltip: text('networkCompatibility'),
+          tooltip: text('menuHelp'),
           icon: AppIcons.info,
           foregroundColor: theme.colors.accentText,
           iconSize: 20,

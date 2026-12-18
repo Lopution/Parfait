@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
 
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
 import '../../core/bookmark/bookmark_models.dart';
 import '../../core/mute/mute_predicate.dart';
@@ -14,7 +16,6 @@ import '../clipboard.dart';
 import '../format/app_format.dart';
 import '../navigation/route_facade.dart';
 import '../pixiv_image.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../window/desktop_workspace_tabs.dart';
 import 'bookmark_switch_button.dart';
 import 'display_actions.dart';
@@ -81,7 +82,7 @@ class NovelEntry extends ConsumerWidget {
          entity: entity,
          coverWidth: 56,
          coverHeight: 72,
-         coverBorderRadius: FuncShape.coverCompact,
+         coverBorderRadius: ParfaitShape.coverCompact,
          progress: progress,
          trailing: trailing,
          onTap: onTap,
@@ -107,7 +108,7 @@ class NovelEntry extends ConsumerWidget {
          entity: entity,
          coverWidth: 68,
          coverHeight: 88,
-         coverBorderRadius: FuncShape.cover,
+         coverBorderRadius: ParfaitShape.cover,
          overline: overline,
          showSeries: showSeries,
          progress: progress,
@@ -135,7 +136,7 @@ class NovelEntry extends ConsumerWidget {
          entity: entity,
          coverWidth: 68,
          coverHeight: 88,
-         coverBorderRadius: FuncShape.cover,
+         coverBorderRadius: ParfaitShape.cover,
          rank: rank,
          progress: progress,
          trailing: trailing,
@@ -255,8 +256,8 @@ class NovelEntry extends ConsumerWidget {
     // column of novels reads as one list rather than a stack of tiles.
     return EntityRow(
       padding: const EdgeInsets.symmetric(
-        horizontal: FuncSpacing.lg,
-        vertical: FuncSpacing.md,
+        horizontal: ParfaitSpacing.lg,
+        vertical: ParfaitSpacing.md,
       ),
       leading: _cover(context, muted: muted),
       overline: overline,

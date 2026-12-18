@@ -7,7 +7,7 @@ import 'ugoira_limits.dart';
 import 'ugoira_repository.dart';
 
 /// Optional encoder factory override for deterministic tests; production uses
-/// [ImagePackageUgoiraGifEncoder].
+/// [NativeUgoiraGifEncoder].
 final ugoiraGifEncoderFactoryProvider =
     Provider<UgoiraGifEncoder Function(UgoiraLimits limits)?>((_) => null);
 

@@ -14,6 +14,18 @@ abstract final class ParfaitImagePipelineBridge {
     required Map<String, Object?> config,
   }) => imagePipelineNew(policy: policy, configJson: jsonEncode(config));
 
+  /// Rebuilds a native image pipeline onto [policy] while reusing [old]'s
+  /// shared `DiskImageCache`.
+  static NativeImagePipeline rebuildWithPolicy({
+    required NativeImagePipeline old,
+    required NativeNetworkPolicy policy,
+    required Map<String, Object?> config,
+  }) => imagePipelineRebuildWithPolicy(
+    old: old,
+    policy: policy,
+    configJson: jsonEncode(config),
+  );
+
   /// Executes a JSON-encoded synchronous control command on [pipeline].
   static Map<String, dynamic> controlSync(
     NativeImagePipeline pipeline,

@@ -6,15 +6,13 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
-import '../../app/ui/theme/parfait_theme_data.dart';
-
 import '../../app/layout/window_layout_spec.dart';
 import '../../core/network/api_error.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/feed_text_warmup.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
-import '../../app/theme/func_semantic_tokens.dart';
+import '../../app/ui/ui.dart';
 import '../../app/widgets/skeleton/func_skeleton.dart';
 import '../../core/network/pixiv_http_client.dart';
 import '../../core/novel/novel_entity.dart';

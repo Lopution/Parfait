@@ -6,10 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/clipboard.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/display_actions.dart';
+import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
 import '../../../app/widgets/settings/settings_choice_tile.dart';
 import '../../../app/widgets/settings/settings_group.dart';
@@ -96,6 +96,13 @@ class _DownloadDestinationPageState
     }
   }
 
+  Future<void> _selectBuiltin() async {
+    final saved = await _saveDestination(DownloadDestination.builtin);
+    if (saved && mounted && _albumDirty) {
+      setState(() => _albumDirty = _albumController.text.trim().isNotEmpty);
+    }
+  }
+
   Future<bool> _saveDestination(DownloadDestination next) => persistSettings(
     context,
     () => ref
@@ -134,13 +141,7 @@ class _DownloadDestinationPageState
                     : context.l10n.saveLocationAlbum,
               ),
               selected: !destination.isSafFolder,
-              onTap: persistSettingTap(
-                context,
-                ref,
-                (s) => s.copyWith(
-                  downloadDestination: DownloadDestination.builtin,
-                ),
-              ),
+              onTap: () => unawaited(_selectBuiltin()),
             ),
             // The field and its save are one row.
             SettingsGroupContent(
@@ -159,9 +160,9 @@ class _DownloadDestinationPageState
                           value != (destination.customAlbumName ?? ''),
                     ),
                   ),
-                  const SizedBox(height: FuncSpacing.sm),
+                  const SizedBox(height: ParfaitSpacing.sm),
                   Align(
-                    alignment: Alignment.centerRight,
+                    alignment: AlignmentDirectional.centerEnd,
                     child: ParfaitButton.primary(
                       onPressed: canSaveAlbum ? _saveAlbum : null,
                       child: Text(context.l10n.save),
@@ -207,12 +208,30 @@ class _DownloadDestinationPageState
   );
 
   Future<void> _pickSafFolder() async {
-    final uri = await ref.read(safTreePickerProvider).pickTree();
+    final uri = await _pickSafTree(context, ref, context.l10n.saveLocation);
     if (uri == null || !mounted) return;
     final saved = await _saveDestination(DownloadDestination.safFolder(uri));
     if (saved && mounted) {
+      if (_albumDirty) {
+        setState(() => _albumDirty = _albumController.text.trim().isNotEmpty);
+      }
       showAppSnackBar(context, context.l10n.saved);
     }
+  }
+}
+
+Future<String?> _pickSafTree(
+  BuildContext context,
+  WidgetRef ref,
+  String action,
+) async {
+  try {
+    return await ref.read(safTreePickerProvider).pickTree();
+  } on Object catch (error, stack) {
+    if (context.mounted) {
+      showErrorSnackBar(context, action: action, error: error, stack: stack);
+    }
+    return null;
   }
 }
 
@@ -242,7 +261,11 @@ class NovelDestinationPage extends ConsumerWidget {
       }
 
       Future<void> pickNovelFolder() async {
-        final uri = await ref.read(safTreePickerProvider).pickTree();
+        final uri = await _pickSafTree(
+          context,
+          ref,
+          context.l10n.novelExportLocation,
+        );
         if (uri == null || uri.trim().isEmpty || !context.mounted) return;
         await saveNovelFolder(uri);
       }

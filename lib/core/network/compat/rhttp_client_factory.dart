@@ -14,10 +14,10 @@ import 'network_contracts.dart';
 /// roots), and how long the tier may spend before the ladder moves on — for a
 /// given tier.
 ///
-/// Every client is created via [native.ParfaitHttpClient.createSync], which
-/// matches the synchronous `NetworkClientFactory` signature. The Rust side
-/// is stateless per client: no DNS resolution, no ECH discovery, no TTL
-/// cache — all of that stays in `DohResolver` / `NetworkAccessPolicy`.
+/// Every client is created via [native.ParfaitHttpClient.createSync]. The Rust
+/// transport client is stateless per handle: DNS resolution and ECH discovery
+/// live in the injected `SecureResolver` (`DohResolver` on the Dart side),
+/// while `ParfaitNetworkPolicy` consumes its results and owns route memory.
 abstract final class RhttpClientFactory {
   /// Connection budget for the `direct` tier.
   ///

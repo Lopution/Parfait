@@ -98,11 +98,16 @@ Widget buildProfileFilteredFeed<T>({
               else
                 sliverBuilder(context, visible, readController),
             ],
-            tail: FeedTail(
-              feed: feed,
-              onRetry: () => readController().retryLoadMore(),
-              errorTitle: l10n.profileLoadMoreFailed,
-              retryLabel: l10n.profileRetry,
+            tail: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: FeedTail(
+                feed: feed,
+                onRetry: () => readController().retryLoadMore(),
+                errorTitle: l10n.profileLoadMoreFailed,
+                retryLabel: l10n.profileRetry,
+              ),
             ),
           ),
         );

@@ -30,10 +30,10 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
               padding: MediaQuery.paddingOf(context),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  FuncSpacing.xl,
-                  desktop ? FuncSpacing.lg : 0,
-                  FuncSpacing.xl,
-                  FuncSpacing.xl,
+                  ParfaitSpacing.xl,
+                  desktop ? ParfaitSpacing.lg : 0,
+                  ParfaitSpacing.xl,
+                  ParfaitSpacing.xl,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -60,7 +60,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                                       setSheetState(() => preview = v.round()),
                           ),
                         ),
-                        const SizedBox(width: FuncSpacing.sm),
+                        const SizedBox(width: ParfaitSpacing.sm),
                         Text(
                           '${preview + 1}/$pageCount · $percent%',
                           textAlign: TextAlign.end,
@@ -77,7 +77,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                           onPressed: () => Navigator.of(sheetContext).pop(),
                           child: Text(l10n.cancel),
                         ),
-                        const SizedBox(width: FuncSpacing.sm),
+                        const SizedBox(width: ParfaitSpacing.sm),
                         ParfaitButton.primary(
                           onPressed: () => jumpTo(preview),
                           child: Text(l10n.confirm),
@@ -98,16 +98,16 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                             // document actually has chapters — local TXT
                             // files never do.
                             if (chapters.isNotEmpty) ...[
-                              const SizedBox(height: FuncSpacing.sm),
+                              const SizedBox(height: ParfaitSpacing.sm),
                               const ParfaitDivider(),
-                              const SizedBox(height: FuncSpacing.sm),
+                              const SizedBox(height: ParfaitSpacing.sm),
                               Text(
                                 l10n.novelChapters,
                                 style: ParfaitTheme.of(
                                   context,
                                 ).typography.titleSmall,
                               ),
-                              const SizedBox(height: FuncSpacing.xs),
+                              const SizedBox(height: ParfaitSpacing.xs),
                               _chapterList(context, chapters, onTap: jumpTo),
                             ],
                           ],
@@ -204,10 +204,10 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
               padding: MediaQuery.paddingOf(context),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  FuncSpacing.lg,
-                  desktop ? FuncSpacing.lg : 0,
-                  FuncSpacing.lg,
-                  FuncSpacing.xl,
+                  ParfaitSpacing.lg,
+                  desktop ? ParfaitSpacing.lg : 0,
+                  ParfaitSpacing.lg,
+                  ParfaitSpacing.xl,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -218,7 +218,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                         title: l10n.novelReaderSettings,
                         onClose: () => Navigator.of(sheetContext).pop(),
                       ),
-                      const SizedBox(height: FuncSpacing.xs),
+                      const SizedBox(height: ParfaitSpacing.xs),
                     ],
                     _SettingsSliderRow(
                       label: l10n.novelFontSize,
@@ -247,10 +247,10 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                         draft.copyWith(lineHeight: quantizeLineHeight(v)),
                       ),
                     ),
-                    const SizedBox(height: FuncSpacing.md),
+                    const SizedBox(height: ParfaitSpacing.md),
                     Wrap(
-                      spacing: FuncSpacing.sm,
-                      runSpacing: FuncSpacing.xs,
+                      spacing: ParfaitSpacing.sm,
+                      runSpacing: ParfaitSpacing.xs,
                       children: [
                         for (final (pageTurn, label) in [
                           (NovelPageTurn.scroll, l10n.novelPageTurnScroll),
@@ -264,17 +264,17 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                           ),
                       ],
                     ),
-                    const SizedBox(height: FuncSpacing.sm),
+                    const SizedBox(height: ParfaitSpacing.sm),
                     Text(
                       l10n.novelSpreadMode,
                       style: parfait.typography.bodyMedium.copyWith(
                         color: parfait.colors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: FuncSpacing.xs),
+                    const SizedBox(height: ParfaitSpacing.xs),
                     Wrap(
-                      spacing: FuncSpacing.sm,
-                      runSpacing: FuncSpacing.xs,
+                      spacing: ParfaitSpacing.sm,
+                      runSpacing: ParfaitSpacing.xs,
                       children: [
                         for (final (mode, label) in [
                           (NovelSpreadMode.off, l10n.novelSpreadOff),
@@ -301,10 +301,10 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                           ),
                       ],
                     ),
-                    const SizedBox(height: FuncSpacing.sm),
+                    const SizedBox(height: ParfaitSpacing.sm),
                     Wrap(
-                      spacing: FuncSpacing.sm,
-                      runSpacing: FuncSpacing.xs,
+                      spacing: ParfaitSpacing.sm,
+                      runSpacing: ParfaitSpacing.xs,
                       children: [
                         for (final (themeOption, label) in [
                           (NovelReaderTheme.system, l10n.novelThemeSystem),
@@ -409,7 +409,7 @@ class _SettingsSliderRow extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: FuncSpacing.sm),
+            const SizedBox(width: ParfaitSpacing.sm),
             Text(
               valueText,
               textAlign: TextAlign.end,
@@ -607,7 +607,7 @@ class _NovelMarkerSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: FuncSpacing.sm),
+        const SizedBox(height: ParfaitSpacing.sm),
         const ParfaitDivider(),
         if (page == null)
           ParfaitRow(

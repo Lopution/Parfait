@@ -1,8 +1,4 @@
-import 'package:flutter/widgets.dart';
-
-import '../../app/theme/func_tokens.dart';
-import '../../app/ui/theme/material_host_adapter.dart';
-import '../../app/ui/theme/parfait_theme_data.dart';
+import '../../app/ui/ui.dart';
 import '../../core/novel/reader_settings.dart';
 
 (ParfaitThemeData, NovelReaderPalette, double, ParfaitThemeData)? _themeCache;
@@ -25,12 +21,14 @@ ParfaitThemeData novelReaderParfaitTheme(
       cached.$3 == hintAlpha) {
     return cached.$4;
   }
-  final dark = brightness == Brightness.dark;
-  final background =
-      palette.background ??
-      (dark ? FuncTokens.darkBackground : FuncTokens.lightBackground);
-  final foreground =
-      palette.foreground ?? (dark ? FuncTokens.darkText : FuncTokens.lightText);
+  final fallback = base.brightness == brightness
+      ? base.colors
+      : ParfaitColorEngine.resolve(
+          brightness: brightness,
+          pureBlack: base.preferPureBlackDark,
+        );
+  final background = palette.background ?? fallback.surfaces.pageGallery;
+  final foreground = palette.foreground ?? fallback.textPrimary;
   final secondary = foreground.withValues(alpha: hintAlpha);
   final resolved = parfaitThemeForCustomSurface(
     base: base,

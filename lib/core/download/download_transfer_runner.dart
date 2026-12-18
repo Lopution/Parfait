@@ -7,8 +7,6 @@ import 'dart:async';
 
 import '../log.dart';
 import '../logging/crash_log.dart';
-import '../network/compat/continued_fetch.dart';
-import '../network/compat/network_contracts.dart';
 import '../network/pixiv_headers.dart';
 import 'download_custom_executor.dart';
 import 'download_manager_adapters.dart';
@@ -441,107 +439,24 @@ class DownloadTransferRunner {
       }
     }
     final headers = PixivHeaders.image(userAgent: true);
-    if (_rt.continueStalls) return _openContinued(job, resumeOffset, headers);
+    final transport = _rt.transport;
+    if (_rt.continueStalls && transport is ResumableDownloadTransport) {
+      return (transport as ResumableDownloadTransport).openContinued(
+        job.request.url,
+        headers: headers,
+        resumeOffset: resumeOffset,
+        cancelToken: job.cancelToken,
+      );
+    }
     if (resumeOffset > 0) {
       headers['Range'] = 'bytes=$resumeOffset-';
     }
-    return _rt.transport.open(
+    return transport.open(
       job.request.url,
       headers: headers,
       cancelToken: job.cancelToken,
     );
   }
-
-  /// Asks for the file from [resumeOffset]. A sized 206 is continued when
-  /// it stalls; any other status goes back to [run] unchanged, so a server
-  /// ignoring `Range` (200) or rejecting it (416) keeps its existing
-  /// handling.
-  Future<DownloadResponse> _openContinued(
-    DownloadJob job,
-    int resumeOffset,
-    Map<String, String> headers,
-  ) async {
-    final url = job.request.url;
-    final pin = ImageRoutePin(resuming: resumeOffset > 0);
-    final first = await _openOn(
-      pin,
-      url,
-      headers: {...headers, 'Range': 'bytes=$resumeOffset-'},
-      cancelToken: job.cancelToken,
-    );
-    if (first.statusCode != 206) return first;
-    final firstRange = rangeResponseFromDownload(first);
-    final range = firstRange.contentRange;
-    final total = range?.total;
-    if (range == null || total == null || range.start != resumeOffset) {
-      // Without the file size, or from another offset, these bytes cannot
-      // be continued or appended.
-      await firstRange.close().catchError((Object _) {});
-      throw ContinuedFetchMismatch(
-        'asked bytes=$resumeOffset-, got '
-        '${firstRange.headers['content-range']}',
-      );
-    }
-    final fetch = ContinuedFetch(
-      open: (start, {ifRange, required cancel, required elsewhere}) =>
-          _openRest(
-            elsewhere ? ImageRoutePin.awayFrom(pin) : pin,
-            url,
-            headers,
-            start,
-            ifRange: ifRange,
-            cancel: cancel,
-          ),
-    );
-    return ContinuedDownloadResponse(
-      fetch,
-      firstRange,
-      contentLength: total - resumeOffset,
-      cancel: job.cancelToken,
-    );
-  }
-
-  /// The file from [start] to its end on a new connection, closed through
-  /// [cancel].
-  Future<RangeResponse> _openRest(
-    ImageRoutePin pin,
-    Uri url,
-    Map<String, String> headers,
-    int start, {
-    String? ifRange,
-    required NetworkCancelSignal cancel,
-  }) async {
-    final token = DownloadCancelToken();
-    unawaited(cancel.whenCancel.then((_) => token.cancel()));
-    final response = await _openOn(
-      pin,
-      url,
-      headers: {...headers, 'Range': 'bytes=$start-', 'If-Range': ?ifRange},
-      cancelToken: token,
-    );
-    return rangeResponseFromDownload(response);
-  }
-
-  /// Opens one request of a transfer on [pin]'s route, where the transport
-  /// routes pixiv's images.
-  Future<DownloadResponse> _openOn(
-    ImageRoutePin pin,
-    Uri url, {
-    required Map<String, String> headers,
-    required DownloadCancelToken cancelToken,
-  }) => switch (_rt.transport) {
-    final RoutedDownloadTransport routed => routed.openOn(
-      url,
-      headers: headers,
-      cancelToken: cancelToken,
-      pin: pin,
-    ),
-    final transport => transport.open(
-      url,
-      headers: headers,
-      cancelToken: cancelToken,
-    ),
-  };
 
   /// Ends the sink once: preserves written bytes as a [ResumeAnchor] when
   /// [preserve] is set and the sink supports detach (D8), otherwise aborts

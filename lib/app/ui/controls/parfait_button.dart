@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../../../core/settings/theme_appearance_settings.dart'
-    show GlassMaterialMode;
+import '../../../core/settings/theme_appearance_settings.dart';
 import '../glass/liquid_glass_surface.dart';
 import '../primitives/parfait_surface.dart';
 import '../primitives/parfait_tappable.dart';
@@ -147,73 +146,67 @@ class ParfaitButton extends StatelessWidget {
     final enabled = onPressed != null;
     final radius = borderRadius ?? ParfaitShape.pill;
 
-    final (bg, fg, border, shadows) = switch (variant) {
+    final surfaces = SurfaceScope.isElevatedOf(context)
+        ? colors.elevatedSurfaces
+        : colors.surfaces;
+    final insetSurface = surfaces.inset;
+    final floatingSurface = surfaces.floating;
+
+    final (bg, fg) = switch (variant) {
       ParfaitButtonVariant.primary => (
-        enabled ? colors.accentFill : colors.surfaces.inset,
+        enabled ? colors.accentFill : insetSurface,
         enabled ? colors.onAccent : colors.textTertiary,
-        BorderSide.none,
-        ParfaitElevation.none,
       ),
       ParfaitButtonVariant.tonal => (
-        enabled
-            ? SurfaceScope.resolveColor(
-                colors,
-                level: SurfaceLevel.inset,
-                elevated: SurfaceScope.isElevatedOf(context),
-              )
-            : colors.surfaces.inset.withValues(alpha: 0.6),
+        enabled ? insetSurface : insetSurface.withValues(alpha: 0.6),
         enabled ? colors.textPrimary : colors.textTertiary,
-        BorderSide.none,
-        ParfaitElevation.none,
       ),
       ParfaitButtonVariant.quiet => (
         const Color(0x00000000),
         enabled
             ? colors.accentText
             : colors.textPrimary.withValues(alpha: 0.48),
-        BorderSide.none,
-        ParfaitElevation.none,
       ),
       ParfaitButtonVariant.danger => (
-        enabled ? colors.danger : colors.surfaces.inset,
+        enabled ? colors.danger : insetSurface,
         enabled ? colors.onDanger : colors.textTertiary,
-        BorderSide.none,
-        ParfaitElevation.none,
       ),
       ParfaitButtonVariant.floatingPill => (
-        colors.surfaces.floating,
+        floatingSurface,
         enabled ? colors.textPrimary : colors.textTertiary,
-        BorderSide(color: colors.specularBorder),
-        theme.isDark
-            ? ParfaitElevation.floatingDark
-            : ParfaitElevation.groupLight,
       ),
     };
+    final isFloating = variant == ParfaitButtonVariant.floatingPill;
+    final border = isFloating
+        ? BorderSide(color: colors.specularBorder)
+        : BorderSide.none;
+    final shadows = !isFloating
+        ? ParfaitElevation.none
+        : theme.isDark
+        ? ParfaitElevation.floatingDark
+        : ParfaitElevation.groupLight;
 
     final effectiveFg = foregroundColor != null
         ? (enabled
               ? foregroundColor!
               : foregroundColor!.withValues(alpha: 0.45))
         : fg;
+    final quiet = variant == ParfaitButtonVariant.quiet;
     final innerPadding =
         padding ??
         (large
             ? const EdgeInsets.all(ParfaitSpacing.lg)
-            : variant == ParfaitButtonVariant.quiet
-            ? EdgeInsets.symmetric(
-                horizontal: compact
-                    ? ParfaitSpacing.xs + ParfaitSpacing.xxs
-                    : ParfaitSpacing.sm,
-                vertical: compact ? ParfaitSpacing.xs : ParfaitSpacing.sm,
-              )
-            : compact
-            ? const EdgeInsets.symmetric(
-                horizontal: ParfaitSpacing.md,
-                vertical: ParfaitSpacing.xs + ParfaitSpacing.xxs,
-              )
-            : const EdgeInsets.symmetric(
-                horizontal: ParfaitSpacing.lg,
-                vertical: ParfaitSpacing.md,
+            : EdgeInsets.symmetric(
+                horizontal: quiet
+                    ? (compact
+                          ? ParfaitSpacing.xs + ParfaitSpacing.xxs
+                          : ParfaitSpacing.sm)
+                    : (compact ? ParfaitSpacing.md : ParfaitSpacing.lg),
+                vertical: quiet
+                    ? (compact ? ParfaitSpacing.xs : ParfaitSpacing.sm)
+                    : (compact
+                          ? ParfaitSpacing.xs + ParfaitSpacing.xxs
+                          : ParfaitSpacing.md),
               ));
 
     final labelStyle = large
@@ -243,34 +236,31 @@ class ParfaitButton extends StatelessWidget {
       ],
     );
 
-    final button = ParfaitSurface(
-      color: bg,
+    final visualMin = minSize ?? Size(0, compact ? 36 : 42);
+    final button = ParfaitTappable(
+      onTap: onPressed,
+      enabled: enabled,
+      scaleOnPress: true,
       borderRadius: radius,
-      borderSide: border,
-      shadows: shadows,
-      child: ParfaitTappable(
-        onTap: onPressed,
-        enabled: enabled,
-        scaleOnPress: true,
+      minHitSize: Size(visualMin.width, ParfaitSpacing.touchMin),
+      child: ParfaitSurface(
+        color: bg,
         borderRadius: radius,
-        hoverColor: colors.hoverOverlay,
-        highlightColor: colors.pressOverlay,
-        focusRingColor: colors.focusRing,
-        minSize: minSize ?? Size(0, compact ? 36 : 42),
-        child: Padding(padding: innerPadding, child: labelRow),
+        borderSide: border,
+        shadows: shadows,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: visualMin.width,
+            minHeight: visualMin.height,
+          ),
+          child: Padding(padding: innerPadding, child: labelRow),
+        ),
       ),
     );
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        minHeight: compact ? 36 : ParfaitSpacing.touchMin,
-      ),
-      child: Center(
-        widthFactor: expand ? null : 1,
-        heightFactor: 1,
-        child: button,
-      ),
-    );
+    return expand
+        ? button
+        : Center(widthFactor: 1, heightFactor: 1, child: button);
   }
 }
 
@@ -304,20 +294,24 @@ class _ParfaitIconCircleButton extends StatelessWidget {
     final colors = theme.colors;
     final enabled = onPressed != null;
 
+    final artworkIcons = floating
+        ? null
+        : ArtworkControlsScope.maybeOf(context);
     final bg = highlighted
         ? colors.accentSoft
         : floating
-        ? colors.surfaces.floating
+        ? SurfaceScope.resolveSurface(context, level: SurfaceLevel.floating)
         : const Color(0x00000000);
-    final fg = foregroundColor != null
-        ? (enabled
-              ? foregroundColor!
-              : foregroundColor!.withValues(alpha: 0.45))
+    final baseFg =
+        foregroundColor ?? (highlighted ? null : artworkIcons?.color);
+    final fg = baseFg != null
+        ? (enabled ? baseFg : baseFg.withValues(alpha: 0.45))
         : !enabled
         ? colors.textPrimary.withValues(alpha: 0.48)
         : highlighted
         ? colors.accentText
         : colors.textPrimary;
+    final shadows = floating ? null : artworkIcons?.shadows;
 
     final iconContent = SizedBox(
       width: diameter,
@@ -325,10 +319,14 @@ class _ParfaitIconCircleButton extends StatelessWidget {
       child: Center(
         child: iconWidget != null
             ? IconTheme.merge(
-                data: IconThemeData(size: iconSize, color: fg),
+                data: IconThemeData(
+                  size: iconSize,
+                  color: fg,
+                  shadows: shadows,
+                ),
                 child: iconWidget!,
               )
-            : Icon(icon, size: iconSize, color: fg),
+            : Icon(icon, size: iconSize, color: fg, shadows: shadows),
       ),
     );
 
@@ -344,8 +342,6 @@ class _ParfaitIconCircleButton extends StatelessWidget {
         : ParfaitSurface(
             color: bg,
             borderRadius: ParfaitShape.pill,
-            borderSide: BorderSide.none,
-            shadows: ParfaitElevation.none,
             child: iconContent,
           );
 
@@ -354,20 +350,8 @@ class _ParfaitIconCircleButton extends StatelessWidget {
       enabled: enabled,
       scaleOnPress: true,
       borderRadius: ParfaitShape.pill,
-      hoverColor: colors.hoverOverlay,
-      highlightColor: colors.pressOverlay,
-      focusRingColor: colors.focusRing,
-      minSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
-      child: ParfaitTooltip(
-        message: tooltip,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minWidth: ParfaitSpacing.touchMin,
-            minHeight: ParfaitSpacing.touchMin,
-          ),
-          child: Center(widthFactor: 1, heightFactor: 1, child: circle),
-        ),
-      ),
+      minHitSize: const Size(ParfaitSpacing.touchMin, ParfaitSpacing.touchMin),
+      child: ParfaitTooltip(message: tooltip, child: circle),
     );
   }
 }
@@ -388,7 +372,6 @@ class ParfaitTonalButtonGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     if (children.isEmpty) return const SizedBox.shrink();
     final theme = ParfaitTheme.of(context);
-    final colors = theme.colors;
     final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
       child: Row(mainAxisSize: MainAxisSize.min, children: children),
@@ -396,22 +379,25 @@ class ParfaitTonalButtonGroup extends StatelessWidget {
     final pill = floating
         ? LiquidGlassSurface(
             borderRadius: ParfaitShape.pill,
-            opaqueColor: colors.surfaces.floating,
+            opaqueColor: SurfaceScope.resolveSurface(
+              context,
+              level: SurfaceLevel.floating,
+            ),
             shadows: theme.isDark
                 ? ParfaitElevation.floatingDark
                 : ParfaitElevation.groupLight,
             child: row,
           )
         : ParfaitSurface(
-            color: colors.surfaces.inset,
+            color: SurfaceScope.resolveSurface(
+              context,
+              level: SurfaceLevel.inset,
+            ),
             borderRadius: ParfaitShape.pill,
-            borderSide: BorderSide.none,
-            shadows: ParfaitElevation.none,
             child: row,
           );
-    if (floating && GlassScope.of(context) == GlassMaterialMode.ultra) {
-      return pill;
-    }
-    return RepaintBoundary(child: pill);
+    return floating && GlassScope.of(context) == GlassMaterialMode.ultra
+        ? pill
+        : RepaintBoundary(child: pill);
   }
 }

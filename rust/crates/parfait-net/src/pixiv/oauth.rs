@@ -2,17 +2,18 @@
 
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 use parfait_core::auth::oauth::{
     oauth_status_rejects_credential, parse_oauth_token_response, OAuthTokenResult,
 };
 use parfait_core::auth::pkce::{
-    compute_challenge, generate_verifier_from_bytes, parse_pixiv_account_callback, PixivCallback,
-    VERIFIER_LENGTH,
+    compute_challenge, generate_verifier_with_entropy, parse_pixiv_account_callback, PixivCallback,
 };
-use parfait_core::net::destination::{PixivDestinationPurpose, PixivDestinationRegistry};
+use parfait_core::net::destination::{
+    NetworkFailureKind, PixivDestinationPurpose, PixivDestinationRegistry,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::pixiv::{
@@ -44,6 +45,7 @@ pub struct OAuthError {
     pub kind: OAuthErrorKind,
     pub message: String,
     pub status_code: Option<u16>,
+    pub failure_kind: Option<NetworkFailureKind>,
 }
 
 impl OAuthError {
@@ -52,6 +54,7 @@ impl OAuthError {
             kind: OAuthErrorKind::Session,
             message: message.into(),
             status_code: None,
+            failure_kind: None,
         }
     }
 
@@ -60,6 +63,7 @@ impl OAuthError {
             kind: OAuthErrorKind::Http,
             message: message.into(),
             status_code: Some(status_code),
+            failure_kind: None,
         }
     }
 
@@ -68,14 +72,20 @@ impl OAuthError {
             kind: OAuthErrorKind::Timeout,
             message: message.into(),
             status_code: None,
+            failure_kind: Some(NetworkFailureKind::Timeout),
         }
     }
 
     pub fn network(message: impl Into<String>) -> Self {
+        Self::network_with_kind(NetworkFailureKind::Connect, message)
+    }
+
+    pub fn network_with_kind(kind: NetworkFailureKind, message: impl Into<String>) -> Self {
         Self {
             kind: OAuthErrorKind::Network,
             message: message.into(),
             status_code: None,
+            failure_kind: Some(kind),
         }
     }
 
@@ -84,6 +94,7 @@ impl OAuthError {
             kind: OAuthErrorKind::Format,
             message: message.into(),
             status_code: None,
+            failure_kind: None,
         }
     }
 
@@ -92,6 +103,7 @@ impl OAuthError {
             kind: OAuthErrorKind::LocalNetworkBlocked,
             message: host.into(),
             status_code: None,
+            failure_kind: None,
         }
     }
 
@@ -100,6 +112,7 @@ impl OAuthError {
             kind: OAuthErrorKind::Disposed,
             message: "network policy is disposed".to_owned(),
             status_code: None,
+            failure_kind: None,
         }
     }
 
@@ -114,6 +127,7 @@ impl fmt::Debug for OAuthError {
         f.debug_struct("OAuthError")
             .field("kind", &self.kind)
             .field("status_code", &self.status_code)
+            .field("failure_kind", &self.failure_kind)
             .field("message", &self.message)
             .finish()
     }
@@ -269,7 +283,7 @@ pub struct OAuthService {
     authorize_endpoint: String,
     session_ttl: Duration,
     exchange_timeout: Duration,
-    language_tag: String,
+    language_tag: RwLock<String>,
     state: Mutex<OAuthMutableState>,
     session_counter: AtomicU64,
 }
@@ -314,6 +328,7 @@ impl OAuthService {
                         kind: OAuthErrorKind::DestinationNotAllowed,
                         message: "oauth token endpoint not allowlisted".to_owned(),
                         status_code: None,
+                        failure_kind: None,
                     })?;
                 PIXIV_OAUTH_TOKEN_ENDPOINT.to_owned()
             }
@@ -330,6 +345,7 @@ impl OAuthService {
                         kind: OAuthErrorKind::DestinationNotAllowed,
                         message: "oauth authorize endpoint not allowlisted".to_owned(),
                         status_code: None,
+                        failure_kind: None,
                     })?;
                 PIXIV_WEB_LOGIN_ENDPOINT.to_owned()
             }
@@ -340,7 +356,7 @@ impl OAuthService {
             authorize_endpoint,
             session_ttl: config.session_ttl,
             exchange_timeout: config.exchange_timeout,
-            language_tag: config.language_tag,
+            language_tag: RwLock::new(config.language_tag),
             state: Mutex::new(OAuthMutableState::default()),
             session_counter: AtomicU64::new(0),
         })
@@ -356,6 +372,19 @@ impl OAuthService {
 
     pub fn exchange_timeout(&self) -> Duration {
         self.exchange_timeout
+    }
+
+    pub fn language_tag(&self) -> String {
+        self.language_tag
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Updates `Accept-Language` for subsequent token exchange/refresh requests
+    /// without discarding any active PKCE session.
+    pub fn set_language_tag(&self, language_tag: impl Into<String>) {
+        *self.language_tag.write().unwrap_or_else(|e| e.into_inner()) = language_tag.into();
     }
 
     /// Clears any live PKCE verifier material on service disposal.
@@ -374,16 +403,13 @@ impl OAuthService {
 
     /// Creates the one-and-only PKCE session and authorize URL (`S256`).
     pub fn begin_session(&self) -> Result<OAuthBeginResult, OAuthError> {
-        let mut verifier_bytes = [0u8; VERIFIER_LENGTH];
-        let mut state_bytes = [0u8; VERIFIER_LENGTH];
-        aws_lc_rs::rand::fill(&mut verifier_bytes)
-            .map_err(|_| OAuthError::session("OS randomness unavailable"))?;
-        aws_lc_rs::rand::fill(&mut state_bytes)
-            .map_err(|_| OAuthError::session("OS randomness unavailable"))?;
-
-        let verifier = generate_verifier_from_bytes(&verifier_bytes);
+        let verifier = generate_verifier_with_entropy(|buf| {
+            aws_lc_rs::rand::fill(buf).map_err(|_| OAuthError::session("OS randomness unavailable"))
+        })?;
         let challenge = compute_challenge(&verifier);
-        let state_val = generate_verifier_from_bytes(&state_bytes);
+        let state_val = generate_verifier_with_entropy(|buf| {
+            aws_lc_rs::rand::fill(buf).map_err(|_| OAuthError::session("OS randomness unavailable"))
+        })?;
         let now_us = system_now_us();
         let ttl_us = self.session_ttl.as_micros().min(i64::MAX as u128) as i64;
         let seq = self.session_counter.fetch_add(1, Ordering::Relaxed);
@@ -533,7 +559,8 @@ impl OAuthService {
             .map(|(k, v)| (k.as_str(), v.as_str()))
             .collect();
         let body = form_urlencode(&pairs);
-        let mut headers = pixiv_oauth_headers(&self.language_tag, system_now_ms());
+        let lang = self.language_tag();
+        let mut headers = pixiv_oauth_headers(&lang, system_now_ms());
         headers.push((
             "content-type".to_owned(),
             "application/x-www-form-urlencoded; charset=utf-8".to_owned(),
@@ -609,7 +636,7 @@ impl OAuthService {
                     headers: prepared.headers,
                     body: prepared.body,
                 },
-                self.exchange_timeout,
+                Some(self.exchange_timeout),
                 cancel,
             )
             .await
@@ -626,14 +653,25 @@ fn map_transport_err(err: PixivTransportError, is_refresh: bool) -> OAuthError {
     };
     match err {
         PixivTransportError::Timeout => OAuthError::timeout(format!("{prefix} timed out")),
+        PixivTransportError::Cancelled => OAuthError::network_with_kind(
+            NetworkFailureKind::Cancelled,
+            format!("{prefix} cancelled"),
+        ),
         PixivTransportError::DestinationNotAllowed(p) => OAuthError {
             kind: OAuthErrorKind::DestinationNotAllowed,
             message: format!("destination not allowed for {p:?}"),
             status_code: None,
+            failure_kind: None,
         },
         PixivTransportError::LocalNetworkBlocked(host) => OAuthError::local_network_blocked(host),
         PixivTransportError::PolicyDisposed => OAuthError::disposed(),
-        _ => OAuthError::network(format!("{prefix} network error")),
+        PixivTransportError::Redirect(_) => OAuthError::network_with_kind(
+            NetworkFailureKind::Redirect,
+            format!("{prefix} network error"),
+        ),
+        PixivTransportError::Network(kind, _) => {
+            OAuthError::network_with_kind(kind, format!("{prefix} network error"))
+        }
     }
 }
 

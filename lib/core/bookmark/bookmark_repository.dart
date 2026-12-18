@@ -134,7 +134,7 @@ class BookmarkRepository {
     List<String>? tags,
     CancelToken? cancelToken,
   ) async {
-    ensurePostSuccess(
+    _client.ensurePostSuccess(
       await _client.post(
         PixivClientIdentity.appApiBase.replace(path: path),
         body: {
@@ -157,7 +157,7 @@ class BookmarkRepository {
     String path,
     CancelToken? cancelToken,
   ) async {
-    ensurePostSuccess(
+    _client.ensurePostSuccess(
       await _client.post(
         PixivClientIdentity.appApiBase.replace(path: path),
         body: {idField: '$id'},

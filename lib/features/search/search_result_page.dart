@@ -9,7 +9,6 @@ import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/route_search_facade.dart';
 import '../../app/pull_to_refresh.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/feed/desktop_gallery_controls.dart';
@@ -319,19 +318,24 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
       tapHint: context.l10n.searchModifyQuery,
       onTap: () => _editQuery(fieldContext),
     );
-    // On wide tablet headers without DesktopCommandBar, lead with the query
-    // capsule before the tabs and keep the filter button at the trailing edge
-    // so opening the 400dp right-hand filter drawer never covers the query.
+    // On wide headers without DesktopCommandBar, inline the query capsule
+    // beside the three tabs only once the content area fits the full search
+    // field (`>= 840dp`); narrower tablets stack tabs in `bottom` so all
+    // three labels stay readable at 1.3x without crowding.
     final wide = PageHeader.isWide(context);
     final hasCommandBar = DesktopCommandBarScope.isActiveOf(context);
     final hideWideSearchControls = wide && hasCommandBar;
+    final inlineHeader =
+        hideWideSearchControls || (wide && PageHeader.fitsSearchField(context));
     final showGalleryControls = _selectedType == SearchResultType.illust;
     final impliesDismissal =
         ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
     return DesktopCommandActionsAnchor(
       action: hideWideSearchControls && filterButton != null
           ? Padding(
-              padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xxs),
+              padding: const EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.xxs,
+              ),
               child: filterButton,
             )
           : null,
@@ -345,7 +349,7 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
           resizeToAvoidBottomInset: false,
           appBar: AppTopBar(
             titleSpacing: 0,
-            title: !wide
+            title: !inlineHeader
                 ? Builder(builder: keywordField)
                 : hideWideSearchControls
                 ? tabBar
@@ -353,8 +357,8 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
                     children: [
                       Padding(
                         padding: EdgeInsetsDirectional.only(
-                          start: impliesDismissal ? 0 : FuncSpacing.lg,
-                          end: FuncSpacing.md,
+                          start: impliesDismissal ? 0 : ParfaitSpacing.lg,
+                          end: ParfaitSpacing.md,
                         ),
                         child: SizedBox(
                           width: PageHeader.searchFieldWidth(context),
@@ -364,22 +368,22 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
                       Expanded(child: tabBar),
                     ],
                   ),
-            bottom: wide ? null : tabBar,
+            bottom: inlineHeader ? null : tabBar,
             actions: [
               if (hasCommandBar)
                 DesktopGalleryControls(visible: showGalleryControls),
               if (hideWideSearchControls && showGalleryControls)
-                const SizedBox(width: FuncSpacing.sm),
+                const SizedBox(width: ParfaitSpacing.sm),
               if (!hideWideSearchControls)
                 if (filterButton != null)
                   Padding(
                     padding: EdgeInsetsDirectional.only(
-                      end: wide ? FuncSpacing.xs : 0,
+                      end: inlineHeader ? ParfaitSpacing.xs : 0,
                     ),
                     child: filterButton,
                   )
-                else if (!wide)
-                  // Reserve the trailing 48dp slot on compact headers so the
+                else if (!inlineHeader)
+                  // Reserve the trailing 48dp slot on stacked headers so the
                   // stadium query pill keeps its exact width across tab switches.
                   const SizedBox(width: ParfaitSpacing.touchMin),
             ],
@@ -547,7 +551,7 @@ class _WorkSearchFeed extends ConsumerWidget {
           .items;
       if (entities.isEmpty) return _EmptySearchResult(query: query);
       sliver = SliverPadding(
-        padding: const EdgeInsets.only(top: FuncSpacing.sm),
+        padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
         sliver: SliverCardList(
           itemCount: entities.length,
           firstId: entities.first.id,
@@ -666,14 +670,14 @@ class _FilterSummaryBar extends StatelessWidget {
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(
-            horizontal: FuncSpacing.lg,
-            vertical: FuncSpacing.xs,
+            horizontal: ParfaitSpacing.lg,
+            vertical: ParfaitSpacing.xs,
           ),
           child: Row(
             children: [
               for (final label in labels) ...[
                 ParfaitChip(label: Text(label), onTap: onEdit),
-                const SizedBox(width: FuncSpacing.sm),
+                const SizedBox(width: ParfaitSpacing.sm),
               ],
               ParfaitChip(
                 avatar: const Icon(AppIcons.filterOff, size: 16),

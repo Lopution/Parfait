@@ -3,6 +3,18 @@ import 'package:flutter/widgets.dart';
 /// Continuous-curvature superellipse corner radii for Parfait's custom UI
 /// foundation (`THEME-12`).
 abstract final class ParfaitShape {
+  /// Compact novel covers (56×72 rows).
+  static const BorderRadius coverCompact = BorderRadius.all(Radius.circular(4));
+
+  /// Corner badges over artwork (R-18, page count, AI) and keyboard keycaps.
+  static const BorderRadius badge = BorderRadius.all(Radius.circular(6));
+
+  /// Regular novel and action-sheet covers (68×88 rows).
+  static const BorderRadius cover = BorderRadius.all(Radius.circular(6));
+
+  /// Crisp artwork thumbnail framing (cards, hero transitions, skeletons).
+  static const BorderRadius artwork = BorderRadius.all(Radius.circular(12));
+
   static const BorderRadius chip = BorderRadius.all(Radius.circular(12));
   static const BorderRadius control = BorderRadius.all(Radius.circular(14));
   static const BorderRadius card = BorderRadius.all(Radius.circular(16));

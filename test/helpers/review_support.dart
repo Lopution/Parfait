@@ -59,6 +59,7 @@ Future<GoRouter> pumpReviewApp(
   Locale locale = zhCN,
   double textScale = 1.0,
   ReviewDevice? device,
+  String? fontFamily,
   List<String>? fontFamilyFallback,
 }) async {
   final activeDevice = device ?? reviewDevice;
@@ -97,6 +98,7 @@ Future<GoRouter> pumpReviewApp(
                 ? system?.dark.primary
                 : system?.light.primary,
             pureBlack: pureBlack,
+            fontFamily: fontFamily,
             fontFamilyFallback: fontFamilyFallback,
           ).copyWith(platform: effectivePlatform);
           return MaterialApp.router(

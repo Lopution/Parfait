@@ -91,27 +91,39 @@ class AccountStoreAuthSession implements PixivAuthSession {
       switch (error.statusCode) {
         429 => const ApiRateLimited(null),
         final int code => ApiHttpError(code, error.message),
-        null => ApiNetworkError(error),
+        null => ApiNetworkError(error.cause ?? error),
       };
 }
 
 final pixivHttpClientProvider = Provider<PixivHttpClient>((ref) {
-  final network = ref.watch(pixivNetworkFactoryProvider);
-  // C10: the Pixiv API follows the UI language. The client is rebuilt when
-  // the setting changes so every request carries the current language tag.
-  final languageTag = ref.watch(
-    settingsProvider.select((async) => async.value?.languageTag ?? 'zh-CN'),
-  );
-  return PixivHttpClient(
-    client: network.client(PixivDestinationPurpose.appApi),
+  // C10: the Pixiv API follows the UI language in place so live language
+  // changes preserve TokenRefreshGate and 429 cooldowns.
+  final client = PixivHttpClient(
+    client: ref
+        .watch(pixivNetworkFactoryProvider)
+        .client(PixivDestinationPurpose.appApi),
     authSession: AccountStoreAuthSession(
       accountStore: ref.watch(accountStoreProvider.notifier),
       credentialStore: ref.watch(credentialStoreProvider),
       oauthService: ref.watch(oauthServiceProvider),
     ),
-    languageTag: languageTag,
+    languageTag: ref.read(settingsProvider).value?.languageTag ?? 'zh-CN',
     dataWorker: ref.watch(dataWorkerProvider),
   );
+  ref.listen(
+    settingsProvider.select((async) => async.value?.languageTag ?? 'zh-CN'),
+    (_, next) => client.setLanguageTag(next),
+  );
+  final unregister = ref
+      .read(accountLifecycleRegistryProvider)
+      .register(
+        onAccountRemoved: [(id) async => client.clearRateLimitCooldown(id)],
+      );
+  ref.onDispose(() {
+    unregister();
+    client.dispose();
+  });
+  return client;
 });
 
 /// One shared client for third-party HTTP traffic: comment translation,

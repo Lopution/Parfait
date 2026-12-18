@@ -3811,6 +3811,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get themeCustomColorHexLabel => 'HEX カラー';
 
   @override
+  String get themeCustomColorHexInvalid => '6桁の16進カラーを入力してください（例: #E05288）';
+
+  @override
+  String get themeCustomColorContrastLow => '低';
+
+  @override
+  String get themeCustomColorMonochromeNotice =>
+      'モノクロスタイルが有効です。色相を反映するにはスタイルを変更してください';
+
+  @override
   String get themeCustomColorReset => 'リセット';
 
   @override

@@ -3,10 +3,10 @@ import 'package:flutter/widgets.dart';
 import '../ui/primitives/parfait_tappable.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_shape.dart';
+import '../ui/tokens/parfait_spacing.dart';
 
 import '../format/content_locale.dart';
 import '../person_avatar.dart';
-import '../theme/func_semantic_tokens.dart';
 import 'feed/feed_text_warmup.dart';
 
 /// Shared author row: avatar slot + name (+ optional account/handle) wrapped
@@ -75,7 +75,7 @@ class AuthorSummary extends StatelessWidget {
               border: Border.all(color: avatarRingColor!, width: 1.5),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(FuncSpacing.xxs),
+              padding: const EdgeInsets.all(ParfaitSpacing.xxs),
               child: rawAvatar,
             ),
           );
@@ -85,7 +85,7 @@ class AuthorSummary extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           avatar,
-          const SizedBox(width: FuncSpacing.sm),
+          const SizedBox(width: ParfaitSpacing.sm),
           Flexible(
             child: Text(
               name,
@@ -102,7 +102,7 @@ class AuthorSummary extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           avatar,
-          const SizedBox(width: FuncSpacing.lg + FuncSpacing.xs),
+          const SizedBox(width: ParfaitSpacing.lg + ParfaitSpacing.xs),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -58,7 +58,7 @@ class _SingleGifEncodeLock {
 }
 
 /// Executes [DownloadTarget.ugoiraGif] jobs inside [DownloadManager] using
-/// [UgoiraRepository] and [ImagePackageUgoiraGifEncoder] while capping active
+/// [UgoiraRepository] and [NativeUgoiraGifEncoder] while capping active
 /// GIF encoding isolates to one.
 class UgoiraGifDownloadExecutor {
   UgoiraGifDownloadExecutor({
@@ -111,7 +111,7 @@ class UgoiraGifDownloadExecutor {
       final customFactory = _readEncoderFactory?.call();
       encoder = customFactory != null
           ? customFactory(asset.limits)
-          : ImagePackageUgoiraGifEncoder(limits: asset.limits);
+          : NativeUgoiraGifEncoder(limits: asset.limits);
 
       for (var index = 0; index < totalFrames; index++) {
         if (cancelToken.isCancelled) throw const DownloadCancelledException();

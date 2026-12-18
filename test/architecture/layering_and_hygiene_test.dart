@@ -75,16 +75,15 @@ int _lineCount(String src) {
 /// plus 20-line slack. New files must stay `<= 800` lines; entries must be
 /// removed as files are modularized below 800 lines.
 const _grandfatheredFileLineCaps = <String, int>{
-  'lib/app/motion/app_overlays.dart': 883,
+  'lib/app/motion/app_overlays.dart': 833,
   'lib/app/motion/hero_transition.dart': 1184,
   'lib/app/navigation/func_page.dart': 1443,
   'lib/app/pixiv_image.dart': 1281,
   'lib/app/widgets/bookmark_switch_button.dart': 888,
-  'lib/app/widgets/comment_composer.dart': 872,
+  'lib/app/widgets/comment_composer.dart': 871,
   'lib/app/widgets/feed/illust_card.dart': 858,
   'lib/app/widgets/home_branch_stack.dart': 877,
   'lib/app/widgets/ranking_category_sheet.dart': 906,
-  'lib/core/network/compat/network_policy_ladder.dart': 913,
   'lib/core/paging/paged_feed_controller.dart': 911,
   'lib/core/search/search_models.dart': 921,
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1040,
@@ -94,8 +93,8 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/features/novel/novel_layout.dart': 1725,
   'lib/features/novel/novel_reader.dart': 1224,
   'lib/features/novel/novel_reader_stage.dart': 1127,
-  'lib/features/profile/profile_header_delegate.dart': 1187,
-  'lib/features/profile/user_page.dart': 1083,
+  'lib/features/profile/profile_header_delegate.dart': 1117,
+  'lib/features/profile/user_page.dart': 1082,
   'lib/features/search/search_filter_sheet.dart': 902,
   'lib/features/settings/settings_page.dart': 930,
 };
@@ -104,9 +103,8 @@ const _grandfatheredFileLineCaps = <String, int>{
 /// pinned at their summed line count plus 20-line slack.
 const _grandfatheredLibraryLineCaps = <String, int>{
   'lib/app/motion/hero_transition.dart': 1636,
-  'lib/core/network/compat/network_policy.dart': 1992,
-  'lib/features/illust/viewer/image_viewer_page.dart': 2248,
-  'lib/features/novel/novel_reader.dart': 1710,
+  'lib/features/illust/viewer/image_viewer_page.dart': 2231,
+  'lib/features/novel/novel_reader.dart': 1708,
   'lib/features/novel/novel_reader_stage.dart': 1777,
   'lib/features/profile/user_page.dart': 1297,
 };
@@ -683,7 +681,7 @@ void main() {
       unapproved,
       isEmpty,
       reason:
-          'Use PlatformCaps / Theme.of(context).platform instead of raw '
+          'Use PlatformCaps / ParfaitTheme.platformOf(context) instead of raw '
           'Platform.is* or defaultTargetPlatform outside adapter dirs:\n'
           '${unapproved.join('\n')}',
     );

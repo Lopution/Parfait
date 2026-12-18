@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/navigation/keyboard_back.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/app_top_bar.dart';
@@ -90,15 +89,15 @@ class HistoryFilterBar extends StatelessWidget {
         onTrigger: onFocusWideSearch,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
-            FuncSpacing.lg,
-            FuncSpacing.sm,
-            FuncSpacing.lg,
-            FuncSpacing.xs,
+            ParfaitSpacing.lg,
+            ParfaitSpacing.sm,
+            ParfaitSpacing.lg,
+            ParfaitSpacing.xs,
           ),
           child: Row(
             children: [
               typeFilter,
-              const SizedBox(width: FuncSpacing.md),
+              const SizedBox(width: ParfaitSpacing.md),
               Expanded(
                 child: Align(
                   alignment: AlignmentDirectional.centerEnd,
@@ -126,12 +125,12 @@ class HistoryFilterBar extends StatelessWidget {
 
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
-        FuncSpacing.lg,
-        FuncSpacing.xs,
+        ParfaitSpacing.lg,
+        ParfaitSpacing.xs,
         narrowSearching
-            ? FuncSpacing.lg
-            : FuncSpacing.lg - EdgeIconButtons.glyphInset,
-        FuncSpacing.xs,
+            ? ParfaitSpacing.lg
+            : ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
+        ParfaitSpacing.xs,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -166,11 +165,10 @@ AppTopBar historySearchTopBar(
   final l10n = context.l10n;
   return AppTopBar(
     automaticallyImplyLeading: false,
-    leading: ParfaitButton.iconCircle(
+    leading: ParfaitBackButton(
       key: const ValueKey('history-search-back'),
-      tooltip: context.l10n.backButtonTooltip,
+      tooltip: l10n.backButtonTooltip,
       onPressed: onExit,
-      icon: UiIcons.arrowBack,
     ),
     titleSpacing: 0,
     title: ParfaitTextField(
@@ -186,7 +184,7 @@ AppTopBar historySearchTopBar(
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       style: ParfaitTheme.typographyOf(context).bodyLarge,
-      contentPadding: const EdgeInsets.symmetric(vertical: FuncSpacing.sm),
+      contentPadding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
     ),
     actions: [
       ValueListenableBuilder<TextEditingValue>(

@@ -16,7 +16,6 @@ import '../../../../app/motion/state_icon_switcher.dart';
 import '../../../../app/navigation/home_shell_metrics.dart';
 import '../../../../app/navigation/route_animation.dart';
 import '../../../../app/pixiv_image.dart';
-import '../../../../app/theme/func_tokens.dart';
 import '../../../../app/widgets/ambient_wash.dart';
 import '../../../../app/widgets/errors/error_details.dart';
 import '../../../../app/widgets/feed/illust_card_layout.dart';
@@ -27,7 +26,6 @@ import '../../../../core/settings/app_settings.dart';
 import '../../../../core/settings/settings_controller.dart';
 import '../../../../l10n/context.dart';
 import '../../../../app/navigation/route_facade.dart';
-import '../../../../app/theme/func_semantic_tokens.dart';
 import '../../../../app/icons/app_icons.dart';
 import '../../../../app/icons/ui_icons.dart';
 import '../detail_page_activity.dart';
@@ -338,7 +336,7 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                             tierUpgrade: false,
                             decodeWidth: widget.heroImageDecodeWidth,
                             filterColor: downloadMode
-                                ? FuncTokens.imageOverlay
+                                ? ParfaitTheme.colorsOf(context).imageOverlay
                                 : null,
                             filterBlendMode: downloadMode
                                 ? BlendMode.srcOver
@@ -372,7 +370,7 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                                 : panoramaDecodeWidth,
                             progress: onHeroPhase ? null : _progress,
                             filterColor: downloadMode
-                                ? FuncTokens.imageOverlay
+                                ? ParfaitTheme.colorsOf(context).imageOverlay
                                 : null,
                             filterBlendMode: downloadMode
                                 ? BlendMode.srcOver
@@ -401,9 +399,9 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                 child: ImageLoadProgressOverlay(progress: _progress),
               ),
             if (downloadMode && !isPagePlaceholder)
-              Positioned(
+              PositionedDirectional(
                 top: 20 + widget.overlayTopInset,
-                right: 20,
+                end: 20,
                 child: _DownloadBadge(
                   state: state,
                   selected: widget.selected,
@@ -422,9 +420,9 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                           ParfaitTheme.of(context).platform,
                         )) ==
                     InputModality.pointer)
-              Positioned(
+              PositionedDirectional(
                 bottom: 16,
-                right: 16,
+                end: 16,
                 child: _HoverQuickActionsBadge(
                   state: state,
                   onSave: _quickSavePage,
@@ -491,7 +489,9 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
     required String? detailUrl,
     required int? decodeWidth,
   }) {
-    final filterColor = downloadMode ? FuncTokens.imageOverlay : null;
+    final filterColor = downloadMode
+        ? ParfaitTheme.colorsOf(context).imageOverlay
+        : null;
     final filterBlendMode = downloadMode ? BlendMode.srcOver : null;
     final shown =
         detailUrl != null && _revealWhenDecoded(detailUrl, decodeWidth);
@@ -990,7 +990,8 @@ class _DownloadBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = ParfaitTheme.colorsOf(context);
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
     final child = switch ((state, selected)) {
       (IllustPageSaveState.downloading, _) => const ParfaitSpinner(size: 30),
       (_, true) => Icon(
@@ -1020,10 +1021,13 @@ class _DownloadBadge extends StatelessWidget {
           selected: selected,
           label: label,
           child: Container(
-            padding: const EdgeInsets.all(FuncSpacing.sm),
-            decoration: BoxDecoration(
+            padding: const EdgeInsets.all(ParfaitSpacing.sm),
+            decoration: ShapeDecoration(
               color: colors.surfaces.pageGallery,
-              borderRadius: FuncShape.dialog,
+              shape: ParfaitShape.superellipse(ParfaitShape.pill),
+              shadows: parfait.isDark
+                  ? ParfaitElevation.floatingDark
+                  : ParfaitElevation.groupLight,
             ),
             child: StateIconSwitcher(
               value: child is Icon ? child.icon! : state,

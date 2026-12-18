@@ -1,12 +1,13 @@
 import 'dart:async';
+
 import '../../l10n/context.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
 import '../../app/motion/app_overlays.dart';
 import '../../app/navigation/docked_search_contract.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/page_header.dart';
 import '../../core/search/search_models.dart';
@@ -117,30 +118,40 @@ class _DockedSearchLayerState extends State<_DockedSearchLayer> {
     // otherwise (the panel is closing then anyway).
     final global = widget.anchorOf?.call() ?? widget.anchor;
     final topLeft = widget.overlay.globalToLocal(global.topLeft);
-    final rect = _rectFor(topLeft & global.size, widget.overlay.size);
+    final rect = _rectFor(
+      topLeft & global.size,
+      widget.overlay.size,
+      MediaQuery.paddingOf(context),
+      MediaQuery.viewInsetsOf(context).bottom,
+    );
+    final child = MediaQuery.removeViewInsets(
+      context: context,
+      removeBottom: true,
+      child: widget.child,
+    );
     return Stack(
-      children: [Positioned.fromRect(rect: rect, child: widget.child)],
+      children: [Positioned.fromRect(rect: rect, child: child)],
     );
   }
 }
 
 /// The panel's place in the content area: under [trigger], at least
 /// [dockedSearchMinWidth] wide, right-aligned when the trigger is narrower,
-/// down to the bottom edge.
-Rect _rectFor(Rect trigger, Size area) {
-  final available = math.max(0.0, area.width - 2 * _edge);
+/// clamped clear of safe-area cutouts and soft-keyboard insets.
+Rect _rectFor(Rect trigger, Size area, EdgeInsets pad, double ime) {
+  final minLeft = pad.left + _edge, maxRight = area.width - pad.right - _edge;
   final width = math.min(
     math.max(dockedSearchMinWidth, trigger.width),
-    available,
+    math.max(0.0, maxRight - minLeft),
   );
   var left = trigger.left;
-  if (width > trigger.width || left + width > area.width - _edge) {
+  if (width > trigger.width || left + width > maxRight) {
     left = trigger.right - width;
   }
-  left = left.clamp(_edge, math.max(_edge, area.width - width - _edge));
-  final top = math.max(FuncSpacing.xs, trigger.bottom + _gap);
-  final height = math.max(0.0, area.height - top - _edge);
-  return Rect.fromLTWH(left, top, width, height);
+  left = left.clamp(minLeft, math.max(minLeft, maxRight - width));
+  final top = math.max(pad.top + ParfaitSpacing.xs, trigger.bottom + _gap);
+  final bottom = area.height - math.max(pad.bottom, ime) - _edge;
+  return Rect.fromLTWH(left, top, width, math.max(0.0, bottom - top));
 }
 
 /// The docked search input (R10): the full page's field, kinds, filters,
@@ -181,52 +192,56 @@ class _DockedSearchPanelState extends State<DockedSearchPanel> {
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
-    return ParfaitSurface(
+    return SurfaceScope(
+      elevated: true,
       level: SurfaceLevel.floating,
-      borderRadius: FuncShape.panel,
-      borderSide: BorderSide(color: theme.colors.neutralHairline),
-      shadows: theme.isDark
-          ? ParfaitElevation.floatingDark
-          : ParfaitElevation.floatingLight,
-      clipContent: true,
-      child: SearchInputEngine(
-        key: _engine,
-        initialKeyword: widget.initialKeyword,
-        initialType: widget.initialType,
-        initialIllustFilters: widget.initialIllustFilters,
-        initialNovelFilters: widget.initialNovelFilters,
-        onSubmit: (query) =>
-            Navigator.of(context).pop(DockedSearchSubmitted(query)),
-        // An id or a link leaves the panel before the page it names opens,
-        // so the detail page is never left under the panel (R10).
-        onShortcut: (shortcut) =>
-            Navigator.of(context).pop(DockedSearchShortcut(shortcut)),
-        builder: (context, parts) {
-          final showFilters = switch (parts.filterButton) {
-            SearchFilterButton(muted: true) => false,
-            _ => true,
-          };
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(
-                  FuncSpacing.md,
-                  FuncSpacing.md,
-                  FuncSpacing.sm,
-                  FuncSpacing.sm,
+      child: ParfaitSurface(
+        level: SurfaceLevel.floating,
+        borderRadius: ParfaitShape.menu,
+        borderSide: BorderSide(color: theme.colors.neutralHairline),
+        shadows: theme.isDark
+            ? ParfaitElevation.floatingDark
+            : ParfaitElevation.floatingLight,
+        clipContent: true,
+        child: SearchInputEngine(
+          key: _engine,
+          initialKeyword: widget.initialKeyword,
+          initialType: widget.initialType,
+          initialIllustFilters: widget.initialIllustFilters,
+          initialNovelFilters: widget.initialNovelFilters,
+          onSubmit: (query) =>
+              Navigator.of(context).pop(DockedSearchSubmitted(query)),
+          // An id or a link leaves the panel before the page it names opens,
+          // so the detail page is never left under the panel (R10).
+          onShortcut: (shortcut) =>
+              Navigator.of(context).pop(DockedSearchShortcut(shortcut)),
+          builder: (context, parts) {
+            final showFilters = switch (parts.filterButton) {
+              SearchFilterButton(muted: true) => false,
+              _ => true,
+            };
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    ParfaitSpacing.md,
+                    ParfaitSpacing.md,
+                    ParfaitSpacing.sm,
+                    ParfaitSpacing.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: parts.field),
+                      if (showFilters) parts.filterButton,
+                    ],
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(child: parts.field),
-                    if (showFilters) parts.filterButton,
-                  ],
-                ),
-              ),
-              parts.tabs,
-              Expanded(child: parts.body),
-            ],
-          );
-        },
+                parts.tabs,
+                Expanded(child: parts.body),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:parfait_native/parfait_native.dart' as native;
 
 /// RFC 7636 PKCE helpers and Pixiv callback parsing.
@@ -7,20 +5,7 @@ import 'package:parfait_native/parfait_native.dart' as native;
 /// Challenge hashing and `pixiv://account` redirect parsing delegate to
 /// `parfait-core::auth::pkce` via `parfait_native`.
 abstract final class Pkce {
-  /// RFC 7636 unreserved characters allowed inside a code verifier.
-  static const String verifierCharset =
-      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
-
   static const int verifierLength = 64;
-
-  /// Generates a cryptographically random code verifier.
-  static String generateVerifier({Random? random}) {
-    final rng = random ?? Random.secure();
-    return List.generate(
-      verifierLength,
-      (_) => verifierCharset[rng.nextInt(verifierCharset.length)],
-    ).join();
-  }
 
   /// S256 challenge: base64url(SHA-256(ascii(verifier))) without padding.
   static String computeChallenge(String verifier) =>

@@ -13,6 +13,7 @@ import 'package:parfait/core/network/compat/network_policy.dart';
 import 'package:parfait/core/network/compat/network_providers.dart';
 import 'package:parfait/core/network/compat/pixiv_network_factory.dart';
 import 'package:parfait/core/network/dev_transport_override.dart';
+import 'package:parfait/core/network/pixiv_http_client.dart';
 
 Future<void> _tolerant(Future<void> Function() body) async {
   Object? lastError;
@@ -31,16 +32,16 @@ Future<void> _tolerant(Future<void> Function() body) async {
 
 void main() {
   test(
-    'loopbackNetworkClientFactory rewrites URLs to /__pixiv__/<host><path> with headers',
+    'LoopbackPolicyTransport rewrites URLs to /__pixiv__/<host><path> with headers',
     () => _tolerant(() async {
       final seen =
           <({String host, String purpose, String path, String query})>[];
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final origin = Uri.parse('http://127.0.0.1:${server.port}');
-      final factory = loopbackNetworkClientFactory(origin);
+      final transport = LoopbackPolicyTransport(origin);
       final policy = NetworkAccessPolicy(
         mode: NetworkMode.directOnly,
-        clientFactory: factory,
+        transportOverride: transport,
       );
       final client = PixivPolicyHttpClient(
         policy: policy,
@@ -145,7 +146,7 @@ void main() {
   );
 
   test(
-    'loopbackNetworkClientFactory forwards streamed request errors without unhandled zone exceptions',
+    'LoopbackPolicyTransport forwards streamed request errors without unhandled zone exceptions',
     () => _tolerant(() async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((req) async {
@@ -154,10 +155,9 @@ void main() {
       });
 
       final origin = Uri.parse('http://127.0.0.1:${server.port}');
-      final factory = loopbackNetworkClientFactory(origin);
-      final client = factory(
-        NetworkRoute.direct(const NetworkRevision(0)),
-        'app-api.pixiv.net',
+      final transport = LoopbackPolicyTransport(origin);
+      final destination = PixivDestinationRegistry().require(
+        Uri.parse('https://app-api.pixiv.net/v1/upload'),
         PixivDestinationPurpose.appApi,
       );
       final streamed = http.StreamedRequest(
@@ -168,12 +168,87 @@ void main() {
       unawaited(streamed.sink.close());
 
       try {
-        await expectLater(client.send(streamed), throwsA(isA<StateError>()));
+        await expectLater(
+          transport.send(destination, streamed),
+          throwsA(isA<StateError>()),
+        );
       } finally {
-        client.close();
+        transport.close();
         await server.close(force: true);
       }
     }),
     timeout: const Timeout(Duration(minutes: 2)),
   );
+
+  test(
+    'transportOverride honors cancelSignal on executeRequest and executeContinuedFetch',
+    () async {
+      final stalled = Completer<http.StreamedResponse>();
+      var exhaustedCalls = 0;
+      final policy = NetworkAccessPolicy(
+        mode: NetworkMode.directOnly,
+        registry: PixivDestinationRegistry(
+          extraImageHosts: const {'i.pixiv.re'},
+        ),
+        transportOverride: _HoldingOverride((_) => stalled.future),
+      )..onImageHostExhausted = (_) => exhaustedCalls++;
+      addTearDown(policy.dispose);
+
+      final dest = policy.registry.require(
+        Uri.parse('https://i.pixiv.re/img-original/img/1.png'),
+        PixivDestinationPurpose.image,
+      );
+
+      final reqCancel = CancelToken();
+      final reqFuture = policy.executeRequest(
+        destination: dest,
+        request: http.Request('GET', dest.uri),
+        cancelSignal: reqCancel,
+      );
+      reqCancel.cancel();
+      await expectLater(
+        reqFuture,
+        throwsA(
+          isA<NetworkFailureException>().having(
+            (e) => e.kind,
+            'kind',
+            NetworkFailureKind.cancelled,
+          ),
+        ),
+      );
+
+      final contCancel = CancelToken();
+      final contFuture = policy.executeContinuedFetch(
+        destination: dest,
+        headers: const {},
+        cancelSignal: contCancel,
+      );
+      contCancel.cancel();
+      await expectLater(
+        contFuture,
+        throwsA(
+          isA<NetworkFailureException>().having(
+            (e) => e.kind,
+            'kind',
+            NetworkFailureKind.cancelled,
+          ),
+        ),
+      );
+      expect(exhaustedCalls, 0);
+    },
+  );
+}
+
+final class _HoldingOverride implements PolicyTransportOverride {
+  _HoldingOverride(this._handler);
+  final Future<http.StreamedResponse> Function(http.BaseRequest) _handler;
+
+  @override
+  Future<http.StreamedResponse> send(
+    PixivDestination destination,
+    http.BaseRequest request,
+  ) => _handler(request);
+
+  @override
+  void close() {}
 }

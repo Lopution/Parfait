@@ -45,7 +45,7 @@ reviewed: 2026-12-04
 - **Rule:** Dialogs and bottom sheets open through `showAppDialog` /
   `showAppBottomSheet` (`PopupRoute` hosting a 2-detent floating-to-docked
   `RoundedSuperellipseBorder` `ParfaitSheet` with
-  `FuncShape.sheetFloating` corners, horizontal/bottom viewport insets,
+  `ParfaitShape.sheetFloating` corners, horizontal/bottom viewport insets,
   `PromptCover`, and a release-to-dismiss barrier);
   adaptive overlays (`showAppAdaptiveDialog`, `showAppAdaptiveSideSheet`,
   `showAppAdaptivePopover`) decouple wide containers (`useWideOverlay`) from
@@ -87,7 +87,7 @@ reviewed: 2026-12-04
 - **Why:** The Scaffold path anchored to geometry the floating shell bar
   does not have and read the polluted accessibility flag; pure-widgets banners
   keep notification chrome unified off Material.
-- **Check:** `test/architecture/ui_conventions_test.dart` "prompts have exactly one host" "retired Material widgets stay banned outside lib/app/ui/"
+- **Check:** `test/architecture/ui_conventions_test.dart` "prompts have exactly one host" "retired Material widgets stay banned outside terminal UI allowlist"
 - **Code:** `lib/app/widgets/prompt_host.dart`, `lib/app/widgets/app_snack_bar.dart`, `lib/app/ui/overlays/parfait_banner.dart`
 
 ### FB-05 Prompt lifetime, dwell and placement
@@ -223,7 +223,7 @@ reviewed: 2026-12-04
   `Ctrl/Cmd+V` and the desktop paste button on `ReverseImageSearchPage`,
   surfacing `reverseImagePasteEmpty` when no image is present.
   `DesktopFileDropTarget` listens to `EventChannel('parfait/file_drop/events')`
-  only while its route `isCurrent`, paints a `FuncShape.panel` highlight overlay
+  only while its route `isCurrent`, paints a `ParfaitShape.group` highlight overlay
   during drag hover, and forwards dropped files to `ReverseImageSearchPage` and
   `LocalNovelsPage`.
 - **Why:** Passing full image bytes across the platform channel and transcoding

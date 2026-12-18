@@ -13,14 +13,12 @@ import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/motion/hero_transition.dart' show LiftableBar;
 import '../../app/system_ui.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../core/user/follow_models.dart';
 import '../../core/user/user_entity.dart';
 import '../../app/widgets/ambient_wash.dart';
 import '../../app/widgets/app_menu_button.dart';
-import '../../app/widgets/artwork_controls.dart';
 import '../../app/widgets/follow_switch_button.dart';
 import '../../core/log.dart';
 import '../../l10n/context.dart';
@@ -59,11 +57,11 @@ class ReplicaProfileHeaderGeometry {
 
   /// The name row — name, share and the main action — starts this far
   /// below the banner: under the avatar's lower half.
-  static const nameRowBelowBanner = avatarRadius + FuncSpacing.sm;
+  static const nameRowBelowBanner = avatarRadius + ParfaitSpacing.sm;
 
   /// The toolbar background finishes fading in as the banner's bottom edge
   /// approaches the toolbar's bottom edge over this distance.
-  static const toolbarFadeDistance = FuncSpacing.xl;
+  static const toolbarFadeDistance = ParfaitSpacing.xl;
 
   /// First-frame estimate used until the identity block reports its real
   /// height; the header stays transparent for that frame only.
@@ -81,7 +79,8 @@ class ReplicaProfileHeaderGeometry {
   double get bannerBelow => shortWindow ? 0 : bannerBelowToolbar;
 
   /// How far below the banner the name row starts.
-  double get nameRowBelow => shortWindow ? FuncSpacing.sm : nameRowBelowBanner;
+  double get nameRowBelow =>
+      shortWindow ? ParfaitSpacing.sm : nameRowBelowBanner;
 
   double get collapseRange => math.max(0, maxExtent - minExtent);
 
@@ -182,115 +181,86 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
     minExtent,
   );
 
-  List<_ProfileHeaderAction> _actions(BuildContext context) => [
-    _ProfileHeaderAction(
-      value: 'share',
-      label: context.l10n.profileShare,
-      icon: AppIcons.share,
-      primary: true,
-      onSelected: onShare,
-      buildInline: (context) => Builder(
-        builder: (buttonContext) => ParfaitButton.iconCircle(
-          tooltip: context.l10n.profileShare,
-          onPressed: () => onShare(buttonContext),
+  Widget? _buildMainAction(BuildContext context) {
+    if (isMe && onEditProfile != null) {
+      // Text sits on the page surface now, so the neutral tonal style is
+      // enough — no filled pink or on-artwork white variant.
+      return ParfaitButton.tonal(
+        padding: const EdgeInsets.symmetric(
+          horizontal: ParfaitSpacing.md,
+          vertical: ParfaitSpacing.xs,
+        ),
+        minSize: const Size(0, 42),
+        onPressed: onEditProfile,
+        child: Text(context.l10n.profileEditTitle, textAlign: TextAlign.center),
+      );
+    }
+    if (!isMe && onToggleFollow != null) {
+      return FollowSwitchButton(
+        userId: user.id,
+        userName: user.name,
+        userAccount: user.account,
+      );
+    }
+    return null;
+  }
+
+  List<AppMenuEntry<ValueChanged<BuildContext>>> _menuEntries(
+    BuildContext context, {
+    required bool includePrimary,
+  }) {
+    final l10n = context.l10n;
+    return [
+      if (includePrimary)
+        AppMenuEntry(
+          value: onShare,
+          label: l10n.profileShare,
           icon: AppIcons.share,
         ),
-      ),
-    ),
-    if (isMe && onEditProfile != null)
-      _ProfileHeaderAction(
-        value: 'editProfile',
-        label: context.l10n.profileEditTitle,
-        icon: AppIcons.edit,
-        primary: true,
-        onSelected: (_) => onEditProfile!(),
-        // Text sits on the page surface now, so the neutral tonal style is
-        // enough — no filled pink or on-artwork white variant.
-        buildInline: (context) => ParfaitButton.tonal(
-          padding: const EdgeInsets.symmetric(
-            horizontal: FuncSpacing.md,
-            vertical: FuncSpacing.xs,
-          ),
-          minSize: const Size(0, 42),
-          onPressed: onEditProfile,
-          child: Text(
-            context.l10n.profileEditTitle,
-            textAlign: TextAlign.center,
-          ),
+      if (includePrimary && isMe && onEditProfile != null)
+        AppMenuEntry(
+          value: (_) => onEditProfile!(),
+          label: l10n.profileEditTitle,
+          icon: AppIcons.edit,
         ),
-      ),
-    if (!isMe && onToggleFollow != null)
-      _ProfileHeaderAction(
-        value: 'toggleFollow',
-        label: isFollowed ? context.l10n.unfollow : context.l10n.follow,
-        icon: AppIcons.follow,
-        primary: true,
-        onSelected: (_) => onToggleFollow!(),
-        buildInline: (_) => FollowSwitchButton(
-          userId: user.id,
-          userName: user.name,
-          userAccount: user.account,
+      if (includePrimary && !isMe && onToggleFollow != null)
+        AppMenuEntry(
+          value: (_) => onToggleFollow!(),
+          label: isFollowed ? l10n.unfollow : l10n.follow,
+          icon: AppIcons.follow,
         ),
-      ),
-    ..._secondaryProfileActions(
-      context,
-      isMe: isMe,
-      isFollowed: isFollowed,
-      followRestrict: followRestrict,
-      onFollowPrivately: onFollowPrivately,
-      onDownloadAll: onDownloadAll,
-      onCopyLink: onCopyLink,
-      isMuted: isMuted,
-      onToggleMute: onToggleMute,
-    ),
-  ];
-
-  static List<_ProfileHeaderAction> _secondaryProfileActions(
-    BuildContext context, {
-    required bool isMe,
-    required bool isFollowed,
-    FollowRestrict? followRestrict,
-    required VoidCallback? onFollowPrivately,
-    required VoidCallback? onDownloadAll,
-    required VoidCallback? onCopyLink,
-    required bool isMuted,
-    required VoidCallback? onToggleMute,
-  }) => [
-    if (!isMe && onFollowPrivately != null)
-      _ProfileHeaderAction(
-        value: 'followPrivately',
-        label: !isFollowed
-            ? context.l10n.followPrivately
-            : switch (followRestrict) {
-                FollowRestrict.private => context.l10n.followSwitchToPublic,
-                FollowRestrict.public => context.l10n.followSwitchToPrivate,
-                null => context.l10n.followSwitchVisibility,
-              },
-        icon: AppIcons.lock,
-        onSelected: (_) => onFollowPrivately(),
-      ),
-    if (onDownloadAll != null)
-      _ProfileHeaderAction(
-        value: 'downloadAll',
-        label: context.l10n.downloadAuthorWorks,
-        icon: AppIcons.download,
-        onSelected: (_) => onDownloadAll(),
-      ),
-    if (onCopyLink != null)
-      _ProfileHeaderAction(
-        value: 'copyLink',
-        label: context.l10n.copyLink,
-        icon: AppIcons.copy,
-        onSelected: (_) => onCopyLink(),
-      ),
-    if (!isMe && onToggleMute != null)
-      _ProfileHeaderAction(
-        value: 'toggleMute',
-        label: isMuted ? context.l10n.unmuteAuthor : context.l10n.muteAuthor,
-        icon: isMuted ? AppIcons.userOffFilled : AppIcons.userOff,
-        onSelected: (_) => onToggleMute(),
-      ),
-  ];
+      if (!isMe && onFollowPrivately != null)
+        AppMenuEntry(
+          value: (_) => onFollowPrivately!(),
+          label: !isFollowed
+              ? l10n.followPrivately
+              : switch (followRestrict) {
+                  FollowRestrict.private => l10n.followSwitchToPublic,
+                  FollowRestrict.public => l10n.followSwitchToPrivate,
+                  null => l10n.followSwitchVisibility,
+                },
+          icon: AppIcons.lock,
+        ),
+      if (onDownloadAll != null)
+        AppMenuEntry(
+          value: (_) => onDownloadAll!(),
+          label: l10n.downloadAuthorWorks,
+          icon: AppIcons.download,
+        ),
+      if (onCopyLink != null)
+        AppMenuEntry(
+          value: (_) => onCopyLink!(),
+          label: l10n.copyLink,
+          icon: AppIcons.copy,
+        ),
+      if (!isMe && onToggleMute != null)
+        AppMenuEntry(
+          value: (_) => onToggleMute!(),
+          label: isMuted ? l10n.unmuteAuthor : l10n.muteAuthor,
+          icon: isMuted ? AppIcons.userOffFilled : AppIcons.userOff,
+        ),
+    ];
+  }
 
   @override
   Widget build(
@@ -307,7 +277,10 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
       ),
     );
     final colors = ParfaitTheme.of(context).colors;
-    final actions = _actions(context);
+    final menuEntries = _menuEntries(
+      context,
+      includePrimary: geometry.nameRowUnderToolbar,
+    );
     final hasCover = user.backgroundImageUrl != null;
     final bannerHeight = topInset + _toolbarHeight + geometry.bannerBelow;
     // Layered header, bottom to top: banner → identity (clipped below the
@@ -379,7 +352,8 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
                                   user: user,
                                   bannerHeight: bannerHeight,
                                   shortWindow: geometry.shortWindow,
-                                  actions: actions,
+                                  onShare: onShare,
+                                  mainAction: _buildMainAction(context),
                                   stats: stats,
                                 ),
                               ),
@@ -430,23 +404,36 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
                     // image-overlay affordance only while real artwork still
                     // sits behind them (`overArtwork`).
                     PositionedDirectional(
-                      top: topInset + FuncSpacing.xs,
-                      end: FuncSpacing.sm,
+                      top: topInset + ParfaitSpacing.xs,
+                      end: ParfaitSpacing.sm,
                       // Each action shows once at a time: the name row's
                       // share and main action join the menu only when the
                       // row goes under the toolbar.
-                      child: _ProfileHeaderMoreButton(
-                        actions: actions,
-                        includePrimary: geometry.nameRowUnderToolbar,
-                        overArtwork: overArtwork,
-                      ),
+                      child: menuEntries.isEmpty
+                          ? const SizedBox.shrink()
+                          : AppMenuButton<ValueChanged<BuildContext>>(
+                              onSelected: (anchorContext, run) =>
+                                  run(anchorContext),
+                              // Only the anchor stands on artwork; matches
+                              // [_HeaderBackButton]'s floating glass chrome.
+                              anchorBuilder: overArtwork
+                                  ? (context, toggle) =>
+                                        ParfaitButton.iconCircle(
+                                          floating: true,
+                                          tooltip: context.l10n.showMenuTooltip,
+                                          icon: UiIcons.more,
+                                          onPressed: toggle,
+                                        )
+                                  : null,
+                              entries: menuEntries,
+                            ),
                     ),
                     // One persistent back button for both header states —
                     // stays mounted through the pop animation instead of
                     // being unmounted by a canPop flip (P3/P4).
                     PositionedDirectional(
-                      top: topInset + FuncSpacing.xs,
-                      start: FuncSpacing.sm,
+                      top: topInset + ParfaitSpacing.xs,
+                      start: ParfaitSpacing.sm,
                       child: _HeaderBackButton(overArtwork: overArtwork),
                     ),
                   ],
@@ -685,7 +672,8 @@ class _ExpandedIdentity extends StatelessWidget {
   const _ExpandedIdentity({
     required this.user,
     required this.bannerHeight,
-    required this.actions,
+    required this.onShare,
+    required this.mainAction,
     required this.stats,
     this.shortWindow = false,
   });
@@ -697,38 +685,32 @@ class _ExpandedIdentity extends StatelessWidget {
 
   final UserEntity user;
   final double bannerHeight;
-  final List<_ProfileHeaderAction> actions;
+  final ValueChanged<BuildContext> onShare;
+  final Widget? mainAction;
   final List<ProfileHeaderStat> stats;
   final bool shortWindow;
 
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
-    _ProfileHeaderAction? share;
-    _ProfileHeaderAction? main;
-    for (final action in actions) {
-      if (action.value == 'share') {
-        share = action;
-      } else if (action.primary && action.buildInline != null) {
-        main ??= action;
-      }
-    }
     final avatarRadius = shortWindow
         ? ReplicaProfileHeaderGeometry.shortAvatarRadius
         : ReplicaProfileHeaderGeometry.avatarRadius;
     final avatar = KeyedSubtree(
       key: const ValueKey('profile-expanded-avatar'),
-      child: _Avatar(user: user, radius: avatarRadius),
+      child: PersonAvatar(
+        imageUrl: user.profileImageUrl,
+        radius: avatarRadius,
+        ring: true,
+      ),
     );
     return LayoutBuilder(
       builder: (context, constraints) => _build(
         context,
         theme: theme,
-        rowWidth: constraints.maxWidth - 2 * FuncSpacing.lg,
+        rowWidth: constraints.maxWidth - 2 * ParfaitSpacing.lg,
         avatar: avatar,
         avatarRadius: avatarRadius,
-        share: share,
-        main: main,
       ),
     );
   }
@@ -756,10 +738,10 @@ class _ExpandedIdentity extends StatelessWidget {
     }
     final taken =
         2 * ReplicaProfileHeaderGeometry.shortAvatarRadius +
-        FuncSpacing.md +
+        ParfaitSpacing.md +
         (share ? ParfaitSpacing.touchMin : 0) +
-        (main ? FuncSpacing.xs + rowWidth * mainActionMaxShare : 0) +
-        FuncSpacing.sm;
+        (main ? ParfaitSpacing.xs + rowWidth * mainActionMaxShare : 0) +
+        ParfaitSpacing.sm;
     return ProfileStatRow.widthOf(context, stats) <=
         rowWidth - taken - _minNameWidth;
   }
@@ -770,19 +752,18 @@ class _ExpandedIdentity extends StatelessWidget {
     required double rowWidth,
     required Widget avatar,
     required double avatarRadius,
-    required _ProfileHeaderAction? share,
-    required _ProfileHeaderAction? main,
   }) {
     final statsInRow = _statsFitInRow(
       context,
       rowWidth,
-      share: share?.buildInline != null,
-      main: main?.buildInline != null,
+      share: true,
+      main: mainAction != null,
     );
     // A large window keeps the identity in one readable block: the buttons
     // follow the name instead of being pushed to the window's far edge.
     final wide =
-        !shortWindow && rowWidth + 2 * FuncSpacing.lg >= AppBreakpoints.large;
+        !shortWindow &&
+        rowWidth + 2 * ParfaitSpacing.lg >= AppBreakpoints.large;
     final nameColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -808,20 +789,20 @@ class _ExpandedIdentity extends StatelessWidget {
       ],
     );
     final nameRow = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.lg),
+      padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: wide
-                ? _wideIdentityWidth - 2 * FuncSpacing.lg
+                ? _wideIdentityWidth - 2 * ParfaitSpacing.lg
                 : double.infinity,
           ),
           child: Row(
             children: [
               if (shortWindow) ...[
                 avatar,
-                const SizedBox(width: FuncSpacing.md),
+                const SizedBox(width: ParfaitSpacing.md),
               ],
               if (wide)
                 Flexible(fit: FlexFit.loose, child: nameColumn)
@@ -830,21 +811,27 @@ class _ExpandedIdentity extends StatelessWidget {
               if (statsInRow)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(
-                    end: FuncSpacing.sm,
+                    end: ParfaitSpacing.sm,
                   ),
                   child: ProfileStatRow(stats: stats),
                 ),
-              if (share?.buildInline != null) share!.buildInline!(context),
-              if (main?.buildInline != null)
+              Builder(
+                builder: (buttonContext) => ParfaitButton.iconCircle(
+                  tooltip: context.l10n.profileShare,
+                  onPressed: () => onShare(buttonContext),
+                  icon: AppIcons.share,
+                ),
+              ),
+              if (mainAction != null)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(
-                    start: FuncSpacing.xs,
+                    start: ParfaitSpacing.xs,
                   ),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       maxWidth: rowWidth * mainActionMaxShare,
                     ),
-                    child: main!.buildInline!(context),
+                    child: mainAction!,
                   ),
                 ),
             ],
@@ -861,7 +848,7 @@ class _ExpandedIdentity extends StatelessWidget {
         // the avatar's lower half.
         SizedBox(
           height: shortWindow
-              ? FuncSpacing.sm
+              ? ParfaitSpacing.sm
               : ReplicaProfileHeaderGeometry.nameRowBelowBanner,
         ),
         nameRow,
@@ -870,14 +857,14 @@ class _ExpandedIdentity extends StatelessWidget {
             // The blocks carry their own xs inset; line their text up
             // with the name.
             padding: const EdgeInsets.fromLTRB(
-              FuncSpacing.lg - FuncSpacing.xs,
-              FuncSpacing.xs,
-              FuncSpacing.lg - FuncSpacing.xs,
+              ParfaitSpacing.lg - ParfaitSpacing.xs,
+              ParfaitSpacing.xs,
+              ParfaitSpacing.lg - ParfaitSpacing.xs,
               0,
             ),
             child: ProfileStatRow(stats: stats),
           ),
-        const SizedBox(height: FuncSpacing.sm),
+        const SizedBox(height: ParfaitSpacing.sm),
       ],
     );
     if (shortWindow) return column;
@@ -887,7 +874,7 @@ class _ExpandedIdentity extends StatelessWidget {
         column,
         // 80dp avatar centred on the banner's bottom edge, left-aligned.
         PositionedDirectional(
-          start: FuncSpacing.lg,
+          start: ParfaitSpacing.lg,
           top: bannerHeight - avatarRadius,
           child: avatar,
         ),
@@ -937,67 +924,6 @@ class _RenderReportSize extends RenderProxyBox {
   }
 }
 
-@immutable
-class _ProfileHeaderAction {
-  const _ProfileHeaderAction({
-    required this.value,
-    required this.label,
-    required this.icon,
-    required this.onSelected,
-    this.primary = false,
-    this.buildInline,
-  });
-
-  final String value;
-  final String label;
-  final IconData icon;
-  final ValueChanged<BuildContext> onSelected;
-  final bool primary;
-  final WidgetBuilder? buildInline;
-}
-
-class _ProfileHeaderMoreButton extends StatelessWidget {
-  const _ProfileHeaderMoreButton({
-    required this.actions,
-    required this.includePrimary,
-    this.overArtwork = false,
-  });
-
-  final List<_ProfileHeaderAction> actions;
-  final bool includePrimary;
-
-  /// While artwork sits behind the control it takes the shared
-  /// [ArtworkControls] look; on the normal surface it is a plain toolbar
-  /// icon.
-  final bool overArtwork;
-
-  @override
-  Widget build(BuildContext context) {
-    final entries = actions
-        .where((action) => includePrimary || !action.primary)
-        .toList();
-    if (entries.isEmpty) return const SizedBox.shrink();
-    return AppMenuButton<_ProfileHeaderAction>(
-      onSelected: (anchorContext, action) => action.onSelected(anchorContext),
-      // Only the anchor stands on artwork; the menu keeps the theme's look.
-      anchorBuilder: overArtwork
-          ? (context, toggle) => ArtworkControls(
-              child: ParfaitButton.iconCircle(
-                floating: true,
-                tooltip: context.l10n.showMenuTooltip,
-                icon: UiIcons.more,
-                onPressed: toggle,
-              ),
-            )
-          : null,
-      entries: [
-        for (final action in entries)
-          AppMenuEntry(value: action, icon: action.icon, label: action.label),
-      ],
-    );
-  }
-}
-
 class _CollapsedProfile extends StatelessWidget {
   const _CollapsedProfile({required this.user});
 
@@ -1011,8 +937,8 @@ class _CollapsedProfile extends StatelessWidget {
     // title stays centred on screen.
     return Row(
       children: [
-        const SizedBox(width: FuncSpacing.sm),
-        const SizedBox(width: 48, height: 48),
+        const SizedBox(width: ParfaitSpacing.sm),
+        const SizedBox.square(dimension: ParfaitSpacing.touchMin),
         Expanded(
           child: Text(
             key: const ValueKey('profile-toolbar-title'),
@@ -1025,8 +951,8 @@ class _CollapsedProfile extends StatelessWidget {
             ).typography.titleMedium.copyWith(fontWeight: FontWeight.w600),
           ),
         ),
-        const SizedBox(width: 48, height: 48),
-        const SizedBox(width: FuncSpacing.sm),
+        const SizedBox.square(dimension: ParfaitSpacing.touchMin),
+        const SizedBox(width: ParfaitSpacing.sm),
       ],
     );
   }
@@ -1075,31 +1001,26 @@ class _HeaderBackButtonState extends State<_HeaderBackButton> {
   }
 }
 
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.user, required this.radius});
-
-  final UserEntity user;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    return PersonAvatar(
-      imageUrl: user.profileImageUrl,
-      radius: radius,
-      ring: true,
-    );
-  }
+/// Minimum pinned profile tab strip height, expanding with
+/// [MediaQuery.textScalerOf] so labels stay unclipped at 1.5x–2.0x.
+double profileTabBarHeight(BuildContext context, {double base = 56.0}) {
+  final style = ParfaitTheme.typographyOf(context).titleSmall;
+  final scaledLine =
+      MediaQuery.textScalerOf(context).scale(style.fontSize ?? 14.5) *
+      (style.height ?? 1.3);
+  return math.max(base, (scaledLine + ParfaitSpacing.xl).ceilToDouble());
 }
 
-/// Pinned profile tab bar, a constant 56dp: one tab per work type the user
-/// has (with its count), then the profile's other tabs.
+/// Pinned profile tab bar: one tab per work type the user has, then the
+/// profile's other tabs.
 class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
   ReplicaProfileTabsDelegate({
     required this.controller,
     required this.labels,
     required this.onTabTap,
     this.scrolled = false,
-  });
+    double tabBarHeight = _toolbarHeight,
+  }) : tabBarHeight = math.max(_toolbarHeight, tabBarHeight);
 
   final ParfaitTabController controller;
   final List<String> labels;
@@ -1108,11 +1029,12 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
   /// Whether a tab's content has scrolled under the strip. The strip is
   /// the page's top edge then, and casts the top bar's shadow.
   final bool scrolled;
+  final double tabBarHeight;
 
   static const double _toolbarHeight = 56.0;
 
   @override
-  double get minExtent => _toolbarHeight;
+  double get minExtent => tabBarHeight;
 
   @override
   double get maxExtent => minExtent;
@@ -1149,7 +1071,7 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
               top: false,
               bottom: false,
               child: SizedBox(
-                height: _toolbarHeight,
+                height: minExtent,
                 child: ScrollConfiguration(
                   behavior: tabDragBehavior,
                   child: ParfaitTabBar(
@@ -1171,5 +1093,6 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
       oldDelegate.controller != controller ||
       !listEquals(oldDelegate.labels, labels) ||
       oldDelegate.onTabTap != onTabTap ||
-      oldDelegate.scrolled != scrolled;
+      oldDelegate.scrolled != scrolled ||
+      oldDelegate.tabBarHeight != tabBarHeight;
 }

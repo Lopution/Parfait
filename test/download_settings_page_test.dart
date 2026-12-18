@@ -304,4 +304,30 @@ void main() {
       TargetPlatform.android,
     }),
   );
+
+  testWidgets(
+    'DownloadDestinationPage preserves trailing spaces while typing',
+    (tester) async {
+      await seedSettings(
+        baseTestSettings().copyWith(
+          downloadDestination: DownloadDestination.customAlbum('My'),
+        ),
+      );
+      await _pumpPage(tester, const DownloadDestinationPage());
+
+      final field = find.byType(TextField);
+      await tester.enterText(field, 'My ');
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller!.text, 'My ');
+
+      await tester.enterText(field, 'My Album');
+      await tester.pump();
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(
+        (await storedSettings().load()).downloadDestination.customAlbumName,
+        'My Album',
+      );
+    },
+  );
 }

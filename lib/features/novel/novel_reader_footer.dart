@@ -3,14 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../app/icons/ui_icons.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/ui/primitives/parfait_tappable.dart';
-import '../../app/ui/theme/parfait_theme_data.dart';
-import '../../app/ui/tokens/parfait_shape.dart';
-import '../../app/ui/tokens/parfait_spacing.dart';
+import '../../app/ui/ui.dart';
 import 'novel_layout.dart';
 
-const double _footerBottomOffset = FuncSpacing.xs;
+const double _footerBottomOffset = ParfaitSpacing.xs;
 const double _cueIconSize = 16;
 
 (
@@ -65,14 +61,14 @@ double novelReaderFooterReserve(
     )..layout();
     final cueHeight = math.max(
       ParfaitSpacing.touchMin,
-      math.max(_cueIconSize, cuePainter.height) + FuncSpacing.xxs * 2,
+      math.max(_cueIconSize, cuePainter.height) + ParfaitSpacing.xxs * 2,
     );
     cuePainter.dispose();
     bandHeight = math.max(bandHeight, cueHeight);
   }
 
   final hintBand =
-      _footerBottomOffset + bandHeight + (isPointer ? FuncSpacing.xs : 0.0);
+      _footerBottomOffset + bandHeight + (isPointer ? ParfaitSpacing.xs : 0.0);
   final result =
       stableInsets.bottom +
       math.max(0.0, hintBand - const NovelLayoutStyle().verticalPadding);
@@ -159,17 +155,14 @@ class NovelReaderFooterStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final endInset = bookLeft != null ? FuncSpacing.sm : stableInsets.right;
+    final right = bookLeft != null ? ParfaitSpacing.sm : stableInsets.right;
     return Positioned(
       left: 0,
       right: bookLeft == null ? 0 : null,
       width: bookLeft,
       bottom: _footerBottomOffset + stableInsets.bottom,
       child: Padding(
-        padding: EdgeInsetsDirectional.only(
-          start: stableInsets.left,
-          end: endInset,
-        ),
+        padding: EdgeInsets.only(left: stableInsets.left, right: right),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final style = NovelLayoutStyle(fontSize: fontSize);
@@ -184,24 +177,30 @@ class NovelReaderFooterStrip extends StatelessWidget {
                     textScaler: textScaler,
                   );
             final centerOnSpine = isSpread && bookLeft == null;
+            Text line(String text) => Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: hintStyle,
+            );
             final hint = IgnorePointer(
               child: MergeSemantics(
-                child: Row(
-                  mainAxisSize: isPointer ? MainAxisSize.min : MainAxisSize.max,
-                  mainAxisAlignment: centerOnSpine
-                      ? MainAxisAlignment.center
-                      : MainAxisAlignment.start,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: hintStyle,
+                child: LayoutBuilder(
+                  builder: (_, box) => Row(
+                    mainAxisSize: isPointer
+                        ? MainAxisSize.min
+                        : MainAxisSize.max,
+                    mainAxisAlignment: centerOnSpine
+                        ? MainAxisAlignment.center
+                        : MainAxisAlignment.start,
+                    children: [
+                      Flexible(child: line(title)),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: box.maxWidth),
+                        child: line(suffix),
                       ),
-                    ),
-                    Text(suffix, maxLines: 1, style: hintStyle),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
@@ -219,7 +218,9 @@ class NovelReaderFooterStrip extends StatelessWidget {
               );
             }
             return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.md),
+              padding: const EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.md,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -238,7 +239,7 @@ class NovelReaderFooterStrip extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: FuncSpacing.sm),
+                  const SizedBox(width: ParfaitSpacing.sm),
                   ParfaitTappable(
                     key: const ValueKey('novel-pointer-cue'),
                     borderRadius: ParfaitShape.pill,
@@ -256,8 +257,8 @@ class NovelReaderFooterStrip extends StatelessWidget {
                         ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: FuncSpacing.sm,
-                            vertical: FuncSpacing.xxs,
+                            horizontal: ParfaitSpacing.sm,
+                            vertical: ParfaitSpacing.xxs,
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -267,7 +268,7 @@ class NovelReaderFooterStrip extends StatelessWidget {
                                 size: _cueIconSize,
                                 color: cueForeground,
                               ),
-                              const SizedBox(width: FuncSpacing.xs),
+                              const SizedBox(width: ParfaitSpacing.xs),
                               Text(
                                 showToolbarLabel,
                                 maxLines: 1,

@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/icons/app_icons.dart';
 import '../../../app/motion/app_overlays.dart';
-import '../../../app/theme/func_semantic_tokens.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../app/widgets/errors/error_details.dart';
@@ -44,105 +43,115 @@ class BackupSettingsPage extends ConsumerStatefulWidget {
   ConsumerState<BackupSettingsPage> createState() => _BackupSettingsPageState();
 }
 
+enum _BackupOp { export, import }
+
 class _BackupSettingsPageState extends ConsumerState<BackupSettingsPage> {
-  bool _busy = false;
+  _BackupOp? _busyOp;
+  bool _runningIo = false;
+
+  void _reportFailure(String action, Object error) {
+    if (mounted) showErrorSnackBar(context, action: action, error: error);
+  }
 
   Future<void> _export({Rect? sharePositionOrigin}) async {
-    setState(() => _busy = true);
+    if (_busyOp != null) return;
+    final l10n = context.l10n;
+    setState(() {
+      _busyOp = _BackupOp.export;
+      _runningIo = true;
+    });
     try {
       final result = await ref
           .read(backupServiceProvider)
           .export(sharePositionOrigin: sharePositionOrigin);
-      if (!mounted || result == null) return;
-      showAppSnackBar(context, context.l10n.backupExported(result.fileName));
-    } on Object catch (error) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          action: context.l10n.backupExportFailed,
-          error: error,
-        );
+      if (mounted && result != null) {
+        showAppSnackBar(context, l10n.backupExported(result.fileName));
       }
+    } on Object catch (error) {
+      _reportFailure(l10n.backupExportFailed, error);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busyOp = null;
+          _runningIo = false;
+        });
+      }
     }
   }
 
   Future<void> _import() async {
-    final List<int>? bytes;
+    if (_busyOp != null) return;
+    final l10n = context.l10n;
+    setState(() {
+      _busyOp = _BackupOp.import;
+      _runningIo = true;
+    });
     try {
-      bytes = await ref.read(backupFilePickerProvider)();
-    } on DocumentTooLargeException catch (error) {
-      if (mounted) {
+      final List<int>? bytes;
+      try {
+        bytes = await ref.read(backupFilePickerProvider)();
+      } on DocumentTooLargeException catch (error) {
+        if (mounted) {
+          showAppSnackBar(
+            context,
+            l10n.errorWithReason(
+              l10n.backupImportFailed,
+              l10n.importFileTooLarge(error.maxMegabytes),
+            ),
+          );
+        }
+        return;
+      } on Object catch (error) {
+        _reportFailure(l10n.backupImportFailed, error);
+        return;
+      }
+      if (!mounted || bytes == null) return;
+      final BackupEnvelope envelope;
+      try {
+        envelope = BackupEnvelope.parse(bytes);
+      } on BackupImportException catch (error) {
         showAppSnackBar(
           context,
-          context.l10n.errorWithReason(
-            context.l10n.backupImportFailed,
-            context.l10n.importFileTooLarge(error.maxMegabytes),
-          ),
+          l10n.errorWithReason(l10n.backupImportInvalid, error.publicMessage),
         );
+        return;
       }
-      return;
-    } on Object catch (error) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          action: context.l10n.backupImportFailed,
-          error: error,
-        );
-      }
-      return;
-    }
-    if (!mounted || bytes == null) return;
-    final BackupEnvelope envelope;
-    try {
-      envelope = BackupEnvelope.parse(bytes);
-    } on BackupImportException catch (error) {
-      // `publicMessage` is crafted user-facing copy, not raw error text.
-      final message = error.publicMessage;
-      showAppSnackBar(
-        context,
-        context.l10n.errorWithReason(context.l10n.backupImportInvalid, message),
-      );
-      return;
-    }
-    final strategy = await _pickStrategy(envelope);
-    if (strategy == null || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      final result = await ref
-          .read(backupServiceProvider)
-          .apply(envelope, strategy);
-      if (mounted) {
-        showAppSnackBar(
-          context,
-          context.l10n.backupImportDone(
-            result.tagsChanged,
-            result.usersChanged,
-            result.workMutesChanged,
-            result.historyRows,
-          ),
-        );
-      }
-    } on Object catch (error) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          action: context.l10n.backupImportFailed,
-          error: error,
-        );
+      setState(() => _runningIo = false);
+      final strategy = await _pickStrategy(envelope);
+      if (strategy == null || !mounted) return;
+      setState(() => _runningIo = true);
+      try {
+        final r = await ref
+            .read(backupServiceProvider)
+            .apply(envelope, strategy);
+        if (mounted) {
+          showAppSnackBar(
+            context,
+            l10n.backupImportDone(
+              r.tagsChanged,
+              r.usersChanged,
+              r.workMutesChanged,
+              r.historyRows,
+            ),
+          );
+        }
+      } on Object catch (error) {
+        _reportFailure(l10n.backupImportFailed, error);
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busyOp = null;
+          _runningIo = false;
+        });
+      }
     }
   }
 
   /// Merge/overwrite is an explicit two-step choice — never implied (R7):
   /// step 1 picks the strategy among equal-weight options (继续 stays
   /// disabled until a pick), step 2 confirms against the consequence
-  /// restated in the title. Both strategies share the same confirm weight —
-  /// the old single dialog nudged towards overwrite with the only filled
-  /// action.
+  /// restated in the title, with Overwrite carrying destructive weight.
   Future<BackupImportStrategy?> _pickStrategy(BackupEnvelope envelope) async {
     final l10n = context.l10n;
     final strategy = await showAppDialog<BackupImportStrategy>(
@@ -194,10 +203,16 @@ class _BackupSettingsPageState extends ConsumerState<BackupSettingsPage> {
             onPressed: () => Navigator.pop(dialogContext),
             child: Text(l10n.cancel),
           ),
-          ParfaitButton.primary(
-            onPressed: () => Navigator.pop(dialogContext, strategy),
-            child: Text(l10n.confirm),
-          ),
+          if (strategy == BackupImportStrategy.overwrite)
+            ParfaitButton.danger(
+              onPressed: () => Navigator.pop(dialogContext, strategy),
+              child: Text(l10n.backupOverwrite),
+            )
+          else
+            ParfaitButton.primary(
+              onPressed: () => Navigator.pop(dialogContext, strategy),
+              child: Text(l10n.backupMerge),
+            ),
         ],
       ),
     );
@@ -212,17 +227,23 @@ class _BackupSettingsPageState extends ConsumerState<BackupSettingsPage> {
         children: [
           Builder(
             builder: (tileContext) => SettingsActionTile(
-              icon: AppIcons.fileImport,
+              icon: AppIcons.save,
               setting: Setting.backupExport,
-              enabled: !_busy,
+              enabled: _busyOp == null,
+              trailing: _runningIo && _busyOp == _BackupOp.export
+                  ? const SettingsRowSpinner()
+                  : null,
               onTap: () =>
                   _export(sharePositionOrigin: shareOriginOf(tileContext)),
             ),
           ),
           SettingsActionTile(
-            icon: AppIcons.folderOpen,
+            icon: AppIcons.fileImport,
             setting: Setting.backupImport,
-            enabled: !_busy,
+            enabled: _busyOp == null,
+            trailing: _runningIo && _busyOp == _BackupOp.import
+                ? const SettingsRowSpinner()
+                : null,
             onTap: _import,
           ),
         ],
@@ -275,7 +296,7 @@ class _BackupStrategyChoiceDialogState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(widget.summary),
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           _option(
             value: BackupImportStrategy.merge,
             title: l10n.backupMerge,

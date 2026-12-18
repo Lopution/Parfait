@@ -70,7 +70,7 @@ class _DownloadRowLayout extends StatelessWidget {
     this.detail,
     this.titleAction,
     this.actions = const [],
-    this.horizontalPadding = FuncSpacing.lg,
+    this.horizontalPadding = ParfaitSpacing.lg,
   });
 
   final String? thumbnailUrl;
@@ -103,7 +103,7 @@ class _DownloadRowLayout extends StatelessWidget {
   /// Row actions; wrapped onto a second line when the row is too narrow.
   final List<_DownloadAction> actions;
 
-  /// Horizontal row inset (`0` for flat rows, `FuncSpacing.lg` inside groups).
+  /// Horizontal row inset (`0` for flat rows, `ParfaitSpacing.lg` inside groups).
   final double horizontalPadding;
 
   /// Narrowest text column allowed beside inline actions.
@@ -125,26 +125,24 @@ class _DownloadRowLayout extends StatelessWidget {
             constraints.maxWidth -
             2 * horizontalPadding -
             thumbnailSize -
-            FuncSpacing.md -
+            ParfaitSpacing.md -
             buttons * ParfaitSpacing.touchMin;
         final wraps = actions.isNotEmpty && textWidth < _minInlineTextWidth;
         final textColumn = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: ParfaitSpacing.sm,
+              runSpacing: ParfaitSpacing.xxs,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Flexible(
-                  child: Text(
-                    title,
-                    maxLines: titleWraps ? null : (compact ? 2 : 1),
-                    overflow: titleWraps ? null : TextOverflow.ellipsis,
-                    style: typography.titleMedium,
-                  ),
+                Text(
+                  title,
+                  maxLines: titleWraps ? null : (compact ? 2 : 1),
+                  overflow: titleWraps ? null : TextOverflow.ellipsis,
+                  style: typography.titleMedium,
                 ),
-                if (titleNote != null) ...[
-                  const SizedBox(width: FuncSpacing.sm),
-                  Text(titleNote!, maxLines: 1, style: captionStyle),
-                ],
+                if (titleNote != null) Text(titleNote!, style: captionStyle),
               ],
             ),
             if (subtitle != null)
@@ -154,14 +152,14 @@ class _DownloadRowLayout extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: captionStyle,
               ),
-            const SizedBox(height: FuncSpacing.xxs),
+            const SizedBox(height: ParfaitSpacing.xxs),
             status,
             if (progress != null) ...[
-              const SizedBox(height: FuncSpacing.xs),
+              const SizedBox(height: ParfaitSpacing.xs),
               progress!,
             ],
             if (detail != null) ...[
-              const SizedBox(height: FuncSpacing.xxs),
+              const SizedBox(height: ParfaitSpacing.xxs),
               Text(detail!, style: captionStyle),
             ],
           ],
@@ -170,7 +168,7 @@ class _DownloadRowLayout extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             DownloadRowThumbnail(url: thumbnailUrl, size: thumbnailSize),
-            const SizedBox(width: FuncSpacing.md),
+            const SizedBox(width: ParfaitSpacing.md),
             Expanded(child: textColumn),
             if (wraps && titleAction != null) titleAction!,
           ],
@@ -179,7 +177,7 @@ class _DownloadRowLayout extends StatelessWidget {
         return Padding(
           padding: EdgeInsets.symmetric(
             horizontal: horizontalPadding,
-            vertical: FuncSpacing.sm,
+            vertical: ParfaitSpacing.sm,
           ),
           child: wraps
               ? Column(
@@ -187,7 +185,10 @@ class _DownloadRowLayout extends StatelessWidget {
                   children: [
                     rowContent,
                     if (actions.isNotEmpty)
-                      Align(alignment: Alignment.centerRight, child: strip),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: strip,
+                      ),
                   ],
                 )
               : Row(
@@ -282,29 +283,15 @@ class _DownloadTaskRow extends ConsumerWidget {
       container: true,
       button: true,
       onTapHint: managing ? null : l10n.downloadOpenWork,
-      child: ParfaitTappable(
-        semanticButton: false,
-        onTap: managing
-            ? onToggle
-            : () {
-                final modality =
-                    InputModalityScope.maybeOf(context) ??
-                    defaultInputModalityFor(theme.platform);
-                final kbd = HardwareKeyboard.instance;
-                if (modality == InputModality.pointer &&
-                    (kbd.isControlPressed || kbd.isMetaPressed)) {
-                  onEnterManaging();
-                  return;
-                }
-                unawaited(openIllust(context, task.illustId));
-              },
-        onLongPress: managing ? null : onEnterManaging,
-        onSecondaryTapDown: managing
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onSecondaryTapUp: managing
             ? null
             : (details) => unawaited(
                 showDisplayActions(
                   context,
                   position: details.globalPosition,
+                  kind: details.kind,
                   onLongPress: onEnterManaging,
                   actions: [
                     ...buildDesktopDownloadDisplayActions(
@@ -321,33 +308,51 @@ class _DownloadTaskRow extends ConsumerWidget {
                   ],
                 ),
               ),
-        child: _DownloadRowLayout(
-          thumbnailUrl: task.submission?.request.thumbnailUrl,
-          thumbnailSize: dense ? 40 : 56,
-          horizontalPadding: dense ? FuncSpacing.lg : 0,
-          title: downloadTaskTitle(task),
-          titleNote: downloadTaskPageLabel(l10n, task),
-          subtitle: downloadTaskSubtitle(task),
-          status: DownloadRowStatusLine(state: state, text: statusText),
-          progress: downloadVisualShowsProgress(state)
-              ? ParfaitProgressBar(
-                  value: downloadProgressValue(state, task.progress),
-                )
-              : null,
-          detail: _failureReason(context, task),
-          titleAction: managing
-              ? StateIconSwitcher(
-                  value: selected,
-                  child: Icon(
-                    key: ValueKey('download-select-${task.id}'),
-                    selected ? UiIcons.checkCircle : UiIcons.circleUnchecked,
-                    color: selected ? theme.colors.accentGraphic : null,
-                  ),
-                )
-              : null,
-          actions: managing
-              ? const []
-              : _taskActions(context, ref, localFilePath: localFilePath),
+        child: ParfaitTappable(
+          semanticButton: false,
+          onTap: managing
+              ? onToggle
+              : () {
+                  final modality =
+                      InputModalityScope.maybeOf(context) ??
+                      defaultInputModalityFor(theme.platform);
+                  final kbd = HardwareKeyboard.instance;
+                  if (modality == InputModality.pointer &&
+                      (kbd.isControlPressed || kbd.isMetaPressed)) {
+                    onEnterManaging();
+                    return;
+                  }
+                  unawaited(openIllust(context, task.illustId));
+                },
+          onLongPress: managing ? null : onEnterManaging,
+          child: _DownloadRowLayout(
+            thumbnailUrl: task.submission?.request.thumbnailUrl,
+            thumbnailSize: dense ? 40 : 56,
+            horizontalPadding: dense ? ParfaitSpacing.lg : 0,
+            title: downloadTaskTitle(task),
+            titleNote: downloadTaskPageLabel(l10n, task),
+            subtitle: downloadTaskSubtitle(task),
+            status: DownloadRowStatusLine(state: state, text: statusText),
+            progress: downloadVisualShowsProgress(state)
+                ? ParfaitProgressBar(
+                    value: downloadProgressValue(state, task.progress),
+                  )
+                : null,
+            detail: _failureReason(context, task),
+            titleAction: managing
+                ? StateIconSwitcher(
+                    value: selected,
+                    child: Icon(
+                      key: ValueKey('download-select-${task.id}'),
+                      selected ? UiIcons.checkCircle : UiIcons.circleUnchecked,
+                      color: selected ? theme.colors.accentGraphic : null,
+                    ),
+                  )
+                : null,
+            actions: managing
+                ? const []
+                : _taskActions(context, ref, localFilePath: localFilePath),
+          ),
         ),
       ),
     );
@@ -376,7 +381,7 @@ class _DownloadTaskRow extends ConsumerWidget {
       onRemove: onRemove,
       succeededLeading: [
         if (localFilePath != null) ...[
-          _DownloadAction(
+          (
             label: l10n.downloadOpenFile,
             icon: AppIcons.externalLink,
             onPressed: () => unawaited(
@@ -389,7 +394,7 @@ class _DownloadTaskRow extends ConsumerWidget {
               ),
             ),
           ),
-          _DownloadAction(
+          (
             label: l10n.downloadShowInFolder,
             icon: AppIcons.folderOpen,
             onPressed: () => unawaited(
@@ -518,7 +523,7 @@ class _DownloadGroupHeader extends StatelessWidget {
       onRemove: () => unawaited(onRemove([for (final c in children) c.id])),
       succeededLeading: [
         if (works.length == 1)
-          _DownloadAction(
+          (
             label: l10n.downloadViewResult,
             icon: AppIcons.externalLink,
             onPressed: () => unawaited(openIllust(context, works.single)),
@@ -539,22 +544,22 @@ List<_DownloadAction> _lifecycleDownloadActions(
   required VoidCallback onRemove,
   List<_DownloadAction> succeededLeading = const [],
 }) {
-  final pause = _DownloadAction(
+  final pause = (
     label: l10n.pauseDownload,
     icon: UiIcons.pause,
     onPressed: onPause,
   );
-  final cancel = _DownloadAction(
+  final cancel = (
     label: l10n.cancelDownload,
     icon: UiIcons.close,
     onPressed: onCancel,
   );
-  final remove = _DownloadAction(
+  final remove = (
     label: l10n.downloadRemoveRecord,
     icon: UiIcons.removeCircle,
     onPressed: onRemove,
   );
-  final retry = _DownloadAction(
+  final retry = (
     label: l10n.retryDownload,
     icon: UiIcons.refresh,
     onPressed: onRetry,
@@ -565,11 +570,7 @@ List<_DownloadAction> _lifecycleDownloadActions(
     DownloadStatus.finalizing || DownloadStatus.canceling => const [],
     DownloadStatus.retryable => [
       paused
-          ? _DownloadAction(
-              label: l10n.resumeDownload,
-              icon: UiIcons.play,
-              onPressed: onRetry,
-            )
+          ? (label: l10n.resumeDownload, icon: UiIcons.play, onPressed: onRetry)
           : retry,
       cancel,
     ],
@@ -579,18 +580,11 @@ List<_DownloadAction> _lifecycleDownloadActions(
   };
 }
 
-@immutable
-class _DownloadAction {
-  const _DownloadAction({
-    required this.label,
-    required this.icon,
-    required this.onPressed,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onPressed;
-}
+typedef _DownloadAction = ({
+  String label,
+  IconData icon,
+  VoidCallback onPressed,
+});
 
 class _DownloadActionStrip extends StatelessWidget {
   const _DownloadActionStrip({required this.actions, required this.compact});

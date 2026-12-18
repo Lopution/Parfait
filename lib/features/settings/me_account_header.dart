@@ -7,8 +7,6 @@ import '../../app/icons/app_icons.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
-import '../../app/theme/func_semantic_tokens.dart';
-import '../../app/theme/func_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/ambient_wash.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -32,6 +30,25 @@ String? _resolvedWashUrl(Account? account, UserEntity? detail) {
   if (cover != null && cover.isNotEmpty) return cover;
   return _resolvedAvatarUrl(account, detail);
 }
+
+String _accountMetaText(BuildContext context, Account? account) {
+  final l10n = context.l10n;
+  return account == null
+      ? l10n.login
+      : l10n.labelValue(l10n.profileId, '${account.userId}');
+}
+
+Widget _accountManageButton(BuildContext context) => ParfaitButton.iconCircle(
+  tooltip: context.l10n.accountManagement,
+  icon: AppIcons.accountManage,
+  onPressed: () => openSettingsPage(context, SettingsPageRef.account.path),
+);
+
+Widget _headerAvatar(String? url, double diameter, bool ring) =>
+    SizedBox.square(
+      dimension: diameter,
+      child: PersonAvatar(imageUrl: url, radius: diameter / 2, ring: ring),
+    );
 
 /// Atmospheric personal header for mobile Me dashboard: subtle [AmbientWash]
 /// backdrop when cover/avatar artwork is available, `PersonCard` identity
@@ -58,32 +75,18 @@ class MeAccountHeader extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         PersonCard(
-          color: FuncTokens.transparent,
-          borderRadius: FuncShape.panel,
+          color: const Color(0x00000000),
+          borderRadius: ParfaitShape.group,
           onTap: value == null
               ? () => unawaited(openLogin(context))
               : () => unawaited(openMe(context)),
           tapHint: value == null ? null : l10n.meOpenProfile,
           endPadding: PersonCard.padding - EdgeIconButtons.glyphInset,
-          trailing: value == null
-              ? null
-              : ParfaitButton.iconCircle(
-                  tooltip: l10n.accountManagement,
-                  icon: AppIcons.accountManage,
-                  onPressed: () =>
-                      openSettingsPage(context, SettingsPageRef.account.path),
-                ),
+          trailing: value == null ? null : _accountManageButton(context),
           child: Row(
             children: [
-              SizedBox.square(
-                dimension: _avatarDiameter,
-                child: PersonAvatar(
-                  imageUrl: url,
-                  radius: _avatarDiameter / 2,
-                  ring: value != null,
-                ),
-              ),
-              const SizedBox(width: FuncSpacing.md),
+              _headerAvatar(url, _avatarDiameter, value != null),
+              const SizedBox(width: ParfaitSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,16 +102,14 @@ class MeAccountHeader extends StatelessWidget {
                           ),
                         ),
                         if (value?.isPremium ?? false) ...[
-                          const SizedBox(width: FuncSpacing.sm),
+                          const SizedBox(width: ParfaitSpacing.sm),
                           const _PremiumBadge(),
                         ],
                       ],
                     ),
-                    const SizedBox(height: FuncSpacing.xxs),
+                    const SizedBox(height: ParfaitSpacing.xxs),
                     Text(
-                      value == null
-                          ? l10n.login
-                          : l10n.labelValue(l10n.profileId, '${value.userId}'),
+                      _accountMetaText(context, value),
                       style: theme.typography.bodySmall.copyWith(
                         color: colors.textSecondary,
                       ),
@@ -122,50 +123,44 @@ class MeAccountHeader extends StatelessWidget {
         if (value != null && detail != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              FuncSpacing.sm,
+              ParfaitSpacing.sm,
               0,
-              FuncSpacing.sm,
-              FuncSpacing.sm,
+              ParfaitSpacing.sm,
+              ParfaitSpacing.sm,
             ),
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: SurfaceScope.resolveSurface(
-                  context,
-                  level: SurfaceLevel.inset,
-                ).withValues(alpha: 0.55),
-                shape: RoundedSuperellipseBorder(
-                  borderRadius: FuncShape.control,
-                ),
-              ),
+            child: ParfaitSurface(
+              color: SurfaceScope.resolveSurface(
+                context,
+                level: SurfaceLevel.inset,
+              ).withValues(alpha: 0.55),
+              borderRadius: ParfaitShape.control,
+              clipContent: true,
               child: Row(
                 children: [
-                  Expanded(
-                    child: _HeaderStatCell(
-                      label: l10n.profileBookmarked,
-                      value: AppFormat.count(
-                        context,
-                        detail.totalIllustBookmarksPublic,
+                  for (final (label, count, tab) in [
+                    (
+                      l10n.profileBookmarked,
+                      detail.totalIllustBookmarksPublic,
+                      MeTab.bookmarks,
+                    ),
+                    (
+                      l10n.profileFollowing,
+                      detail.totalFollowUsers,
+                      MeTab.following,
+                    ),
+                    (
+                      l10n.profileMyPixiv,
+                      detail.totalMyPixivUsers,
+                      MeTab.myPixiv,
+                    ),
+                  ])
+                    Expanded(
+                      child: _HeaderStatCell(
+                        label: label,
+                        value: AppFormat.count(context, count),
+                        onTap: () => unawaited(openMe(context, tab: tab)),
                       ),
-                      onTap: () =>
-                          unawaited(openMe(context, tab: MeTab.bookmarks)),
                     ),
-                  ),
-                  Expanded(
-                    child: _HeaderStatCell(
-                      label: l10n.profileFollowing,
-                      value: AppFormat.count(context, detail.totalFollowUsers),
-                      onTap: () =>
-                          unawaited(openMe(context, tab: MeTab.following)),
-                    ),
-                  ),
-                  Expanded(
-                    child: _HeaderStatCell(
-                      label: l10n.profileMyPixiv,
-                      value: AppFormat.count(context, detail.totalMyPixivUsers),
-                      onTap: () =>
-                          unawaited(openMe(context, tab: MeTab.myPixiv)),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -177,30 +172,33 @@ class MeAccountHeader extends StatelessWidget {
       context,
       level: SurfaceLevel.group,
     );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.lg,
-        FuncSpacing.sm,
-        FuncSpacing.lg,
-        FuncSpacing.xl,
-      ),
-      child: ParfaitSurface(
-        color: cardSurface,
-        borderRadius: FuncShape.panel,
-        clipContent: true,
-        child: washUrl == null
-            ? card
-            : Stack(
-                children: [
-                  Positioned.fill(
-                    child: _CardWashBackdrop(
-                      imageUrl: washUrl,
-                      surfaceColor: cardSurface,
+    return SurfaceScope(
+      canvas: SurfaceCanvas.grouped,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          ParfaitSpacing.lg,
+          ParfaitSpacing.sm,
+          ParfaitSpacing.lg,
+          ParfaitSpacing.xl,
+        ),
+        child: ParfaitSurface(
+          color: cardSurface,
+          borderRadius: ParfaitShape.group,
+          clipContent: true,
+          child: washUrl == null
+              ? card
+              : Stack(
+                  children: [
+                    Positioned.fill(
+                      child: _CardWashBackdrop(
+                        imageUrl: washUrl,
+                        surfaceColor: cardSurface,
+                      ),
                     ),
-                  ),
-                  card,
-                ],
-              ),
+                    card,
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -267,10 +265,11 @@ class _HeaderStatCell extends StatelessWidget {
         child: ParfaitTappable(
           onTap: onTap,
           semanticButton: false,
+          borderRadius: BorderRadius.zero,
           child: Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: FuncSpacing.sm,
-              vertical: FuncSpacing.sm + FuncSpacing.xxs,
+              horizontal: ParfaitSpacing.sm,
+              vertical: ParfaitSpacing.sm + ParfaitSpacing.xxs,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -283,7 +282,7 @@ class _HeaderStatCell extends StatelessWidget {
                       .copyWith(fontWeight: FontWeight.w700)
                       .tabular,
                 ),
-                const SizedBox(height: FuncSpacing.xxs),
+                const SizedBox(height: ParfaitSpacing.xxs),
                 Text(
                   label,
                   maxLines: 1,
@@ -320,14 +319,14 @@ class MeCompactAccountHeader extends StatelessWidget {
     final url = _resolvedAvatarUrl(value, value == null ? null : detail);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        FuncSpacing.sm + FuncSpacing.xxs,
-        FuncSpacing.sm,
-        FuncSpacing.sm + FuncSpacing.xxs,
-        FuncSpacing.xs,
+        ParfaitSpacing.sm + ParfaitSpacing.xxs,
+        ParfaitSpacing.sm,
+        ParfaitSpacing.sm + ParfaitSpacing.xxs,
+        ParfaitSpacing.xs,
       ),
       child: ParfaitSurface(
         level: SurfaceLevel.group,
-        borderRadius: FuncShape.card,
+        borderRadius: ParfaitShape.card,
         borderSide: BorderSide(color: colors.neutralHairline),
         clipContent: true,
         child: Semantics(
@@ -338,22 +337,15 @@ class MeCompactAccountHeader extends StatelessWidget {
                 : () => unawaited(openMe(context)),
             child: Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
-                FuncSpacing.md,
-                FuncSpacing.sm,
-                value == null ? FuncSpacing.md : FuncSpacing.xs,
-                FuncSpacing.sm,
+                ParfaitSpacing.md,
+                ParfaitSpacing.sm,
+                value == null ? ParfaitSpacing.md : ParfaitSpacing.xs,
+                ParfaitSpacing.sm,
               ),
               child: Row(
                 children: [
-                  SizedBox.square(
-                    dimension: _avatarDiameter,
-                    child: PersonAvatar(
-                      imageUrl: url,
-                      radius: _avatarDiameter / 2,
-                      ring: value != null,
-                    ),
-                  ),
-                  const SizedBox(width: FuncSpacing.sm),
+                  _headerAvatar(url, _avatarDiameter, value != null),
+                  const SizedBox(width: ParfaitSpacing.sm),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -367,12 +359,7 @@ class MeCompactAccountHeader extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          value == null
-                              ? l10n.login
-                              : l10n.labelValue(
-                                  l10n.profileId,
-                                  '${value.userId}',
-                                ),
+                          _accountMetaText(context, value),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.typography.bodySmall.copyWith(
@@ -382,15 +369,7 @@ class MeCompactAccountHeader extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (value != null)
-                    ParfaitButton.iconCircle(
-                      tooltip: l10n.accountManagement,
-                      icon: AppIcons.accountManage,
-                      onPressed: () => openSettingsPage(
-                        context,
-                        SettingsPageRef.account.path,
-                      ),
-                    ),
+                  if (value != null) _accountManageButton(context),
                 ],
               ),
             ),
@@ -412,12 +391,12 @@ class _PremiumBadge extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: theme.colors.surfaces.inset,
-        borderRadius: FuncShape.pill,
+        borderRadius: ParfaitShape.pill,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: FuncSpacing.sm,
-          vertical: FuncSpacing.xxs,
+          horizontal: ParfaitSpacing.sm,
+          vertical: ParfaitSpacing.xxs,
         ),
         child: Text(
           context.l10n.premiumBadge,

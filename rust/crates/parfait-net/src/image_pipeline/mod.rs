@@ -49,8 +49,8 @@ pub use origin_refresh::{
 pub use policy_adapters::{
     validate_loopback_origin, ImageMirrorSpec, ImagePipelineSideEffect, ImageProgressThrottle,
     LoopbackImageTransport, NoopFrontDiscoveryBackend, NoopOriginRefreshBackend,
-    PolicyFrontDiscoveryBackend, PolicyImageAttemptBackend, PolicyOriginRefreshBackend,
-    PolicyOriginalResponse, PolicySideEffectSink,
+    PipelineSampleFlusher, PolicyFrontDiscoveryBackend, PolicyImageAttemptBackend,
+    PolicyOriginRefreshBackend, PolicyOriginalResponse, PolicySideEffectSink,
 };
 pub use route_discovery::{
     ech_candidate, parse_ech_candidate, CloudflarePrefixes, ExtraFront, FrontColo, FrontProbe,

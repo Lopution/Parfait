@@ -20,8 +20,6 @@ import '../motion/app_overlays.dart';
 import '../motion/motion_tokens.dart';
 import '../motion/reveal.dart';
 import '../motion/spring_pop.dart';
-import '../theme/func_semantic_tokens.dart';
-import '../theme/func_tokens.dart';
 import '../ui/ui.dart';
 import '../widgets/errors/error_details.dart';
 import '../../l10n/context.dart';
@@ -240,8 +238,9 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
             ),
           );
 
+    final colors = ParfaitTheme.colorsOf(context);
     final icon = bookmarked
-        ? Icon(AppIcons.heartFilled, color: FuncTokens.bookmarked, size: 24)
+        ? Icon(AppIcons.heartFilled, color: colors.bookmarked, size: 24)
         : const Icon(AppIcons.heart, size: 24);
     final pop = _pop;
     final burst = _burst;
@@ -256,10 +255,7 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
                   child: CustomPaint(
                     painter: _BurstPainter(
                       progress: burst,
-                      colors: [
-                        FuncTokens.bookmarked,
-                        ParfaitTheme.colorsOf(context).accentGraphic,
-                      ],
+                      colors: [colors.bookmarked, colors.accentGraphic],
                     ),
                   ),
                 ),
@@ -274,7 +270,10 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
             dimension: ParfaitSpacing.touchMin,
             child: Center(child: heart),
           )
-        : Padding(padding: const EdgeInsets.all(FuncSpacing.sm), child: heart);
+        : Padding(
+            padding: const EdgeInsets.all(ParfaitSpacing.sm),
+            child: heart,
+          );
     if (widget.isButton && isPointer) {
       inner = ExcludeSemantics(
         child: ParfaitTappable(
@@ -661,10 +660,10 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                   if (desktop)
                     Padding(
                       padding: const EdgeInsetsDirectional.fromSTEB(
-                        FuncSpacing.xl,
-                        FuncSpacing.md,
-                        FuncSpacing.sm,
-                        FuncSpacing.xs,
+                        ParfaitSpacing.xl,
+                        ParfaitSpacing.md,
+                        ParfaitSpacing.sm,
+                        ParfaitSpacing.xs,
                       ),
                       child: Row(
                         children: [
@@ -688,14 +687,14 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                       ),
                     )
                   else
-                    const SizedBox(height: FuncSpacing.lg),
+                    const SizedBox(height: ParfaitSpacing.lg),
                   // Everything above the confirm row scrolls: at a large
                   // font with the keyboard up, the header and switch alone
                   // outgrow the sheet.
                   Flexible(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: FuncSpacing.xl,
+                        horizontal: ParfaitSpacing.xl,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -708,7 +707,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                                 color: pColors.textPrimary,
                               ),
                             ),
-                            const SizedBox(height: FuncSpacing.sm),
+                            const SizedBox(height: ParfaitSpacing.sm),
                           ],
                           Text(
                             widget.title,
@@ -718,7 +717,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                             '${widget.bookmarkKey.id}',
                             style: parfait.typography.bodySmall,
                           ),
-                          const SizedBox(height: FuncSpacing.lg),
+                          const SizedBox(height: ParfaitSpacing.lg),
                           SettingsControl(
                             contentPadding: EdgeInsets.zero,
                             title: Text(l10n.restrictPrivate),
@@ -738,17 +737,17 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                                         : BookmarkRestrict.public,
                                   ),
                           ),
-                          const SizedBox(height: FuncSpacing.lg),
+                          const SizedBox(height: ParfaitSpacing.lg),
                           Text(
                             l10n.bookmarkTags,
                             style: parfait.typography.bodyMedium,
                           ),
-                          const SizedBox(height: FuncSpacing.sm),
+                          const SizedBox(height: ParfaitSpacing.sm),
                           if (awaitingPrefill)
                             if (prefillFailed)
                               Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  vertical: FuncSpacing.sm,
+                                  vertical: ParfaitSpacing.sm,
                                 ),
                                 child: Row(
                                   children: [
@@ -773,7 +772,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                             else
                               const Padding(
                                 padding: EdgeInsets.symmetric(
-                                  vertical: FuncSpacing.md,
+                                  vertical: ParfaitSpacing.md,
                                 ),
                                 child: Center(
                                   child: ParfaitSpinner(
@@ -795,16 +794,16 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: FuncSpacing.lg),
+                  const SizedBox(height: ParfaitSpacing.lg),
                   Reveal(
                     child: switch (_submitError) {
                       null => null,
                       final error => Padding(
                         padding: const EdgeInsets.fromLTRB(
-                          FuncSpacing.xl,
+                          ParfaitSpacing.xl,
                           0,
-                          FuncSpacing.xl,
-                          FuncSpacing.md,
+                          ParfaitSpacing.xl,
+                          ParfaitSpacing.md,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -832,15 +831,15 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: FuncSpacing.xl,
+                      horizontal: ParfaitSpacing.xl,
                     ),
                     child: pointer
                         ? SizedBox(
                             width: double.infinity,
                             child: OverflowBar(
                               alignment: MainAxisAlignment.end,
-                              spacing: FuncSpacing.sm,
-                              overflowSpacing: FuncSpacing.sm,
+                              spacing: ParfaitSpacing.sm,
+                              overflowSpacing: ParfaitSpacing.sm,
                               overflowAlignment: OverflowBarAlignment.end,
                               children: [cancelButton, confirmButton],
                             ),
@@ -848,12 +847,12 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
                         : Row(
                             children: [
                               Expanded(child: cancelButton),
-                              const SizedBox(width: FuncSpacing.md),
+                              const SizedBox(width: ParfaitSpacing.md),
                               Expanded(child: confirmButton),
                             ],
                           ),
                   ),
-                  const SizedBox(height: FuncSpacing.lg),
+                  const SizedBox(height: ParfaitSpacing.lg),
                 ],
               ),
             ),

@@ -5,7 +5,6 @@ import '../ui/ui.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/window_layout_spec.dart';
 import '../navigation/home_shell_metrics.dart';
-import '../theme/func_semantic_tokens.dart';
 import '../window/desktop_command_bar_scope.dart' show DesktopCommandBarScope;
 import 'scroll_edge_fade.dart';
 
@@ -113,9 +112,9 @@ class MasterDetailWorkspace extends StatelessWidget {
                         ),
                       ),
                       padding: EdgeInsetsDirectional.fromSTEB(
-                        effectiveBack ? FuncSpacing.xs : FuncSpacing.lg,
+                        effectiveBack ? ParfaitSpacing.xs : ParfaitSpacing.lg,
                         0,
-                        FuncSpacing.lg,
+                        ParfaitSpacing.lg,
                         0,
                       ),
                       child: Row(
@@ -124,7 +123,7 @@ class MasterDetailWorkspace extends StatelessWidget {
                             ParfaitBackButton(
                               onPressed: () => Navigator.maybePop(context),
                             ),
-                            const SizedBox(width: FuncSpacing.xs),
+                            const SizedBox(width: ParfaitSpacing.xs),
                           ],
                           Expanded(
                             child: Semantics(
@@ -153,7 +152,7 @@ class MasterDetailWorkspace extends StatelessWidget {
                           Expanded(
                             child: ScrollEdgeFade(
                               axis: Axis.vertical,
-                              fadeExtent: FuncSpacing.lg,
+                              fadeExtent: ParfaitSpacing.lg,
                               child: masterBody,
                             ),
                           ),

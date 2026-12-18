@@ -3,53 +3,38 @@ import 'package:flutter/widgets.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 
-/// Resolved native desktop translucency and window-corner policy (`M4`).
+/// Resolved native desktop translucency policy (`M4`).
 ///
-/// Enforces mandatory lifecycle guards:
-/// - Best-effort macOS vibrancy / Windows 11 Mica activates ONLY when enabled,
-///   window is focused ([isActive]), OS "Reduce Transparency" is off, and host
-///   is macOS or Windows.
-/// - Automatically falls back to opaque [SurfaceLevel.pageGrouped] when focus
-///   is lost, Reduce Transparency is enabled, or on unsupported compositors.
-/// - Toggles Windows 11 rounded corners off while maximized and restores them
-///   on unmaximize.
+/// Best-effort macOS vibrancy / Windows 11 Mica activates ONLY when enabled,
+/// window is focused ([isActive]), OS "Reduce Transparency" is off, and host
+/// is macOS or Windows; otherwise falls back to opaque [SurfaceLevel.pageGrouped].
 @immutable
 class DesktopTranslucencyPolicy {
-  const DesktopTranslucencyPolicy({
-    required this.useNativeTranslucency,
-    required this.useRoundedWindowCorners,
-  });
+  const DesktopTranslucencyPolicy({required this.useNativeTranslucency});
 
   final bool useNativeTranslucency;
-  final bool useRoundedWindowCorners;
 
   factory DesktopTranslucencyPolicy.resolve({
     required TargetPlatform platform,
     required bool isActive,
-    required bool isMaximized,
     required bool reduceTransparency,
     bool enabled = true,
   }) {
     final supportedPlatform =
         platform == TargetPlatform.macOS || platform == TargetPlatform.windows;
-    final useNative =
-        enabled && supportedPlatform && isActive && !reduceTransparency;
-    final useRounded = platform == TargetPlatform.windows && !isMaximized;
     return DesktopTranslucencyPolicy(
-      useNativeTranslucency: useNative,
-      useRoundedWindowCorners: useRounded,
+      useNativeTranslucency:
+          enabled && supportedPlatform && isActive && !reduceTransparency,
     );
   }
 
   @override
   bool operator ==(Object other) =>
       other is DesktopTranslucencyPolicy &&
-      other.useNativeTranslucency == useNativeTranslucency &&
-      other.useRoundedWindowCorners == useRoundedWindowCorners;
+      other.useNativeTranslucency == useNativeTranslucency;
 
   @override
-  int get hashCode =>
-      Object.hash(useNativeTranslucency, useRoundedWindowCorners);
+  int get hashCode => useNativeTranslucency.hashCode;
 }
 
 /// Full-height desktop sidebar surface container separating navigation chrome
@@ -60,13 +45,11 @@ class ParfaitDesktopSidebarSurface extends StatelessWidget {
     super.key,
     required this.child,
     this.isWindowActive = true,
-    this.isWindowMaximized = false,
     this.enableTranslucency = false,
   });
 
   final Widget child;
   final bool isWindowActive;
-  final bool isWindowMaximized;
   final bool enableTranslucency;
 
   @override
@@ -76,7 +59,6 @@ class ParfaitDesktopSidebarSurface extends StatelessWidget {
     final policy = DesktopTranslucencyPolicy.resolve(
       platform: theme.platform,
       isActive: isWindowActive,
-      isMaximized: isWindowMaximized,
       reduceTransparency: MediaQuery.highContrastOf(context),
       enabled: enableTranslucency,
     );

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../app/format/app_format.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/fit_label.dart';
 
@@ -97,10 +96,10 @@ class ProfileStatRow extends StatelessWidget {
       Directionality.of(context),
       locale: Localizations.maybeLocaleOf(context),
     );
-    var width = FuncSpacing.sm * math.max(0, stats.length - 1);
+    var width = ParfaitSpacing.sm * math.max(0, stats.length - 1);
     for (final stat in stats) {
       width +=
-          2 * FuncSpacing.xs +
+          2 * ParfaitSpacing.xs +
           math.max(
             measure(
               AppFormat.count(context, stat.value),
@@ -114,7 +113,7 @@ class ProfileStatRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Wrap(
-    spacing: FuncSpacing.sm,
+    spacing: ParfaitSpacing.sm,
     children: [for (final stat in stats) _ProfileStatBlock(stat: stat)],
   );
 }
@@ -144,14 +143,14 @@ class _ProfileStatBlock extends StatelessWidget {
       onTap: stat.onTap,
       child: ExcludeSemantics(
         child: ParfaitTappable(
-          borderRadius: FuncShape.control,
+          borderRadius: ParfaitShape.control,
           onTap: stat.onTap,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: FuncSpacing.xs,
-                vertical: FuncSpacing.xxs,
+                horizontal: ParfaitSpacing.xs,
+                vertical: ParfaitSpacing.xxs,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

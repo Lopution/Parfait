@@ -247,19 +247,11 @@ void main() {
           isTrue,
           reason: 'winner flips must not rebuild the factory/image cache',
         );
-        // Let any async dispose chain drain, then the shared policy must still
-        // hand out clients. Headless runs reach the rhttp bridge before a real
-        // client exists — any failure other than 'disposed' proves liveness.
+        // Let any async dispose chain drain, then verify the shared policy is
+        // still usable and has not been disposed.
         await Future<void>.delayed(const Duration(milliseconds: 50));
-        try {
-          policy.clientFor(
-            PixivDestinationPurpose.image,
-            NetworkRoute.direct(policy.revision),
-            'i.pixiv.re',
-          );
-        } on StateError catch (e) {
-          expect(e.message, isNot(contains('disposed')));
-        }
+        await policy.prepareNativeExit();
+        expect(policy.effectiveRouteSnapshot(), isA<Map<String, Object>>());
       },
     );
 

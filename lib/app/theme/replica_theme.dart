@@ -1,9 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../core/settings/theme_appearance_settings.dart';
-import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_color_engine.dart';
-import 'func_tokens.dart';
 
 const _windowsZhFallback = <String>[
   'Segoe UI Variable',
@@ -91,36 +89,14 @@ Color replicaAccentFor(
   Color? systemAccent,
   bool pureBlack = false,
   ThemeAppearanceSettings appearance = ThemeAppearanceSettings.defaults,
-}) {
-  final dark = brightness == Brightness.dark;
-  if (systemAccent == null &&
-      appearance.accentPalette == AccentPalette.sakura &&
-      appearance.colorStyle == ThemeColorStyle.vivid) {
-    return dark ? FuncTokens.darkAccent : FuncTokens.lightAccent;
-  }
-  if (systemAccent != null &&
-      appearance.accentPalette == AccentPalette.sakura &&
-      appearance.colorStyle == ThemeColorStyle.vivid) {
-    final containerHighest = dark && pureBlack
-        ? FuncTokens.darkPureBlackContainerHighest
-        : (dark
-              ? FuncTokens.darkContainerHighest
-              : FuncTokens.lightContainerHighest);
-    return ensureReadableAccent(
-      systemAccent,
-      containerHighest,
-      goLighter: dark,
-    );
-  }
-  return ParfaitThemeData.resolve(
-    brightness: brightness,
-    pureBlack: pureBlack,
-    accentPalette: appearance.accentPalette,
-    customAccentArgb: appearance.customAccentArgb,
-    colorStyle: appearance.colorStyle,
-    systemAccentSeed: systemAccent,
-  ).colors.accentText;
-}
+}) => ParfaitColorEngine.resolve(
+  brightness: brightness,
+  pureBlack: pureBlack,
+  accentPalette: appearance.accentPalette,
+  customAccentArgb: appearance.customAccentArgb,
+  colorStyle: appearance.colorStyle,
+  systemAccentSeed: systemAccent,
+).accentText;
 
 /// Adjusts [foreground] HSL lightness toward darker (light theme) or lighter
 /// (dark theme) until WCAG contrast against [background] reaches [minRatio],

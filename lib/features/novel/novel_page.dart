@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -47,7 +48,6 @@ import '../../l10n/context.dart';
 import 'novel_layout.dart';
 import 'novel_reader.dart';
 import 'novel_reader_stage.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 
@@ -285,13 +285,13 @@ class NovelPage extends ConsumerWidget {
 
     Widget buildInfoList(
       BuildContext listContext, {
-      ScrollController? controller,
       required double topPadding,
       required double bottomPadding,
     }) {
-      const horizontalMargin = EdgeInsets.symmetric(horizontal: FuncSpacing.xl);
+      const horizontalMargin = EdgeInsets.symmetric(
+        horizontal: ParfaitSpacing.xl,
+      );
       return ListView(
-        controller: controller,
         padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),
         children: [
           Padding(
@@ -345,10 +345,10 @@ class NovelPage extends ConsumerWidget {
             ),
           ),
           if (novel.tags.isNotEmpty) ...[
-            const SizedBox(height: FuncSpacing.md),
+            const SizedBox(height: ParfaitSpacing.md),
             Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: FuncSpacing.xl - FuncSpacing.xs,
+                horizontal: ParfaitSpacing.xl - ParfaitSpacing.xs,
               ),
               child: TagChips(
                 children: [
@@ -366,7 +366,7 @@ class NovelPage extends ConsumerWidget {
               ),
             ),
           ],
-          const SizedBox(height: FuncSpacing.sm),
+          const SizedBox(height: ParfaitSpacing.sm),
           Padding(
             padding: horizontalMargin,
             child: Align(
@@ -395,22 +395,16 @@ class NovelPage extends ConsumerWidget {
       return SafeArea(
         child: buildInfoList(
           sheetContext,
-          topPadding: FuncSpacing.xl,
-          bottomPadding: FuncSpacing.xl,
+          topPadding: ParfaitSpacing.xl,
+          bottomPadding: ParfaitSpacing.xl,
         ),
       );
     }
     final bottomSafe = MediaQuery.paddingOf(sheetContext).bottom;
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.5,
-      maxChildSize: 0.9,
-      builder: (context, controller) => buildInfoList(
-        context,
-        controller: controller,
-        topPadding: 0,
-        bottomPadding: FuncSpacing.xl + bottomSafe,
-      ),
+    return buildInfoList(
+      sheetContext,
+      topPadding: 0,
+      bottomPadding: ParfaitSpacing.xl + bottomSafe,
     );
   }
 }
@@ -591,21 +585,21 @@ class _NovelIntroState extends ConsumerState<_NovelIntro>
             ),
           ],
         ),
-        const SizedBox(height: FuncSpacing.sm),
+        const SizedBox(height: ParfaitSpacing.sm),
         widget.author,
         if (widget.series case final series?) ...[
-          const SizedBox(height: FuncSpacing.xs),
+          const SizedBox(height: ParfaitSpacing.xs),
           series,
-          const SizedBox(height: FuncSpacing.xs),
+          const SizedBox(height: ParfaitSpacing.xs),
         ] else
-          const SizedBox(height: FuncSpacing.md),
+          const SizedBox(height: ParfaitSpacing.md),
         _NovelFacts(novel: novel),
         ParfaitSelectionArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (novel.caption.isNotEmpty) ...[
-                const SizedBox(height: FuncSpacing.md),
+                const SizedBox(height: ParfaitSpacing.md),
                 // Caption HTML renders through the shared parser — <br> tags
                 // become real line breaks and links stay clickable.
                 CaptionRichText(caption: novel.caption),
@@ -647,13 +641,13 @@ class _SeriesLink extends StatelessWidget {
         key: const Key('novel-info-series'),
         onTap: onTap,
         semanticButton: false,
-        borderRadius: FuncShape.control,
+        borderRadius: ParfaitShape.control,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
           child: Row(
             children: [
               Icon(AppIcons.watchlist, size: 20, color: variant),
-              const SizedBox(width: FuncSpacing.sm),
+              const SizedBox(width: ParfaitSpacing.sm),
               Flexible(
                 child: Text(
                   title,
@@ -694,8 +688,8 @@ class _NovelFacts extends StatelessWidget {
     return MergeSemantics(
       key: const Key('novel-info-facts'),
       child: Wrap(
-        spacing: FuncSpacing.md,
-        runSpacing: FuncSpacing.xs,
+        spacing: ParfaitSpacing.md,
+        runSpacing: ParfaitSpacing.xs,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           MetaFact(

@@ -13,9 +13,9 @@ import 'jpeg_edge_safe_resize_image.dart';
 /// via `ImmutableBuffer.fromFilePath`, so Dart never touches image bytes
 /// and decode stays exactly where `FileImage` puts it.
 ///
-/// The cache key is [url] alone, priority outside it: a background
-/// preload and the visible resolve share one pending stream, and priority
-/// changes are scheduling events (the demand `hold` → `promoteUrl`
+/// The cache key is [url] and [maxDecodePixels], priority outside it: a
+/// background preload and the visible resolve share one pending stream, and
+/// priority changes are scheduling events (the demand `hold` → `promoteUrl`
 /// signal), not new identities.
 class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
   WorkerImageProvider(
@@ -108,10 +108,12 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
 
   @override
   bool operator ==(Object other) =>
-      other is WorkerImageProvider && other.url == url;
+      other is WorkerImageProvider &&
+      other.url == url &&
+      other.maxDecodePixels == maxDecodePixels;
 
   @override
-  int get hashCode => url.hashCode;
+  int get hashCode => Object.hash(url, maxDecodePixels);
 
   @override
   String toString() => 'WorkerImageProvider("$url")';

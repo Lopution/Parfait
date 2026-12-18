@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:parfait/core/actionqueue/action_models.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/auth/oauth_providers.dart';
@@ -14,6 +15,7 @@ import 'package:parfait/core/auth/credential.dart';
 import 'package:parfait/core/auth/oauth_service.dart';
 import 'package:parfait/core/auth/token_refresh_gate.dart';
 import 'package:parfait/core/network/api_error.dart';
+import 'package:parfait/core/network/local_network_address.dart';
 import 'package:parfait/core/network/pixiv_client_identity.dart';
 import 'package:parfait/core/network/data_worker.dart';
 import 'package:parfait/core/network/http_client_providers.dart';
@@ -24,6 +26,7 @@ import 'package:parfait/core/network/compat/network_policy.dart';
 import 'package:parfait/core/network/compat/network_providers.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import 'helpers/fake_account.dart';
 import 'helpers/fake_settings.dart';
@@ -62,8 +65,11 @@ class _Fixture {
   final bool plain400;
 
   int refreshStatus;
-  Duration refreshDelay = Duration.zero;
   Duration apiDelay;
+
+  /// Holds the OAuth refresh until completed; [refreshArrived] says it entered.
+  Completer<void>? holdRefresh;
+  final refreshArrived = Completer<void>();
 
   /// When true the token endpoint is unreachable (connection-level failure).
   bool refreshUnreachable = false;
@@ -105,8 +111,9 @@ class _Fixture {
   http.Client buildOauthTransport() {
     return MockClient((request) async {
       refreshCalls += 1;
-      if (refreshDelay > Duration.zero) {
-        await Future<void>.delayed(refreshDelay);
+      if (holdRefresh != null) {
+        if (!refreshArrived.isCompleted) refreshArrived.complete();
+        await holdRefresh!.future;
       }
       if (refreshUnreachable) {
         throw http.ClientException('connection reset', request.url);
@@ -267,8 +274,9 @@ void main() {
         pixivNetworkFactoryProvider.overrideWithValue(
           PixivNetworkFactory(
             NetworkAccessPolicy(
-              clientFactory: (route, host, purpose) =>
-                  MockClient((_) async => http.Response('{}', 200)),
+              transportOverride: PolicyTransportOverride.client(
+                MockClient((_) async => http.Response('{}', 200)),
+              ),
             ),
           ),
         ),
@@ -276,15 +284,277 @@ void main() {
     );
     await container.read(settingsProvider.future);
 
-    expect(container.read(pixivHttpClientProvider).languageTag, 'ja-JP');
+    final client = container.read(pixivHttpClientProvider);
+    final oauth = container.read(oauthServiceProvider);
+    expect((client.languageTag, oauth.languageTag), ('ja-JP', 'ja-JP'));
 
     await container
         .read(settingsProvider.notifier)
         .patch((s) => s.copyWith(languageTag: 'en-US'));
 
-    // The provider watches `settings.languageTag`, so the client is rebuilt.
-    expect(container.read(pixivHttpClientProvider).languageTag, 'en-US');
+    // Providers listen to `settings.languageTag` and update in place.
+    expect(identical(container.read(pixivHttpClientProvider), client), isTrue);
+    expect(identical(container.read(oauthServiceProvider), oauth), isTrue);
+    expect((client.languageTag, oauth.languageTag), ('en-US', 'en-US'));
   });
+
+  test(
+    'oauthServiceProvider survives network factory rebuilds with live PKCE session',
+    () async {
+      await seedSettings(
+        const AppSettings(
+          guideCompleted: true,
+          languageTag: 'ja-JP',
+          themeCode: AppSettings.systemTheme,
+        ),
+      );
+      var factoryBuilds = 0;
+      var requestsOnLatest = 0;
+      final container = ProviderContainer.test(
+        overrides: [
+          pixivNetworkFactoryProvider.overrideWith((ref) {
+            final buildId = ++factoryBuilds;
+            final policy = NetworkAccessPolicy(
+              transportOverride: PolicyTransportOverride.client(
+                MockClient((_) async {
+                  if (buildId == 2) requestsOnLatest++;
+                  return http.Response(
+                    jsonEncode({
+                      'access_token': 'acc',
+                      'refresh_token': 'ref',
+                      'user': {'id': '42', 'name': 'n'},
+                    }),
+                    200,
+                  );
+                }),
+              ),
+            );
+            ref.onDispose(() => unawaited(policy.dispose()));
+            return PixivNetworkFactory(policy);
+          }),
+        ],
+      );
+      await container.read(settingsProvider.future);
+
+      final firstFactory = container.read(pixivNetworkFactoryProvider);
+      final oauth = container.read(oauthServiceProvider);
+      oauth.beginSession();
+      expect(oauth.hasLiveSession, isTrue);
+
+      container.invalidate(pixivNetworkFactoryProvider);
+      expect(identical(container.read(oauthServiceProvider), oauth), isTrue);
+      expect(
+        identical(container.read(pixivNetworkFactoryProvider), firstFactory),
+        isFalse,
+      );
+      expect(oauth.hasLiveSession, isTrue);
+
+      final result = await oauth.exchangeCode('code-123');
+      expect(result.accountId, '42');
+      expect(requestsOnLatest, 1);
+    },
+  );
+
+  test('PixivFfiError.certificateMismatch stays terminal (NET-06/07)', () {
+    final cert = PixivHttpClient.mapFfiError(
+      const native.PixivFfiError(
+        kind: native.PixivFfiErrorKindDto.network,
+        failureKind: native.PixivNetworkFailureKindDto.certificateMismatch,
+        message: 'network error',
+      ),
+    );
+    expect(cert, isA<ApiNetworkError>());
+    expect(
+      TransportFailureClassifier.classify(cert).kind,
+      NetworkFailureKind.certificateMismatch,
+    );
+    expect(TransportFailureClassifier.isFallbackEligible(cert), isFalse);
+    expect(isConnectivityError(cert), isFalse);
+    expect(
+      PixivHttpClient.mapFfiError(
+        const native.PixivFfiError(
+          kind: native.PixivFfiErrorKindDto.network,
+          failureKind: native.PixivNetworkFailureKindDto.localNetworkBlocked,
+          message: 'nas.local',
+        ),
+      ),
+      isA<ApiNetworkError>().having(
+        (e) => e.cause,
+        'cause',
+        isA<LocalNetworkBlocked>(),
+      ),
+    );
+  });
+
+  test(
+    'ensurePostSuccess delegates validation to Rust validate_post_response',
+    () async {
+      final (_, client, _, _) = await _makeWorld();
+
+      // 2xx with empty body, ok object, or non-object JSON succeeds.
+      client.ensurePostSuccess(http.Response('', 200));
+      client.ensurePostSuccess(http.Response('{"is_success":true}', 200));
+      client.ensurePostSuccess(http.Response('[1,2,3]', 201));
+
+      // Non-2xx fails as ApiHttpError with null detail (including invalid UTF-8).
+      expect(
+        () => client.ensurePostSuccess(http.Response('{"error":"x"}', 500)),
+        throwsA(
+          isA<ApiHttpError>()
+              .having((e) => e.statusCode, 'statusCode', 500)
+              .having((e) => e.detail, 'detail', isNull),
+        ),
+      );
+      expect(
+        () => client.ensurePostSuccess(http.Response.bytes([0xFF, 0xFE], 502)),
+        throwsA(
+          isA<ApiHttpError>()
+              .having((e) => e.statusCode, 'statusCode', 502)
+              .having((e) => e.detail, 'detail', isNull),
+        ),
+      );
+      // 2xx with is_success: false or non-null error fails as ApiHttpError.
+      expect(
+        () => client.ensurePostSuccess(
+          http.Response('{"is_success":false,"message":"denied"}', 200),
+        ),
+        throwsA(
+          isA<ApiHttpError>()
+              .having((e) => e.statusCode, 'statusCode', 200)
+              .having((e) => e.detail, 'detail', 'denied'),
+        ),
+      );
+      expect(
+        () => client.ensurePostSuccess(
+          http.Response('{"error":{"user_message":"blocked"}}', 200),
+        ),
+        throwsA(
+          isA<ApiHttpError>()
+              .having((e) => e.statusCode, 'statusCode', 200)
+              .having((e) => e.detail, 'detail', contains('blocked')),
+        ),
+      );
+      // 2xx with malformed JSON fails as ApiParseError.
+      expect(
+        () => client.ensurePostSuccess(http.Response('{bad json', 200)),
+        throwsA(isA<ApiParseError>()),
+      );
+    },
+  );
+
+  test(
+    'live languageTag preserves refresh gate & 429 cooldown; removeAccount clears 429',
+    () async {
+      final now = DateTime(2026, 10, 8, 12);
+      await withClock(Clock(() => now), () async {
+        await seedSettings(
+          const AppSettings(
+            guideCompleted: true,
+            languageTag: 'ja-JP',
+            themeCode: AppSettings.systemTheme,
+          ),
+        );
+        final fixture = _Fixture(rejectStaleSeed: true)
+          ..holdRefresh = Completer<void>();
+        var return429 = false;
+        final seenLangs = <String?>[];
+        final credentials = FakeCredentialStore(
+          values: const {
+            '100': Credential(
+              accessToken: 'old-access',
+              refreshToken: 'old-refresh',
+            ),
+          },
+        );
+        const acct = Account(id: '100', userId: 100, name: 'u100');
+        await seedAccounts([acct], currentId: '100');
+        final container = ProviderContainer.test(
+          overrides: [
+            credentialStoreProvider.overrideWithValue(credentials),
+            pixivNetworkFactoryProvider.overrideWithValue(
+              PixivNetworkFactory(
+                NetworkAccessPolicy(
+                  transportOverride: PolicyTransportOverride.delegate(
+                    (destination, request) =>
+                        (destination.purpose == PixivDestinationPurpose.oauth
+                                ? fixture.buildOauthTransport()
+                                : MockClient((req) async {
+                                    seenLangs.add(
+                                      req.headers['Accept-Language'],
+                                    );
+                                    if (return429) {
+                                      return http.Response('limited', 429);
+                                    }
+                                    if (req.headers['Authorization'] ==
+                                        'Bearer old-access') {
+                                      return http.Response(
+                                        '{"error":"invalid_grant"}',
+                                        401,
+                                      );
+                                    }
+                                    return http.Response('{"ok":true}', 200);
+                                  }))
+                            .send(request),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+        await container.read(settingsProvider.future);
+        await container.read(accountStoreProvider.future);
+        final client = container.read(pixivHttpClientProvider);
+
+        final f1 = client.getJson(Uri.parse('https://$_apiHost/v1/a'));
+        final f2 = client.getJson(Uri.parse('https://$_apiHost/v1/b'));
+        await fixture.refreshArrived.future;
+        await container
+            .read(settingsProvider.notifier)
+            .patch((s) => s.copyWith(languageTag: 'en-US'));
+        fixture.holdRefresh!.complete();
+        await Future.wait([f1, f2]);
+        expect(fixture.refreshCalls, 1);
+        expect(seenLangs.last, 'en-US');
+
+        return429 = true;
+        await expectLater(
+          client.getJson(_apiUri),
+          throwsA(isA<ApiRateLimited>()),
+        );
+        return429 = false;
+        await container
+            .read(settingsProvider.notifier)
+            .patch((s) => s.copyWith(languageTag: 'zh-CN'));
+        await expectLater(
+          client.getJson(_apiUri),
+          throwsA(isA<ApiRateLimited>()),
+        );
+        await container
+            .read(accountStoreProvider.notifier)
+            .removeAccount('100');
+        await container
+            .read(accountStoreProvider.notifier)
+            .upsertAccount(
+              acct,
+              const Credential(
+                accessToken: 'new-access',
+                refreshToken: 'new-refresh',
+              ),
+            );
+        expect(await client.getJson(_apiUri), {'ok': true});
+        expect(seenLangs.last, 'zh-CN');
+        client
+          ..dispose()
+          ..dispose()
+          ..setLanguageTag('ja-JP')
+          ..clearRateLimitCooldown('100');
+        await expectLater(
+          client.getJson(_apiUri),
+          throwsA(isA<ApiCancelled>()),
+        );
+      });
+    },
+  );
 
   test(
     'pre-import verification can use a supplied token without switching stores',

@@ -27,7 +27,6 @@ import '../../core/profile/web_profile_session.dart';
 import '../../l10n/context.dart';
 import 'login_navigation_decision.dart';
 import 'login_webview_error_card.dart';
-import '../../app/theme/func_semantic_tokens.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 
@@ -522,15 +521,15 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
       mainAxisSize: MainAxisSize.min,
       children: [
         const Icon(AppIcons.globeOff, size: 56),
-        const SizedBox(height: FuncSpacing.md),
+        const SizedBox(height: ParfaitSpacing.md),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: FuncSpacing.xl),
+          padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xl),
           child: Text(
             '${DevWebViewEnvironmentHolder.initError ?? 'Dev WebView2 environment unavailable'}',
             textAlign: TextAlign.center,
           ),
         ),
-        const SizedBox(height: FuncSpacing.lg),
+        const SizedBox(height: ParfaitSpacing.lg),
         ParfaitButton.primary(
           onPressed: _openExternalBrowser,
           icon: AppIcons.externalLink,
@@ -542,7 +541,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
 
   Widget _webView2Prompt(BuildContext context) => Center(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(FuncSpacing.xl),
+      padding: const EdgeInsets.all(ParfaitSpacing.xl),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
         child: Column(
@@ -550,12 +549,12 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Icon(AppIcons.globeOff, size: 56),
-            const SizedBox(height: FuncSpacing.md),
+            const SizedBox(height: ParfaitSpacing.md),
             Text(
               context.l10n.loginWebView2Missing,
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: FuncSpacing.lg),
+            const SizedBox(height: ParfaitSpacing.lg),
             ParfaitButton.primary(
               icon: AppIcons.externalLink,
               onPressed: () => unawaited(
@@ -566,21 +565,21 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
               ),
               child: Text(context.l10n.loginInstallWebView2),
             ),
-            const SizedBox(height: FuncSpacing.sm),
+            const SizedBox(height: ParfaitSpacing.sm),
             ParfaitButton.tonal(
               icon: AppIcons.externalLink,
               onPressed: _openExternalBrowser,
               child: Text(context.l10n.openInBrowser),
             ),
             if (!widget.create) ...[
-              const SizedBox(height: FuncSpacing.sm),
+              const SizedBox(height: ParfaitSpacing.sm),
               ParfaitButton.tonal(
                 icon: AppIcons.paste,
                 onPressed: () => unawaited(_showManualCallbackDialog(context)),
                 child: Text(context.l10n.loginPasteCallback),
               ),
             ],
-            const SizedBox(height: FuncSpacing.sm),
+            const SizedBox(height: ParfaitSpacing.sm),
             ParfaitButton.quiet(
               icon: UiIcons.refresh,
               onPressed: () => unawaited(_probeWebView2()),
@@ -597,7 +596,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     final l10n = context.l10n;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(FuncSpacing.xl),
+        padding: const EdgeInsets.all(ParfaitSpacing.xl),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: Column(
@@ -605,28 +604,28 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Icon(AppIcons.externalLink, size: 56),
-              const SizedBox(height: FuncSpacing.md),
+              const SizedBox(height: ParfaitSpacing.md),
               Text(
                 l10n.loginExternalTitle,
                 style: theme.typography.titleLarge,
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: FuncSpacing.sm),
+              const SizedBox(height: ParfaitSpacing.sm),
               Text(l10n.loginExternalDescription, textAlign: TextAlign.center),
-              const SizedBox(height: FuncSpacing.lg),
+              const SizedBox(height: ParfaitSpacing.lg),
               ParfaitButton.primary(
                 onPressed: _openExternalBrowser,
                 icon: AppIcons.externalLink,
                 child: Text(l10n.openInBrowser),
               ),
               if (widget.create) ...[
-                const SizedBox(height: FuncSpacing.md),
+                const SizedBox(height: ParfaitSpacing.md),
                 ParfaitButton.tonal(
                   onPressed: () => context.pushReplacement('/login/web'),
                   child: Text(l10n.login),
                 ),
               ] else ...[
-                const SizedBox(height: FuncSpacing.xl),
+                const SizedBox(height: ParfaitSpacing.xl),
                 ParfaitTextField(
                   controller: _callbackController,
                   hintText: l10n.loginCallbackHint,
@@ -637,7 +636,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
                   ),
                   onSubmitted: _submitManualCallback,
                 ),
-                const SizedBox(height: FuncSpacing.md),
+                const SizedBox(height: ParfaitSpacing.md),
                 ParfaitButton.tonal(
                   onPressed: _exchanging
                       ? null
@@ -672,17 +671,12 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
               tooltip: context.l10n.loginPasteCallback,
               onPressed: () => unawaited(_showManualCallbackDialog(context)),
             ),
-          ParfaitButton.iconCircle(
-            icon: UiIcons.close,
-            tooltip: context.l10n.closeButtonTooltip,
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(2),
           child: _progress != null && _progress! < 1.0
               ? ParfaitProgressBar(value: _progress, height: 2)
-              : const SizedBox(height: FuncSpacing.xxs),
+              : const SizedBox(height: ParfaitSpacing.xxs),
         ),
       ),
       body: Stack(

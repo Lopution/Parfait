@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/context.dart';
 import '../layout/window_layout_spec.dart';
-import '../theme/func_tokens.dart';
 import '../ui/primitives/parfait_tooltip.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_spacing.dart';
@@ -39,14 +38,14 @@ class DesktopWindowCaptionButtons extends StatelessWidget {
     final l10n = context.l10n;
     final colors = ParfaitTheme.colorsOf(context);
     final iconBase = surfaceBrightness == Brightness.dark
-        ? FuncTokens.white
+        ? const Color(0xFFFFFFFF)
         : colors.textPrimary;
     final foreground = isActive ? iconBase : iconBase.withValues(alpha: 0.6);
     final hoverOverlay = surfaceBrightness == Brightness.dark
-        ? FuncTokens.white.withValues(alpha: 0.10)
+        ? const Color(0xFFFFFFFF).withValues(alpha: 0.10)
         : colors.textPrimary.withValues(alpha: 0.08);
     final pressedOverlay = surfaceBrightness == Brightness.dark
-        ? FuncTokens.white.withValues(alpha: 0.16)
+        ? const Color(0xFFFFFFFF).withValues(alpha: 0.16)
         : colors.textPrimary.withValues(alpha: 0.14);
 
     return Row(
@@ -86,7 +85,7 @@ class DesktopWindowCaptionButtons extends StatelessWidget {
           kind: _CaptionButtonKind.close,
           foreground: foreground,
           hoverColor: _closeHoverBackground,
-          hoverForeground: FuncTokens.white,
+          hoverForeground: const Color(0xFFFFFFFF),
           pressedColor: _closeHoverBackground.withValues(alpha: 0.85),
           onPressed: actions?.onClose,
         ),
@@ -151,7 +150,7 @@ class _WindowCaptionButtonState extends State<_WindowCaptionButton> {
         ? widget.pressedColor
         : effectiveHovered
         ? widget.hoverColor
-        : FuncTokens.transparent;
+        : const Color(0x00000000);
     final fg = (effectiveHovered || effectivePressed)
         ? (widget.hoverForeground ?? widget.foreground)
         : widget.foreground;
@@ -243,10 +242,7 @@ class _CaptionGlyphPainter extends CustomPainter {
 
 /// Simulated macOS window traffic lights when emulating macOS window chrome.
 class SimulatedMacTrafficLights extends StatelessWidget {
-  const SimulatedMacTrafficLights({
-    super.key,
-    this.height = ParfaitSpacing.xxl,
-  });
+  const SimulatedMacTrafficLights({super.key, this.height = ParfaitSpacing.xl});
 
   final double height;
 

@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../icons/ui_icons.dart';
 import '../../motion/motion_tokens.dart';
+import '../../motion/spring_size.dart';
 import '../primitives/parfait_divider.dart';
 import '../primitives/parfait_tappable.dart';
 import '../theme/parfait_theme_data.dart';
@@ -53,9 +54,6 @@ class ParfaitAccordion extends StatelessWidget {
         theme.typography.titleSmall.copyWith(color: colors.textPrimary);
     final resolvedIconColor = iconColor ?? colors.textSecondary;
     final resolvedDividerColor = dividerColor ?? colors.divider;
-    final resolvedHoverColor = hoverColor ?? colors.hoverOverlay;
-    final resolvedHighlightColor = highlightColor ?? colors.pressOverlay;
-    final resolvedFocusRingColor = focusRingColor ?? colors.focusRing;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -67,9 +65,9 @@ class ParfaitAccordion extends StatelessWidget {
             item: items[i],
             titleStyle: resolvedTitleStyle,
             iconColor: resolvedIconColor,
-            hoverColor: resolvedHoverColor,
-            highlightColor: resolvedHighlightColor,
-            focusRingColor: resolvedFocusRingColor,
+            hoverColor: hoverColor,
+            highlightColor: highlightColor,
+            focusRingColor: focusRingColor,
           ),
         ],
       ],
@@ -160,9 +158,7 @@ class _ParfaitAccordionRowState extends State<_ParfaitAccordionRow> {
           ),
         ),
         ClipRect(
-          child: AnimatedSize(
-            duration: duration,
-            curve: curve,
+          child: SpringSize(
             alignment: Alignment.topCenter,
             child: _expanded
                 ? Padding(

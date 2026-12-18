@@ -9,7 +9,6 @@ import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
 import '../layout/form_factor.dart';
 import '../motion/motion_tokens.dart';
-import '../theme/func_tokens.dart';
 import '../ui/ui.dart';
 import '../window/desktop_command_bar_scope.dart';
 import '../window/desktop_title_bar.dart';
@@ -99,7 +98,6 @@ class ShellRail extends StatelessWidget {
     final chrome = DesktopChromeMetrics.maybeOf(context);
     return ParfaitDesktopSidebarSurface(
       isWindowActive: chrome?.isActive ?? true,
-      isWindowMaximized: chrome?.isMaximized ?? false,
       child: ClipRect(
         child: SafeArea(
           left: !rtl,
@@ -304,10 +302,10 @@ class ShellRail extends StatelessWidget {
                       tooltip: l10n.railExpand,
                       icon: AppIcons.sidebarExpand,
                     )
-                  : _appIcon(ParfaitSpacing.xxl),
+                  : _appIcon(ParfaitSpacing.xl),
             ),
           ),
-          const SizedBox(height: ParfaitSpacing.xl),
+          const SizedBox(height: ParfaitSpacing.lgPlus),
         ],
         _destinations(
           (i, selected) => item(
@@ -432,7 +430,6 @@ class ShellRail extends StatelessWidget {
       selected: selected,
       selectedSemantics: selectedSemantics,
       onTap: onTap,
-      panelForm: form,
       shape: _itemShape,
       child: SizedBox(
         height: form == FormFactor.pc ? 36 : _rowHeight,
@@ -490,7 +487,7 @@ class ShellRail extends StatelessWidget {
                   const SizedBox(width: ParfaitSpacing.xs),
                 ] else
                   const SizedBox(width: ParfaitSpacing.sm),
-                _appIcon(ParfaitSpacing.xl + ParfaitSpacing.xs),
+                _appIcon(ParfaitSpacing.xl),
                 const SizedBox(width: ParfaitSpacing.md),
                 Expanded(
                   child: Text(
@@ -504,7 +501,7 @@ class ShellRail extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: ParfaitSpacing.xl),
+          const SizedBox(height: ParfaitSpacing.lgPlus),
         ],
         _destinations(
           (i, selected) => row(
@@ -734,7 +731,6 @@ class _RailEntry extends StatelessWidget {
     required this.onTap,
     required this.shape,
     required this.child,
-    this.panelForm,
   });
 
   final bool selected;
@@ -742,7 +738,6 @@ class _RailEntry extends StatelessWidget {
   final VoidCallback onTap;
   final OutlinedBorder shape;
   final Widget child;
-  final FormFactor? panelForm;
 
   @override
   Widget build(BuildContext context) {
@@ -773,7 +768,7 @@ class _RailEntry extends StatelessWidget {
         : child;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: selected ? selectedBg : FuncTokens.transparent,
+        color: selected ? selectedBg : const Color(0x00000000),
         shape: shape,
         shadows: selected && !theme.isDark
             ? ParfaitElevation.groupLight

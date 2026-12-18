@@ -4,7 +4,6 @@ import '../ui/ui.dart';
 
 import '../../l10n/context.dart';
 import '../motion/spring_size.dart';
-import '../theme/func_semantic_tokens.dart';
 
 /// Long text collapsed to [maxLines]. Text that fits shows no toggle. The
 /// expanded state is not persisted.
@@ -247,8 +246,8 @@ class _ExpandableTextState extends State<ExpandableText> {
   }
 
   /// The clear space between the faded text and "Show more".
-  static const _labelGap = FuncSpacing.sm;
+  static const _labelGap = ParfaitSpacing.sm;
 
   /// How far the last line fades out before it clears.
-  static const _fadeWidth = FuncSpacing.xxxl;
+  static const _fadeWidth = ParfaitSpacing.xxxl;
 }
