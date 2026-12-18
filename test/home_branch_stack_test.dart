@@ -935,6 +935,7 @@ void main() {
         final bannerNode = tester.getSemantics(banner);
         expect(bannerNode.label, '当前离线 · 2 项待同步');
         expect(bannerNode.flagsCollection.isLiveRegion, isTrue);
+        expect(find.bySemanticsLabel('当前离线 · 2 项待同步'), findsOneWidget);
 
         final bannerRect = tester.getRect(banner);
         final topBarRect = tester.getRect(find.byType(AppTopBar));

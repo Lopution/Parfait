@@ -122,7 +122,10 @@ class ParfaitSheetState extends State<ParfaitSheet>
         rem -= (_expandController.value - next) * travel;
         _expandController.value = next;
       }
-      if (rem > 0) _dismissController.value += rem;
+      if (rem > 0) {
+        _dismissController.value =
+            math.max(0.0, _dismissController.value) + rem;
+      }
     } else if (dy < 0) {
       // Moving upward: first retract dismiss offset, then expand Detent 1 -> 2.
       var up = -dy;

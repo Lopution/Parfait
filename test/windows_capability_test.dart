@@ -214,9 +214,21 @@ void main() {
         isWeb: true,
       );
       expect(webAndroid.isWeb, isTrue);
+      expect(webAndroid.isAndroid, isFalse);
+      expect(webAndroid.isMobile, isFalse);
       expect(webAndroid.supportsHighRefreshToggle, isFalse);
       expect(webAndroid.supportsCustomDownloadPath, isFalse);
       expect(webAndroid.supportsAppExit, isFalse);
+
+      final webDesktop = PlatformCaps.fromTargetPlatform(
+        TargetPlatform.windows,
+        isWeb: true,
+      );
+      expect(webDesktop.isWeb, isTrue);
+      expect(webDesktop.isWindows, isFalse);
+      expect(webDesktop.isDesktop, isFalse);
+      expect(webDesktop.supportsSystemTray, isFalse);
+      expect(webDesktop.supportsWindowManager, isFalse);
     });
   });
 

@@ -111,6 +111,13 @@ class _AboutUpdateSourceDialogState
             ref.read(settingsProvider.notifier).selectUpdateSource(normalized),
       );
       if (!saved || !mounted) return;
+      final editedDuringSave =
+          UpdateMirror.normalizePrefix(_customController.text) != normalized;
+      if (editedDuringSave) {
+        setState(() => _customDirty = true);
+        showAppSnackBar(context, context.l10n.saved);
+        return;
+      }
       _customDirty = false;
       showAppSnackBar(context, context.l10n.saved);
       Navigator.pop(context);

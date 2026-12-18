@@ -818,7 +818,12 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     _cancelHandshake();
     _handshakeTimer = Timer(PixivImage.handshakeDelay, () {
       _handshakeTimer = null;
-      if (mounted && !_progressSettled && worker.live != null) onSlow();
+      if (!mounted || _progressSettled) return;
+      if (worker.live != null) {
+        onSlow();
+      } else if (worker.state == ImageWorkerState.starting) {
+        _armHandshake(worker, onSlow);
+      }
     });
   }
 

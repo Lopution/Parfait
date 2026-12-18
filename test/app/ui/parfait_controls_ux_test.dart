@@ -192,13 +192,56 @@ void main() {
         ),
       );
 
-      // Programmatic controller mutation must sync FormFieldState before validate.
+      // Programmatic controller mutation must sync FormFieldState directly.
+      FormFieldState<String> fieldState() =>
+          tester.state<FormFieldState<String>>(find.byType(FormField<String>));
+      expect(fieldState().value, '');
       expect(formKey.currentState!.validate(), isFalse);
       ctrl.text = 'updated';
       await tester.pump();
+      expect(fieldState().value, 'updated');
       expect(formKey.currentState!.validate(), isTrue);
       ctrl.clear();
       await tester.pump();
+      expect(fieldState().value, '');
+      expect(formKey.currentState!.validate(), isFalse);
+
+      // Removing external controller syncs FormFieldState back to initialValue.
+      ctrl.text = 'external';
+      await tester.pump();
+      expect(fieldState().value, 'external');
+      await tester.pumpWidget(
+        _enApp(
+          reduceMotion: true,
+          Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              controller: scroll,
+              child: Column(
+                children: [
+                  Builder(
+                    builder: (c) {
+                      formCtx = c;
+                      return const SizedBox(height: 900);
+                    },
+                  ),
+                  ParfaitTextField(
+                    key: targetKey,
+                    initialValue: '',
+                    focusNode: focus,
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Required field'
+                        : null,
+                  ),
+                  const SizedBox(height: 400),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(fieldState().value, '');
       expect(formKey.currentState!.validate(), isFalse);
 
       // focusFirstFormError scrolls off-screen invalid field into view, focuses, announces.
@@ -343,6 +386,15 @@ void main() {
         );
         final retryRect = tester.getRect(find.text('Retry'));
         expect(retryRect.top, greaterThanOrEqualTo(msgRect.bottom));
+        expect(
+          tester
+              .getSemantics(find.byType(ParfaitInlineBanner))
+              .flagsCollection
+              .isLiveRegion,
+          isTrue,
+        );
+
+        await tester.pumpWidget(banner(320, 1.3, PromptKind.warning));
         expect(
           tester
               .getSemantics(find.byType(ParfaitInlineBanner))

@@ -15,12 +15,13 @@ const _page = Size(400, 800);
 Future<GlobalKey<NavigatorState>> _pumpPage(
   WidgetTester tester, {
   required Future<void> Function(BuildContext context) open,
+  Size size = _page,
 }) async {
-  setViewSize(tester, _page);
+  setViewSize(tester, size);
   final navigatorKey = GlobalKey<NavigatorState>();
   await tester.pumpWidget(
     MediaQuery(
-      data: const MediaQueryData(size: _page),
+      data: MediaQueryData(size: size),
       child: MaterialApp(
         navigatorKey: navigatorKey,
         home: const Scaffold(body: Text('root')),
@@ -466,6 +467,17 @@ void main() {
 
       await _pumpPage(tester, open: _openSheet);
       expect(routeScopesOf('overlay'), findsOneWidget);
+
+      await _pumpPage(
+        tester,
+        size: const Size(1200, 800),
+        open: (context) => showAppAdaptiveSideSheet<void>(
+          context: context,
+          barrierLabel: 'Close',
+          builder: (_) => const Center(child: Text('side-sheet-body')),
+        ),
+      );
+      expect(routeScopesOf('side-sheet-body'), findsOneWidget);
 
       await _pumpPage(
         tester,

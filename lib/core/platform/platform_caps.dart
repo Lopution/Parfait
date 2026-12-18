@@ -25,7 +25,7 @@ class PlatformCaps {
   factory PlatformCaps.system() =>
       debugSystemOverride ??
       (kIsWeb
-          ? PlatformCaps.fromTargetPlatform(defaultTargetPlatform, isWeb: true)
+          ? const PlatformCaps(isWeb: true)
           : PlatformCaps(
               isAndroid: Platform.isAndroid,
               isWindows: Platform.isWindows,
@@ -39,15 +39,16 @@ class PlatformCaps {
   /// which honor `WindowEnvironmentOverride` in tests).
   factory PlatformCaps.fromTargetPlatform(
     TargetPlatform platform, {
-    bool isWeb = false,
-  }) => PlatformCaps(
-    isAndroid: platform == TargetPlatform.android,
-    isWindows: platform == TargetPlatform.windows,
-    isLinux: platform == TargetPlatform.linux,
-    isMacOS: platform == TargetPlatform.macOS,
-    isIOS: platform == TargetPlatform.iOS,
-    isWeb: isWeb,
-  );
+    bool isWeb = kIsWeb,
+  }) => isWeb
+      ? const PlatformCaps(isWeb: true)
+      : PlatformCaps(
+          isAndroid: platform == TargetPlatform.android,
+          isWindows: platform == TargetPlatform.windows,
+          isLinux: platform == TargetPlatform.linux,
+          isMacOS: platform == TargetPlatform.macOS,
+          isIOS: platform == TargetPlatform.iOS,
+        );
 
   /// Capabilities derived from Flutter's current [defaultTargetPlatform]
   /// (or [debugSystemOverride] when installed by a test harness), for static

@@ -306,7 +306,11 @@ class _RecommendationProfilePageState
           ? const SizedBox(
               width: 16,
               height: 16,
-              child: ParfaitSpinner(size: 14, strokeWidth: 2),
+              child: ParfaitSpinner(
+                size: 14,
+                strokeWidth: 2,
+                excludeFromSemantics: true,
+              ),
             )
           : null,
       deleteTooltip: l10n.labelValue(

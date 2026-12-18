@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -129,7 +128,6 @@ class _ShellRailState extends State<ShellRail> {
               maxScaleFactor: 1.3,
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final w = math.max(constraints.maxWidth, targetWidth);
                   final innerMinHeight =
                       (constraints.maxHeight - ParfaitSpacing.sm * 2).clamp(
                         0.0,
@@ -148,8 +146,8 @@ class _ShellRailState extends State<ShellRail> {
                             ),
                             child: OverflowBox(
                               alignment: AlignmentDirectional.topStart,
-                              minWidth: w,
-                              maxWidth: w,
+                              minWidth: targetWidth,
+                              maxWidth: targetWidth,
                               fit: OverflowBoxFit.deferToChild,
                               child: Padding(
                                 padding: EdgeInsets.symmetric(

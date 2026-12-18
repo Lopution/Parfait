@@ -354,10 +354,6 @@ void main() {
       expect(find.byType(ParfaitSpinner), findsNothing);
       expect(find.text('启动较慢，正在准备本地数据…'), findsNothing);
 
-      // Disposing before stallDelay leaves no pending timer leak.
-      await tester.pumpWidget(const SizedBox.shrink());
-
-      await tester.pumpWidget(localizedApp(home: const SplashPage()));
       await tester.pump(SplashPage.stallDelay);
 
       final spinner = tester.widget<ParfaitSpinner>(
@@ -374,6 +370,12 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      // Re-mount and dispose before stallDelay without advancing the clock so
+      // the binding's `!timersPending` invariant catches any uncancelled timer.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(localizedApp(home: const SplashPage()));
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 

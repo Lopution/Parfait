@@ -43,9 +43,13 @@ class OfflineStatusPill extends ConsumerWidget {
         child: ParfaitTappable(
           borderRadius: ParfaitShape.pill,
           minHitSize: const Size(0, ParfaitSpacing.touchMin),
-          onTap: () => unawaited(
-            GoRouter.maybeOf(context)?.push<void>('/settings/network'),
-          ),
+          onTap: () {
+            final router = GoRouter.maybeOf(context);
+            if (router != null &&
+                router.state.uri.path != '/settings/network') {
+              unawaited(router.push<void>('/settings/network'));
+            }
+          },
           child: ParfaitSurface(
             color: c.surfaces.floating,
             borderRadius: ParfaitShape.pill,

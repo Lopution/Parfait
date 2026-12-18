@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../app/accessibility/immersive_chrome_policy.dart';
 import '../../app/layout/app_breakpoints.dart';
-import '../../app/layout/form_factor.dart';
 import '../../app/layout/input_modality.dart';
 import '../../app/layout/window_layout_spec.dart';
 import '../../app/motion/app_overlays.dart';
@@ -600,7 +599,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
       canPop:
           !_chromeVisible ||
           PlatformCaps.fromTargetPlatform(
-            FormFactor.targetPlatformOf(context),
+            windowSpec.targetPlatform,
           ).usesEdgeBackSwipe ||
           pinsImmersiveChromeForAccessibility(context),
       onPopInvokedWithResult: (didPop, _) {
@@ -907,6 +906,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                                 size: 20,
                                 strokeWidth: 2,
                                 color: foreground,
+                                excludeFromSemantics: true,
                               )
                             : null,
                       ),

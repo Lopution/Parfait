@@ -269,8 +269,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(fieldAt(0).focusNode!.hasFocus, isTrue);
       expect(
-        find.text('Incomplete input or endpoint is not HTTPS'),
-        findsWidgets,
+        find.descendant(
+          of: find.byType(ParfaitTextField).first,
+          matching: find.text('Incomplete input or endpoint is not HTTPS'),
+        ),
+        findsOneWidget,
       );
     },
   );

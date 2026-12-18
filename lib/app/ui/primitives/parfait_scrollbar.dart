@@ -76,19 +76,15 @@ class _ParfaitScrollbarState extends RawScrollbarState<ParfaitScrollbar> {
   }
 
   void _updateFlags({bool? hovered, bool? dragging}) {
-    final nextHovered = hovered ?? _hovered;
-    final nextDragging = dragging ?? _dragging;
-    if (nextHovered == _hovered && nextDragging == _dragging) return;
-    _hovered = nextHovered;
-    _dragging = nextDragging;
-    final target = (_hovered || _dragging) ? 1.0 : 0.0;
+    final h = hovered ?? _hovered;
+    final d = dragging ?? _dragging;
+    if (h == _hovered && d == _dragging) return;
+    _hovered = h;
+    _dragging = d;
+    final target = (h || d) ? 1.0 : 0.0;
     if (_hoverDuration == Duration.zero || _hoverController.value == target) {
-      if (_hoverController.value != target) {
-        _hoverController.value = target;
-      } else {
-        updateScrollbarPainter();
-      }
-      return;
+      _hoverController.value = target;
+      return updateScrollbarPainter();
     }
     unawaited(
       _hoverController.animateTo(

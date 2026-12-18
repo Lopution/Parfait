@@ -241,8 +241,9 @@ void main() {
               .any((s) => s.properties.liveRegion == true),
           isTrue,
         );
+        visited.clear();
         await tester.tapText('网络');
-        expect(visited.last, '/settings/network');
+        expect(visited, ['/settings/network']);
 
         // FeedLoading surfaces slow-load hint + Network Settings after delay.
         await tester.pumpWidget(const SizedBox.shrink());
@@ -264,10 +265,11 @@ void main() {
         await tester.pump(FeedLoading.slowHintDelay);
         await tester.pump(const Duration(milliseconds: 50));
         expect(find.text('加载较慢，可检查网络设置'), findsOneWidget);
+        visited.clear();
         await tester.tap(find.text('网络'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
-        expect(visited.last, '/settings/network');
+        expect(visited, ['/settings/network']);
 
         // LoginWebViewErrorCard shows external browser fallback on recoverable errors.
         var openedBrowser = false;
