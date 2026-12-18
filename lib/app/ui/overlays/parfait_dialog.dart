@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../motion/motion_tokens.dart';
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
@@ -123,8 +124,10 @@ class ParfaitDialog extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => AnimatedPadding(
     padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    duration: MotionTokens.resolve(context, MotionTokens.stateFade),
+    curve: MotionTokens.stateFadeCurve,
     child: MediaQuery.removeViewInsets(
       context: context,
       removeBottom: true,

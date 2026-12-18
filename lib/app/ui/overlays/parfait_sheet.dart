@@ -423,23 +423,31 @@ class ParfaitSheetState extends State<ParfaitSheet>
                       elevatedContext,
                       level: SurfaceLevel.floating,
                     );
-                return ParfaitSurface(
-                  color: bg,
-                  borderRadius: borderRadius,
-                  borderSide: BorderSide(color: colors.specularBorder),
-                  shadows: isDark
-                      ? ParfaitElevation.floatingDark
-                      : ParfaitElevation.floatingLight,
-                  clipContent: true,
-                  child: DefaultTextStyle(
-                    style: theme.typography.bodyMedium.copyWith(
-                      color: colors.textPrimary,
+                return DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: ShapeDecoration(
+                    shape: ParfaitShape.superellipse(
+                      borderRadius,
+                      side: BorderSide(color: colors.specularBorder),
                     ),
-                    child:
-                        ParfaitScaffold.hostSurfaceBridge?.call(
+                  ),
+                  child: ParfaitSurface(
+                    color: bg,
+                    borderRadius: borderRadius,
+                    shadows: isDark
+                        ? ParfaitElevation.floatingDark
+                        : ParfaitElevation.floatingLight,
+                    clipContent: true,
+                    child: DefaultTextStyle(
+                      style: theme.typography.bodyMedium.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                      child:
+                          ParfaitScaffold.hostSurfaceBridge?.call(
+                            constrainedBody,
+                          ) ??
                           constrainedBody,
-                        ) ??
-                        constrainedBody,
+                    ),
                   ),
                 );
               },

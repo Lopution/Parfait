@@ -19,67 +19,7 @@ import 'route_memory.dart';
 import 'secure_resolver.dart';
 import 'secure_resolver_support.dart';
 
-/// Dev-loopback or test-only transport override. Production leaves this unset
-/// so all Pixiv HTTP/download/probe traffic shares the single Rust
-/// `ParfaitNetworkPolicy` connection pool.
-abstract interface class PolicyTransportOverride {
-  Future<http.StreamedResponse> send(
-    PixivDestination destination,
-    http.BaseRequest request,
-  );
-
-  void close();
-
-  /// Wraps a plain [http.Client] as a [PolicyTransportOverride] for tests.
-  factory PolicyTransportOverride.client(http.Client client) =
-      _HttpClientPolicyOverride;
-
-  /// Wraps a dispatch callback as a [PolicyTransportOverride] for tests.
-  factory PolicyTransportOverride.delegate(
-    Future<http.StreamedResponse> Function(
-      PixivDestination destination,
-      http.BaseRequest request,
-    )
-    send, {
-    void Function()? close,
-  }) = _DelegatePolicyOverride;
-}
-
-final class _HttpClientPolicyOverride implements PolicyTransportOverride {
-  _HttpClientPolicyOverride(this._client);
-
-  final http.Client _client;
-
-  @override
-  Future<http.StreamedResponse> send(
-    PixivDestination destination,
-    http.BaseRequest request,
-  ) => _client.send(request);
-
-  @override
-  void close() => _client.close();
-}
-
-final class _DelegatePolicyOverride implements PolicyTransportOverride {
-  _DelegatePolicyOverride(this._send, {void Function()? close})
-    : _close = close;
-
-  final Future<http.StreamedResponse> Function(
-    PixivDestination destination,
-    http.BaseRequest request,
-  )
-  _send;
-  final void Function()? _close;
-
-  @override
-  Future<http.StreamedResponse> send(
-    PixivDestination destination,
-    http.BaseRequest request,
-  ) => _send(destination, request);
-
-  @override
-  void close() => _close?.call();
-}
+export 'secure_resolver_support.dart' show PolicyTransportOverride;
 
 /// Shared policy owner for all native Pixiv HTTP exits, backed by Rust
 /// `parfait-net::policy` ([native.NativeNetworkPolicy]).
@@ -264,7 +204,12 @@ class NetworkAccessPolicy {
       throw LocalNetworkBlocked(destination.canonicalHost);
     }
     if (_transportOverride case final override?) {
-      return _executeViaOverride(override, destination, request);
+      return _executeViaOverride(
+        override,
+        destination,
+        request,
+        cancelSignal: cancelSignal,
+      );
     }
     final isPixivImg = await _prepareNativeExecution(destination);
     final bodyBytes = request is http.Request
@@ -333,35 +278,28 @@ class NetworkAccessPolicy {
       throw LocalNetworkBlocked(destination.canonicalHost);
     }
     if (_transportOverride case final override?) {
-      final req = http.Request('GET', destination.uri)
-        ..followRedirects = false
-        ..headers.addAll(headers);
+      final req =
+          http.AbortableRequest(
+              'GET',
+              destination.uri,
+              abortTrigger: cancelSignal?.whenCancel,
+            )
+            ..followRedirects = false
+            ..headers.addAll(headers);
       if (resumeOffset > 0) {
         req.headers.removeWhere((k, _) => k.toLowerCase() == 'range');
         req.headers['Range'] = 'bytes=$resumeOffset-';
       }
-      final response = await _executeViaOverride(override, destination, req);
-      final overrideTotal =
-          response.statusCode == 206 &&
-              resumeOffset > 0 &&
-              response.contentLength != null
-          ? resumeOffset + response.contentLength!
-          : response.contentLength;
-      return native.PolicyContinuedFetchResponse(
-        statusCode: response.statusCode,
-        headers: response.headers,
-        contentLength: overrideTotal,
-        resumed: resumeOffset > 0 && response.statusCode == 206,
+      final response = await _executeViaOverride(
+        override,
+        destination,
+        req,
+        cancelSignal: cancelSignal,
+      );
+      return wrapOverrideContinuedResponse(
+        response,
         finalUrl: destination.uri,
-        pinnedRoute: null,
-        stream: response.stream,
-        close: () async {
-          try {
-            await response.stream.listen(null).cancel();
-          } on StateError {
-            // Already listened to; subscriber owns teardown.
-          }
-        },
+        resumeOffset: resumeOffset,
       );
     }
     await _prepareNativeExecution(destination);
@@ -436,10 +374,18 @@ class NetworkAccessPolicy {
   Future<http.StreamedResponse> _executeViaOverride(
     PolicyTransportOverride override,
     PixivDestination destination,
-    http.BaseRequest request,
-  ) async {
+    http.BaseRequest request, {
+    NetworkCancelSignal? cancelSignal,
+  }) async {
+    if (cancelSignal?.isCancelled ?? false) {
+      throw const NetworkFailureException(NetworkFailureKind.cancelled);
+    }
     try {
-      final response = await override.send(destination, request);
+      final response = await sendViaOverrideWithCancel(
+        (req) => override.send(destination, req),
+        request,
+        cancelSignal,
+      );
       if (response.statusCode >= 300 && response.statusCode < 400) {
         await response.stream.drain<void>();
         throw NetworkRedirectException(response.statusCode);
@@ -455,8 +401,23 @@ class NetworkAccessPolicy {
               as List,
         );
       }
-      return response;
-    } on Object {
+      if (cancelSignal == null) return response;
+      return http.StreamedResponse(
+        cancellableByteStream(response.stream, cancelSignal),
+        response.statusCode,
+        contentLength: response.contentLength,
+        request: response.request,
+        headers: response.headers,
+        isRedirect: response.isRedirect,
+        persistentConnection: response.persistentConnection,
+        reasonPhrase: response.reasonPhrase,
+      );
+    } on Object catch (error) {
+      if ((cancelSignal?.isCancelled ?? false) ||
+          error is http.RequestAbortedException ||
+          error is native.TransportCancelException) {
+        throw const NetworkFailureException(NetworkFailureKind.cancelled);
+      }
       if (isImageMirror(destination.purpose, destination.canonicalHost)) {
         onImageHostExhausted?.call(destination.canonicalHost);
       }

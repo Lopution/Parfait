@@ -156,7 +156,8 @@ class _DownloadDestinationPageState
                     helperText: context.l10n.saveLocationCustomAlbumHint,
                     maxLength: 64,
                     onChanged: (value) => setState(
-                      () => _albumDirty = value.trim() != savedAlbum,
+                      () => _albumDirty =
+                          value != (destination.customAlbumName ?? ''),
                     ),
                   ),
                   const SizedBox(height: ParfaitSpacing.sm),

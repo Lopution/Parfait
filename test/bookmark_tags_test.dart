@@ -486,5 +486,56 @@ void main() {
         expect(bar.bottom!.preferredSize.height, greaterThan(60));
       },
     );
+
+    testWidgets(
+      'pads tail by keyboard viewInsets so bottom works scroll above IME',
+      (tester) async {
+        final users = UserApi(
+          bookmarks: [
+            for (var i = 1; i <= 16; i++) _illust(i, 'Work $i', const []),
+          ],
+        );
+        final container = await _makeContainer(users);
+        const keyboardHeight = 260.0;
+        await tester.pumpWidget(
+          localizedApp(
+            container: container,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                viewInsets: const EdgeInsets.only(bottom: keyboardHeight),
+              ),
+              child: child!,
+            ),
+            home: const BookmarkTagFeedPage(
+              tag: 'draw',
+              restrict: BookmarkRestrict.public,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final scrollable = tester.state<ScrollableState>(
+          find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          ),
+        );
+        // Lazy masonry grids extend maxScrollExtent as lower tiles materialize.
+        for (var step = 0; step < 5; step++) {
+          scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+
+        final viewportBottom = tester
+            .getBottomLeft(find.byType(BookmarkTagFeedPage))
+            .dy;
+        final lastCardBottom = tester.getBottomLeft(find.text('Work 16')).dy;
+        expect(
+          lastCardBottom,
+          lessThanOrEqualTo(viewportBottom - keyboardHeight),
+        );
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
   });
 }
