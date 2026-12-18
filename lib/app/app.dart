@@ -289,6 +289,11 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
       }),
     );
     ref.watch(accountLifecycleWiringProvider);
+    ref.listen<GlassMaterialMode>(glassMaterialModeProvider, (_, next) {
+      if (next == GlassMaterialMode.ultra) {
+        unawaited(LiquidGlassSurface.warmUpShader());
+      }
+    });
     final themeMode = switch (ref.watch(appThemeModeProvider)) {
       AppThemeMode.light => ThemeMode.light,
       AppThemeMode.dark => ThemeMode.dark,

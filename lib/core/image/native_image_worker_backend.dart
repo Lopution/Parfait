@@ -165,7 +165,14 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
           _dead == null &&
           !entry.cancel.isCompleted &&
           _pending.containsKey(id)) {
-        if (identical(pipeline, _pipeline)) syncPolicy();
+        if (identical(pipeline, _pipeline)) {
+          try {
+            syncPolicy();
+          } on Object {
+            // Fall through to `_finish` below so the fetch fails cleanly
+            // instead of leaving its completer unresolved.
+          }
+        }
         if (!identical(pipeline, _pipeline)) {
           return _runFetch(id, entry, foreground, retriedOnRebuild: true);
         }

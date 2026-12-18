@@ -15,8 +15,9 @@ import 'network_contracts.dart';
 /// given tier.
 ///
 /// Every client is created via [native.ParfaitHttpClient.createSync]. The Rust
-/// transport client is stateless per handle: DNS resolution, ECH discovery,
-/// and route memory live in `ParfaitNetworkPolicy`.
+/// transport client is stateless per handle: DNS resolution and ECH discovery
+/// live in the injected `SecureResolver` (`DohResolver` on the Dart side),
+/// while `ParfaitNetworkPolicy` consumes its results and owns route memory.
 abstract final class RhttpClientFactory {
   /// Connection budget for the `direct` tier.
   ///

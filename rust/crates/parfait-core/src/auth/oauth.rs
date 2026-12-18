@@ -205,6 +205,7 @@ mod tests {
         assert!(!rendered.contains("super-secret-access"));
         assert!(!rendered.contains("super-secret-refresh"));
         assert!(!rendered.contains("PHPSESSID"));
+        assert!(!rendered.contains("123_secret"));
         assert!(rendered.contains("<redacted>"));
         assert!(rendered.contains("has_cookie: true"));
     }

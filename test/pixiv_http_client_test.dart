@@ -298,6 +298,63 @@ void main() {
     expect((client.languageTag, oauth.languageTag), ('en-US', 'en-US'));
   });
 
+  test(
+    'oauthServiceProvider survives network factory rebuilds with live PKCE session',
+    () async {
+      await seedSettings(
+        const AppSettings(
+          guideCompleted: true,
+          languageTag: 'ja-JP',
+          themeCode: AppSettings.systemTheme,
+        ),
+      );
+      var factoryBuilds = 0;
+      var requestsOnLatest = 0;
+      final container = ProviderContainer.test(
+        overrides: [
+          pixivNetworkFactoryProvider.overrideWith((ref) {
+            final buildId = ++factoryBuilds;
+            final policy = NetworkAccessPolicy(
+              transportOverride: PolicyTransportOverride.client(
+                MockClient((_) async {
+                  if (buildId == 2) requestsOnLatest++;
+                  return http.Response(
+                    jsonEncode({
+                      'access_token': 'acc',
+                      'refresh_token': 'ref',
+                      'user': {'id': '42', 'name': 'n'},
+                    }),
+                    200,
+                  );
+                }),
+              ),
+            );
+            ref.onDispose(() => unawaited(policy.dispose()));
+            return PixivNetworkFactory(policy);
+          }),
+        ],
+      );
+      await container.read(settingsProvider.future);
+
+      final firstFactory = container.read(pixivNetworkFactoryProvider);
+      final oauth = container.read(oauthServiceProvider);
+      oauth.beginSession();
+      expect(oauth.hasLiveSession, isTrue);
+
+      container.invalidate(pixivNetworkFactoryProvider);
+      expect(identical(container.read(oauthServiceProvider), oauth), isTrue);
+      expect(
+        identical(container.read(pixivNetworkFactoryProvider), firstFactory),
+        isFalse,
+      );
+      expect(oauth.hasLiveSession, isTrue);
+
+      final result = await oauth.exchangeCode('code-123');
+      expect(result.accountId, '42');
+      expect(requestsOnLatest, 1);
+    },
+  );
+
   test('PixivFfiError.certificateMismatch stays terminal (NET-06/07)', () {
     final cert = PixivHttpClient.mapFfiError(
       const native.PixivFfiError(

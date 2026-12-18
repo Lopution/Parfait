@@ -633,8 +633,7 @@ Future<void> _showOfflineQueueActions(
           onPressed: () => Navigator.pop(dialogContext),
           child: Text(l10n.cancel),
         ),
-        ParfaitButton.quiet(
-          foregroundColor: ParfaitTheme.colorsOf(dialogContext).danger,
+        ParfaitButton.danger(
           onPressed: () => Navigator.pop(dialogContext, 'clear'),
           child: Text(l10n.offlineQueueClear),
         ),
