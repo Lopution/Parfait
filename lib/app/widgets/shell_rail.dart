@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -8,6 +9,7 @@ import '../../l10n/context.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
 import '../layout/form_factor.dart';
+import '../motion/motion_tokens.dart';
 import '../ui/ui.dart';
 import '../window/desktop_command_bar_scope.dart';
 import '../window/desktop_title_bar.dart';
@@ -99,11 +101,30 @@ class ShellRail extends StatefulWidget {
   State<ShellRail> createState() => _ShellRailState();
 }
 
-class _ShellRailState extends State<ShellRail> {
+class _ShellRailState extends State<ShellRail>
+    with SingleTickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
+  late final AnimationController _modeFade = AnimationController(
+    vsync: this,
+    value: 1.0,
+  );
+
+  @override
+  void didUpdateWidget(ShellRail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.expanded == widget.expanded) return;
+    final duration = MotionTokens.resolve(context, MotionTokens.chrome);
+    if (duration == Duration.zero) {
+      _modeFade.value = 1.0;
+    } else {
+      _modeFade.duration = duration;
+      unawaited(_modeFade.forward(from: 0.35));
+    }
+  }
 
   @override
   void dispose() {
+    _modeFade.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -115,8 +136,11 @@ class _ShellRailState extends State<ShellRail> {
     final chrome = DesktopChromeMetrics.maybeOf(context);
     final expanded = widget.expanded;
     final targetWidth = expanded ? ShellRail.expandedWidth : ShellRail.width;
+    final widthDuration = MotionTokens.resolve(context, MotionTokens.chrome);
     return ParfaitDesktopSidebarSurface(
-      child: SizedBox(
+      child: AnimatedContainer(
+        duration: widthDuration,
+        curve: MotionTokens.chromeCurve,
         width: targetWidth,
         child: ClipRect(
           child: SafeArea(
@@ -149,16 +173,20 @@ class _ShellRailState extends State<ShellRail> {
                               minWidth: targetWidth,
                               maxWidth: targetWidth,
                               fit: OverflowBoxFit.deferToChild,
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: expanded
-                                      ? ShellRail._panelHorizontalPadding
-                                      : 0,
-                                  vertical: ParfaitSpacing.sm,
-                                ),
-                                child: _buildContent(
-                                  context,
-                                  minHeight: innerMinHeight,
+                              child: FadeTransition(
+                                opacity: _modeFade,
+                                alwaysIncludeSemantics: true,
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: expanded
+                                        ? ShellRail._panelHorizontalPadding
+                                        : 0,
+                                    vertical: ParfaitSpacing.sm,
+                                  ),
+                                  child: _buildContent(
+                                    context,
+                                    minHeight: innerMinHeight,
+                                  ),
                                 ),
                               ),
                             ),
@@ -606,30 +634,42 @@ class _RailEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
+    final duration = MotionTokens.resolve(context, MotionTokens.stateFade);
     final selectedBg = theme.isDark
         ? colors.surfaces.inset
         : colors.surfaces.floating;
-    final content = selected
-        ? Stack(
-            alignment: AlignmentDirectional.centerStart,
-            children: [
-              child,
-              PositionedDirectional(
-                start: 4,
-                top: 8,
-                bottom: 8,
-                width: 3,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.accentGraphic,
-                    borderRadius: ParfaitShape.pill,
-                  ),
+    final content = Stack(
+      alignment: AlignmentDirectional.centerStart,
+      children: [
+        child,
+        if (selected)
+          PositionedDirectional(
+            start: ParfaitSpacing.xs,
+            top: ParfaitSpacing.sm,
+            bottom: ParfaitSpacing.sm,
+            width: 3,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(
+                begin: duration == Duration.zero ? 1.0 : 0.0,
+                end: 1.0,
+              ),
+              duration: duration,
+              curve: MotionTokens.stateFadeCurve,
+              builder: (_, t, bar) =>
+                  Opacity(opacity: t, alwaysIncludeSemantics: true, child: bar),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.accentGraphic,
+                  borderRadius: ParfaitShape.pill,
                 ),
               ),
-            ],
-          )
-        : child;
-    return DecoratedBox(
+            ),
+          ),
+      ],
+    );
+    return AnimatedContainer(
+      duration: duration,
+      curve: MotionTokens.stateFadeCurve,
       decoration: ShapeDecoration(
         color: selected ? selectedBg : const Color(0x00000000),
         shape: shape,

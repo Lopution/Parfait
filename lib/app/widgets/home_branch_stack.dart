@@ -67,12 +67,11 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   late final _railOpen = AnimationController(vsync: this);
   final _switchSnapshot = SnapshotController(),
       _idleSnapshot = SnapshotController();
-  final _reTap = ReTapChannel();
+  final _reTap = ReTapChannel(), _scrollHide = ScrollHideTracker();
   final _navBarVisibleExtent = ValueNotifier(0.0),
       _railExtent = ValueNotifier(0.0);
   final _modalScrim = HomeShellModalScrim();
   final _mounted = <int>{};
-  final _scrollHide = ScrollHideTracker();
   final _swipe = ValueNotifier<double?>(null);
   int _switchGeneration = 0, _current = 0;
   int? _outgoing, _swipeLo, _swipeHi, _returnBranch;
@@ -81,7 +80,8 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       _rail = false,
       _touchExploration = false,
       _branch4LeftOnDedicatedSection = false,
-      _routerRebuildPending = false;
+      _routerRebuildPending = false,
+      _lastOnOverlay = false;
   List<int> _barBranches = const [];
   VoidCallback? _swipeHold;
   GoRouter? _watchedRouter;
@@ -155,36 +155,51 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 
   int get _meBranch => HomeDestination.me.branchIndex;
 
-  GlobalKey<NavigatorState>? get _meNavKey =>
-      _meBranch < widget.shell.route.branches.length
-      ? widget.shell.route.branches[_meBranch].navigatorKey
+  GlobalKey<NavigatorState>? _branchNavKey(int i) =>
+      i >= 0 && i < widget.shell.route.branches.length
+      ? widget.shell.route.branches[i].navigatorKey
       : null;
+  Uri? _meTopUri(GoRouter? r) {
+    final key = _branchNavKey(_meBranch);
+    return r == null || key == null ? null : branchTopUri(r, key);
+  }
 
-  Uri? _meTopUri(GoRouter? router) => router == null || _meNavKey == null
-      ? null
-      : branchTopUri(router, _meNavKey!);
-
+  bool _isOverlay(GoRouter? r) =>
+      _overlayPaths.contains(r?.routerDelegate.currentConfiguration.uri.path);
   bool _hasRail(BuildContext context) =>
       FormFactor.of(context).hasRail(MediaQuery.sizeOf(context).width);
-
   DesktopRailSection _computeRailSection(GoRouter? router) {
-    final key = _meNavKey;
-    return router == null || key == null || _current != _meBranch
-        ? DesktopRailSection.none
-        : desktopRailSectionOfBranch(router, key);
+    if (router == null) return DesktopRailSection.none;
+    final key = _branchNavKey(_current);
+    final s = _current == _meBranch && key != null
+        ? desktopRailSectionOfBranch(router, key)
+        : DesktopRailSection.none;
+    if (s != DesktopRailSection.none) return s;
+    final root = router.routerDelegate.currentConfiguration.uri;
+    final uri = _overlayPaths.contains(root.path)
+        ? root
+        : (key == null ? null : branchTopUri(router, key)) ?? root;
+    final p = uri.path;
+    if (p == '/downloads' || p.endsWith('/downloads')) {
+      return DesktopRailSection.downloads;
+    }
+    final tab = uri.queryParameters['tab'];
+    return (p == '/me' || p.endsWith('/me')) &&
+            (tab == null || tab == 'bookmarks')
+        ? DesktopRailSection.bookmarks
+        : DesktopRailSection.none;
   }
 
   void _onRouterChanged() {
     if (!mounted) return;
     final router = _watchedRouter;
-    final nextSection = _computeRailSection(router);
-    final prevSection = _lastRailSection;
-    final meTopPath = _meTopUri(router)?.path;
-    if (prevSection != DesktopRailSection.none &&
-        nextSection == DesktopRailSection.none &&
+    final next = _computeRailSection(router), prev = _lastRailSection;
+    final meTop = _meTopUri(router)?.path;
+    if (prev != DesktopRailSection.none &&
+        next == DesktopRailSection.none &&
         _returnBranch != null &&
         _current == _meBranch &&
-        meTopPath == '/settings') {
+        meTop == '/settings') {
       final target = _returnBranch!;
       _returnBranch = null;
       _lastRailSection = DesktopRailSection.none;
@@ -196,13 +211,17 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       scheduleMicrotask(() => mounted ? widget.shell.goBranch(target) : null);
       return;
     }
-    final desktopOwned = DesktopCommandBarScope.isActiveOf(context);
-    if (desktopOwned && nextSection != DesktopRailSection.none) {
+    final owned = DesktopCommandBarScope.isActiveOf(context);
+    if (!owned) {
+      _branch4LeftOnDedicatedSection = false;
+    } else if (_current == _meBranch && next != DesktopRailSection.none) {
       _branch4LeftOnDedicatedSection = true;
-    } else if (!desktopOwned || meTopPath == '/settings') {
+    } else if (_current == _meBranch && meTop == '/settings') {
       _branch4LeftOnDedicatedSection = false;
     }
-    if (nextSection == prevSection) return;
+    final onOverlay = _isOverlay(router);
+    if (next == prev && onOverlay == _lastOnOverlay) return;
+    _lastOnOverlay = onOverlay;
     final scheduler = SchedulerBinding.instance;
     if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks ||
         scheduler.schedulerPhase == SchedulerPhase.midFrameMicrotasks) {
@@ -223,8 +242,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 
   void _attachRouter(GoRouter? next) {
     if (identical(next, _watchedRouter)) return;
-    final prev = _watchedRouter;
-    if (prev != null) {
+    if (_watchedRouter case final prev?) {
       prev.routerDelegate.removeListener(_onRouterChanged);
       ForwardHistoryStack.ofRouter(
         prev,
@@ -521,71 +539,6 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       ? enter
       : (i == _outgoing ? exit : rest);
 
-  Widget _buildRail(
-    BuildContext context,
-    List<HomeDestination> shown,
-    FormFactor form,
-    bool expanded,
-    bool canToggle,
-    bool desktopOwned,
-    DesktopRailSection railSection,
-  ) {
-    final themeMode = ref.watch(appThemeModeProvider);
-    final nextTheme = switch (themeMode) {
-      AppThemeMode.light => AppSettings.darkTheme,
-      AppThemeMode.dark => AppSettings.systemTheme,
-      AppThemeMode.system => AppSettings.lightTheme,
-    };
-    void save(Future<void> Function(SettingsController) write) => unawaited(
-      persistSettings(
-        context,
-        () => write(ref.read(settingsProvider.notifier)),
-      ),
-    );
-    VoidCallback railRoute(DesktopRailSection target, String loc) => () {
-      final router = GoRouter.of(context);
-      final currentUri = _meTopUri(router);
-      if (_current == _meBranch &&
-          desktopRailSectionForUri(currentUri) == target &&
-          currentUri?.toString() == loc) {
-        return;
-      }
-      if (_current != _meBranch) _returnBranch = _current;
-      _branch4LeftOnDedicatedSection = true;
-      router.go(loc);
-    };
-    bool sel(DesktopRailSection s) => desktopOwned && railSection == s;
-    return ShellRail(
-      destinations: homeDestinations(context, shown),
-      selectedIndex: homeBarIndexOf(shown, _current),
-      onSelected: (index) => _select(shown[index].branchIndex),
-      form: form,
-      expanded: expanded,
-      canToggle: canToggle,
-      onToggle: () =>
-          save((n) => n.patch((s) => s.copyWith(railExpanded: !expanded))),
-      onBookmarks: desktopOwned
-          ? railRoute(
-              DesktopRailSection.bookmarks,
-              '/settings/me?tab=bookmarks',
-            )
-          : () => unawaited(openMe(context, tab: MeTab.bookmarks)),
-      onDownloads: desktopOwned
-          ? railRoute(DesktopRailSection.downloads, '/settings/downloads')
-          : () => unawaited(openDownloadTasks(context)),
-      themeMode: themeMode,
-      bookmarksSelected: sel(DesktopRailSection.bookmarks),
-      downloadsSelected: sel(DesktopRailSection.downloads),
-      settingsSelected: sel(DesktopRailSection.settings),
-      onToggleTheme: desktopOwned
-          ? () => save((n) => n.selectTheme(nextTheme))
-          : null,
-      onSettings: desktopOwned
-          ? railRoute(DesktopRailSection.settings, '/settings/all')
-          : null,
-    );
-  }
-
   Widget _buildBranch(int i) {
     final swiping = i == _swipeLo || i == _swipeHi;
     return _swipeSlide(
@@ -650,6 +603,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     final canToggle = form.canToggleRail(width, height: height);
     final railChoice = ref.watch(railExpandedProvider);
     final railSection = _lastRailSection = _computeRailSection(_watchedRouter);
+    final onOverlay = _lastOnOverlay = _isOverlay(_watchedRouter);
     // Keep wide tablet Me/Settings on compact 74dp rail (`NAV-20`).
     final collapseForWorkspace =
         form != FormFactor.pc &&
@@ -659,6 +613,61 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     final expanded =
         !collapseForWorkspace &&
         form.railExpanded(width, height: height, choice: railChoice);
+    Widget? railChild;
+    if (railShown) {
+      final themeMode = ref.watch(appThemeModeProvider);
+      final nextTheme = switch (themeMode) {
+        AppThemeMode.light => AppSettings.darkTheme,
+        AppThemeMode.dark => AppSettings.systemTheme,
+        AppThemeMode.system => AppSettings.lightTheme,
+      };
+      void save(Future<void> Function(SettingsController) w) => unawaited(
+        persistSettings(context, () => w(ref.read(settingsProvider.notifier))),
+      );
+      VoidCallback railRoute(DesktopRailSection t, String loc) => () {
+        final r = GoRouter.of(context), top = _meTopUri(r);
+        if (_current == _meBranch &&
+            desktopRailSectionForUri(top) == t &&
+            top?.toString() == loc) {
+          return;
+        }
+        if (_current != _meBranch) _returnBranch = _current;
+        _branch4LeftOnDedicatedSection = true;
+        r.go(loc);
+      };
+      final sel = desktopOwned ? railSection : DesktopRailSection.none;
+      railChild = ShellRail(
+        destinations: homeDestinations(context, arrangement.shown),
+        selectedIndex: onOverlay
+            ? null
+            : homeBarIndexOf(arrangement.shown, _current),
+        onSelected: (i) => _select(arrangement.shown[i].branchIndex),
+        form: form,
+        expanded: expanded,
+        canToggle: canToggle,
+        onToggle: () =>
+            save((n) => n.patch((s) => s.copyWith(railExpanded: !expanded))),
+        onBookmarks: desktopOwned
+            ? railRoute(
+                DesktopRailSection.bookmarks,
+                '/settings/me?tab=bookmarks',
+              )
+            : () => unawaited(openMe(context, tab: MeTab.bookmarks)),
+        onDownloads: desktopOwned
+            ? railRoute(DesktopRailSection.downloads, '/settings/downloads')
+            : () => unawaited(openDownloadTasks(context)),
+        themeMode: themeMode,
+        bookmarksSelected: sel == DesktopRailSection.bookmarks,
+        downloadsSelected: sel == DesktopRailSection.downloads,
+        settingsSelected: sel == DesktopRailSection.settings,
+        onToggleTheme: desktopOwned
+            ? () => save((n) => n.selectTheme(nextTheme))
+            : null,
+        onSettings: desktopOwned
+            ? railRoute(DesktopRailSection.settings, '/settings/all')
+            : null,
+      );
+    }
     // Animate rail width smoothly unless first frame or reduced motion (`MOTION-14`).
     final railTarget = expanded ? 1.0 : 0.0;
     final railDuration = MotionTokens.resolve(context, MotionTokens.chrome);
@@ -741,7 +750,6 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
           modalScrim: _modalScrim,
           child: _HomeBranchScope(
             channel: _reTap,
-            // Rail overlays the branch edge so branches keep tree identity (`NAV-21`).
             child: rail
                 ? Stack(
                     fit: StackFit.expand,
@@ -759,15 +767,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
                           child: PromptAnchor(
                             extent: _railExtent,
                             edge: PromptAnchorEdge.start,
-                            child: _buildRail(
-                              context,
-                              arrangement.shown,
-                              form,
-                              expanded,
-                              canToggle,
-                              desktopOwned,
-                              railSection,
-                            ),
+                            child: railChild!,
                           ),
                         ),
                         HomeRailModalScrim(
@@ -786,6 +786,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 }
 
 const _still = AlwaysStoppedAnimation<Offset>(Offset.zero);
+const _overlayPaths = {'/me', '/downloads', '/reverse-image'};
 
 class _HomeBranchScope extends InheritedWidget {
   const _HomeBranchScope({required this.channel, required super.child});

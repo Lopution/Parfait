@@ -1098,4 +1098,39 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets(
+    'desktop rail highlights downloads and bookmarks across branch and overlay routes',
+    (tester) async {
+      final router = await _pumpHome(
+        tester,
+        width: 1280,
+        height: 800,
+        desktopCommandBar: true,
+      );
+      ShellRail railWidget() =>
+          tester.widget<ShellRail>(find.byType(ShellRail, skipOffstage: false));
+
+      router.go('/recommended/downloads');
+      await tester.pumpAndSettle();
+      expect(railWidget().downloadsSelected, isTrue);
+      expect(railWidget().bookmarksSelected, isFalse);
+
+      router.go('/recommended/me?tab=bookmarks');
+      await tester.pumpAndSettle();
+      expect(railWidget().bookmarksSelected, isTrue);
+      expect(railWidget().downloadsSelected, isFalse);
+
+      router.go('/downloads');
+      await tester.pumpAndSettle();
+      expect(railWidget().downloadsSelected, isTrue);
+      expect(railWidget().selectedIndex, isNull);
+
+      router.go('/me?tab=following');
+      await tester.pumpAndSettle();
+      expect(railWidget().bookmarksSelected, isFalse);
+      expect(railWidget().selectedIndex, isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 }

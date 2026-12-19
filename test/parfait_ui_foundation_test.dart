@@ -1392,6 +1392,64 @@ void main() {
       expect(middleClicks, 1);
     },
   );
+
+  testWidgets(
+    'ParfaitTopBar collapses continuously and ScrollEdgeFade interpolates alpha',
+    (tester) async {
+      final topScroll = ScrollController();
+      addTearDown(topScroll.dispose);
+      await tester.pumpWidget(
+        _lightApp(
+          ParfaitScaffold(
+            appBar: const ParfaitTopBar(
+              largeTitle: true,
+              leading: ParfaitBackButton(),
+              title: Text('Settings'),
+            ),
+            body: ScrollEdgeFade(
+              axis: Axis.vertical,
+              child: ListView.builder(
+                controller: topScroll,
+                itemCount: 40,
+                itemExtent: 60,
+                itemBuilder: (_, i) => Text('Row $i'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final h0 = tester.getSize(find.byType(ParfaitTopBar)).height;
+      final fadeState = tester.state<ScrollEdgeFadeState>(
+        find.byType(ScrollEdgeFade),
+      );
+      expect(fadeState.fadeStrengths, (0.0, 1.0));
+      topScroll.jumpTo(15.0);
+      await tester.pump();
+      final hMid = tester.getSize(find.byType(ParfaitTopBar)).height;
+      expect(hMid, lessThan(h0));
+      expect(hMid, greaterThan(kParfaitToolbarHeight));
+      final compactOpacity = tester
+          .widget<Opacity>(
+            find
+                .ancestor(
+                  of: find.text('Settings').first,
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(compactOpacity, closeTo(15.0 / 44.0, 0.02));
+      expect(fadeState.fadeStrengths.$1, closeTo(15.0 / 24.0, 0.02));
+      topScroll.jumpTo(60.0);
+      await tester.pump();
+      expect(
+        tester.getSize(find.byType(ParfaitTopBar)).height,
+        closeTo(kParfaitToolbarHeight, 0.5),
+      );
+      expect(fadeState.fadeStrengths, (1.0, 1.0));
+    },
+  );
 }
 
 class _MountCounter extends StatefulWidget {

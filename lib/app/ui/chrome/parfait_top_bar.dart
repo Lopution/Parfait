@@ -209,8 +209,10 @@ class ScrollEdgeShadow extends StatelessWidget {
 /// Supports:
 /// - Unified `48dp` compact height across Android and iOS (or `52dp` flat
 ///   desktop/embedded workspace header).
-/// - Optional collapsible **Large Display Title** (`26sp` bold -> `17sp`) for
-///   dashboard, settings, and management pages (`largeTitle: true`).
+/// - Optional collapsible **Large Display Title** (`24sp` bold, `22sp` inline
+///   with actions -> `18sp` inline / `20sp` collapsing row revealing compact
+///   `16sp` title) for dashboard, settings, and management pages
+///   (`largeTitle: true`).
 /// - Optional floating circular / merged pill action clusters
 ///   (`floatingActions: true`).
 /// - Immersive over-artwork transparency transition ([immersion]), Hero chrome
@@ -254,9 +256,10 @@ class ParfaitTopBar extends StatefulWidget
   final bool overArtwork;
   final Animation<double>? entrance;
 
-  /// When true on non-desktop, non-immersed pages, expands an extra display
-  /// title row (`26sp` bold) at rest and smoothly collapses into the compact
-  /// `17sp` toolbar title as the page scrolls.
+  /// When true on non-desktop, non-immersed pages, expands a display title
+  /// (`24sp` bold, or `22sp` inline with actions) at rest and smoothly
+  /// collapses into the compact toolbar title (`18sp` inline, or shrinking the
+  /// second row from `24sp` to `20sp` while revealing `16sp`) on scroll.
   final bool largeTitle;
 
   /// Wraps leading back and 2+ trailing actions in floating circular /
@@ -382,11 +385,13 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         ? m.extentAfter
         : m.extentBefore;
     final raw = (extent / ParfaitTopBar._largeTitleExtraHeight).clamp(0.0, 1.0);
-    // Quantize to 4 discrete steps (0, 0.25, 0.5, 0.75, 1.0) so scrolling
-    // populates at most 5 glyph sizes while always committing endpoints.
-    final quantized = raw <= 0 || raw >= 1 ? raw : (raw * 4).round() / 4.0;
-    if (quantized != _largeTitleCollapse.value) {
-      _largeTitleCollapse.value = quantized;
+    // Commit exact endpoints immediately and suppress sub-0.005 jitter while
+    // keeping collapse continuous.
+    final current = _largeTitleCollapse.value;
+    if (raw == 0.0 || raw == 1.0
+        ? raw != current
+        : (raw - current).abs() >= 0.005) {
+      _largeTitleCollapse.value = raw;
     }
   }
 
@@ -556,7 +561,18 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
     Widget titleSlot(Widget headerTitle) => inlineLargeTitle
         ? collapsingTitle(largeTitleStyle, titleStyle.copyWith(fontSize: 18))
         : twoRowLargeTitle
-        ? const SizedBox.shrink()
+        ? ValueListenableBuilder<double>(
+            valueListenable: _largeTitleCollapse,
+            child: headerTitle,
+            builder: (_, collapse, c) {
+              final t = collapse.clamp(0.0, 1.0);
+              return Opacity(
+                opacity: t,
+                alwaysIncludeSemantics: true,
+                child: ExcludeSemantics(excluding: t < 0.5, child: c),
+              );
+            },
+          )
         : widget.immersion == null
         ? headerTitle
         : ValueListenableBuilder<double>(
@@ -621,21 +637,52 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         SizedBox(height: topPadding),
         toolbarRow,
         if (twoRowLargeTitle)
-          SizedBox(
-            height: ParfaitTopBar._largeRowHeight(textScaler),
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(
-                start: math.max(0.0, startInset) + ParfaitSpacing.lg,
-                end: endPadding + ParfaitSpacing.sm,
-              ),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: collapsingTitle(
-                  largeTitleStyle,
-                  largeTitleStyle.copyWith(fontSize: 20),
+          ValueListenableBuilder<double>(
+            valueListenable: _largeTitleCollapse,
+            builder: (_, collapse, _) {
+              final t = collapse.clamp(0.0, 1.0);
+              final rowHeight = ParfaitTopBar._largeRowHeight(textScaler);
+              return ClipRect(
+                child: SizedBox(
+                  height: rowHeight * (1.0 - t),
+                  child: Opacity(
+                    opacity: (1.0 - t).clamp(0.0, 1.0),
+                    alwaysIncludeSemantics: true,
+                    child: OverflowBox(
+                      alignment: AlignmentDirectional.bottomStart,
+                      minHeight: rowHeight,
+                      maxHeight: rowHeight,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          start: math.max(0.0, startInset) + ParfaitSpacing.lg,
+                          end: endPadding + ParfaitSpacing.sm,
+                        ),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ExcludeSemantics(
+                            excluding: t >= 0.5,
+                            child: Semantics(
+                              header: true,
+                              namesRoute: namesRoute,
+                              child: DefaultTextStyle.merge(
+                                style: TextStyle.lerp(
+                                  largeTitleStyle,
+                                  largeTitleStyle.copyWith(fontSize: 20),
+                                  t,
+                                )!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                child: widget.title!,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         if (!widget.tabsBesideTitle && widget.bottom != null) widget.bottom!,
       ],
