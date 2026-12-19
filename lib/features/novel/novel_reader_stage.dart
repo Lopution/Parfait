@@ -931,27 +931,6 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
     );
   }
 
-  Widget _fontStepGlyph(String label, Color color) => ExcludeSemantics(
-    child: SizedBox.square(
-      dimension: 28,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          label,
-          maxLines: 1,
-          softWrap: false,
-          style: TextStyle(
-            color: color,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            height: 1,
-            letterSpacing: -0.3,
-          ),
-        ),
-      ),
-    ),
-  );
-
   Widget _buildBottomBar(
     BuildContext context,
     AppLocalizations l10n,
@@ -1005,7 +984,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                         _settings.copyWith(fontSize: _settings.fontSize - 1),
                       ),
                       foregroundColor: foreground,
-                      iconWidget: _fontStepGlyph('A-', foreground),
+                      iconWidget: novelReaderFontStepGlyph('A-', foreground),
                     ),
                     Expanded(
                       child: Center(
@@ -1025,7 +1004,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                         _settings.copyWith(fontSize: _settings.fontSize + 1),
                       ),
                       foregroundColor: foreground,
-                      iconWidget: _fontStepGlyph('A+', foreground),
+                      iconWidget: novelReaderFontStepGlyph('A+', foreground),
                     ),
                     Builder(
                       builder: (anchorContext) => ParfaitButton.iconCircle(
