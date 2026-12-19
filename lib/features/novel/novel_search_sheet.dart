@@ -1,0 +1,333 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/widgets.dart';
+
+import '../../app/icons/app_icons.dart';
+import '../../app/icons/ui_icons.dart';
+import '../../app/motion/app_overlays.dart';
+import '../../app/system_ui.dart';
+import '../../app/ui/ui.dart';
+import '../../core/novel/novel_entity.dart';
+import '../../l10n/context.dart';
+
+/// Maximum matches returned per scan so huge local TXT files stay responsive.
+const int kMaxNovelSearchMatches = 500;
+
+/// One match inside a local novel paragraph with its surrounding snippet.
+class NovelSearchMatch {
+  const NovelSearchMatch({
+    required this.paragraphId,
+    required this.offset,
+    required this.length,
+    required this.snippet,
+    required this.highlightStart,
+  });
+
+  final String paragraphId;
+  final int offset;
+  final int length;
+  final String snippet;
+  final int highlightStart;
+}
+
+/// Case-insensitive substring scan across [paragraphs], capped at [maxMatches].
+List<NovelSearchMatch> findNovelTextMatches(
+  List<NovelParagraph> paragraphs,
+  String query, {
+  int maxMatches = kMaxNovelSearchMatches,
+}) {
+  final trimmed = query.trim();
+  if (trimmed.isEmpty || maxMatches <= 0) return const [];
+  final needle = trimmed.toLowerCase();
+  const contextChars = 24;
+  final matches = <NovelSearchMatch>[];
+  for (final paragraph in paragraphs) {
+    if (matches.length >= maxMatches) break;
+    final raw = paragraph.text;
+    if (raw.isEmpty) continue;
+    final lower = raw.toLowerCase();
+    var from = 0;
+    while (matches.length < maxMatches &&
+        from <= lower.length - needle.length) {
+      final hit = lower.indexOf(needle, from);
+      if (hit < 0) break;
+      final matchStart = lower.length == raw.length
+          ? hit
+          : hit.clamp(0, raw.length);
+      final matchEnd = (matchStart + needle.length).clamp(
+        matchStart,
+        raw.length,
+      );
+      final snippetStart = math.max(0, matchStart - contextChars);
+      final snippetEnd = math.min(raw.length, matchEnd + contextChars);
+      final hasPrefix = snippetStart > 0;
+      final hasSuffix = snippetEnd < raw.length;
+      final snippet =
+          '${hasPrefix ? '…' : ''}'
+          '${raw.substring(snippetStart, snippetEnd)}'
+          '${hasSuffix ? '…' : ''}';
+      final highlightStart = (matchStart - snippetStart) + (hasPrefix ? 1 : 0);
+      matches.add(
+        NovelSearchMatch(
+          paragraphId: paragraph.id,
+          offset: matchStart,
+          length: matchEnd - matchStart,
+          snippet: snippet,
+          highlightStart: highlightStart,
+        ),
+      );
+      from = hit + math.max(1, needle.length);
+    }
+  }
+  return matches;
+}
+
+/// Opens the adaptive in-book search sheet for [paragraphs].
+void showNovelSearchSheet(
+  BuildContext context, {
+  required List<NovelParagraph> paragraphs,
+  required ValueChanged<NovelSearchMatch> onMatchSelected,
+}) {
+  final wide = useWideOverlay(context);
+  unawaited(
+    showAppAdaptiveSideSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: !wide,
+      builder: (sheetContext) => FuncSystemBars(
+        background: ParfaitTheme.of(sheetContext).brightness,
+        child: NovelSearchSheet(
+          paragraphs: paragraphs,
+          onMatchSelected: onMatchSelected,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Full-text search sheet over a novel's paragraphs.
+class NovelSearchSheet extends StatefulWidget {
+  const NovelSearchSheet({
+    super.key,
+    required this.paragraphs,
+    required this.onMatchSelected,
+  });
+
+  final List<NovelParagraph> paragraphs;
+  final ValueChanged<NovelSearchMatch> onMatchSelected;
+
+  @override
+  State<NovelSearchSheet> createState() => _NovelSearchSheetState();
+}
+
+class _NovelSearchSheetState extends State<NovelSearchSheet> {
+  final TextEditingController _controller = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
+  String _query = '';
+  List<NovelSearchMatch> _matches = const [];
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String value) {
+    final trimmed = value.trim();
+    if (trimmed == _query) return;
+    setState(() {
+      _query = trimmed;
+      _matches = findNovelTextMatches(widget.paragraphs, trimmed);
+    });
+  }
+
+  void _clearQuery() {
+    _controller.clear();
+    _onQueryChanged('');
+    _focusNode.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
+    final wide = useWideOverlay(context);
+    final hasQuery = _query.isNotEmpty;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
+
+    final body = Column(
+      mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            ParfaitSpacing.xl,
+            wide ? ParfaitSpacing.lg : 0,
+            wide ? ParfaitSpacing.md : ParfaitSpacing.xl,
+            ParfaitSpacing.sm,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.novelSearchTooltip,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: parfait.typography.titleMedium.copyWith(
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ),
+              if (wide)
+                ParfaitButton.iconCircle(
+                  tooltip: l10n.closeButtonTooltip,
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: UiIcons.close,
+                  diameter: 36,
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xl),
+          child: ParfaitTextField(
+            controller: _controller,
+            focusNode: _focusNode,
+            autofocus: true,
+            hintText: l10n.novelSearchHint,
+            textInputAction: TextInputAction.search,
+            prefix: Icon(
+              AppIcons.search,
+              size: 18,
+              color: colors.textSecondary,
+            ),
+            suffix: hasQuery
+                ? ParfaitButton.iconCircle(
+                    tooltip: l10n.clearSearchTooltip,
+                    onPressed: _clearQuery,
+                    icon: UiIcons.close,
+                    diameter: 32,
+                  )
+                : null,
+            onChanged: _onQueryChanged,
+          ),
+        ),
+        if (hasQuery && _matches.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              ParfaitSpacing.xl,
+              ParfaitSpacing.sm,
+              ParfaitSpacing.xl,
+              ParfaitSpacing.xs,
+            ),
+            child: Text(
+              l10n.novelSearchMatches(_matches.length),
+              style: parfait.typography.bodySmall
+                  .copyWith(color: colors.textSecondary)
+                  .tabular,
+            ),
+          ),
+        if (hasQuery && _matches.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: ParfaitSpacing.xl,
+              vertical: ParfaitSpacing.xxl,
+            ),
+            child: Center(
+              child: Text(
+                l10n.searchNoResults,
+                style: parfait.typography.bodyMedium.copyWith(
+                  color: colors.textSecondary,
+                ),
+              ),
+            ),
+          )
+        else if (_matches.isNotEmpty)
+          Flexible(
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(
+                ParfaitSpacing.md,
+                ParfaitSpacing.xs,
+                ParfaitSpacing.md,
+                ParfaitSpacing.xl,
+              ),
+              shrinkWrap: !wide,
+              itemCount: _matches.length,
+              separatorBuilder: (_, _) => const ParfaitDivider(
+                indent: ParfaitSpacing.md,
+                endIndent: ParfaitSpacing.md,
+              ),
+              itemBuilder: (context, index) {
+                final match = _matches[index];
+                return _SearchMatchRow(
+                  match: match,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    widget.onMatchSelected(match);
+                  },
+                );
+              },
+            ),
+          )
+        else
+          const SizedBox(height: ParfaitSpacing.xl),
+      ],
+    );
+
+    return SafeArea(
+      top: wide,
+      bottom: true,
+      child: wide
+          ? body
+          : ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              child: body,
+            ),
+    );
+  }
+}
+
+class _SearchMatchRow extends StatelessWidget {
+  const _SearchMatchRow({required this.match, required this.onTap});
+
+  final NovelSearchMatch match;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
+    final baseStyle = parfait.typography.bodyMedium.copyWith(
+      color: colors.textPrimary,
+    );
+    final snippet = match.snippet;
+    final start = match.highlightStart.clamp(0, snippet.length);
+    final end = (start + match.length).clamp(start, snippet.length);
+    return ParfaitRow(
+      onTap: onTap,
+      title: Text.rich(
+        TextSpan(
+          style: baseStyle,
+          children: [
+            if (start > 0) TextSpan(text: snippet.substring(0, start)),
+            if (end > start)
+              TextSpan(
+                text: snippet.substring(start, end),
+                style: TextStyle(
+                  color: colors.accentText,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            if (end < snippet.length) TextSpan(text: snippet.substring(end)),
+          ],
+        ),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+}

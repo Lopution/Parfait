@@ -154,6 +154,56 @@ void main() {
     expect(find.textContaining('1/'), findsWidgets);
   });
 
+  testWidgets(
+    'progress sheet scrub shows restore button and returns to initial page',
+    (tester) async {
+      final binding = _RecordingBinding();
+      await tester.pumpWidget(_stageApp(binding));
+      await pumpNovelLayout(tester);
+
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('阅读进度'));
+      await tester.pumpAndSettle();
+      expect(find.text('返回原位'), findsNothing);
+
+      await tester.drag(find.byType(ParfaitSlider), const Offset(200, 0));
+      await tester.pump();
+      expect(find.text('返回原位'), findsOneWidget);
+      expect(binding.saves, isEmpty);
+
+      await tester.tap(find.text('返回原位'));
+      await tester.pump();
+      expect(find.text('返回原位'), findsNothing);
+      expect(find.textContaining('1/'), findsWidgets);
+      expect(binding.saves, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'settings sheet shows section headers and desktop bottom bar caps at 640',
+    (tester) async {
+      setViewSize(tester, const Size(1360, 840));
+      await tester.pumpWidget(_stageApp(_RecordingBinding()));
+      await pumpNovelLayout(tester);
+
+      await tester.tapAt(const Offset(680, 420));
+      await tester.pumpAndSettle();
+      final barRect = tester.getRect(
+        find.ancestor(
+          of: find.byType(NovelReaderProgressPill),
+          matching: find.byType(ParfaitSurface),
+        ),
+      );
+      expect(barRect.width, lessThanOrEqualTo(640));
+
+      await tester.tap(find.byIcon(UiIcons.displaySettings));
+      await tester.pumpAndSettle();
+      expect(find.text('阅读方式'), findsOneWidget);
+      expect(find.text('阅读主题'), findsOneWidget);
+    },
+  );
+
   testWidgets('the current reader hides the shell rail, under its panels '
       'too', (tester) async {
     await tester.pumpWidget(_stageApp(_RecordingBinding()));
