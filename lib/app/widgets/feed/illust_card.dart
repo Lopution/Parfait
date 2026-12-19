@@ -608,20 +608,9 @@ class _IllustCardBody extends ConsumerWidget {
     ];
   }
 
-  bool _stacksRankAboveTitle(BuildContext context, int rank, double width) {
-    final scale = MediaQuery.textScalerOf(context).scale(1);
-    final minInlineWidth = rank <= 3 ? 164 + 44 * scale : 140 + 28 * scale;
-    return width < minInlineWidth;
-  }
-
   Widget _buildTitle(BuildContext context) {
-    // Clean metadata row below the artwork: 12px indent, title/author stack,
-    // bookmark heart on the right so the image itself stays completely unoccluded.
-    final heart = BookmarkSwitchButton(
-      illustId: entity.id,
-      title: entity.title,
-    );
-    final textLines = Column(
+    final rank = this.rank;
+    final lines = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
@@ -640,72 +629,14 @@ class _IllustCardBody extends ConsumerWidget {
         ),
       ],
     );
-    Widget inline(Widget block) => Row(
-      children: [
-        const SizedBox(width: IllustCard.textIndent),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Read through the image's label (H2).
-              ExcludeSemantics(child: block),
-              ?meta,
-            ],
-          ),
-        ),
-        heart,
-      ],
-    );
-    final rank = this.rank;
-    if (rank == null) return inline(textLines);
-    final inlineRanked = inline(
-      Row(
-        children: [
-          EntityRankLabel(rank),
-          const SizedBox(width: ParfaitSpacing.sm),
-          Expanded(child: textLines),
-        ],
-      ),
-    );
-    Widget forWidth(double width) {
-      if (!_stacksRankAboveTitle(context, rank, width)) return inlineRanked;
-      // Narrow ranked cards stack rank + full 48dp heart above full-width text.
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const SizedBox(width: IllustCard.textIndent),
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: ExcludeSemantics(child: EntityRankLabel(rank)),
-                ),
-              ),
-              heart,
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(
-              start: IllustCard.textIndent,
-              end: ParfaitSpacing.xs,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ExcludeSemantics(child: textLines),
-                ?meta,
-              ],
-            ),
-          ),
-        ],
-      );
-    }
-
-    final inheritedWidth = FeedItemExtent.maybeOf(context);
-    if (inheritedWidth != null) return forWidth(inheritedWidth);
-    return LayoutBuilder(
-      builder: (context, constraints) => forWidth(constraints.maxWidth),
+    return illustCardFooter(
+      context,
+      lines,
+      BookmarkSwitchButton(illustId: entity.id, title: entity.title),
+      rank: rank,
+      rankLabel: rank == null ? null : EntityRankLabel(rank),
+      meta: meta,
+      width: FeedItemExtent.maybeOf(context),
     );
   }
 

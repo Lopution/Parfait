@@ -213,8 +213,8 @@ void main() {
       pureBlack: true,
     );
     await tester.pumpWidget(
-      localizedApp(
-        body: ParfaitTheme(
+      _host(
+        ParfaitTheme(
           data: oled,
           child: CardCellScope(
             columns: 2,

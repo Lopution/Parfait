@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -29,9 +28,9 @@ class OfflineStatusPill extends ConsumerStatefulWidget {
 }
 
 class _OfflineStatusPillState extends ConsumerState<OfflineStatusPill> {
+  final _pillKey = GlobalKey();
   final _anchorExtent = ValueNotifier<double>(0.0);
-  double _pillHeight = 0.0;
-  double _bottomInset = 0.0;
+  double _pillHeight = 0.0, _bottomInset = 0.0;
   bool _visible = false;
 
   void _syncAnchor() {
@@ -39,10 +38,14 @@ class _OfflineStatusPillState extends ConsumerState<OfflineStatusPill> {
     if (_anchorExtent.value != next) _anchorExtent.value = next;
   }
 
-  void _onPillHeight(double height) {
-    _pillHeight = height;
-    _syncAnchor();
-  }
+  void _scheduleMeasure() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final ro = mounted ? _pillKey.currentContext?.findRenderObject() : null;
+    final h = _visible && ro is RenderBox && ro.hasSize ? ro.size.height : 0.0;
+    if (mounted && _pillHeight != h) {
+      _pillHeight = h;
+      _syncAnchor();
+    }
+  });
 
   @override
   void dispose() {
@@ -124,65 +127,35 @@ class _OfflineStatusPillState extends ConsumerState<OfflineStatusPill> {
         ? chrome!.bottomBarVisibility
         : kAlwaysDismissedAnimation;
     _visible = label != null;
-    // Publish clearance to PromptHost so SnackBars rest above the pill.
+    if (_visible) {
+      _scheduleMeasure();
+    } else {
+      _pillHeight = 0.0;
+    }
     return PromptAnchor(
       extent: _anchorExtent,
       child: AnimatedBuilder(
         animation: anim,
-        child: _MeasureHeight(
-          onHeight: _onPillHeight,
-          child: AnimatedSwitcher(
-            duration: MotionTokens.resolve(context, MotionTokens.stateFade),
-            child: child,
-          ),
+        child: AnimatedSwitcher(
+          key: _pillKey,
+          duration: MotionTokens.resolve(context, MotionTokens.stateFade),
+          child: child,
         ),
         builder: (_, pill) {
           _bottomInset =
               math.max(safe, extent * anim.value) + ParfaitSpacing.sm;
           _syncAnchor();
           return Padding(
-            padding: EdgeInsets.only(
-              left: ParfaitSpacing.lg,
-              right: ParfaitSpacing.lg,
-              bottom: _bottomInset,
+            padding: EdgeInsets.fromLTRB(
+              ParfaitSpacing.lg,
+              0,
+              ParfaitSpacing.lg,
+              _bottomInset,
             ),
             child: pill,
           );
         },
       ),
     );
-  }
-}
-
-class _MeasureHeight extends SingleChildRenderObjectWidget {
-  const _MeasureHeight({required this.onHeight, required super.child});
-
-  final ValueChanged<double> onHeight;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderMeasureHeight(onHeight);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderMeasureHeight renderObject,
-  ) => renderObject.onHeight = onHeight;
-}
-
-class _RenderMeasureHeight extends RenderProxyBox {
-  _RenderMeasureHeight(this.onHeight);
-
-  ValueChanged<double> onHeight;
-  double? _lastHeight;
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    final height = size.height;
-    if (_lastHeight != height) {
-      _lastHeight = height;
-      onHeight(height);
-    }
   }
 }

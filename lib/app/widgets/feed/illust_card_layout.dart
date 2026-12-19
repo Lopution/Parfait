@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter/widgets.dart';
+
 import '../../../core/entity/illust_entity.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../image_tier_cache.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 
 /// How a feed card shows a work taller than [kFeedCardMaxHeightRatio].
 enum IllustCardCrop {
@@ -125,4 +128,69 @@ List<String>? _pixivSquarePath(Uri uri) {
       path.first == 'img-master' &&
       path.last.contains('_square1200.');
   return ownSquare ? path : null;
+}
+
+/// Builds an artwork card footer; stacks [rankLabel] and [heart] above
+/// full-width [lines] when a narrow ranked card would squeeze the title.
+Widget illustCardFooter(
+  BuildContext context,
+  Widget lines,
+  Widget heart, {
+  int? rank,
+  Widget? rankLabel,
+  Widget? meta,
+  double? width,
+}) {
+  Widget body(Widget block) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ExcludeSemantics(child: block),
+      ?meta,
+    ],
+  );
+  Widget inline(Widget block) => Row(
+    children: [
+      const SizedBox(width: ParfaitSpacing.md),
+      Expanded(child: body(block)),
+      heart,
+    ],
+  );
+  if (rank == null || rankLabel == null) return inline(lines);
+  Widget forWidth(double w) {
+    final s = MediaQuery.textScalerOf(context).scale(1);
+    if (w >= (rank <= 3 ? 164 + 44 * s : 140 + 28 * s)) {
+      return inline(
+        Row(
+          children: [
+            rankLabel,
+            const SizedBox(width: ParfaitSpacing.sm),
+            Expanded(child: lines),
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const SizedBox(width: ParfaitSpacing.md),
+            Expanded(child: ExcludeSemantics(child: rankLabel)),
+            heart,
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: ParfaitSpacing.md,
+            end: ParfaitSpacing.xs,
+          ),
+          child: body(lines),
+        ),
+      ],
+    );
+  }
+
+  return width != null
+      ? forWidth(width)
+      : LayoutBuilder(builder: (_, c) => forWidth(c.maxWidth));
 }
