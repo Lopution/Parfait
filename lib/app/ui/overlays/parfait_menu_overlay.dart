@@ -1,7 +1,6 @@
 import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart'
     show KeyDownEvent, KeyEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
@@ -9,13 +8,15 @@ import 'package:flutter/widgets.dart';
 import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
 import '../../layout/form_factor.dart';
+import '../../motion/page_transitions.dart' show TurnCurve;
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
-import 'parfait_menu.dart' show ParfaitMenuEdge, ParfaitMenuItem;
+import 'parfait_menu.dart'
+    show MenuTouchSlideArbitrator, ParfaitMenuEdge, ParfaitMenuItem;
 
 /// Live touch press-and-slide bridge between `ParfaitMenuAnchor` and its open
 /// menu route so a single press-drag-release gesture highlights rows with
@@ -58,7 +59,6 @@ class ParfaitMenuRoute<T> extends PopupRoute<T> {
     required this.enterCurve,
     required this.reduceMotion,
     required String barrierLabel,
-    this.slideBridge,
   }) : _barrierLabel = barrierLabel;
 
   final Rect anchorRect;
@@ -73,7 +73,6 @@ class ParfaitMenuRoute<T> extends PopupRoute<T> {
   final Curve enterCurve;
   final bool reduceMotion;
   final String _barrierLabel;
-  final ParfaitMenuSlideBridge? slideBridge;
 
   @override
   Color? get barrierColor => null;
@@ -110,7 +109,6 @@ class ParfaitMenuRoute<T> extends PopupRoute<T> {
           enterCurve: enterCurve,
           reduceMotion: reduceMotion,
           barrierLabel: _barrierLabel,
-          slideBridge: slideBridge,
         ),
       ),
     );
@@ -216,16 +214,27 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
   bool _keyboardHighlight = false;
   bool _touchHighlight = false;
   bool _closing = false;
-  bool _scrolledDuringTouch = false;
-  double _touchScrollDistance = 0.0;
-  Offset? _touchDownPosition;
+  final _arbitrator = MenuTouchSlideArbitrator();
+  late Animation<double> _curved = _buildCurved();
+
+  Animation<double> _buildCurved() => TurnCurve.drive(
+    widget.animation,
+    curve: widget.enterCurve,
+    reverseCurve: Curves.easeInCubic,
+  );
+
+  @override
+  void didUpdateWidget(_ParfaitMenuSurface<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.enterCurve != widget.enterCurve) {
+      _curved = _buildCurved();
+    }
+  }
 
   bool get _isScrollable =>
       _scrollController.hasClients &&
       _scrollController.position.maxScrollExtent > 0.5;
-
-  static bool _isTouch(PointerEvent e) =>
-      e.kind == PointerDeviceKind.touch || e.kind == PointerDeviceKind.stylus;
 
   @override
   void initState() {
@@ -449,6 +458,7 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     final spaceAbove = widget.anchorRect.top - safe.top - ParfaitSpacing.sm;
     final openAbove = estimatedHeight > spaceBelow && spaceAbove > spaceBelow;
 
+    final curved = _curved;
     final originAlignment = Alignment(
       alignRight ? 1.0 : -1.0,
       openAbove ? 1.0 : -1.0,
@@ -489,20 +499,13 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
                   color: colors.textPrimary,
                 ),
                 child: NotificationListener<ScrollNotification>(
-                  onNotification: (notification) {
-                    if (_isScrollable) {
-                      final delta = notification is ScrollUpdateNotification
-                          ? (notification.scrollDelta ?? 0).abs()
-                          : notification is OverscrollNotification
-                          ? notification.overscroll.abs()
-                          : 0.0;
-                      if (delta > 0) {
-                        _touchScrollDistance += delta;
-                        if (_touchScrollDistance > 6.0) {
-                          _scrolledDuringTouch = true;
-                          _setHighlight(null);
-                        }
-                      }
+                  onNotification: (n) {
+                    if (_arbitrator.onScroll(
+                      context,
+                      n,
+                      isScrollable: _isScrollable,
+                    )) {
+                      _setHighlight(null);
                     }
                     return false;
                   },
@@ -564,54 +567,42 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
             child: Listener(
               behavior: HitTestBehavior.translucent,
               onPointerDown: (e) {
-                if (_isTouch(e)) {
-                  _scrolledDuringTouch = false;
-                  _touchScrollDistance = 0.0;
-                  _touchDownPosition = e.position;
+                _arbitrator.onPointerDown(e);
+                if (_arbitrator.lastDownWasTouch) _handleSlideMove(e.position);
+              },
+              onPointerMove: (e) {
+                if (_arbitrator.onPointerMove(
+                  context,
+                  e,
+                  isScrollable: _isScrollable,
+                )) {
+                  _setHighlight(null);
+                } else if (!_arbitrator.scrolledDuringTouch &&
+                    MenuTouchSlideArbitrator.isTouch(e)) {
                   _handleSlideMove(e.position);
                 }
               },
-              onPointerMove: (e) {
-                if (_scrolledDuringTouch || !_isTouch(e)) return;
-                if (_isScrollable &&
-                    _touchDownPosition != null &&
-                    (e.position - _touchDownPosition!).dy.abs() > 6.0) {
-                  _scrolledDuringTouch = true;
-                  _setHighlight(null);
-                  return;
-                }
-                _handleSlideMove(e.position);
-              },
               onPointerUp: (e) {
-                final scrolled = _scrolledDuringTouch;
-                _scrolledDuringTouch = false;
-                _touchScrollDistance = 0.0;
-                _touchDownPosition = null;
-                if (!scrolled && _isTouch(e) && _highlightedIndex != null) {
+                if (_arbitrator.onPointerUp(e) && _highlightedIndex != null) {
                   _handleSlideUp(e.position);
                 }
               },
               onPointerCancel: (_) {
-                _scrolledDuringTouch = false;
-                _touchScrollDistance = 0.0;
-                _touchDownPosition = null;
+                _arbitrator.reset();
                 _setHighlight(null);
               },
               child: widget.reduceMotion
                   ? menuCard
                   : SlideTransition(
-                      position: widget.animation.drive(
+                      position: curved.drive(
                         Tween<Offset>(
                           begin: Offset(0, openAbove ? 0.08 : -0.08),
                           end: Offset.zero,
-                        ).chain(CurveTween(curve: widget.enterCurve)),
+                        ),
                       ),
                       child: ScaleTransition(
-                        scale: widget.animation.drive(
-                          Tween<double>(
-                            begin: 0.42,
-                            end: 1.0,
-                          ).chain(CurveTween(curve: widget.enterCurve)),
+                        scale: curved.drive(
+                          Tween<double>(begin: 0.42, end: 1.0),
                         ),
                         alignment: originAlignment,
                         child: FadeTransition(
@@ -685,7 +676,11 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: item.enabled ? () => _selectIndex(index) : null,
+            onTap: item.enabled
+                ? () {
+                    if (!_arbitrator.lastDownWasTouch) _selectIndex(index);
+                  }
+                : null,
             child: DecoratedBox(
               decoration: ShapeDecoration(
                 color: rowBg,

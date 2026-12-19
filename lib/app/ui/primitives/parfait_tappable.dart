@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind, kPressTimeout;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -80,8 +79,6 @@ class _ParfaitTappableState extends State<ParfaitTappable>
   bool _pressed = false;
   bool _focused = false;
   bool _deactivated = false;
-  bool _tapDownPending = false;
-  Timer? _pressDelayTimer;
 
   late final Map<Type, Action<Intent>> _actions = <Type, Action<Intent>>{
     ActivateIntent: CallbackAction<ActivateIntent>(
@@ -193,20 +190,16 @@ class _ParfaitTappableState extends State<ParfaitTappable>
   @override
   void deactivate() {
     _deactivated = true;
-    _cancelPressDelay();
     super.deactivate();
   }
 
   @override
   void didUpdateWidget(covariant ParfaitTappable oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget._interactive) {
-      _cancelPressDelay();
-      if (_pressed || _hovered || _focused) {
-        _pressed = false;
-        _hovered = false;
-        _focused = false;
-      }
+    if (!widget._interactive && (_pressed || _hovered || _focused)) {
+      _pressed = false;
+      _hovered = false;
+      _focused = false;
     }
     if (widget._interactive != oldWidget._interactive ||
         widget.highlightColor != oldWidget.highlightColor ||
@@ -219,77 +212,8 @@ class _ParfaitTappableState extends State<ParfaitTappable>
 
   @override
   void dispose() {
-    _cancelPressDelay();
     _fadeController?.dispose();
     super.dispose();
-  }
-
-  void _cancelPressDelay() {
-    _pressDelayTimer?.cancel();
-    _pressDelayTimer = null;
-    _tapDownPending = false;
-  }
-
-  void _handlePointerDown(PointerDownEvent event) {
-    _cancelPressDelay();
-    final isTouch =
-        event.kind == PointerDeviceKind.touch ||
-        event.kind == PointerDeviceKind.stylus;
-    if (isTouch && Scrollable.maybeOf(context) != null) {
-      _pressDelayTimer = Timer(kPressTimeout, () {
-        _pressDelayTimer = null;
-        if (_tapDownPending &&
-            mounted &&
-            !_deactivated &&
-            widget._interactive) {
-          _tapDownPending = false;
-          _setPressed(true);
-        }
-      });
-    }
-  }
-
-  void _handlePointerUp(PointerUpEvent _) {
-    // Clean up if pointer lifted before GestureDetector won (e.g. scroll drag).
-    if (!_tapDownPending) _cancelPressDelay();
-  }
-
-  void _handlePointerCancel(PointerCancelEvent _) {
-    _cancelPressDelay();
-    _setPressed(false);
-  }
-
-  void _handleTapDown(TapDownDetails details) {
-    final isTouch =
-        details.kind == PointerDeviceKind.touch ||
-        details.kind == PointerDeviceKind.stylus;
-    if (isTouch && _pressDelayTimer != null) {
-      _tapDownPending = true;
-      return;
-    }
-    _setPressed(true);
-  }
-
-  void _handleTapUp(TapUpDetails _) {
-    if (_tapDownPending) {
-      _cancelPressDelay();
-      // Paint one pressed frame and immediately fade back so quick clean taps
-      // inside scrollables still acknowledge without leaving a pending timer.
-      if (!mounted || _deactivated || !widget._interactive) return;
-      _pressed = true;
-      _syncVisualTargets(animate: false);
-      _pressed = false;
-      _syncVisualTargets(animate: true);
-      setState(() {});
-      return;
-    }
-    _cancelPressDelay();
-    _setPressed(false);
-  }
-
-  void _handleTapCancel() {
-    _cancelPressDelay();
-    _setPressed(false);
   }
 
   void _syncState(VoidCallback update, {bool animate = true}) {
@@ -388,22 +312,16 @@ class _ParfaitTappableState extends State<ParfaitTappable>
       onLongPress: widget.onLongPress != null && interactive
           ? widget.onLongPress
           : null,
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: interactive ? _handlePointerDown : null,
-        onPointerUp: interactive ? _handlePointerUp : null,
-        onPointerCancel: interactive ? _handlePointerCancel : null,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onTap: interactive ? widget.onTap : null,
-          onLongPress: interactive ? widget.onLongPress : null,
-          onSecondaryTapDown: interactive ? widget.onSecondaryTapDown : null,
-          onTapDown: interactive ? _handleTapDown : null,
-          onTapUp: interactive ? _handleTapUp : null,
-          onTapCancel: interactive ? _handleTapCancel : null,
-          child: content,
-        ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: interactive ? widget.onTap : null,
+        onLongPress: interactive ? widget.onLongPress : null,
+        onSecondaryTapDown: interactive ? widget.onSecondaryTapDown : null,
+        onTapDown: interactive ? (_) => _setPressed(true) : null,
+        onTapUp: interactive ? (_) => _setPressed(false) : null,
+        onTapCancel: interactive ? () => _setPressed(false) : null,
+        child: content,
       ),
     );
     return FocusableActionDetector(

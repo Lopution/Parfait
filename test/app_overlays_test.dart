@@ -608,31 +608,20 @@ void main() {
           );
 
       await pumpHost(disableAnimations: false);
-      expect(
-        find.ancestor(
-          of: find.text('trail-btn'),
-          matching: find.byType(Opacity),
-        ),
-        findsNothing,
-      );
+      double opacityOf(String label) => tester
+          .widget<Opacity>(
+            find
+                .ancestor(of: find.text(label), matching: find.byType(Opacity))
+                .first,
+          )
+          .opacity;
+      expect(opacityOf('trail-btn'), 1.0);
+      expect(opacityOf('lead-btn'), 1.0);
 
       await tester.tapText('open-cover');
       expect(ParfaitSheet.coverProgress.value, 1.0);
-      final trailOpacity = tester.widget<Opacity>(
-        find
-            .ancestor(
-              of: find.text('trail-btn'),
-              matching: find.byType(Opacity),
-            )
-            .first,
-      );
-      final leadOpacity = tester.widget<Opacity>(
-        find
-            .ancestor(of: find.text('lead-btn'), matching: find.byType(Opacity))
-            .first,
-      );
-      expect(trailOpacity.opacity, 0.0);
-      expect(leadOpacity.opacity, 0.0);
+      expect(opacityOf('trail-btn'), 0.0);
+      expect(opacityOf('lead-btn'), 0.0);
       expect(
         find.ancestor(
           of: find.text('page-title'),
@@ -644,13 +633,8 @@ void main() {
       Navigator.of(tester.element(find.text('cover'))).pop();
       await tester.pumpAndSettle();
       expect(ParfaitSheet.coverProgress.value, 0.0);
-      expect(
-        find.ancestor(
-          of: find.text('trail-btn'),
-          matching: find.byType(Opacity),
-        ),
-        findsNothing,
-      );
+      expect(opacityOf('trail-btn'), 1.0);
+      expect(opacityOf('lead-btn'), 1.0);
 
       await pumpHost(disableAnimations: true);
       await tester.tap(find.text('open-cover'));
@@ -666,6 +650,54 @@ void main() {
       Navigator.of(tester.element(find.text('cover'))).pop();
       await tester.pumpAndSettle();
       expect(ParfaitSheet.coverProgress.value, 0.0);
+    },
+  );
+
+  testWidgets(
+    'ParfaitSheet bottom upward over-pull retracts strictly to zero without collapsing Detent 2',
+    (tester) async {
+      setViewSize(tester, _page);
+      await tester.pumpWidget(
+        localizedApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppBottomSheet<void>(
+                context: context,
+                showDragHandle: true,
+                builder: (_) => ListView.builder(
+                  itemCount: 30,
+                  itemBuilder: (_, i) =>
+                      SizedBox(height: 48, child: Text('row $i')),
+                ),
+              ),
+              child: const Text('open-overpull'),
+            ),
+          ),
+        ),
+      );
+      await tester.tapText('open-overpull');
+      final sheet = tester.state<ParfaitSheetState>(find.byType(ParfaitSheet));
+      sheet.setExpanded(true);
+      await tester.pumpAndSettle();
+      expect(sheet.expandProgress, 1.0);
+
+      final scrollPos = Scrollable.of(
+        tester.element(find.text('row 0')),
+      ).position;
+      scrollPos.jumpTo(scrollPos.maxScrollExtent);
+      await tester.pump();
+
+      final g = await tester.startGesture(
+        tester.getCenter(find.byType(ListView)),
+      );
+      await g.moveBy(const Offset(0, -40));
+      await tester.pump();
+      await g.moveBy(const Offset(0, 120));
+      await tester.pump();
+      expect(sheet.expandProgress, 1.0);
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(sheet.expandProgress, 1.0);
     },
   );
 }

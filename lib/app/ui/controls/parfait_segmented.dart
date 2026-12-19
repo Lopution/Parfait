@@ -118,7 +118,7 @@ class _ParfaitSegmentedState<T> extends State<ParfaitSegmented<T>> {
     final nextDrag = _logicalIndexAt(dx, slotWidth, count, rtl);
     final slot = nextDrag.round().clamp(0, count - 1);
     final previousSlot = isStart ? resolvedIndex : _lastDragSlot;
-    if (slot != previousSlot) AppHaptics.tick();
+    if (slot != previousSlot) AppHaptics.select();
     setState(() {
       _dragIndex = nextDrag;
       _lastDragSlot = slot;

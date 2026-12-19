@@ -268,13 +268,14 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
               final fade = animation.drive(CurveTween(curve: Curves.easeOut));
               final Widget transitioned;
               if (_wasViewSwitch) {
-                transitioned = FadeTransition(
-                  opacity: fade,
-                  child: ScaleTransition(
-                    scale: Tween<double>(
-                      begin: 0.96,
-                      end: 1.0,
-                    ).chain(CurveTween(curve: curve)).animate(animation),
+                transitioned = ScaleTransition(
+                  scale: Tween<double>(
+                    begin: 0.96,
+                    end: 1.0,
+                  ).chain(CurveTween(curve: curve)).animate(animation),
+                  child: FadeTransition(
+                    opacity: fade,
+                    alwaysIncludeSemantics: true,
                     child: child,
                   ),
                 );

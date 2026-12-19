@@ -621,6 +621,7 @@ void main() {
                 onTap: () {},
                 child: const SizedBox(height: 56, child: Text('Item')),
               ),
+              const SizedBox(height: 1200),
             ],
           ),
         ),
@@ -727,39 +728,6 @@ void main() {
         (tester.widget<AnimatedAlign>(thumbAlign).alignment as Alignment).x,
         closeTo(1.0, 0.01),
       );
-    },
-  );
-
-  testWidgets(
-    'ParfaitSurface paints ambient shadows using RoundedSuperellipseBorder ShapeDecoration',
-    (tester) async {
-      await tester.pumpWidget(
-        _enApp(
-          const ParfaitSurface(
-            color: Color(0xFFFFFFFF),
-            borderRadius: ParfaitShape.card,
-            shadows: ParfaitElevation.groupLight,
-            child: SizedBox(width: 80, height: 40),
-          ),
-        ),
-      );
-
-      final outerBox = tester.widget<DecoratedBox>(
-        find
-            .descendant(
-              of: find.byType(ParfaitSurface),
-              matching: find.byType(DecoratedBox),
-            )
-            .first,
-      );
-      expect(outerBox.decoration, isA<ShapeDecoration>());
-      final deco = outerBox.decoration as ShapeDecoration;
-      expect(deco.shape, isA<RoundedSuperellipseBorder>());
-      expect(
-        (deco.shape as RoundedSuperellipseBorder).borderRadius,
-        ParfaitShape.card,
-      );
-      expect(deco.shadows, ParfaitElevation.groupLight);
     },
   );
 }

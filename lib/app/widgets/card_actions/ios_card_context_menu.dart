@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui show Image, ImageFilter, PictureRecorder;
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +15,7 @@ import '../../icons/ui_icons.dart';
 import '../../motion/motion_tokens.dart';
 import '../../pixiv_image.dart';
 import '../../ui/containers/parfait_row.dart';
+import '../../ui/overlays/parfait_menu.dart' show MenuTouchSlideArbitrator;
 import '../../ui/primitives/parfait_divider.dart';
 import '../../ui/theme/parfait_theme_data.dart';
 import '../../ui/theme/surface_scope.dart';
@@ -625,27 +625,16 @@ class _ContextMenuListState extends State<_ContextMenuList> {
   final _rowKeys = <String, GlobalKey>{};
   int? _highlightedIndex;
   bool _closing = false;
-  bool _scrolledDuringTouch = false;
-  double _touchScrollDistance = 0.0;
-  Offset? _touchDownPosition;
+  final _arbitrator = MenuTouchSlideArbitrator();
 
   bool get _isScrollable =>
       _scrollController.hasClients &&
       _scrollController.position.maxScrollExtent > 0.5;
 
-  static bool _isTouch(PointerEvent e) =>
-      e.kind == PointerDeviceKind.touch || e.kind == PointerDeviceKind.stylus;
-
   @override
   void dispose() {
     _scrollController.dispose();
     super.dispose();
-  }
-
-  void _resetTouch() {
-    _scrolledDuringTouch = false;
-    _touchScrollDistance = 0.0;
-    _touchDownPosition = null;
   }
 
   int? _hitRowAt(Offset globalPosition) {
@@ -686,49 +675,35 @@ class _ContextMenuListState extends State<_ContextMenuList> {
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (e) {
-        if (!_isTouch(e)) return;
-        _resetTouch();
-        _touchDownPosition = e.position;
-        _setHighlight(_hitRowAt(e.position));
+        _arbitrator.onPointerDown(e);
+        if (_arbitrator.lastDownWasTouch) _setHighlight(_hitRowAt(e.position));
       },
       onPointerMove: (e) {
-        if (_scrolledDuringTouch || !_isTouch(e)) return;
-        if (_isScrollable &&
-            _touchDownPosition != null &&
-            (e.position - _touchDownPosition!).dy.abs() > 6.0) {
-          _scrolledDuringTouch = true;
+        if (_arbitrator.onPointerMove(
+          context,
+          e,
+          isScrollable: _isScrollable,
+        )) {
           _setHighlight(null);
-          return;
+        } else if (!_arbitrator.scrolledDuringTouch &&
+            MenuTouchSlideArbitrator.isTouch(e)) {
+          _setHighlight(_hitRowAt(e.position), haptic: true);
         }
-        _setHighlight(_hitRowAt(e.position), haptic: true);
       },
       onPointerUp: (e) {
-        final scrolled = _scrolledDuringTouch;
-        _resetTouch();
-        if (!scrolled && _isTouch(e)) {
+        if (_arbitrator.onPointerUp(e)) {
           final hit = _hitRowAt(e.position);
           hit != null ? _commit(hit) : _setHighlight(null);
         }
       },
       onPointerCancel: (_) {
-        _resetTouch();
+        _arbitrator.reset();
         _setHighlight(null);
       },
       child: NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          if (_isScrollable) {
-            final delta = notification is ScrollUpdateNotification
-                ? (notification.scrollDelta ?? 0).abs()
-                : notification is OverscrollNotification
-                ? notification.overscroll.abs()
-                : 0.0;
-            if (delta > 0) {
-              _touchScrollDistance += delta;
-              if (_touchScrollDistance > 6.0) {
-                _scrolledDuringTouch = true;
-                _setHighlight(null);
-              }
-            }
+        onNotification: (n) {
+          if (_arbitrator.onScroll(context, n, isScrollable: _isScrollable)) {
+            _setHighlight(null);
           }
           return false;
         },
@@ -754,12 +729,14 @@ class _ContextMenuListState extends State<_ContextMenuList> {
                   button: true,
                   label: entries[i].label,
                   excludeSemantics: true,
+                  onTap: () => _commit(i),
                   child: ColoredBox(
                     color: _highlightedIndex == i
                         ? colors.pressOverlay
                         : const Color(0x00000000),
                     child: ParfaitRow(
                       dense: true,
+                      highlightColor: const Color(0x00000000),
                       title: Text(
                         entries[i].label,
                         maxLines: 2,
@@ -775,7 +752,9 @@ class _ContextMenuListState extends State<_ContextMenuList> {
                             ? colors.danger
                             : colors.textPrimary,
                       ),
-                      onTap: () => _commit(i),
+                      onTap: () {
+                        if (!_arbitrator.lastDownWasTouch) _commit(i);
+                      },
                     ),
                   ),
                 ),

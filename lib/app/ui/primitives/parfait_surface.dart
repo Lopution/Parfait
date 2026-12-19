@@ -6,11 +6,9 @@ import '../tokens/parfait_shape.dart';
 /// Non-Material continuous superellipse surface primitive.
 ///
 /// Rendering invariants:
-/// - Ambient [shadows] paint through an outer [ShapeDecoration] matching
-///   [RoundedSuperellipseBorder] so shadow corners align with the continuous
-///   superellipse geometry (omitted completely when [shadows] is empty).
-/// - Surface fill and [borderSide] paint via [ShapeDecoration] with
-///   [RoundedSuperellipseBorder] (`canvas.drawRSuperellipse`).
+/// - Surface fill, [borderSide], and ambient [shadows] paint through a single
+///   [ShapeDecoration] with [RoundedSuperellipseBorder]
+///   (`canvas.drawRSuperellipse`).
 /// - Child clipping uses Flutter's hardware [ClipRSuperellipse] only when
 ///   [clipContent] is `true` (default `false` avoids unneeded clip layers),
 ///   never `ClipPath(ShapeBorderClipper(...))`.
@@ -51,22 +49,13 @@ class ParfaitSurface extends StatelessWidget {
         child: content,
       );
     }
-    Widget surface = DecoratedBox(
+    return DecoratedBox(
       decoration: ShapeDecoration(
         color: resolvedColor,
         shape: ParfaitShape.superellipse(borderRadius, side: borderSide),
+        shadows: shadows,
       ),
       child: content,
     );
-    if (shadows.isNotEmpty) {
-      surface = DecoratedBox(
-        decoration: ShapeDecoration(
-          shape: ParfaitShape.superellipse(borderRadius),
-          shadows: shadows,
-        ),
-        child: surface,
-      );
-    }
-    return surface;
   }
 }

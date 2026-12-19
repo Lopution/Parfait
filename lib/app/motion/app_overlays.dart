@@ -5,7 +5,6 @@ import 'package:flutter/gestures.dart' show HitTestResult, PointerUpEvent;
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/context.dart';
-
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../layout/input_modality.dart';
@@ -209,9 +208,9 @@ double _boundedOverlayWidth(BuildContext context, double maxWidth) => math.min(
   math.min(MediaQuery.sizeOf(context).width * 0.72, 640.0),
 );
 
-Widget _withTopClearance(double topClearance, Widget child) => topClearance > 0
+Widget _withTopClearance(double t, Widget child) => t > 0
     ? Padding(
-        padding: EdgeInsets.only(top: topClearance),
+        padding: EdgeInsets.only(top: t),
         child: child,
       )
     : child;
@@ -391,6 +390,7 @@ Future<T?> showAppAdaptivePopover<T>({
     anchorContext: resolvedAnchorContext,
     position: position,
   );
+  final fade = MotionTokens.resolve(context, MotionTokens.stateFade);
   return navigator.push(
     AppAdaptivePopoverRoute<T>(
       builder: (_) => _floatingOverlaySurface(
@@ -408,11 +408,8 @@ Future<T?> showAppAdaptivePopover<T>({
       maxHeight: maxHeight,
       barrierDismissible: barrierDismissible,
       barrierLabel: _barrierLabelOf(context, barrierLabel),
-      transitionDuration: MotionTokens.resolve(context, MotionTokens.stateFade),
-      reverseTransitionDuration: MotionTokens.resolve(
-        context,
-        MotionTokens.stateFade,
-      ),
+      transitionDuration: fade,
+      reverseTransitionDuration: fade,
       barrierBuilder: (route) => _ReleaseDismissBarrier(route: route),
     ),
   );
@@ -685,19 +682,23 @@ class _SlideOverlayRoute<T> extends _BaseAppOverlayRoute<T> {
   final Curve enterCurve;
   final bool fromTrailingEdge;
   final ParfaitSheetRouteLink? sheetLink;
-  Animation<double>? _cover;
-
   @override
   void install() {
     super.install();
-    if (animation case final a?) {
-      ParfaitSheet.attachCover(_cover = a, sheetLink);
+    if (sheetLink != null && animation != null) {
+      ParfaitSheet.attachCover(this, animation!, sheetLink);
     }
   }
 
   @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    super.didChangeNext(nextRoute);
+    if (sheetLink != null) ParfaitSheet.syncCover();
+  }
+
+  @override
   void dispose() {
-    if (_cover case final a?) ParfaitSheet.detachCover(a);
+    if (sheetLink != null) ParfaitSheet.detachCover(this);
     sheetLink?.dispose();
     super.dispose();
   }

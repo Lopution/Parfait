@@ -439,6 +439,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                               ? _ScrubberSliderPainter(
                                   value: normalized,
                                   rtl: rtl,
+                                  enabled: enabled,
                                   active: _active.value.clamp(0.0, 1.0),
                                   focused: _focused && enabled,
                                   horizontalPad: pad,
@@ -448,6 +449,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                               : _GappedSliderPainter(
                                   value: normalized,
                                   rtl: rtl,
+                                  enabled: enabled,
                                   active: _active.value.clamp(0.0, 1.0),
                                   focused: _focused && enabled,
                                   divisions: widget.divisions,
@@ -478,6 +480,7 @@ class _ScrubberSliderPainter extends CustomPainter {
   const _ScrubberSliderPainter({
     required this.value,
     required this.rtl,
+    required this.enabled,
     required this.active,
     required this.focused,
     required this.horizontalPad,
@@ -487,6 +490,7 @@ class _ScrubberSliderPainter extends CustomPainter {
 
   final double value;
   final bool rtl;
+  final bool enabled;
   final double active;
   final bool focused;
   final double horizontalPad;
@@ -567,6 +571,7 @@ class _GappedSliderPainter extends CustomPainter {
   const _GappedSliderPainter({
     required this.value,
     required this.rtl,
+    required this.enabled,
     required this.active,
     required this.focused,
     required this.divisions,
@@ -582,6 +587,7 @@ class _GappedSliderPainter extends CustomPainter {
 
   final double value;
   final bool rtl;
+  final bool enabled;
   final double active;
   final bool focused;
   final int? divisions;
@@ -608,81 +614,78 @@ class _GappedSliderPainter extends CustomPainter {
     return Color.lerp(colors[i], colors[i + 1], scaled - i)!;
   }
 
-  void _paintGradient(
-    Canvas canvas, {
-    required List<Color> gradient,
-    required double startX,
-    required double endX,
-    required double cy,
-    required double thumbX,
-  }) {
-    const r = _gradientTrackHeight / 2;
-    final trackRect = Rect.fromLTRB(startX, cy - r, endX, cy + r);
-    final trackRRect = RRect.fromRectXY(trackRect, r, r);
-    canvas.drawRRect(
-      trackRRect,
-      Paint()
-        ..shader = LinearGradient(
-          colors: rtl ? gradient.reversed.toList() : gradient,
-        ).createShader(trackRect),
-    );
-    canvas.drawRRect(
-      trackRRect,
-      Paint()
-        ..color = trackBorderColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.75,
-    );
+  Color _mute(Color c) {
+    if (enabled) return c;
+    final l = c.computeLuminance();
+    final gray = Color.from(alpha: c.a, red: l, green: l, blue: l);
+    return Color.lerp(c, gray, 0.72)!.withValues(alpha: c.a * 0.45);
+  }
 
-    final thumbRadius = lerpDouble(9.0, 11.0, active)!;
-    final center = Offset(thumbX, cy);
+  void _paintHaloAndFocus(Canvas canvas, RRect haloRRect) {
     if (active > 0.01) {
-      canvas.drawCircle(
-        center,
-        thumbRadius + 4.0,
+      canvas.drawRRect(
+        haloRRect,
         Paint()..color = activeColor.withValues(alpha: 0.16 * active),
       );
     }
     if (focused) {
-      final ringR = thumbRadius + 4.0;
-      canvas.drawCircle(
-        center,
-        ringR,
+      canvas.drawRRect(
+        haloRRect,
         Paint()..color = focusRingColor.withValues(alpha: 0.22),
       );
-      canvas.drawCircle(
-        center,
-        ringR,
+      canvas.drawRRect(
+        haloRRect,
         Paint()
           ..color = focusRingColor
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5,
       );
     }
-    canvas.drawCircle(
-      Offset(thumbX, cy + 1.0),
-      thumbRadius,
-      Paint()
-        ..color = const Color(0x40000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+  }
+
+  void _paintGradient(Canvas canvas, List<Color> gradient, Rect r, double tx) {
+    final cy = r.center.dy;
+    final rr = RRect.fromRectXY(r, r.height / 2, r.height / 2);
+    final colors = [
+      for (final c in (rtl ? gradient.reversed : gradient)) _mute(c),
+    ];
+    final border = Paint()
+      ..color = trackBorderColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.75;
+    canvas.drawRRect(
+      rr,
+      Paint()..shader = LinearGradient(colors: colors).createShader(r),
     );
+    canvas.drawRRect(rr, border);
+
+    final thumbR = lerpDouble(9.0, 11.0, active)!;
+    final center = Offset(tx, cy);
+    final halo = Rect.fromCircle(center: center, radius: thumbR + 4.0);
+    _paintHaloAndFocus(
+      canvas,
+      RRect.fromRectXY(halo, halo.width / 2, halo.width / 2),
+    );
+    final shadow = Paint()
+      ..color = Color.from(
+        alpha: enabled ? 0.25 : 0.1,
+        red: 0,
+        green: 0,
+        blue: 0,
+      )
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
+    canvas.drawCircle(Offset(tx, cy + 1.0), thumbR, shadow);
+    final whiteAlpha = enabled ? 1.0 : 0.55;
     canvas.drawCircle(
       center,
-      thumbRadius,
-      Paint()..color = const Color(0xFFFFFFFF),
+      thumbR,
+      Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: whiteAlpha),
     );
+    canvas.drawCircle(center, thumbR, border..strokeWidth = 0.5);
     canvas.drawCircle(
       center,
-      thumbRadius,
-      Paint()
-        ..color = trackBorderColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.5,
-    );
-    canvas.drawCircle(
-      center,
-      thumbRadius - 2.5,
-      Paint()..color = _sampleGradient(gradient, value),
+      thumbR - 2.5,
+      Paint()..color = _mute(_sampleGradient(gradient, value)),
     );
   }
 
@@ -697,14 +700,9 @@ class _GappedSliderPainter extends CustomPainter {
 
     final gradient = trackGradient;
     if (gradient != null && gradient.length >= 2) {
-      _paintGradient(
-        canvas,
-        gradient: gradient,
-        startX: startX,
-        endX: endX,
-        cy: cy,
-        thumbX: thumbX,
-      );
+      const hr = _gradientTrackHeight / 2;
+      final r = Rect.fromLTRB(startX, cy - hr, endX, cy + hr);
+      _paintGradient(canvas, gradient, r, thumbX);
       return;
     }
 
@@ -756,28 +754,11 @@ class _GappedSliderPainter extends CustomPainter {
       width: thumbW,
       height: thumbH,
     );
-    if (active > 0.01) {
-      final halo = thumbRect.inflate(4);
-      canvas.drawRRect(
-        RRect.fromRectXY(halo, halo.width / 2, halo.width / 2),
-        Paint()..color = activeColor.withValues(alpha: 0.16 * active),
-      );
-    }
-    if (focused) {
-      final r = thumbRect.inflate(4);
-      final rr = RRect.fromRectXY(r, r.width / 2, r.width / 2);
-      canvas.drawRRect(
-        rr,
-        Paint()..color = focusRingColor.withValues(alpha: 0.22),
-      );
-      canvas.drawRRect(
-        rr,
-        Paint()
-          ..color = focusRingColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
-    }
+    final halo = thumbRect.inflate(4);
+    _paintHaloAndFocus(
+      canvas,
+      RRect.fromRectXY(halo, halo.width / 2, halo.width / 2),
+    );
     canvas.drawRRect(
       RRect.fromRectXY(thumbRect, thumbW / 2, thumbW / 2),
       Paint()..color = activeColor,
@@ -788,6 +769,7 @@ class _GappedSliderPainter extends CustomPainter {
   bool shouldRepaint(covariant _GappedSliderPainter oldDelegate) =>
       oldDelegate.value != value ||
       oldDelegate.rtl != rtl ||
+      oldDelegate.enabled != enabled ||
       oldDelegate.active != active ||
       oldDelegate.focused != focused ||
       oldDelegate.divisions != divisions ||

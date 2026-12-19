@@ -219,7 +219,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                   _SettingsSliderRow(
                     label: l10n.novelFontSize,
                     value: draft.fontSize,
-                    valueLabel: '${draft.fontSize.round()} pt',
+                    valueLabel: '${draft.fontSize.round()}',
                     min: NovelReaderSettings.minFontSize,
                     max: NovelReaderSettings.maxFontSize,
                     divisions:
@@ -234,7 +234,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                   _SettingsSliderRow(
                     label: l10n.novelLineHeight,
                     value: draft.lineHeight,
-                    valueLabel: '${draft.lineHeight.toStringAsFixed(1)}×',
+                    valueLabel: draft.lineHeight.toStringAsFixed(1),
                     min: NovelReaderSettings.minLineHeight,
                     max: NovelReaderSettings.maxLineHeight,
                     divisions: 11,

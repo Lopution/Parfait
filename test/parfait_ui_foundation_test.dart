@@ -1278,10 +1278,13 @@ void main() {
       setViewSize(tester, const Size(390, 844));
       String? chosen;
       var middleClicks = 0;
+      final scrollController = ScrollController();
+      addTearDown(scrollController.dispose);
       await tester.pumpWidget(
         _lightApp(
           ParfaitScaffold(
-            body: Column(
+            body: ListView(
+              controller: scrollController,
               children: [
                 ParfaitMenuAnchor<String>(
                   enableDragOpen: false,
@@ -1302,6 +1305,7 @@ void main() {
                     height: 60,
                   ),
                 ),
+                const SizedBox(height: 1200),
               ],
             ),
           ),
@@ -1311,7 +1315,7 @@ void main() {
         tester.element(find.text('HoldRow')),
       );
 
-      // 1. Stationary press-hold opens enableDragOpen: false menu; slide onto Beta selects it.
+      // 1. Stationary press-hold opens enableDragOpen: false menu; slide onto Beta locks ListView scroll.
       final hold = await tester.startGesture(
         tester.getCenter(find.text('HoldRow')),
         kind: PointerDeviceKind.touch,
@@ -1322,9 +1326,11 @@ void main() {
       await hold.moveTo(tester.getCenter(find.text('Beta')));
       await tester.pump();
       expect(chosen, isNull);
+      expect(scrollController.offset, 0.0);
       await hold.up();
       await tester.pumpAndSettle();
       expect(chosen, 'b');
+      expect(scrollController.offset, 0.0);
 
       // 2. Lifting outside all rows dismisses without selecting.
       chosen = null;

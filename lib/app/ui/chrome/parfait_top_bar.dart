@@ -568,15 +568,18 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
     final reduceMotion = !MotionTokens.enabled(context);
     final fadeUnderSheet =
         !reduceMotion &&
+        !embedded &&
         context.findAncestorWidgetOfExactType<ParfaitSheet>() == null;
     Widget coverFade(Widget child) => !fadeUnderSheet
         ? child
         : ValueListenableBuilder<double>(
             valueListenable: ParfaitSheet.coverProgress,
             child: child,
-            builder: (_, cover, c) => cover <= 0.001
-                ? c!
-                : Opacity(opacity: (1.0 - cover).clamp(0.0, 1.0), child: c),
+            builder: (_, cover, c) => Opacity(
+              opacity: (1.0 - cover).clamp(0.0, 1.0),
+              alwaysIncludeSemantics: true,
+              child: c,
+            ),
           );
 
     final toolbarRow = ConstrainedBox(

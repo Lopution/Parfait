@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -93,6 +94,7 @@ class _RankingCategorySheetState<M extends RankingCategory>
   late Arrangement<M> _draft = ref.read(widget.catalog.arrangementProvider);
   M? _dragging;
   M? _lastTickTarget;
+  Arrangement<M>? _beforeDrag;
 
   RankingSheetPage<M>? get _page => widget.page;
 
@@ -450,25 +452,33 @@ class _RankingCategorySheetState<M extends RankingCategory>
             data: mode,
             onDragStarted: () {
               AppHaptics.select();
+              _beforeDrag = _draft;
               setState(() => _dragging = mode);
             },
             onDragEnd: (_) async {
               _lastTickTarget = null;
+              final before = _beforeDrag;
+              _beforeDrag = null;
               if (mounted && _dragging == mode) {
                 setState(() => _dragging = null);
               }
-              await _save(_draft);
+              if (before != null && !listEquals(_draft.shown, before.shown)) {
+                await _save(_draft);
+              }
             },
             feedback: feedback,
             childWhenDragging: grip,
             child: MouseRegion(cursor: SystemMouseCursors.grab, child: grip),
           ),
           Expanded(
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              textScaler: scaler,
-              style: rawStyle.copyWith(color: fg),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                textScaler: scaler,
+                style: rawStyle.copyWith(color: fg),
+              ),
             ),
           ),
           if (onHide != null)
@@ -498,7 +508,7 @@ class _RankingCategorySheetState<M extends RankingCategory>
         if (!_draft.shown.contains(d.data) || d.data == mode) return false;
         if (_lastTickTarget != mode) {
           _lastTickTarget = mode;
-          AppHaptics.tick();
+          AppHaptics.select();
         }
         return true;
       },
@@ -515,35 +525,20 @@ class _RankingCategorySheetState<M extends RankingCategory>
       },
       builder: (_, c, _) {
         final hovered = c.isNotEmpty;
-        return AnimatedOpacity(
-          opacity: isDragging ? 0.35 : 1.0,
+        return AnimatedScale(
+          scale: isDragging ? 0.96 : (hovered ? 1.03 : 1.0),
           duration: dur,
           curve: curve,
-          child: AnimatedScale(
-            scale: isDragging ? 0.96 : (hovered ? 1.03 : 1.0),
-            duration: dur,
-            curve: curve,
-            child: AnimatedContainer(
-              duration: dur,
-              curve: curve,
-              clipBehavior: Clip.antiAlias,
-              padding: const EdgeInsets.symmetric(
-                horizontal: ParfaitSpacing.xxs,
-              ),
-              decoration: ShapeDecoration(
-                color: hovered ? colors.accentSoft : inset,
-                shape: ParfaitShape.superellipse(
-                  ParfaitShape.control,
-                  side: BorderSide(
-                    color: hovered
-                        ? colors.accentGraphic
-                        : colors.neutralHairline,
-                    width: hovered ? 1.5 : 1.0,
-                  ),
-                ),
-              ),
-              child: row,
+          child: ParfaitSurface(
+            color: hovered ? colors.accentSoft : inset,
+            borderRadius: ParfaitShape.control,
+            borderSide: BorderSide(
+              color: hovered ? colors.accentGraphic : colors.neutralHairline,
+              width: hovered ? 1.5 : 1.0,
             ),
+            clipContent: true,
+            padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xxs),
+            child: row,
           ),
         );
       },

@@ -45,6 +45,7 @@ class ParfaitRow extends StatelessWidget {
     this.minHeight,
     this.contentPadding,
     this.borderRadius = BorderRadius.zero,
+    this.highlightColor,
     this.semanticLabel,
   });
 
@@ -64,6 +65,7 @@ class ParfaitRow extends StatelessWidget {
   final double? minHeight;
   final EdgeInsetsGeometry? contentPadding;
   final BorderRadiusGeometry borderRadius;
+  final Color? highlightColor;
   final String? semanticLabel;
 
   @override
@@ -186,7 +188,7 @@ class ParfaitRow extends StatelessWidget {
       semanticLabel: semanticLabel,
       borderRadius: effectiveRadius,
       hoverColor: colors.hoverOverlay,
-      highlightColor: colors.pressOverlay,
+      highlightColor: highlightColor ?? colors.pressOverlay,
       focusRingColor: colors.focusRing,
       minSize: Size(0, effectiveMinHeight),
       child: Align(alignment: AlignmentDirectional.centerStart, child: content),

@@ -90,12 +90,17 @@ class ParfaitSheet extends StatefulWidget {
   /// navigators so underlying chrome can fade trailing/leading actions cleanly.
   static ValueListenable<double> get coverProgress => _coverProgress;
   static final _coverProgress = _SheetCoverProgress();
-  static final List<(Animation<double>, ParfaitSheetRouteLink?)> _coverSources =
-      [];
+  static final List<
+    (ModalRoute<dynamic>, Animation<double>, ParfaitSheetRouteLink?)
+  >
+  _coverSources = [];
 
-  static void _syncCover() {
+  /// Recomputes [coverProgress] from currently active sheet routes (e.g. when
+  /// a new route is pushed over or popped off an open sheet).
+  static void syncCover() {
     var maxCover = 0.0;
-    for (final (anim, link) in _coverSources) {
+    for (final (route, anim, link) in _coverSources) {
+      if (!route.isCurrent) continue;
       final v = link == null ? anim.value : link.mask(anim.value);
       if (v > maxCover) maxCover = v;
     }
@@ -105,25 +110,27 @@ class ParfaitSheet extends StatefulWidget {
 
   /// Registers a modal sheet route animation contributing to [coverProgress].
   static void attachCover(
+    ModalRoute<dynamic> route,
     Animation<double> animation, [
     ParfaitSheetRouteLink? link,
   ]) {
-    _coverSources.add((animation, link));
-    animation.addListener(_syncCover);
-    link?.dragDismissProgress.addListener(_syncCover);
-    _syncCover();
+    _coverSources.add((route, animation, link));
+    animation.addListener(syncCover);
+    link?.dragDismissProgress.addListener(syncCover);
+    syncCover();
   }
 
-  /// Removes a modal sheet route animation from [coverProgress].
-  static void detachCover(Animation<double> animation) {
-    animation.removeListener(_syncCover);
+  /// Removes a modal sheet route from [coverProgress].
+  static void detachCover(ModalRoute<dynamic> route) {
     for (var i = _coverSources.length - 1; i >= 0; i--) {
-      if (identical(_coverSources[i].$1, animation)) {
-        _coverSources[i].$2?.dragDismissProgress.removeListener(_syncCover);
+      final (r, anim, link) = _coverSources[i];
+      if (identical(r, route)) {
+        anim.removeListener(syncCover);
+        link?.dragDismissProgress.removeListener(syncCover);
         _coverSources.removeAt(i);
       }
     }
-    _syncCover();
+    syncCover();
   }
 
   final WidgetBuilder builder;
@@ -302,7 +309,7 @@ class ParfaitSheetState extends State<ParfaitSheet>
         if (matched.pixels > 0) matched.correctPixels(0.0);
       } else if (_dismissController.value < 0 && dy > 0) {
         _scrollDraggingSheet = true;
-        _applyDragDelta(dy);
+        _applyDragDelta(math.min(dy, -_dismissController.value));
         if (matched.pixels < matched.maxScrollExtent) {
           matched.correctPixels(matched.maxScrollExtent);
         }
