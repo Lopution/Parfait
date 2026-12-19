@@ -675,7 +675,7 @@ void main() {
       webView.controller.facade,
       WebUri('https://accounts.pixiv.net/login'),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(webView.controller.goBackCount, 1);
@@ -687,7 +687,7 @@ void main() {
       WebUri('https://accounts.pixiv.net/start'),
       false,
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(LoginWebViewPage), findsNothing);

@@ -432,16 +432,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   Widget _buildDetailPage(Uri uri) {
     final path = uri.path;
-    if (path == '/settings/translate/credentials' ||
-        path.startsWith('/settings/translate/credentials/')) {
-      const prefix = '/settings/translate/credentials/';
-      final provider = path.startsWith(prefix)
-          ? path.substring(prefix.length)
-          : '';
-      return TranslationCredentialsPage(
-        key: ValueKey(provider),
-        baidu: provider == 'baidu',
-      );
+    const creds = '/settings/translate/credentials';
+    if (path == creds || path.startsWith('$creds/')) {
+      final p = path == creds ? '' : path.substring(creds.length + 1);
+      return TranslationCredentialsPage(key: ValueKey(p), baidu: p == 'baidu');
     }
     return switch (path) {
       '/settings/account' => const AccountSettingsPage(),

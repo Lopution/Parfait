@@ -73,59 +73,47 @@ class WebNavigationGuard {
 /// Tracks embedded [InAppWebViewController] history so back runs `goBack()`.
 class WebViewBackController extends ValueNotifier<bool> {
   WebViewBackController() : super(false);
-
   InAppWebViewController? _controller;
-  var _seq = 0;
-  var _handlingPop = false;
-  var _disposed = false;
+  var _seq = 0, _popping = false, _disposed = false;
 
   void attach(InAppWebViewController? controller) {
     if (_disposed || identical(_controller, controller)) return;
     _controller = controller;
-    _seq++;
-    if (controller == null) {
-      value = false;
-    } else {
-      unawaited(sync());
-    }
+    unawaited(sync());
   }
 
   Future<void> sync() async {
-    final controller = _controller;
+    final c = _controller;
     final seq = ++_seq;
     var next = false;
-    if (controller != null && !_disposed) {
+    if (c != null && !_disposed) {
       try {
-        next = await controller.canGoBack();
+        next = await c.canGoBack();
       } on Object {
         // WebView disposed mid-query.
       }
     }
-    if (!_disposed && seq == _seq && identical(controller, _controller)) {
-      value = next;
-    }
+    if (!_disposed && seq == _seq && identical(c, _controller)) value = next;
   }
 
   Future<void> handlePop(BuildContext context, {VoidCallback? onGoBack}) async {
-    if (_handlingPop) return;
-    _handlingPop = true;
+    final c = _controller;
+    if (_popping) return;
+    _popping = true;
     try {
-      final controller = _controller;
-      try {
-        if (controller != null && await controller.canGoBack()) {
-          await controller.goBack();
-          onGoBack?.call();
-          if (!_disposed && identical(controller, _controller)) await sync();
-          return;
-        }
-      } on Object {
-        // WebView is gone; fall through to pop the route.
+      if (c != null && await c.canGoBack()) {
+        await c.goBack();
+        onGoBack?.call();
+        if (!_disposed && identical(c, _controller)) await sync();
+        return;
       }
-      if (!_disposed) value = false;
-      if (context.mounted) Navigator.of(context).pop();
+    } on Object {
+      // WebView gone; fall through to pop.
     } finally {
-      _handlingPop = false;
+      _popping = false;
     }
+    if (!_disposed) value = false;
+    if (context.mounted) Navigator.of(context).pop();
   }
 
   @override
