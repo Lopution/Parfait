@@ -180,7 +180,7 @@ void main() {
   });
 
   testWidgets(
-    'active motion pauses LiquidGlassSurface backdrop and skips StateFade opacity layer',
+    'active motion keeps LiquidGlassSurface backdrop mounted and StateFade animating',
     (tester) async {
       int backdropLayers() {
         var count = 0;
@@ -234,29 +234,33 @@ void main() {
       await tester.pump();
       expect(backdropLayers(), 1);
 
-      // Motion active: BackdropFilterLayer pauses and StateFade jumps straight to 1.
+      // Motion active: BackdropFilterLayer stays mounted and StateFade still animates.
       final hold = AppRootPipelineOwner.holdSemantics();
       addTearDown(hold);
+      expect(AppRootPipelineOwner.isMotionActive, isTrue);
       await tester.pumpWidget(harness('content'));
       await tester.pump();
-      expect(backdropLayers(), 0);
-      expect(fadeOpacity('content'), 1);
+      expect(backdropLayers(), 1);
+      expect(fadeOpacity('content'), inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(fadeOpacity('content'), inExclusiveRange(0, 1));
 
-      // Once settled, BackdropFilterLayer resumes and StateFade animates again.
       hold();
       await tester.binding.delayed(kSemanticsPushInterval * 2);
       await tester.pump();
       expect(backdropLayers(), 1);
 
-      // Starting motion mid-fade snaps StateFade to 1 immediately.
+      // Starting motion mid-fade keeps StateFade animating instead of snapping to 1.
       await tester.pumpWidget(harness('loaded'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       expect(fadeOpacity('loaded'), inExclusiveRange(0, 1));
       final midHold = AppRootPipelineOwner.holdSemantics();
       addTearDown(midHold);
+      expect(AppRootPipelineOwner.isMotionActive, isTrue);
       await tester.pump();
-      expect(fadeOpacity('loaded'), 1);
+      expect(backdropLayers(), 1);
+      expect(fadeOpacity('loaded'), inExclusiveRange(0, 1));
       midHold();
       await tester.binding.delayed(kSemanticsPushInterval * 2);
     },

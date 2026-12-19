@@ -741,7 +741,20 @@ void main() {
               inInclusiveRange(1, 3),
               true,
             ),
-            (GlassMaterialMode.standard, true, false, equals(0), false),
+            (
+              GlassMaterialMode.standard,
+              true,
+              false,
+              inInclusiveRange(1, 3),
+              true,
+            ),
+            (
+              GlassMaterialMode.ultra,
+              true,
+              false,
+              inInclusiveRange(1, 3),
+              true,
+            ),
             (GlassMaterialMode.standard, false, true, equals(0), false),
           ]) {
         await tester.pumpWidget(
@@ -755,12 +768,20 @@ void main() {
         final counts = _offscreen(tester);
         expect(counts['backdrop'] ?? 0, backdropMatcher);
         if (checkClip) expect(counts['saveLayerClip'] ?? 0, 0);
+        if (mode == GlassMaterialMode.ultra && reduceMotion) {
+          expect(
+            LiquidGlassSurface.resolveEffectiveMode(
+              tester.element(find.byType(LiquidGlassSurface).first),
+              shaderFilterSupportedOverride: true,
+            ),
+            GlassMaterialMode.standard,
+          );
+        }
       }
 
-      // Switching modes / suppression / motion never remounts children,
-      // ultra -> standard -> none downgrades cleanly, and standard never pops
-      // sheen during motion.
-      addTearDown(() => LiquidGlassSurface.setDebugMotionOverride(null));
+      // Switching modes / suppression never remounts children, ultra -> standard
+      // -> none downgrades cleanly, no static sheen gradient is rendered, and
+      // outer shadows match the superellipse shape.
       var mounts = 0;
       late BuildContext glassCtx;
       Widget mountedHarness(
@@ -806,14 +827,23 @@ void main() {
       await tester.pump();
       expect(_offscreen(tester)['backdrop'] ?? 0, 1);
       expect(hasGlassSheen(), isFalse);
-      LiquidGlassSurface.setDebugMotionOverride(true);
-      await tester.pump();
-      expect(_offscreen(tester)['backdrop'] ?? 0, 0);
-      expect(hasGlassSheen(), isFalse);
-      LiquidGlassSurface.setDebugMotionOverride(false);
+      final shadowDecorations = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byType(LiquidGlassSurface),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .map((box) => box.decoration)
+          .whereType<ShapeDecoration>()
+          .where((d) => d.shadows != null && d.shadows!.isNotEmpty)
+          .toList();
+      expect(shadowDecorations, hasLength(1));
+      expect(shadowDecorations.single.shape, isA<RoundedSuperellipseBorder>());
+      await tester.pumpWidget(mountedHarness(GlassMaterialMode.ultra));
       await tester.pump();
       expect(_offscreen(tester)['backdrop'] ?? 0, 1);
-      await tester.pumpWidget(mountedHarness(GlassMaterialMode.ultra));
+      expect(hasGlassSheen(), isFalse);
       expect(
         LiquidGlassSurface.resolveEffectiveMode(
           glassCtx,

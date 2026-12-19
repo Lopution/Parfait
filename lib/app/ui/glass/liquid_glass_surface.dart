@@ -5,7 +5,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../../core/platform/app_root_pipeline_owner.dart';
 import '../../../core/settings/theme_appearance_settings.dart';
 import '../../motion/motion_tokens.dart';
 import '../theme/glass_scope.dart';
@@ -67,7 +66,7 @@ class _LiquidGlassHostState extends State<LiquidGlassHost> {
 /// GPU-native zero-`toImageSync` floating chrome capsule (`M4`).
 ///
 /// Uses one unified [_LiquidGlassBackdrop] `RenderProxyBox` across `none`,
-/// `standard`, and `ultra` so mode/motion transitions never reparent children.
+/// `standard`, and `ultra` so mode transitions never reparent children.
 class LiquidGlassSurface extends StatefulWidget {
   const LiquidGlassSurface({
     super.key,
@@ -92,19 +91,6 @@ class LiquidGlassSurface extends StatefulWidget {
   static Future<ui.FragmentProgram?>? _programLoading;
   static bool _programFailed = false;
 
-  static bool? _debugMotionOverride;
-  static final Set<VoidCallback> _debugMotionListeners = {};
-
-  /// Optional test hook overriding [AppRootPipelineOwner.isMotionActive].
-  @visibleForTesting
-  static void setDebugMotionOverride(bool? value) {
-    if (_debugMotionOverride == value) return;
-    _debugMotionOverride = value;
-    for (final l in _debugMotionListeners.toList(growable: false)) {
-      if (_debugMotionListeners.contains(l)) l();
-    }
-  }
-
   static Future<ui.FragmentProgram?> _ensureProgram() {
     if (_cachedProgram != null || _programFailed) {
       return Future.value(_cachedProgram);
@@ -124,8 +110,8 @@ class LiquidGlassSurface extends StatefulWidget {
     if (ui.ImageFilter.isShaderFilterSupported) await _ensureProgram();
   }
 
-  /// Resolves `ultra -> standard -> none` after `reduceMotion`, suppression,
-  /// covered-route, and Impeller shader-filter capability checks.
+  /// Resolves `ultra -> standard -> none` after suppression, covered-route,
+  /// `reduceMotion` (static `standard` frost), and shader capability checks.
   static GlassMaterialMode resolveEffectiveMode(
     BuildContext context, {
     GlassMaterialMode? modeOverride,
@@ -133,10 +119,12 @@ class LiquidGlassSurface extends StatefulWidget {
   }) {
     final requested = modeOverride ?? GlassScope.of(context);
     if (requested == GlassMaterialMode.none ||
-        MotionTokens.resolve(context, MotionTokens.chrome) == Duration.zero ||
         LiquidGlassSuppressionScope.isSuppressedOf(context) ||
         ModalRoute.isCurrentOf(context) == false) {
       return GlassMaterialMode.none;
+    }
+    if (MotionTokens.resolve(context, MotionTokens.chrome) == Duration.zero) {
+      return GlassMaterialMode.standard;
     }
     if (requested == GlassMaterialMode.ultra &&
         (shaderFilterSupportedOverride ??
@@ -151,43 +139,8 @@ class LiquidGlassSurface extends StatefulWidget {
 }
 
 class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
-  static const _sheenStops = [0.0, 0.45, 1.0];
-  static const _darkSheenColors = [
-    Color(0x1CFFFFFF),
-    Color(0x00FFFFFF),
-    Color(0x0AFFFFFF),
-  ];
-  static const _lightSheenColors = [
-    Color(0x3DFFFFFF),
-    Color(0x00FFFFFF),
-    Color(0x14FFFFFF),
-  ];
-
   ui.FragmentProgram? _program = LiquidGlassSurface._cachedProgram;
   bool _loadingShader = false;
-  bool _moving = false;
-  bool _watchingMotion = false;
-
-  bool get _motionNow =>
-      LiquidGlassSurface._debugMotionOverride ??
-      AppRootPipelineOwner.isMotionActive;
-
-  void _syncMotionWatch(bool active) {
-    if (_watchingMotion == active) return;
-    _watchingMotion = active;
-    _moving = active && _motionNow;
-    (active
-        ? AppRootPipelineOwner.addMotionListener
-        : AppRootPipelineOwner.removeMotionListener)(_onMotionChanged);
-    active
-        ? LiquidGlassSurface._debugMotionListeners.add(_onMotionChanged)
-        : LiquidGlassSurface._debugMotionListeners.remove(_onMotionChanged);
-  }
-
-  void _onMotionChanged() {
-    final next = _motionNow;
-    if (next != _moving && mounted) setState(() => _moving = next);
-  }
 
   void _maybeLoadShader(GlassMaterialMode mode) {
     if (mode != GlassMaterialMode.ultra || _program != null || _loadingShader) {
@@ -200,12 +153,6 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
         if (mounted && loaded != null) setState(() => _program = loaded);
       }),
     );
-  }
-
-  @override
-  void dispose() {
-    _syncMotionWatch(false);
-    super.dispose();
   }
 
   @override
@@ -222,10 +169,8 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
       modeOverride: widget.modeOverride,
     );
     final isGlass = mode != GlassMaterialMode.none;
-    _syncMotionWatch(isGlass);
     _maybeLoadShader(mode);
     final isUltra = mode == GlassMaterialMode.ultra;
-    final enabled = isGlass && !_moving;
     final program = isUltra && ui.ImageFilter.isShaderFilterSupported
         ? _program
         : null;
@@ -235,15 +180,8 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     final fill = !isGlass
         ? opaque
         : opaque.withValues(
-            alpha: _moving
-                ? (dark ? 0.90 : 0.88)
-                : isUltra
-                ? (dark ? 0.74 : 0.72)
-                : (dark ? 0.78 : 0.76),
+            alpha: isUltra ? (dark ? 0.74 : 0.72) : (dark ? 0.78 : 0.76),
           );
-    // Standard keeps sheen off at both rest and motion; ultra uses its optical
-    // Fresnel shader at rest and static sheen only while paused or loading.
-    final sheen = isUltra && (_moving || program == null);
     final radius = math.max(
       widget.borderRadius.topLeft.x,
       widget.borderRadius.topLeft.y,
@@ -255,13 +193,13 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
           : widget.clipBehavior,
       child: _LiquidGlassBackdrop(
         spec: (
-          enabled,
+          isGlass,
           program,
           radius,
           program != null ? MediaQuery.devicePixelRatioOf(context) : 1.0,
           dark,
-          enabled ? BackdropGroup.of(context)?.backdropKey : null,
-          enabled && program != null
+          isGlass ? BackdropGroup.of(context)?.backdropKey : null,
+          isGlass && program != null
               ? (MediaQuery.sizeOf(context), MediaQuery.viewInsetsOf(context))
               : null,
         ),
@@ -273,14 +211,6 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
           child: DecoratedBox(
             position: DecorationPosition.foreground,
             decoration: ShapeDecoration(
-              gradient: sheen
-                  ? LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: dark ? _darkSheenColors : _lightSheenColors,
-                      stops: _sheenStops,
-                    )
-                  : null,
               shape: ParfaitShape.superellipse(widget.borderRadius, side: side),
             ),
             child: widget.child,
@@ -291,9 +221,9 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     return shadows.isEmpty
         ? surface
         : DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: widget.borderRadius,
-              boxShadow: shadows,
+            decoration: ShapeDecoration(
+              shape: ParfaitShape.superellipse(widget.borderRadius),
+              shadows: shadows,
             ),
             child: surface,
           );
@@ -323,8 +253,8 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
     sigmaY: sigma,
     tileMode: ui.TileMode.clamp,
   );
-  static final _standardBlur = _clampBlur(10);
-  static final _ultraInnerBlur = _clampBlur(5);
+  static final _standardBlur = _clampBlur(12);
+  static final _ultraInnerBlur = _clampBlur(10);
 
   _BackdropSpec _spec;
   ui.FragmentShader? _shader;
