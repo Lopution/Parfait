@@ -196,4 +196,17 @@ void main() {
       expect(SurfaceScope.levelOf(engineContext), SurfaceLevel.floating);
     },
   );
+
+  testWidgets(
+    'panel height adapts compactly for short history instead of filling viewport',
+    (tester) async {
+      await _pump(tester, history: const ['cat', 'dog']);
+      await _openDocked(tester);
+
+      final panelRect = tester.getRect(find.byType(DockedSearchPanel));
+      final availableHeight = 800.0 - panelRect.top - 12.0;
+      expect(panelRect.height, lessThan(availableHeight * 0.7));
+      expect(panelRect.height, lessThan(420));
+    },
+  );
 }

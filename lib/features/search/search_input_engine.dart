@@ -52,31 +52,30 @@ class SearchInputEngine extends ConsumerStatefulWidget {
     this.onTypeChanged,
     this.onShortcut,
     this.workspaceField = false,
+    this.shrinkWrapBody = false,
   });
 
   final String initialKeyword;
   final SearchResultType initialType;
 
-  /// Drafts handed over from another input surface (the docked panel
-  /// narrowing into this page, R10); the persisted defaults otherwise.
+  /// Drafts handed over from another input surface (R10); defaults otherwise.
   final IllustSearchFilters? initialIllustFilters;
   final NovelSearchFilters? initialNovelFilters;
 
-  /// The host rewrites its own route when the kind changes (the full page
-  /// keeps its URL's type current); the docked panel changes nothing.
+  /// Host rewrites its route on kind change (docked panel ignores it).
   final void Function(String keyword, SearchResultType type)? onTypeChanged;
 
-  /// The user searched [query]. Autocomplete is cancelled and the keyword
-  /// is in the history already; the host moves to the results.
+  /// Called on search submit after cancelling autocomplete and saving history.
   final ValueChanged<SearchQuery> onSubmit;
 
-  /// What an id or a link in the draft opens; the docked panel handles it
-  /// itself so the panel can close first (R10).
+  /// Handles id/link shortcuts (docked panel closes before opening, R10).
   final ValueChanged<SearchShortcut>? onShortcut;
 
-  /// Whether the field sits inline inside a desktop workspace column rather
-  /// than inside a mobile/docked stadium header bar.
+  /// Inline desktop workspace field vs mobile/docked stadium bar.
   final bool workspaceField;
+
+  /// Shrink-wraps [parts.body] inside bounded panels (`DockedSearchPanel`).
+  final bool shrinkWrapBody;
 
   final SearchInputEngineBuilder builder;
 
@@ -383,6 +382,7 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
             onInsertOr: _insertOr,
             onComplete: _edit,
             onShortcut: widget.onShortcut,
+            shrinkWrap: widget.shrinkWrapBody,
           ),
         ),
       ),
@@ -409,6 +409,7 @@ class _SearchInputBody extends ConsumerWidget {
     required this.onInsertOr,
     required this.onComplete,
     this.onShortcut,
+    this.shrinkWrap = false,
   });
 
   final TextEditingValue value;
@@ -422,6 +423,7 @@ class _SearchInputBody extends ConsumerWidget {
   /// The host's own handling of an id or a link; the full page swaps itself
   /// for what it names, the docked panel closes first (R10).
   final ValueChanged<SearchShortcut>? onShortcut;
+  final bool shrinkWrap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -435,12 +437,14 @@ class _SearchInputBody extends ConsumerWidget {
         onSearch: onSearch,
         onFill: onFill,
         onExcludeTag: onExcludeTag,
+        shrinkWrap: shrinkWrap,
       );
     }
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final shortcut = searchShortcutFor(text, type);
     if (shortcut != null) {
       return ListView(
+        shrinkWrap: shrinkWrap,
         padding: EdgeInsets.only(
           top: ParfaitSpacing.sm,
           bottom: ParfaitSpacing.sm + bottomInset,
@@ -484,37 +488,73 @@ class _SearchInputBody extends ConsumerWidget {
     // Right after a space, `OR`, or a bare exclusion '-': no tag query started yet.
     if (keyword == null ||
         completionQueryOf(keyword.textInside(text)).isEmpty) {
-      return Align(alignment: Alignment.topLeft, child: operatorBar);
+      return Align(
+        alignment: Alignment.topLeft,
+        heightFactor: shrinkWrap ? 1 : null,
+        child: operatorBar,
+      );
     }
     Widget wrapWithOperators(Widget child) => Column(
+      mainAxisSize: shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         operatorBar,
-        Expanded(child: child),
+        Flexible(fit: shrinkWrap ? FlexFit.loose : FlexFit.tight, child: child),
       ],
+    );
+    Widget centered(Widget child) => Padding(
+      padding: EdgeInsets.only(
+        top: shrinkWrap ? ParfaitSpacing.xl : 0,
+        bottom: (shrinkWrap ? ParfaitSpacing.xl : 0) + bottomInset,
+      ),
+      child: Center(heightFactor: shrinkWrap ? 1 : null, child: child),
     );
     if (state.loading) {
       return wrapWithOperators(
-        Padding(
-          padding: EdgeInsets.only(bottom: bottomInset),
-          child: const FeedLoading(),
-        ),
+        shrinkWrap
+            ? centered(const ParfaitSpinner())
+            : Padding(
+                padding: EdgeInsets.only(bottom: bottomInset),
+                child: const FeedLoading(),
+              ),
       );
     }
     if (state.error != null) {
+      void retry() =>
+          ref.read(searchAutocompleteProvider.notifier).update(state.keyword);
       return wrapWithOperators(
-        Padding(
-          padding: EdgeInsets.only(bottom: bottomInset),
-          child: FeedError(
-            title: context.l10n.searchLoadFailed,
-            error: state.error!,
-            retryLabel: context.l10n.searchRetry,
-            onRetry: () => ref
-                .read(searchAutocompleteProvider.notifier)
-                .update(state.keyword),
-            scrollable: false,
-          ),
-        ),
+        shrinkWrap
+            ? RetryOnNetworkRestore(
+                error: state.error!,
+                onRetry: retry,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    ParfaitSpacing.lg,
+                    ParfaitSpacing.sm,
+                    ParfaitSpacing.sm,
+                    ParfaitSpacing.sm + bottomInset,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(context.l10n.searchLoadFailed)),
+                      ParfaitButton.quiet(
+                        onPressed: retry,
+                        child: Text(context.l10n.searchRetry),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : Padding(
+                padding: EdgeInsets.only(bottom: bottomInset),
+                child: FeedError(
+                  title: context.l10n.searchLoadFailed,
+                  error: state.error!,
+                  retryLabel: context.l10n.searchRetry,
+                  onRetry: retry,
+                  scrollable: false,
+                ),
+              ),
       );
     }
     final present = otherKeywords(text, keyword);
@@ -524,10 +564,7 @@ class _SearchInputBody extends ConsumerWidget {
     ];
     if (suggestions.isEmpty) {
       return wrapWithOperators(
-        Padding(
-          padding: EdgeInsets.only(bottom: bottomInset),
-          child: Center(child: Text(context.l10n.searchNoSuggestions)),
-        ),
+        centered(Text(context.l10n.searchNoSuggestions)),
       );
     }
     void complete(String suggestion, {bool exclude = false}) => onComplete(
@@ -542,6 +579,7 @@ class _SearchInputBody extends ConsumerWidget {
     // No dividers: rows of one list, like M3's search view.
     return wrapWithOperators(
       ListView.builder(
+        shrinkWrap: shrinkWrap,
         padding: EdgeInsets.only(
           top: ParfaitSpacing.sm,
           bottom: ParfaitSpacing.sm + MediaQuery.viewInsetsOf(context).bottom,
@@ -604,12 +642,14 @@ class _SearchStart extends ConsumerWidget {
     required this.onSearch,
     required this.onFill,
     required this.onExcludeTag,
+    this.shrinkWrap = false,
   });
 
   final SearchResultType type;
   final ValueChanged<String> onSearch;
   final ValueChanged<String> onFill;
   final ValueChanged<String> onExcludeTag;
+  final bool shrinkWrap;
 
   /// Two or three rows of tags on a phone; the full grid is on the search
   /// tab.
@@ -629,6 +669,7 @@ class _SearchStart extends ConsumerWidget {
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: Center(
+          heightFactor: shrinkWrap ? 1 : null,
           child: Padding(
             padding: const EdgeInsets.all(ParfaitSpacing.xl),
             child: Text(
@@ -646,6 +687,7 @@ class _SearchStart extends ConsumerWidget {
     }
 
     return ListView(
+      shrinkWrap: shrinkWrap,
       padding: EdgeInsets.only(
         bottom: ParfaitSpacing.xl + MediaQuery.viewInsetsOf(context).bottom,
       ),
