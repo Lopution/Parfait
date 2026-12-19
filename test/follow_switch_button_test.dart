@@ -182,4 +182,25 @@ void main() {
       semantics.dispose();
     }
   });
+
+  testWidgets('private follow renders inside an unbounded Row without layout '
+      'errors', (tester) async {
+    final follows = FollowApi();
+    final container = await _world(follows: follows);
+    container
+        .read(followStoreProvider.notifier)
+        .observeRemote(7, followed: true, restrict: FollowRestrict.private);
+    await _pump(
+      tester,
+      container,
+      const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [FollowSwitchButton(userId: 7, userName: 'u')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('私密关注中'), findsOneWidget);
+    expect(find.byIcon(AppIcons.lock), findsOneWidget);
+  });
 }

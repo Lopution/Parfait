@@ -60,55 +60,56 @@ class NovelReaderStageSpec {
     required this.infoSheet,
     required this.progress,
     this.titleBlock,
+    this.primaryAction,
     this.topActions = const [],
-    this.onSearch,
+    this.overflowActions,
+    this.searchSheet,
     this.onImageTap,
     this.onLinkTap,
     this.marker,
     this.bodyWrapper,
   });
 
-  /// The document being read — a real detail entity online, a synthetic
-  /// one built from the TXT file locally.
+  /// The document being read (online entity or synthetic local TXT entity).
   final NovelEntity novel;
 
-  /// Title and byline that open the first page (online only: a file has
-  /// no author, and its name is not a title).
+  /// Title and byline opening the first page (online only).
   final NovelTitleBlock? titleBlock;
 
-  /// Extra actions rendered before the info button in the top bar.
+  /// Single-tap action kept visible on compact (`< 480dp`) and wide bars.
+  final Widget? primaryAction;
+
+  /// Extra actions rendered before the info button on wide bars (`>= 480dp`).
   final List<Widget> topActions;
 
-  /// Optional in-book search callback receiving the stage's reader handle.
-  final void Function(BuildContext context, NovelReaderHandle handle)? onSearch;
+  /// Labeled actions folded into the compact (`< 480dp`) overflow sheet.
+  final List<NovelReaderOverflowAction> Function(BuildContext context)?
+  overflowActions;
 
-  /// Opens a tapped illustration (online: the image viewer; a TXT file
-  /// has none).
+  /// Optional in-book search sheet owned by the stage's adaptive side sheet.
+  final Widget Function(BuildContext context, NovelReaderHandle handle)?
+  searchSheet;
+
+  /// Opens a tapped illustration (online only).
   final void Function(BuildContext context, NovelImageLoadRequest image)?
   onImageTap;
 
-  /// Opens an author's link to a Pixiv address (online: as a caption link
-  /// opens; a TXT file's read as text).
+  /// Opens an author's link to a Pixiv address (online only).
   final void Function(BuildContext context, Uri uri)? onLinkTap;
 
-  /// Tooltip of the top-bar info button (`novelInfoTitle` for a work,
-  /// `localNovelFileInfo` for a file).
+  /// Tooltip of the top-bar info button.
   final String infoTooltip;
 
-  /// Content builder for the info bottom sheet — the stage owns the
-  /// `showAppBottomSheet` presentation; the spec owns the fields inside.
+  /// Content builder for the info sheet; stage owns presentation.
   final WidgetBuilder infoSheet;
 
   /// Reading-position persistence adapter for this data source.
   final ReaderProgressBinding progress;
 
-  /// The account's bookmark of the novel in the progress sheet (online
-  /// with an account; a file and a guest have none).
+  /// Account bookmark (Pixiv marker) shown in the progress sheet.
   final NovelMarkerBinding? marker;
 
-  /// Optional wrapper around the reader body. The online page uses it to
-  /// attach `HistoryVisibility` (it needs the live anchor for snapshots);
-  /// local passes null — imported files never enter account history (D6).
+  /// Optional body wrapper (e.g. `HistoryVisibility` online; null locally).
   final Widget Function(
     BuildContext context,
     NovelAnchor? anchor,
@@ -117,20 +118,13 @@ class NovelReaderStageSpec {
   bodyWrapper;
 }
 
-/// Two-method persistence adapter behind the stage: `load` resolves the
-/// resume anchor on open, `save` records user-committed positions.
+/// Persisted reading-position adapter behind [NovelReaderStage].
 abstract interface class ReaderProgressBinding {
-  /// Null means no usable record — the reader opens on the first page.
   Future<NovelAnchor?> load();
-
-  /// Persists a user-committed anchor. Called only for
-  /// [NovelAnchorCause.userTurn] notifications — layout echoes never write.
   Future<void> save(NovelAnchor anchor);
 }
 
-/// The progress sheet's view of the account's bookmark (Pixiv's marker)
-/// of the novel: the marked Pixiv page and whether a change is on its way,
-/// watched while the sheet is open, and the write (a null page removes it).
+/// Account bookmark (Pixiv marker) binding shown in the progress sheet.
 class NovelMarkerBinding {
   const NovelMarkerBinding({
     required this.page,
@@ -251,10 +245,7 @@ class _NovelStatusScaffoldState extends ConsumerState<NovelStatusScaffold>
   }
 }
 
-/// Immersive reader stage: the paginated body fills
-/// the screen; a center tap toggles the top/bottom chrome, which slides in
-/// together and stays interactive until the hide animation finishes.
-/// System back closes the chrome first, then leaves the page.
+/// Immersive reader stage with toggleable bars and back-closes-chrome-first.
 class NovelReaderStage extends ConsumerStatefulWidget {
   const NovelReaderStage({super.key, required this.spec});
 
@@ -318,7 +309,6 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   @override
   void initState() {
     super.initState();
-    // Chrome starts hidden, so the reader opens straight into immersion.
     unawaited(setSystemUiMode(SystemUiMode.immersiveSticky));
     initRailSuppression();
     unawaited(_loadPrefs());
@@ -363,18 +353,12 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   }
 
   @override
-  void didPushNext() {
-    // Another page route (e.g. [[jumpuri]] destination or illustration viewer)
-    // covers the reader — restore system bars so immersive mode never leaks.
-    unawaited(setSystemUiMode(SystemUiMode.edgeToEdge));
-  }
+  void didPushNext() => unawaited(setSystemUiMode(SystemUiMode.edgeToEdge));
 
   @override
   void didPopNext() {
-    // Returned from a covering route — re-enter immersion if chrome is hidden.
-    if (!_chromeVisible) {
-      unawaited(setSystemUiMode(SystemUiMode.immersiveSticky));
-    }
+    if (_chromeVisible) return;
+    unawaited(setSystemUiMode(SystemUiMode.immersiveSticky));
   }
 
   void _onRouteSecondaryAnimationStatus(AnimationStatus status) {
@@ -420,9 +404,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         _prefsReady = true;
       });
     } catch (error) {
-      // A failed read must not leave the stage spinning forever — surface
-      // the error with a retry instead of silently defaulting (the saved
-      // anchor may still be there).
+      // Surface load errors with retry instead of leaving a spinner up.
       if (!mounted) return;
       setState(() => _loadError = error);
     }
@@ -441,21 +423,16 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   void _setChromeVisible(bool visible) {
     final effective = visible || pinsImmersiveChromeForAccessibility(context);
     setState(() => _chromeVisible = effective);
-    // System bars share the chrome's visibility: immersive while hidden,
-    // edge-to-edge while the bars are up.
+    // System bars share the chrome's visibility (immersive while hidden).
     unawaited(
       setSystemUiMode(
         effective ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
       ),
     );
     if (!MotionTokens.enabled(context)) {
-      // Reduced motion: land the end state — a zeroed controller still
-      // drives the hittable/dismissed boundary correctly.
       _chrome.value = effective ? 1 : 0;
-    } else if (effective) {
-      _chrome.forward();
     } else {
-      _chrome.reverse();
+      unawaited(effective ? _chrome.forward() : _chrome.reverse());
     }
   }
 
@@ -469,9 +446,9 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   void _previewSettings(NovelReaderSettings next) {
     if (next == _settings && _pendingPreview == null) return;
     _pendingPreview = next;
-    // Non-cancelling coalesced throttle (4 × 60ms = 240ms) keeps drag smooth
-    // without thrashing async relayout; single literal pinned in _durationCensus.
-    _settingsPreviewTimer ??= Timer(const Duration(milliseconds: 60) * 4, () {
+    // Non-cancelling coalesced throttle (240ms) keeps drag smooth without
+    // thrashing async relayout; single literal pinned in _durationCensus.
+    _settingsPreviewTimer ??= Timer(const Duration(milliseconds: 240), () {
       _settingsPreviewTimer = null;
       final pending = _pendingPreview;
       _pendingPreview = null;
@@ -489,9 +466,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
     unawaited(_saveSettings(next));
   }
 
-  /// Immediate write-through for the settings sheet. A failed save must
-  /// be visible — silently dropping it would leave the on-screen values
-  /// pretending to be persisted.
+  /// Immediate write-through for settings; surfaces persistence failures.
   Future<void> _saveSettings(NovelReaderSettings next) async {
     try {
       await ref.read(novelReaderSettingsStoreProvider).save(next);
@@ -503,10 +478,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   }
 
   void _persistAnchor(NovelAnchor anchor) {
-    // Anchor writes stay fire-and-forget — a lost position is non-fatal —
-    // but a broken store must still be observable. Log instead of a
-    // snackbar: this fires on every page turn, so a persistently failing
-    // write would spam the UI far worse than it informs.
+    // Anchor writes stay fire-and-forget; log failures without snackbar spam.
     unawaited(
       widget.spec.progress.save(anchor).catchError((Object error, _) {
         log('novel anchor persist failed: $error');
@@ -517,11 +489,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   @override
   Widget build(BuildContext context) {
     final palette = novelReaderPalette(_settings.theme);
-    // The series bar mounts only with the chrome; a bare autoDispose
-    // provider drops between reveals and refetches, and a manual
-    // subscription does not keep it alive. Watching it here holds the
-    // dependency for the stage's lifetime — the fetch starts at open
-    // and dies with the stage.
+    // Keep the autoDispose series provider alive for the stage's lifetime.
     final seriesId = novel.seriesId;
     if (seriesId != null) {
       ref.watch(
@@ -695,9 +663,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
             : null,
       );
 
-  /// The hint's text style, shared by the rendered `Text` and the
-  /// [TextPainter] that sizes the reserved band — the two must never
-  /// diverge or the reserve stops matching the painted glyph height.
+  /// Hint style shared by the rendered `Text` and the [TextPainter] reserve.
   TextStyle _hintStyle(BuildContext context, NovelReaderPalette palette) =>
       ParfaitTheme.of(context).typography.bodySmall.copyWith(
         color:
@@ -723,13 +689,8 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         },
       );
     }
-    // Hold the reader until prefs resolve — mounting early would lay the
-    // document out twice (defaults, then the saved settings/anchor).
-    if (!_prefsReady) {
-      return const FeedLoading();
-    }
-    // The reserve depends only on the stable insets and the text scaler,
-    // so chrome show/hide never repaginates (C6 R3 contract).
+    // Hold the reader until prefs resolve to avoid laying out twice.
+    if (!_prefsReady) return const FeedLoading();
     final translations = pageTranslations;
     final inputs = (
       novel,
@@ -740,9 +701,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
       widget.spec.titleBlock,
       padding,
     );
-    // The same reader while its inputs hold: the chrome, the progress hint
-    // and the anchor rebuild the stage on a tap and on every page turn,
-    // and a new reader rebuilt every line of the pages on screen.
+    // Reuse the reader while its inputs hold so chrome toggles never relayout.
     if (inputs != _readerInputs) {
       _readerInputs = inputs;
       final hasSeriesStrip =
@@ -801,14 +760,10 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
     if (cause == NovelAnchorCause.userTurn && !_scrubbingProgress) {
       _persistAnchor(anchor);
     }
-    bilingualPageSettled();
+    if (!_scrubbingProgress) bilingualPageSettled();
   }
 
-  /// Shared fill for both chrome bars: the reading palette's background
-  /// (the page surface under `system`), kept one brightness with the
-  /// palette's bar-icon override. Opaque: the page lies under the bars,
-  /// and text showing through a see-through bar read as a smudge behind
-  /// the controls.
+  /// Opaque fill for both chrome bars matching the active reading palette.
   Color _chromeBarColor(BuildContext context, NovelReaderPalette palette) =>
       palette.background ?? ParfaitTheme.colorsOf(context).surfaces.pageGallery;
 
@@ -817,22 +772,28 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
     final foreground = palette.foreground ?? parfait.colors.textPrimary;
     final ownsBack = _desktopCommandBarOwnsBack(context);
     final compact = MediaQuery.sizeOf(context).width < 480;
-    final foldSecondary = compact && widget.spec.topActions.length > 1;
+    final overflowBuilder = widget.spec.overflowActions;
+    final foldSecondary = compact && overflowBuilder != null;
     final titleText = Text(
       novel.title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: parfait.typography.titleMedium.copyWith(color: foreground),
     );
-    Widget translateBtn({VoidCallback? onAfterTap}) => ParfaitButton.iconCircle(
-      tooltip: bilingual
-          ? context.l10n.translationHide
-          : context.l10n.novelTranslatePage,
+    final translateTip = bilingual
+        ? context.l10n.translationHide
+        : context.l10n.novelTranslatePage;
+    final searchSheet = widget.spec.searchSheet;
+    Widget openSearch(BuildContext ctx) => ParfaitButton.iconCircle(
+      tooltip: context.l10n.novelSearchTooltip,
+      onPressed: () => _showSearchSheet(ctx, searchSheet!),
+      foregroundColor: foreground,
+      icon: AppIcons.search,
+    );
+    final translateBtn = ParfaitButton.iconCircle(
+      tooltip: translateTip,
       highlighted: bilingual,
-      onPressed: () {
-        onAfterTap?.call();
-        toggleBilingual();
-      },
+      onPressed: toggleBilingual,
       foregroundColor: bilingual ? null : foreground,
       icon: bilingual && translatingPage ? null : AppIcons.translate,
       iconWidget: bilingual && translatingPage
@@ -844,14 +805,6 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
             )
           : null,
     );
-    final searchAction = widget.spec.onSearch == null
-        ? null
-        : ParfaitButton.iconCircle(
-            tooltip: context.l10n.novelSearchTooltip,
-            onPressed: () => widget.spec.onSearch!(context, _readerHandle),
-            foregroundColor: foreground,
-            icon: AppIcons.search,
-          );
     // Opaque chrome fill matching the active palette so text never smudges through.
     return ColoredBox(
       color: _chromeBarColor(context, palette),
@@ -887,10 +840,11 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (!foldSecondary) ...widget.spec.topActions,
+                      ?widget.spec.primaryAction,
                       if (!foldSecondary) ...[
-                        ...widget.spec.topActions,
-                        ?searchAction,
-                        translateBtn(),
+                        if (searchSheet != null) openSearch(context),
+                        translateBtn,
                       ],
                       ParfaitButton.iconCircle(
                         tooltip: widget.spec.infoTooltip,
@@ -904,11 +858,19 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                           onPressed: () => _showTopActionsSheet(
                             context,
                             (sheetCtx) => [
-                              ...widget.spec.topActions,
-                              ?searchAction,
-                              translateBtn(
-                                onAfterTap: () => Navigator.of(sheetCtx).pop(),
+                              if (searchSheet != null)
+                                NovelReaderOverflowAction(
+                                  icon: AppIcons.search,
+                                  label: context.l10n.novelSearchTooltip,
+                                  onSelected: () =>
+                                      _showSearchSheet(context, searchSheet),
+                                ),
+                              NovelReaderOverflowAction(
+                                icon: AppIcons.translate,
+                                label: translateTip,
+                                onSelected: toggleBilingual,
                               ),
+                              ...overflowBuilder(sheetCtx),
                             ],
                           ),
                           foregroundColor: foreground,
@@ -1061,6 +1023,16 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         background: ParfaitTheme.of(ctx).brightness,
         child: builder(ctx),
       ),
+    ),
+  );
+
+  void _showSearchSheet(
+    BuildContext context,
+    Widget Function(BuildContext, NovelReaderHandle) builder,
+  ) => unawaited(
+    _showReaderSideSheet(
+      isScrollControlled: true,
+      builder: (sheetCtx) => builder(sheetCtx, _readerHandle),
     ),
   );
 

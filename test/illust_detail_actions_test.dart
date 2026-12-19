@@ -148,6 +148,12 @@ void main() {
         findsOneWidget,
       );
       await tester.pumpAndSettle();
+      final store = container.read(illustStoreProvider);
+      expect(store.get(42)!.isBookmarked, isTrue);
+      expect(store.get(42)!.totalBookmarks, 125);
+      // Idempotent repeat confirm must not double-count.
+      store.updateBookmark(42, true);
+      expect(store.get(42)!.totalBookmarks, 125);
 
       await tester.tap(barHeart);
       await tester.pump();
@@ -160,6 +166,11 @@ void main() {
         findsOneWidget,
       );
       await tester.pumpAndSettle();
+      expect(store.get(42)!.isBookmarked, isFalse);
+      expect(store.get(42)!.totalBookmarks, 124);
+      // Idempotent repeat unbookmark must not underflow.
+      store.updateBookmark(42, false);
+      expect(store.get(42)!.totalBookmarks, 124);
 
       await tester.pumpWidget(
         localizedApp(

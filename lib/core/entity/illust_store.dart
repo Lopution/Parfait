@@ -3,6 +3,8 @@
 /// See `backend/stores.md`.
 library;
 
+import 'dart:math' as math;
+
 import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -267,7 +269,13 @@ class IllustStore {
     if (_retired) return;
     final existing = _entities[id];
     if (existing != null && existing.isBookmarked != bookmarked) {
-      _entities[id] = existing.copyWith(isBookmarked: bookmarked);
+      _entities[id] = existing.copyWith(
+        isBookmarked: bookmarked,
+        totalBookmarks: math.max(
+          0,
+          existing.totalBookmarks + (bookmarked ? 1 : -1),
+        ),
+      );
     }
   }
 

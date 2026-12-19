@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/motion/app_overlays.dart';
-import '../../app/system_ui.dart';
+import '../../app/motion/motion_tokens.dart';
 import '../../app/ui/ui.dart';
 import '../../core/novel/novel_entity.dart';
 import '../../l10n/context.dart';
@@ -84,29 +84,6 @@ List<NovelSearchMatch> findNovelTextMatches(
   return matches;
 }
 
-/// Opens the adaptive in-book search sheet for [paragraphs].
-void showNovelSearchSheet(
-  BuildContext context, {
-  required List<NovelParagraph> paragraphs,
-  required ValueChanged<NovelSearchMatch> onMatchSelected,
-}) {
-  final wide = useWideOverlay(context);
-  unawaited(
-    showAppAdaptiveSideSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: !wide,
-      builder: (sheetContext) => FuncSystemBars(
-        background: ParfaitTheme.of(sheetContext).brightness,
-        child: NovelSearchSheet(
-          paragraphs: paragraphs,
-          onMatchSelected: onMatchSelected,
-        ),
-      ),
-    ),
-  );
-}
-
 /// Full-text search sheet over a novel's paragraphs.
 class NovelSearchSheet extends StatefulWidget {
   const NovelSearchSheet({
@@ -125,28 +102,53 @@ class NovelSearchSheet extends StatefulWidget {
 class _NovelSearchSheetState extends State<NovelSearchSheet> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
+  Timer? _debounce;
+  bool _hasInput = false;
   String _query = '';
   List<NovelSearchMatch> _matches = const [];
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _debounce = null;
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
-  void _onQueryChanged(String value) {
-    final trimmed = value.trim();
-    if (trimmed == _query) return;
+  void _applyQuery(String trimmed) {
+    if (!mounted || trimmed == _query) return;
     setState(() {
       _query = trimmed;
       _matches = findNovelTextMatches(widget.paragraphs, trimmed);
     });
   }
 
+  void _onQueryChanged(String value) {
+    final trimmed = value.trim();
+    final hasInput = trimmed.isNotEmpty;
+    if (hasInput != _hasInput) setState(() => _hasInput = hasInput);
+    _debounce?.cancel();
+    if (!hasInput) {
+      _debounce = null;
+      _applyQuery('');
+      return;
+    }
+    _debounce = Timer(
+      MotionTokens.resolve(context, MotionTokens.stateFade),
+      () {
+        _debounce = null;
+        _applyQuery(trimmed);
+      },
+    );
+  }
+
   void _clearQuery() {
+    _debounce?.cancel();
+    _debounce = null;
     _controller.clear();
-    _onQueryChanged('');
+    if (_hasInput) setState(() => _hasInput = false);
+    _applyQuery('');
     _focusNode.requestFocus();
   }
 
@@ -157,10 +159,12 @@ class _NovelSearchSheetState extends State<NovelSearchSheet> {
     final colors = parfait.colors;
     final wide = useWideOverlay(context);
     final hasQuery = _query.isNotEmpty;
+    final hasMatches = _matches.isNotEmpty;
+    final expandResults = wide || hasMatches;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
 
     final body = Column(
-      mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisSize: expandResults ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
@@ -205,7 +209,7 @@ class _NovelSearchSheetState extends State<NovelSearchSheet> {
               size: 18,
               color: colors.textSecondary,
             ),
-            suffix: hasQuery
+            suffix: _hasInput
                 ? ParfaitButton.iconCircle(
                     tooltip: l10n.clearSearchTooltip,
                     onPressed: _clearQuery,
@@ -246,8 +250,8 @@ class _NovelSearchSheetState extends State<NovelSearchSheet> {
               ),
             ),
           )
-        else if (_matches.isNotEmpty)
-          Flexible(
+        else if (hasMatches)
+          Expanded(
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(
                 ParfaitSpacing.md,
@@ -255,7 +259,6 @@ class _NovelSearchSheetState extends State<NovelSearchSheet> {
                 ParfaitSpacing.md,
                 ParfaitSpacing.xl,
               ),
-              shrinkWrap: !wide,
               itemCount: _matches.length,
               separatorBuilder: (_, _) => const ParfaitDivider(
                 indent: ParfaitSpacing.md,
@@ -283,6 +286,8 @@ class _NovelSearchSheetState extends State<NovelSearchSheet> {
       bottom: true,
       child: wide
           ? body
+          : hasMatches
+          ? SizedBox(height: maxHeight, child: body)
           : ConstrainedBox(
               constraints: BoxConstraints(maxHeight: maxHeight),
               child: body,

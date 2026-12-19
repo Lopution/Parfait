@@ -131,8 +131,7 @@ class LocalNovelReaderPage extends ConsumerWidget {
         novel: loaded.entity,
         infoTooltip: context.l10n.localNovelFileInfo,
         infoSheet: (_) => _LocalNovelInfoSheet(novel: loaded.novel),
-        onSearch: (stageContext, handle) => showNovelSearchSheet(
-          stageContext,
+        searchSheet: (sheetContext, handle) => NovelSearchSheet(
           paragraphs: loaded.entity.paragraphs,
           onMatchSelected: (match) {
             final page = handle.layout?.call()?.pageIndexForAnchor(

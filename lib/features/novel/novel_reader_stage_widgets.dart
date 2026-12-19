@@ -1,25 +1,48 @@
 part of 'novel_reader_stage.dart';
 
+/// Labeled action folded into the mobile (`< 480dp`) overflow sheet.
+class NovelReaderOverflowAction {
+  const NovelReaderOverflowAction({
+    required this.icon,
+    required this.label,
+    required this.onSelected,
+    this.enabled = true,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onSelected;
+  final bool enabled;
+}
+
 extension _NovelReaderStageSheets on _NovelReaderStageState {
   void _showTopActionsSheet(
     BuildContext context,
-    List<Widget> Function(BuildContext sheetContext) actionsBuilder,
+    List<NovelReaderOverflowAction> Function(BuildContext sheetContext) builder,
   ) => unawaited(
     _showReaderSideSheet(
-      builder: (ctx) => SafeArea(
-        minimum: const EdgeInsets.fromLTRB(
-          ParfaitSpacing.xl,
-          0,
-          ParfaitSpacing.xl,
-          ParfaitSpacing.xl,
-        ),
-        child: Wrap(
-          alignment: WrapAlignment.spaceEvenly,
-          spacing: ParfaitSpacing.lg,
-          runSpacing: ParfaitSpacing.md,
-          children: actionsBuilder(ctx),
-        ),
-      ),
+      builder: (ctx) {
+        final iconColor = ParfaitTheme.colorsOf(ctx).textPrimary;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: ParfaitSpacing.sm),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final action in builder(ctx))
+                  ParfaitRow(
+                    enabled: action.enabled,
+                    leading: Icon(action.icon, color: iconColor),
+                    title: Text(action.label),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      action.onSelected();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     ),
   );
 
@@ -30,6 +53,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
     final pageCount = _pageCount;
     final chapters = _readerHandle.chapters?.call() ?? const [];
     final initialPage = _displayPage;
+    final initialAnchor = _anchor;
     var preview = initialPage;
     var confirmed = false;
     _scrubbingProgress = true;
@@ -47,11 +71,11 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
               Navigator.of(sheetCtx).pop();
               final moved = page != _displayPage;
               _scrubbingProgress = false;
-              if (moved) {
-                previewPage(page);
-              } else if (page != initialPage && _anchor != null) {
+              if (moved) previewPage(page);
+              if (_anchor != null && _anchor != initialAnchor) {
                 _persistAnchor(_anchor!);
               }
+              if (_anchor != initialAnchor) bilingualPageSettled();
             }
 
             final desktop = useWideOverlay(ctx);
@@ -157,9 +181,12 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
           },
         ),
       ).whenComplete(() {
-        if (!confirmed && preview != initialPage) previewPage(initialPage);
+        if (confirmed) return;
+        if (preview != initialPage) previewPage(initialPage);
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _scrubbingProgress = false;
+          if (!mounted) return;
+          _scrubbingProgress = false;
+          if (_anchor != initialAnchor) bilingualPageSettled();
         });
       }),
     );
@@ -226,7 +253,6 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
             _applySettings(next);
           }
 
-          double qLH(double v) => (v * 10).round() / 10;
           final desktop = useWideOverlay(ctx);
           final parfait = ParfaitTheme.of(ctx);
           final pad = MediaQuery.paddingOf(ctx);
@@ -268,18 +294,21 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                   min: NovelReaderSettings.minLineHeight,
                   max: NovelReaderSettings.maxLineHeight,
                   divisions: 11,
-                  onChanged: (v) => preview(draft.copyWith(lineHeight: qLH(v))),
-                  onChangeEnd: (v) => apply(draft.copyWith(lineHeight: qLH(v))),
+                  onChanged: (v) => preview(
+                    draft.copyWith(lineHeight: (v * 10).round() / 10),
+                  ),
+                  onChangeEnd: (v) =>
+                      apply(draft.copyWith(lineHeight: (v * 10).round() / 10)),
                 ),
                 _chipSection(parfait, l10n.novelReadingMode, [
-                  for (final (t, lbl) in [
+                  for (final (turn, lbl) in [
                     (NovelPageTurn.scroll, l10n.novelPageTurnScroll),
                     (NovelPageTurn.pages, l10n.novelPageTurnPages),
                   ])
                     AppChoiceChip(
                       label: Text(lbl),
-                      selected: draft.pageTurn == t,
-                      onSelected: () => apply(draft.copyWith(pageTurn: t)),
+                      selected: draft.pageTurn == turn,
+                      onSelected: () => apply(draft.copyWith(pageTurn: turn)),
                     ),
                 ]),
                 _chipSection(parfait, l10n.novelSpreadMode, [
@@ -305,17 +334,17 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                     ),
                 ]),
                 _chipSection(parfait, l10n.novelReaderTheme, [
-                  for (final (t, lbl) in [
+                  for (final (theme, lbl) in [
                     (NovelReaderTheme.system, l10n.novelThemeSystem),
                     (NovelReaderTheme.paper, l10n.novelThemePaper),
                     (NovelReaderTheme.sepia, l10n.novelThemeSepia),
                     (NovelReaderTheme.night, l10n.novelThemeNight),
                   ])
                     AppChoiceChip(
-                      avatar: _themeSwatch(ctx, t),
+                      avatar: _themeSwatch(ctx, theme),
                       label: Text(lbl),
-                      selected: draft.theme == t,
-                      onSelected: () => apply(draft.copyWith(theme: t)),
+                      selected: draft.theme == theme,
+                      onSelected: () => apply(draft.copyWith(theme: theme)),
                     ),
                 ]),
               ],
@@ -387,12 +416,14 @@ class _ReaderSheetHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = ParfaitTheme.of(context);
+    final theme = ParfaitTheme.of(context);
     final label = Text(
       title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: t.typography.titleMedium.copyWith(color: t.colors.textPrimary),
+      style: theme.typography.titleMedium.copyWith(
+        color: theme.colors.textPrimary,
+      ),
     );
     if (!showClose) return label;
     return Row(
@@ -430,7 +461,7 @@ class _SettingsSliderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = ParfaitTheme.of(context);
+    final theme = ParfaitTheme.of(context);
     final text = value.toStringAsFixed(value == value.roundToDouble() ? 0 : 1);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -441,8 +472,8 @@ class _SettingsSliderRow extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: t.typography.bodyMedium.copyWith(
-                  color: t.colors.textPrimary,
+                style: theme.typography.bodyMedium.copyWith(
+                  color: theme.colors.textPrimary,
                 ),
               ),
             ),
@@ -450,8 +481,8 @@ class _SettingsSliderRow extends StatelessWidget {
             Text(
               text,
               textAlign: TextAlign.end,
-              style: t.typography.bodySmall
-                  .copyWith(color: t.colors.textSecondary)
+              style: theme.typography.bodySmall
+                  .copyWith(color: theme.colors.textSecondary)
                   .tabular,
             ),
           ],
@@ -547,7 +578,7 @@ class _NovelChapterListState extends State<_NovelChapterList> {
 
   @override
   Widget build(BuildContext context) {
-    final t = ParfaitTheme.of(context);
+    final theme = ParfaitTheme.of(context);
     return SizedBox(
       height: widget.height,
       child: ListView.builder(
@@ -555,19 +586,23 @@ class _NovelChapterListState extends State<_NovelChapterList> {
         primary: false,
         itemCount: widget.chapters.length,
         itemBuilder: (context, index) {
-          final ch = widget.chapters[index];
+          final chapter = widget.chapters[index];
           return ParfaitRow(
             minHeight: _NovelChapterList.rowExtent,
             selected: index == widget.current,
             contentPadding: EdgeInsets.zero,
-            title: Text(ch.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            title: Text(
+              chapter.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             trailing: Text(
-              '${ch.pageIndex + 1}',
-              style: t.typography.bodySmall
-                  .copyWith(color: t.colors.textSecondary)
+              '${chapter.pageIndex + 1}',
+              style: theme.typography.bodySmall
+                  .copyWith(color: theme.colors.textSecondary)
                   .tabular,
             ),
-            onTap: () => widget.onTap(ch.pageIndex),
+            onTap: () => widget.onTap(chapter.pageIndex),
           );
         },
       ),
@@ -610,7 +645,7 @@ class _NovelMarkerSection extends ConsumerWidget {
 
     const progress = ParfaitSpinner(size: 18, strokeWidth: 2);
     final screenPage = page == null ? null : screenPageOf(page);
-    final t = ParfaitTheme.of(context);
+    final theme = ParfaitTheme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -641,8 +676,8 @@ class _NovelMarkerSection extends ConsumerWidget {
                 if (screenPage != null)
                   Text(
                     '${screenPage + 1}',
-                    style: t.typography.bodySmall
-                        .copyWith(color: t.colors.textSecondary)
+                    style: theme.typography.bodySmall
+                        .copyWith(color: theme.colors.textSecondary)
                         .tabular,
                   ),
                 if (pending)
