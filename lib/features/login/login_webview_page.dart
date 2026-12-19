@@ -78,6 +78,7 @@ class LoginWebViewPage extends ConsumerStatefulWidget {
 class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     with WidgetsBindingObserver {
   InAppWebViewController? _controller;
+  final _back = WebViewBackController();
   late final WebNavigationGuard _guard;
   final TextEditingController _callbackController = TextEditingController();
   bool _exchanging = false;
@@ -212,6 +213,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     // except when handing off to `/login/callback` (e.g. under reduced motion).
     widget.oauthService.discardSession(sessionId: _sessionId, forDispose: true);
     _callbackController.dispose();
+    _back.dispose();
     _controller?.dispose();
     super.dispose();
   }
@@ -541,14 +543,19 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     initialSettings: _guard.settings,
     onWebViewCreated: (controller) {
       _controller = controller;
+      _back.attach(controller);
       unawaited(_load(_startUrl));
     },
     shouldOverrideUrlLoading: _guard.shouldOverrideUrlLoading,
     onLoadStart: _guard.onLoadStart,
-    onLoadStop: (controller, url) => _cancelStallTimer(),
-    onUpdateVisitedHistory: _guard.beforeLoad
-        ? null
-        : (controller, url, isReload) => _guard.stopAsStarted(controller, url),
+    onLoadStop: (controller, url) {
+      _cancelStallTimer();
+      unawaited(_back.sync());
+    },
+    onUpdateVisitedHistory: (controller, url, isReload) {
+      if (!_guard.beforeLoad) _guard.stopAsStarted(controller, url);
+      unawaited(_back.sync());
+    },
     onProgressChanged: (controller, progress) {
       if (progress >= 100) _cancelStallTimer();
       if (mounted) setState(() => _progress = progress / 100.0);
@@ -681,63 +688,76 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     final supportsWebView = ref
         .watch(platformCapsProvider)
         .supportsInAppWebView;
-    return ParfaitScaffold(
-      appBar: AppTopBar(
-        title: Text(widget.title),
-        actions: [
-          ParfaitButton.iconCircle(
-            icon: AppIcons.externalLink,
-            tooltip: context.l10n.openInBrowser,
-            onPressed: _openExternalBrowser,
-          ),
-          if (supportsWebView && !widget.create)
+    final webViewActive =
+        supportsWebView &&
+        !DevWebViewEnvironmentHolder.isUnavailableInDevWindows() &&
+        !_webView2Missing;
+    return webViewPopScope(
+      back: _back,
+      enabled: webViewActive && !_fatal && !_exchanging,
+      onGoBack: () {
+        if (mounted && _error != null && !_fatal) _clearError();
+      },
+      child: ParfaitScaffold(
+        appBar: AppTopBar(
+          title: Text(widget.title),
+          actions: [
             ParfaitButton.iconCircle(
-              icon: AppIcons.paste,
-              tooltip: context.l10n.loginPasteCallback,
-              onPressed: _exchanging ? null : _openManualCallbackDialog,
+              icon: AppIcons.externalLink,
+              tooltip: context.l10n.openInBrowser,
+              onPressed: _openExternalBrowser,
             ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(2),
-          child: _progress != null && _progress! < 1.0
-              ? ParfaitProgressBar(value: _progress, height: 2)
-              : const SizedBox(height: ParfaitSpacing.xxs),
+            if (supportsWebView && !widget.create)
+              ParfaitButton.iconCircle(
+                icon: AppIcons.paste,
+                tooltip: context.l10n.loginPasteCallback,
+                onPressed: _exchanging ? null : _openManualCallbackDialog,
+              ),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(2),
+            child: _progress != null && _progress! < 1.0
+                ? ParfaitProgressBar(value: _progress, height: 2)
+                : const SizedBox(height: ParfaitSpacing.xxs),
+          ),
         ),
-      ),
-      body: Stack(
-        children: [
-          if (!supportsWebView)
-            _externalBrowserView(context)
-          else if (DevWebViewEnvironmentHolder.isUnavailableInDevWindows())
-            _devWebViewErrorView(context)
-          else if (_webView2Missing)
-            _webView2Prompt(context)
-          else
-            _webView(),
-          if (_exchanging && supportsWebView)
-            // This opaque black scrim is a deliberate replica loading
-            // surface, independent of the app theme brightness.
-            const ColoredBox(
-              color: Color(0x61000000),
-              child: Center(child: ParfaitSpinner()),
-            ),
-          // Shared error surface — the card owns the action-set contract:
-          // recoverable → reload + dismiss; fatal → restart the dead PKCE
-          // session in place (signup mode has no session, so it can only
-          // reload the document).
-          if (_error != null)
-            LoginWebViewErrorCard(
-              message: _error!,
-              error: _errorDetails,
-              fatal: _fatal,
-              signup: widget.create,
-              onReload: _reload,
-              onRestart: _restartLogin,
-              onOpenInBrowser: _openExternalBrowser,
-              onPasteCallback: widget.create ? null : _openManualCallbackDialog,
-              onDismiss: _clearError,
-            ),
-        ],
+        body: Stack(
+          children: [
+            if (!supportsWebView)
+              _externalBrowserView(context)
+            else if (DevWebViewEnvironmentHolder.isUnavailableInDevWindows())
+              _devWebViewErrorView(context)
+            else if (_webView2Missing)
+              _webView2Prompt(context)
+            else
+              _webView(),
+            if (_exchanging && supportsWebView)
+              // This opaque black scrim is a deliberate replica loading
+              // surface, independent of the app theme brightness.
+              const ColoredBox(
+                color: Color(0x61000000),
+                child: Center(child: ParfaitSpinner()),
+              ),
+            // Shared error surface — the card owns the action-set contract:
+            // recoverable → reload + dismiss; fatal → restart the dead PKCE
+            // session in place (signup mode has no session, so it can only
+            // reload the document).
+            if (_error != null)
+              LoginWebViewErrorCard(
+                message: _error!,
+                error: _errorDetails,
+                fatal: _fatal,
+                signup: widget.create,
+                onReload: _reload,
+                onRestart: _restartLogin,
+                onOpenInBrowser: _openExternalBrowser,
+                onPasteCallback: widget.create
+                    ? null
+                    : _openManualCallbackDialog,
+                onDismiss: _clearError,
+              ),
+          ],
+        ),
       ),
     );
   }

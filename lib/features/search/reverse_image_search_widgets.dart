@@ -351,10 +351,17 @@ class _UploadInAppWebView extends StatefulWidget {
 }
 
 class _UploadInAppWebViewState extends State<_UploadInAppWebView> {
+  final _back = WebViewBackController();
   String? _error;
   double? _progress;
   bool _showUploadHint = true;
   late var _guard = _buildGuard();
+
+  @override
+  void dispose() {
+    _back.dispose();
+    super.dispose();
+  }
 
   WebNavigationGuard _buildGuard() => WebNavigationGuard(
     widget.caps,
@@ -391,44 +398,51 @@ class _UploadInAppWebViewState extends State<_UploadInAppWebView> {
       );
     }
     if (_error != null) return _webViewErrorBody(context, _error!);
-    return Column(
-      children: [
-        Reveal(
-          child: !_showUploadHint
-              ? null
-              : ParfaitInlineBanner(
-                  leading: const Icon(AppIcons.fileImport),
-                  content: Text(
-                    widget.upload.armedUri == null
-                        ? context.l10n.searchReverseUploadPickHint
-                        : context.l10n.searchReverseUploadTapHint,
-                  ),
-                  actions: [
-                    ParfaitButton.iconCircle(
-                      tooltip: context.l10n.closeButtonTooltip,
-                      onPressed: () => setState(() => _showUploadHint = false),
-                      icon: UiIcons.close,
+    return webViewPopScope(
+      back: _back,
+      child: Column(
+        children: [
+          Reveal(
+            child: !_showUploadHint
+                ? null
+                : ParfaitInlineBanner(
+                    leading: const Icon(AppIcons.fileImport),
+                    content: Text(
+                      widget.upload.armedUri == null
+                          ? context.l10n.searchReverseUploadPickHint
+                          : context.l10n.searchReverseUploadTapHint,
                     ),
-                  ],
-                ),
-        ),
-        Expanded(
-          child: _guardedWebView(
-            context: context,
-            guard: _guard,
-            progress: _progress,
-            initialUrlRequest: URLRequest(
-              url: WebUri.uri(widget.upload.uploadPageUrl),
-            ),
-            onProgress: (p) {
-              if (mounted) setState(() => _progress = p);
-            },
-            onError: (e) {
-              if (mounted) setState(() => _error = e);
-            },
+                    actions: [
+                      ParfaitButton.iconCircle(
+                        tooltip: context.l10n.closeButtonTooltip,
+                        onPressed: () =>
+                            setState(() => _showUploadHint = false),
+                        icon: UiIcons.close,
+                      ),
+                    ],
+                  ),
           ),
-        ),
-      ],
+          Expanded(
+            child: _guardedWebView(
+              context: context,
+              guard: _guard,
+              progress: _progress,
+              initialUrlRequest: URLRequest(
+                url: WebUri.uri(widget.upload.uploadPageUrl),
+              ),
+              onWebViewCreated: _back.attach,
+              onLoadStop: () => unawaited(_back.sync()),
+              onHistoryChanged: () => unawaited(_back.sync()),
+              onProgress: (p) {
+                if (mounted) setState(() => _progress = p);
+              },
+              onError: (e) {
+                if (mounted) setState(() => _error = e);
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -439,6 +453,9 @@ Widget _guardedWebView({
   required double? progress,
   URLRequest? initialUrlRequest,
   InAppWebViewInitialData? initialData,
+  ValueChanged<InAppWebViewController>? onWebViewCreated,
+  VoidCallback? onLoadStop,
+  VoidCallback? onHistoryChanged,
   required ValueChanged<double> onProgress,
   required ValueChanged<String> onError,
 }) {
@@ -455,10 +472,13 @@ Widget _guardedWebView({
         initialUrlRequest: initialUrlRequest,
         initialData: initialData,
         initialSettings: guard.settings,
+        onWebViewCreated: onWebViewCreated,
         shouldOverrideUrlLoading: guard.shouldOverrideUrlLoading,
         onLoadStart: guard.onLoadStart,
+        onLoadStop: onLoadStop == null ? null : (_, _) => onLoadStop(),
         onUpdateVisitedHistory: (controller, url, _) {
           if (!guard.beforeLoad) guard.stopAsStarted(controller, url);
+          onHistoryChanged?.call();
         },
         onProgressChanged: (_, p) => onProgress(p / 100.0),
         onReceivedError: (_, request, error) {

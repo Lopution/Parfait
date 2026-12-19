@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../../core/platform/platform_caps.dart';
@@ -68,3 +69,88 @@ class WebNavigationGuard {
     if (stops(url.toString())) unawaited(controller.stopLoading());
   }
 }
+
+/// Tracks embedded [InAppWebViewController] history so back runs `goBack()`.
+class WebViewBackController extends ValueNotifier<bool> {
+  WebViewBackController() : super(false);
+
+  InAppWebViewController? _controller;
+  var _seq = 0;
+  var _handlingPop = false;
+  var _disposed = false;
+
+  void attach(InAppWebViewController? controller) {
+    if (_disposed || identical(_controller, controller)) return;
+    _controller = controller;
+    _seq++;
+    if (controller == null) {
+      value = false;
+    } else {
+      unawaited(sync());
+    }
+  }
+
+  Future<void> sync() async {
+    final controller = _controller;
+    final seq = ++_seq;
+    var next = false;
+    if (controller != null && !_disposed) {
+      try {
+        next = await controller.canGoBack();
+      } on Object {
+        // WebView disposed mid-query.
+      }
+    }
+    if (!_disposed && seq == _seq && identical(controller, _controller)) {
+      value = next;
+    }
+  }
+
+  Future<void> handlePop(BuildContext context, {VoidCallback? onGoBack}) async {
+    if (_handlingPop) return;
+    _handlingPop = true;
+    try {
+      final controller = _controller;
+      try {
+        if (controller != null && await controller.canGoBack()) {
+          await controller.goBack();
+          onGoBack?.call();
+          if (!_disposed && identical(controller, _controller)) await sync();
+          return;
+        }
+      } on Object {
+        // WebView is gone; fall through to pop the route.
+      }
+      if (!_disposed) value = false;
+      if (context.mounted) Navigator.of(context).pop();
+    } finally {
+      _handlingPop = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _controller = null;
+    _seq++;
+    super.dispose();
+  }
+}
+
+/// Intercepts back via `goBack()` while [back] has history and [enabled] holds.
+Widget webViewPopScope({
+  required WebViewBackController back,
+  bool enabled = true,
+  VoidCallback? onGoBack,
+  required Widget child,
+}) => ValueListenableBuilder<bool>(
+  valueListenable: back,
+  builder: (context, canGoBack, child) => PopScope(
+    canPop: !(enabled && canGoBack),
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) unawaited(back.handlePop(context, onGoBack: onGoBack));
+    },
+    child: child!,
+  ),
+  child: child,
+);

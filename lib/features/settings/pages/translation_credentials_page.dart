@@ -31,18 +31,10 @@ class TranslationCredentialsPage extends ConsumerStatefulWidget {
 class _TranslationCredentialsPageState
     extends ConsumerState<TranslationCredentialsPage>
     with SettingsBusyMixin {
-  late final List<TextEditingController> _controllers = List.generate(
-    widget.baidu ? 2 : 3,
-    (_) => TextEditingController(),
-  );
-  late final List<FocusNode> _focusNodes = List.generate(
-    _controllers.length,
-    (_) => FocusNode(),
-  );
-  late final List<String?> _fieldErrors = List.filled(
-    _controllers.length,
-    null,
-  );
+  late List<TextEditingController> _controllers;
+  late List<FocusNode> _focusNodes;
+  late List<String?> _fieldErrors;
+  final List<ChangeNotifier> _retiring = [];
   bool _obscureSecret = true;
 
   /// Bumped by every save and clear: a read that started before one is
@@ -54,7 +46,7 @@ class _TranslationCredentialsPageState
   /// Pristine snapshot of what the secure store last committed (or the
   /// empty form). While a controller diverges the page is dirty and
   /// leaving asks to discard the draft instead of dropping it silently.
-  late List<String> _pristine = List.filled(_controllers.length, '');
+  late List<String> _pristine;
 
   List<String> _snapshot() => [for (final c in _controllers) c.text];
 
@@ -67,23 +59,56 @@ class _TranslationCredentialsPageState
 
   void _onFieldChanged() => setState(() {});
 
+  void _initFields() {
+    _controllers = List.generate(
+      widget.baidu ? 2 : 3,
+      (_) => TextEditingController()..addListener(_onFieldChanged),
+    );
+    _focusNodes = List.generate(_controllers.length, (_) => FocusNode());
+    _fieldErrors = List.filled(_controllers.length, null);
+    _pristine = List.filled(_controllers.length, '');
+  }
+
+  void _flushRetiring() {
+    for (final notifier in _retiring) {
+      notifier.dispose();
+    }
+    _retiring.clear();
+  }
+
   @override
   void initState() {
     super.initState();
+    _initFields();
+    unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(covariant TranslationCredentialsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.baidu == widget.baidu) return;
+    // Wait until after the frame so mounted TextFields detach before disposal.
     for (final controller in _controllers) {
-      controller.addListener(_onFieldChanged);
+      controller.removeListener(_onFieldChanged);
     }
+    _retiring
+      ..addAll(_controllers)
+      ..addAll(_focusNodes);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _flushRetiring());
+    _initFields();
+    _obscureSecret = true;
+    _writes++;
+    _status = null;
+    _statusIsError = false;
     unawaited(_load());
   }
 
   @override
   void dispose() {
-    for (final controller in _controllers) {
-      controller.dispose();
-    }
-    for (final focusNode in _focusNodes) {
-      focusNode.dispose();
-    }
+    _retiring
+      ..addAll(_controllers)
+      ..addAll(_focusNodes);
+    _flushRetiring();
     super.dispose();
   }
 
@@ -308,6 +333,7 @@ class _TranslationCredentialsPageState
             title: Text(context.l10n.translateCredentialsClear),
             trailing: isBusyWith(#clear) ? const SettingsRowSpinner() : null,
             enabled: !isBusy,
+            destructive: true,
             onTap: _clear,
           ),
         ],

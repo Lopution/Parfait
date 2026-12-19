@@ -438,7 +438,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       final provider = path.startsWith(prefix)
           ? path.substring(prefix.length)
           : '';
-      return TranslationCredentialsPage(baidu: provider == 'baidu');
+      return TranslationCredentialsPage(
+        key: ValueKey(provider),
+        baidu: provider == 'baidu',
+      );
     }
     return switch (path) {
       '/settings/account' => const AccountSettingsPage(),
