@@ -124,6 +124,16 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
   void initState() {
     super.initState();
     widget.embeddedBackController?.handler = _handleEmbeddedBack;
+    _scroll.attachViewerSync(
+      getIllustId: () => widget.illustId,
+      getContext: () => context,
+      isMounted: () => mounted,
+      getEntity: () => mounted
+          ? _entityOf(ref.read(illustDetailControllerProvider(widget.illustId)))
+          : null,
+      isPagesExpanded: () => _pagesExpanded,
+      onExpandPages: _expandPages,
+    );
     _downloadEvents = ref.read(downloadManagerProvider).events.listen((event) {
       if (mounted && event.snapshot.illustId == widget.illustId) {
         setState(() {});
@@ -189,38 +199,14 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
       expanded: _pagesExpanded,
       embeddedInspector: widget.embeddedInspector,
     );
-    final twoPane = layout.useTwoPane;
-    final wasTwoPane = _scroll.lastTwoPane;
-    final prevTopChromeExtent = _scroll.topChromeExtent;
-    _scroll.lastTwoPane = twoPane;
-    _scroll.topChromeExtent = twoPane ? 0 : layout.topChrome;
-    _scroll.immersionStart = layout.immersionStart;
-    _scroll.schedulePostLayoutSync();
-    if (wasTwoPane == true && !twoPane) {
-      final metaOffset = _scroll.metaScroll.hasClients
-          ? _scroll.metaScroll.offset
-          : _scroll.lastMetaOffset;
-      if (metaOffset > 0) {
-        _scroll.scheduleNarrowMetaSync(metaOffset, isMounted: () => mounted);
-      } else {
-        _scroll.scheduleNarrowReveal(
-          getContext: () => context,
-          isMounted: () => mounted,
-          entity: entity,
-          isPagesExpanded: () => _pagesExpanded,
-          onExpandPages: _expandPages,
-        );
-      }
-      _fadeLayoutIn(context);
-    } else if (wasTwoPane == false && twoPane) {
-      _scroll.cancelNarrowReveal();
-      final index = _scroll.narrowTopImage(context, layout);
-      if (index != null) _scroll.imageIndex = index;
-      final metaOffset = _scroll.captureNarrowMetaOffset(prevTopChromeExtent);
-      _scroll.lastMetaOffset = metaOffset;
-      if (metaOffset > 0) {
-        _scroll.scheduleMetaSync(metaOffset, isMounted: () => mounted);
-      }
+    if (_scroll.syncTwoPaneTransition(
+      context: context,
+      entity: entity,
+      layout: layout,
+      isMounted: () => mounted,
+      isPagesExpanded: () => _pagesExpanded,
+      onExpandPages: _expandPages,
+    )) {
       _fadeLayoutIn(context);
     }
   }
@@ -282,10 +268,26 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
     );
   }
 
-  void _collapsePages(double firstPageEnd) {
-    _scroll.clampForCollapse(firstPageEnd);
+  Future<void> _collapsePages(double firstPageEnd) async {
+    await _scroll.clampForCollapse(context, firstPageEnd);
+    if (!mounted) return;
     setState(() => _pagesExpanded = false);
     _scroll.schedulePostLayoutSync();
+  }
+
+  void _jumpToPage(IllustEntity entity, int page) {
+    _scroll.imageIndex = page;
+    unawaited(
+      _scroll.revealPage(
+        page,
+        getContext: () => context,
+        isMounted: () => mounted,
+        entity: entity,
+        isPagesExpanded: () => _pagesExpanded,
+        onExpandPages: _expandPages,
+        allowFirstPage: true,
+      ),
+    );
   }
 
   void _expandPagesFromSlot(double removedBand) {
@@ -451,7 +453,15 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
             appBar: hideTwoPaneAppBar || hideInspectorAppBar
                 ? null
                 : _downloadMode && entity != null
-                ? _buildSelectionAppBar(context, entity)
+                ? buildIllustDetailSelectionAppBar(
+                    context,
+                    selectedCount: _selectedPages?.length ?? 0,
+                    onClose: _exitDownloadMode,
+                    onSelectAll: () => _selectAllPages(entity),
+                    onSubmit: (_selectedPages?.isEmpty ?? true)
+                        ? null
+                        : () => unawaited(_submitSelection(entity)),
+                  )
                 : _buildAppBar(context, async, immersive: immersive),
             body: _fadeStates(
               async.when(
@@ -512,22 +522,6 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
 
   Widget _fadeStates(Widget body) =>
       StateFade(kind: body is IllustDetailSkeleton, child: body);
-
-  PreferredSizeWidget _buildSelectionAppBar(
-    BuildContext context,
-    IllustEntity entity,
-  ) {
-    final selected = _selectedPages ?? const <int>{};
-    return buildIllustDetailSelectionAppBar(
-      context,
-      selectedCount: selected.length,
-      onClose: _exitDownloadMode,
-      onSelectAll: () => _selectAllPages(entity),
-      onSubmit: selected.isEmpty
-          ? null
-          : () => unawaited(_submitSelection(entity)),
-    );
-  }
 
   bool _rendersContent(
     AsyncValue<IllustDetailState> async,
@@ -709,7 +703,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
         pagesExpanded: _pagesExpanded,
         onTogglePageSelected: _togglePageSelected,
         onEnterDownloadMode: _enterDownloadMode,
-        onCollapsePages: () => _collapsePages(layout.firstPageEnd),
+        onCollapsePages: () => unawaited(_collapsePages(layout.firstPageEnd)),
         onExpandPages: () =>
             _expandPagesFromSlot(layout.alone - layout.natural),
       );
@@ -724,7 +718,8 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
         topVisiblePage: _scroll.topVisiblePage,
         pagesToggleOnScreen: _scroll.pagesToggleOnScreen,
         canCollapseFromPill: layout.collapsible && _pagesExpanded,
-        onCollapsePages: () => _collapsePages(layout.firstPageEnd),
+        onCollapsePages: () => unawaited(_collapsePages(layout.firstPageEnd)),
+        onJumpToPage: (page) => _jumpToPage(entity, page),
       );
       layoutBody = widget.embeddedInspector
           ? IllustDetailEmbeddedInspectorShell(

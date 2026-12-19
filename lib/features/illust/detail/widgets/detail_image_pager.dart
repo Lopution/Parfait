@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -10,6 +11,7 @@ import '../../../../app/ui/ui.dart';
 import '../../../../app/motion/hero_transition.dart';
 import '../../../../app/motion/motion_tokens.dart';
 import '../../../../app/motion/swipe_paging.dart';
+import '../../../../app/navigation/viewer_session.dart';
 import '../../../../app/pixiv_image.dart';
 import '../../../../app/widgets/artwork_controls.dart';
 import '../../../../core/entity/illust_entity.dart';
@@ -95,6 +97,7 @@ class _DetailImagePagerState extends State<DetailImagePager>
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
+    addViewerPageListener(_handleViewerPage);
   }
 
   @override
@@ -170,8 +173,22 @@ class _DetailImagePagerState extends State<DetailImagePager>
     return SwipePagerScope.maybeOf(context)?.canPage(forward) ?? false;
   }
 
+  void _handleViewerPage(int illustId, int page) {
+    if (!mounted || illustId != widget.entity.id) return;
+    if (!(context.getInheritedWidgetOfExactType<DetailPageActivity>()?.active ??
+        true)) {
+      return;
+    }
+    if (page < 0 || page >= _count || page == _page) return;
+    stopPaging();
+    _overscroll.value = 0;
+    if (_controller.hasClients) _controller.jumpToPage(page);
+    _setPage(page);
+  }
+
   @override
   void dispose() {
+    removeViewerPageListener(_handleViewerPage);
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _controller.dispose();
     _overscroll.dispose();
@@ -401,7 +418,7 @@ class _DetailImagePagerState extends State<DetailImagePager>
 
 /// Quiet horizontal thumbnail strip below the two-pane detail stage for
 /// multi-page works so desktop/tablet readers can jump directly to any page.
-class _DetailFilmstrip extends StatelessWidget {
+class _DetailFilmstrip extends StatefulWidget {
   const _DetailFilmstrip({
     required this.entity,
     required this.count,
@@ -410,22 +427,88 @@ class _DetailFilmstrip extends StatelessWidget {
   });
 
   static const double _thumbExtent = 36;
+  static const double _activeBorderWidth = 1.5;
 
-  /// A thumb with its padding and active outline, inside the strip's inset.
-  static const double _stripHeight =
-      _thumbExtent + ParfaitSpacing.xxs * 2 + ParfaitSpacing.xs * 2 + 3;
+  /// Fixed outer slot shared by active and inactive thumbs so border width
+  /// differences never shrink inactive items and skew trailing capsule inset.
+  static const double _itemExtent =
+      _thumbExtent + ParfaitSpacing.xxs * 2 + _activeBorderWidth * 2;
+
+  /// A thumb slot inside the strip's symmetric padding.
+  static const double _stripHeight = _itemExtent + ParfaitSpacing.xs * 2;
 
   final IllustEntity entity;
   final int count;
   final int currentPage;
   final ValueChanged<int> onSelectPage;
 
+  @override
+  State<_DetailFilmstrip> createState() => _DetailFilmstripState();
+}
+
+class _DetailFilmstripState extends State<_DetailFilmstrip> {
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.currentPage > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollToCurrent(animate: false);
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(_DetailFilmstrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.currentPage != oldWidget.currentPage ||
+        widget.entity.id != oldWidget.entity.id) {
+      final animate = widget.entity.id == oldWidget.entity.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollToCurrent(animate: animate);
+      });
+    }
+  }
+
+  void _scrollToCurrent({required bool animate}) {
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    if (position.maxScrollExtent <= 0) return;
+    const stride = _DetailFilmstrip._itemExtent + ParfaitSpacing.xs;
+    final itemStart = ParfaitSpacing.xs + widget.currentPage * stride;
+    final itemEnd = itemStart + _DetailFilmstrip._itemExtent;
+    final target = ((itemStart + itemEnd - position.viewportDimension) / 2)
+        .clamp(0.0, position.maxScrollExtent);
+    if ((target - position.pixels).abs() < 0.5) return;
+    final duration = animate
+        ? MotionTokens.resolve(context, MotionTokens.spatial)
+        : Duration.zero;
+    if (duration == Duration.zero) {
+      _scroll.jumpTo(target);
+    } else {
+      unawaited(
+        _scroll.animateTo(
+          target,
+          duration: duration,
+          curve: MotionTokens.spatialCurve,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   String _thumbUrl(int index) {
-    if (index < entity.metaPages.length) {
-      final urls = entity.metaPages[index];
+    if (index < widget.entity.metaPages.length) {
+      final urls = widget.entity.metaPages[index];
       return urls.squareMedium.isNotEmpty ? urls.squareMedium : urls.medium;
     }
-    return entity.imageUrls.squareMedium;
+    return widget.entity.imageUrls.squareMedium;
   }
 
   @override
@@ -435,9 +518,15 @@ class _DetailFilmstrip extends StatelessWidget {
     final stripBg = parfait.isDark
         ? colors.surfaces.pageGrouped.withValues(alpha: 0.88)
         : colors.surfaces.group.withValues(alpha: 0.92);
+    final totalWidth =
+        widget.count * _DetailFilmstrip._itemExtent +
+        math.max(0, widget.count - 1) * ParfaitSpacing.xs +
+        ParfaitSpacing.xs * 2;
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: _stripHeight),
+        constraints: const BoxConstraints(
+          maxHeight: _DetailFilmstrip._stripHeight,
+        ),
         child: ParfaitSurface(
           key: const Key('detail-stage-filmstrip'),
           color: stripBg,
@@ -446,26 +535,22 @@ class _DetailFilmstrip extends StatelessWidget {
           clipContent: true,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth:
-                  count *
-                      (_DetailFilmstrip._thumbExtent +
-                          ParfaitSpacing.xxs * 2 +
-                          3) +
-                  math.max(0, count - 1) * ParfaitSpacing.xs +
-                  ParfaitSpacing.xs * 2,
+              maxWidth: totalWidth,
               maxHeight: _DetailFilmstrip._stripHeight,
             ),
             child: ListView.separated(
+              controller: _scroll,
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.all(ParfaitSpacing.xs),
-              itemCount: count,
+              itemCount: widget.count,
               separatorBuilder: (_, _) =>
                   const SizedBox(width: ParfaitSpacing.xs),
               itemBuilder: (_, i) => _FilmstripThumb(
+                key: ValueKey('detail-filmstrip-thumb-$i'),
                 url: _thumbUrl(i),
-                active: i == currentPage,
+                active: i == widget.currentPage,
                 pageNumber: i + 1,
-                onTap: () => onSelectPage(i),
+                onTap: () => widget.onSelectPage(i),
               ),
             ),
           ),
@@ -477,6 +562,7 @@ class _DetailFilmstrip extends StatelessWidget {
 
 class _FilmstripThumb extends StatelessWidget {
   const _FilmstripThumb({
+    super.key,
     required this.url,
     required this.active,
     required this.pageNumber,
@@ -499,30 +585,33 @@ class _FilmstripThumb extends StatelessWidget {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           onTap: onTap,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: ParfaitShape.badge,
-              border: Border.all(
-                color: active ? colors.accentGraphic : colors.neutralHairline,
-                width: active ? 1.5 : 1,
+          child: SizedBox.square(
+            dimension: _DetailFilmstrip._itemExtent,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: ParfaitShape.badge,
+                border: Border.all(
+                  color: active ? colors.accentGraphic : colors.neutralHairline,
+                  width: active ? _DetailFilmstrip._activeBorderWidth : 1,
+                ),
               ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(ParfaitSpacing.xxs),
-              child: ClipRSuperellipse(
-                borderRadius: ParfaitShape.coverCompact,
-                child: SizedBox.square(
-                  dimension: _DetailFilmstrip._thumbExtent,
-                  child: DecoratedBox(
-                    // A neutral dark veil on the other pages: a foreground
-                    // paint, no per-thumb opacity layer.
-                    position: DecorationPosition.foreground,
-                    decoration: active
-                        ? const BoxDecoration()
-                        : const BoxDecoration(color: Color(0x59000000)),
-                    child: PixivImage.avatar(
-                      url,
-                      size: _DetailFilmstrip._thumbExtent,
+              child: Center(
+                child: ClipRSuperellipse(
+                  borderRadius: ParfaitShape.coverCompact,
+                  child: SizedBox.square(
+                    dimension: _DetailFilmstrip._thumbExtent,
+                    child: DecoratedBox(
+                      // A neutral dark veil on the other pages: a foreground
+                      // paint, no per-thumb opacity layer.
+                      position: DecorationPosition.foreground,
+                      decoration: active
+                          ? const BoxDecoration()
+                          : const BoxDecoration(color: Color(0x59000000)),
+                      child: PixivImage.avatar(
+                        url,
+                        size: _DetailFilmstrip._thumbExtent,
+                      ),
                     ),
                   ),
                 ),

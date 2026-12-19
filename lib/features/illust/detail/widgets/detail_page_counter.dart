@@ -2,9 +2,12 @@ import 'package:flutter/widgets.dart';
 
 import '../../../../app/ui/ui.dart';
 
+import '../../../../app/motion/app_overlays.dart';
 import '../../../../app/motion/motion_tokens.dart';
 import '../../../../app/motion/reveal.dart';
 import '../../../../app/navigation/route_animation.dart';
+import '../../../../app/pixiv_image.dart';
+import '../../../../core/entity/illust_entity.dart';
 import '../../../../l10n/context.dart';
 import '../../../../app/icons/ui_icons.dart';
 
@@ -24,12 +27,18 @@ class DetailPageCounter extends StatefulWidget {
     required this.page,
     required this.count,
     this.onCollapse,
+    this.onTapPill,
   });
 
   /// Zero-based page shown as `page + 1`; null hides the pill.
   final int? page;
   final int count;
   final VoidCallback? onCollapse;
+
+  /// Optional tap handler on the counter pill (used on expanded multi-P detail
+  /// to open a quick thumbnail jump sheet). When null, taps pass through to
+  /// the artwork underneath (`DETAIL-11`).
+  final VoidCallback? onTapPill;
 
   @override
   State<DetailPageCounter> createState() => _DetailPageCounterState();
@@ -150,17 +159,35 @@ class _DetailPageCounterState extends State<DetailPageCounter>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  IgnorePointer(
-                    child: Semantics(
+                  if (widget.onTapPill case final onTapPill?)
+                    Semantics(
+                      button: true,
                       label: context.l10n.viewerPageLabel(
                         page + 1,
                         widget.count,
                       ),
-                      child: ExcludeSemantics(
-                        child: PageCountPill(page: page, count: widget.count),
+                      child: ParfaitTappable(
+                        key: const Key('detail-page-counter-button'),
+                        onTap: onTapPill,
+                        borderRadius: ParfaitShape.pill,
+                        minHitSize: const Size.square(ParfaitSpacing.touchMin),
+                        child: ExcludeSemantics(
+                          child: PageCountPill(page: page, count: widget.count),
+                        ),
+                      ),
+                    )
+                  else
+                    IgnorePointer(
+                      child: Semantics(
+                        label: context.l10n.viewerPageLabel(
+                          page + 1,
+                          widget.count,
+                        ),
+                        child: ExcludeSemantics(
+                          child: PageCountPill(page: page, count: widget.count),
+                        ),
                       ),
                     ),
-                  ),
                   Reveal(
                     child: onCollapse == null
                         ? null
@@ -262,4 +289,115 @@ class PageCountPill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Opens a compact adaptive thumbnail sheet for jumping straight to any page
+/// in an expanded multi-page detail view; awaits route dismissal before
+/// invoking [onJumpToPage] (`DETAIL-05`).
+Future<void> showDetailPageJumpSheet(
+  BuildContext context, {
+  required IllustEntity entity,
+  required int currentPage,
+  required ValueChanged<int> onJumpToPage,
+}) async {
+  TransitionRoute<int>? sheetRoute;
+  final page = await showAppAdaptiveDialog<int>(
+    context: context,
+    maxWidth: 480,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      sheetRoute ??= ModalRoute.of(sheetContext) as TransitionRoute<int>?;
+      final colors = ParfaitTheme.colorsOf(sheetContext);
+      final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.55;
+      return SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: GridView.builder(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(ParfaitSpacing.lg),
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 108,
+              mainAxisSpacing: ParfaitSpacing.sm,
+              crossAxisSpacing: ParfaitSpacing.sm,
+            ),
+            itemCount: entity.pageCount,
+            itemBuilder: (context, index) {
+              final active = index == currentPage;
+              return Semantics(
+                key: ValueKey('detail-jump-page-$index'),
+                button: true,
+                selected: active,
+                label: context.l10n.viewerPageLabel(
+                  index + 1,
+                  entity.pageCount,
+                ),
+                excludeSemantics: true,
+                child: ParfaitTappable(
+                  onTap: () => Navigator.of(sheetContext).pop(index),
+                  borderRadius: ParfaitShape.artwork,
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                      borderRadius: ParfaitShape.artwork,
+                      border: Border.all(
+                        color: active
+                            ? colors.accentGraphic
+                            : colors.neutralHairline,
+                        width: active ? 2 : 1,
+                      ),
+                    ),
+                    child: ClipRSuperellipse(
+                      borderRadius: ParfaitShape.artwork,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          PixivImage.feed(
+                            entity.squareUrlAt(index) ??
+                                entity.imageUrls.squareMedium,
+                            layoutWidth: 96,
+                          ),
+                          PositionedDirectional(
+                            bottom: ParfaitSpacing.xs,
+                            end: ParfaitSpacing.xs,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: colors.imageControl,
+                                borderRadius: ParfaitShape.pill,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: ParfaitSpacing.xs,
+                                  vertical: 1,
+                                ),
+                                child: Text(
+                                  '${index + 1}',
+                                  style: ParfaitTheme.of(context)
+                                      .typography
+                                      .labelSmall
+                                      .copyWith(
+                                        color: colors.onImageControl,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    },
+  );
+  if (page == null) return;
+  await sheetRoute?.completed;
+  if (!context.mounted) return;
+  onJumpToPage(page);
 }

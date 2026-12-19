@@ -7,7 +7,9 @@ import 'package:flutter/widgets.dart';
 import '../../../app/layout/app_breakpoints.dart';
 import '../../../app/motion/motion_tokens.dart';
 import '../../../app/navigation/home_shell_metrics.dart';
+import '../../../app/navigation/viewer_session.dart';
 import '../../../core/entity/illust_entity.dart';
+import 'detail_page_activity.dart';
 import 'widgets/page_image.dart';
 
 const double _kDetailToolbarHeight = 56.0;
@@ -45,9 +47,11 @@ class IllustFirstImageLayout {
     final useTwoPane =
         !embeddedInspector &&
         AppBreakpoints.useTwoPaneDetailOf(context, viewport);
-    // An illustration set opens on its first image; manga reads in full.
+    // Multi-page illust and manga sets (> 2 pages) open folded on page 1;
+    // 1P and 2P works stay expanded directly.
     final collapsible =
-        entity.type == IllustType.illust && entity.pageCount > 1;
+        (entity.type == IllustType.illust || entity.type == IllustType.manga) &&
+        entity.pageCount > 2;
     final aspectRatio = entity.pageAspectRatioAt(0);
     final panoramaHeight = DetailPageImage.panoramaHeight(
       viewport,
@@ -176,8 +180,105 @@ class IllustDetailScrollController {
   bool _infoOffsetScheduled = false;
   bool _revealScheduled = false;
   bool _revealingNarrow = false;
+  int _revealToken = 0;
+  ViewerPageListener? _viewerListener;
+
+  void attachViewerSync({
+    required int Function() getIllustId,
+    required BuildContext Function() getContext,
+    required bool Function() isMounted,
+    required IllustEntity? Function() getEntity,
+    required bool Function() isPagesExpanded,
+    required VoidCallback onExpandPages,
+  }) {
+    detachViewerSync();
+    _viewerListener = (reportedId, page) {
+      if (_disposed || !isMounted() || reportedId != getIllustId()) return;
+      final ctx = getContext();
+      if (!(ctx.getInheritedWidgetOfExactType<DetailPageActivity>()?.active ??
+          true)) {
+        return;
+      }
+      final entity = getEntity();
+      if (entity == null || entity.isUgoira) return;
+      if (page < 0 || page >= entity.pageCount) return;
+      imageIndex = page;
+      // Two-pane syncs its PageController and filmstrip in DetailImagePager.
+      if (lastTwoPane == true) return;
+      if (page == 0 && !isPagesExpanded()) return;
+      unawaited(
+        revealPage(
+          page,
+          getContext: getContext,
+          isMounted: isMounted,
+          entity: entity,
+          isPagesExpanded: isPagesExpanded,
+          onExpandPages: onExpandPages,
+          instantWhenHidden: true,
+        ),
+      );
+    };
+    addViewerPageListener(_viewerListener!);
+  }
+
+  void detachViewerSync() {
+    final listener = _viewerListener;
+    if (listener != null) {
+      removeViewerPageListener(listener);
+      _viewerListener = null;
+    }
+  }
+
+  /// Syncs narrow/two-pane scroll state across a breakpoint crossing and
+  /// returns whether the caller should fade the incoming layout in.
+  bool syncTwoPaneTransition({
+    required BuildContext context,
+    required IllustEntity entity,
+    required IllustFirstImageLayout layout,
+    required bool Function() isMounted,
+    required bool Function() isPagesExpanded,
+    required VoidCallback onExpandPages,
+  }) {
+    final twoPane = layout.useTwoPane;
+    final wasTwoPane = lastTwoPane;
+    final prevTopChromeExtent = topChromeExtent;
+    lastTwoPane = twoPane;
+    topChromeExtent = twoPane ? 0 : layout.topChrome;
+    immersionStart = layout.immersionStart;
+    schedulePostLayoutSync();
+    if (wasTwoPane == true && !twoPane) {
+      final metaOffset = metaScroll.hasClients
+          ? metaScroll.offset
+          : lastMetaOffset;
+      if (metaOffset > 0) {
+        scheduleNarrowMetaSync(metaOffset, isMounted: isMounted);
+      } else {
+        scheduleNarrowReveal(
+          getContext: () => context,
+          isMounted: isMounted,
+          entity: entity,
+          isPagesExpanded: isPagesExpanded,
+          onExpandPages: onExpandPages,
+        );
+      }
+      return true;
+    }
+    if (wasTwoPane == false && twoPane) {
+      cancelNarrowReveal();
+      final index = narrowTopImage(context, layout);
+      if (index != null) imageIndex = index;
+      final metaOffset = captureNarrowMetaOffset(prevTopChromeExtent);
+      lastMetaOffset = metaOffset;
+      if (metaOffset > 0) {
+        scheduleMetaSync(metaOffset, isMounted: isMounted);
+      }
+      return true;
+    }
+    return false;
+  }
 
   void cancelNarrowReveal() {
+    _revealToken++;
     _revealingNarrow = false;
   }
 
@@ -186,7 +287,9 @@ class IllustDetailScrollController {
 
   void dispose() {
     _disposed = true;
+    _revealToken++;
     _revealingNarrow = false;
+    detachViewerSync();
     narrowScroll.dispose();
     metaScroll.dispose();
     topVisiblePage.dispose();
@@ -439,7 +542,8 @@ class IllustDetailScrollController {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _revealScheduled = false;
       unawaited(
-        _runNarrowReveal(
+        revealPage(
+          imageIndex,
           getContext: getContext,
           isMounted: isMounted,
           entity: entity,
@@ -450,17 +554,22 @@ class IllustDetailScrollController {
     });
   }
 
-  Future<void> _runNarrowReveal({
+  Future<void> revealPage(
+    int index, {
     required BuildContext Function() getContext,
     required bool Function() isMounted,
     required IllustEntity entity,
     required bool Function() isPagesExpanded,
     required VoidCallback onExpandPages,
+    bool allowFirstPage = false,
+    bool instantWhenHidden = false,
   }) async {
+    final token = ++_revealToken;
+    if (index > 0 || allowFirstPage) _revealingNarrow = true;
     try {
       if (_disposed || !isMounted()) return;
-      final index = imageIndex;
-      if (index <= 0) return;
+      if (index < 0 || (!allowFirstPage && index == 0)) return;
+      if (index >= entity.pageCount) return;
       final layout = IllustFirstImageLayout.of(
         getContext(),
         entity,
@@ -469,21 +578,28 @@ class IllustDetailScrollController {
       if (index >= layout.shownPages) {
         onExpandPages();
         await WidgetsBinding.instance.endOfFrame;
-        if (_disposed || !isMounted()) return;
+        if (_disposed || !isMounted() || token != _revealToken) return;
       }
       await _walkLazyNarrowScrollUntil(isMounted, () {
+        if (token != _revealToken) return true;
         final page = pageKeys[index]?.currentContext;
         return page != null && page.mounted;
       });
-      if (_disposed || !isMounted()) return;
+      if (_disposed || !isMounted() || token != _revealToken) return;
       final page = pageKeys[index]?.currentContext;
       if (page == null || !page.mounted) return;
+      final hidden =
+          instantWhenHidden &&
+          !(ModalRoute.of(getContext())?.isCurrent ?? true);
       await Scrollable.ensureVisible(
         page,
-        duration: MotionTokens.resolve(page, MotionTokens.spatial),
+        duration: hidden
+            ? Duration.zero
+            : MotionTokens.resolve(page, MotionTokens.spatial),
+        curve: MotionTokens.spatialCurve,
       );
     } finally {
-      _revealingNarrow = false;
+      if (token == _revealToken) _revealingNarrow = false;
     }
   }
 
@@ -512,10 +628,21 @@ class IllustDetailScrollController {
     return viewport.localToGlobal(Offset.zero).dy + viewport.size.height;
   }
 
-  void clampForCollapse(double firstPageEnd) {
-    if (narrowScroll.hasClients && narrowScroll.offset > firstPageEnd) {
+  Future<void> clampForCollapse(
+    BuildContext context,
+    double firstPageEnd,
+  ) async {
+    if (!narrowScroll.hasClients || narrowScroll.offset <= firstPageEnd) return;
+    final duration = MotionTokens.resolve(context, MotionTokens.spatial);
+    if (duration == Duration.zero) {
       narrowScroll.jumpTo(firstPageEnd);
+      return;
     }
+    await narrowScroll.animateTo(
+      firstPageEnd,
+      duration: duration,
+      curve: MotionTokens.spatialCurve,
+    );
   }
 
   void compensateExpandedSlot(double removedBand) {

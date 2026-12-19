@@ -583,7 +583,7 @@ class _PagerEdgeNavButton extends StatelessWidget {
     final colors = parfait.colors;
     return Positioned.directional(
       textDirection: Directionality.of(context),
-      start: isStart ? 0 : null,
+      start: isStart ? ParfaitSpacing.lg : null,
       end: isStart ? null : ParfaitSpacing.lg,
       top: 56.0 + 48,
       bottom: 88,

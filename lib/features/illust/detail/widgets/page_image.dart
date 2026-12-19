@@ -13,6 +13,7 @@ import '../../../../app/motion/hero_transition.dart';
 import '../../../../app/motion/motion_tokens.dart';
 import '../../../../app/motion/press_scale.dart';
 import '../../../../app/motion/state_icon_switcher.dart';
+import '../../../../app/motion/swipe_paging.dart';
 import '../../../../app/navigation/home_shell_metrics.dart';
 import '../../../../app/navigation/route_animation.dart';
 import '../../../../app/pixiv_image.dart';
@@ -291,20 +292,10 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                   onQuickSave: () => unawaited(_quickSavePage()),
                 ),
               ),
-        // Loose stack: the loaded image sizes itself to its intrinsic aspect
-        // ratio at full width. The app API's meta_pages never carries
-        // per-page width/height, so a fixed AspectRatio always resolved to the
-        // work-level (= first page) ratio and letterboxed every non-matching
-        // page. Now the slot only holds an estimated box until the decode
-        // lands, then the real dimensions take over.
+        // Loose stack: decoded image aspect ratio replaces the estimated box.
         child: Stack(
           children: [
-            // Keep download controls out of the Hero flight. The matching
-            // feed Hero contains only this image, so a page-count badge can
-            // never be scaled or retained by a detail pop transition.
-            // Both directions use the same progress-aware endpoint boundary
-            // (see illustHeroFlightShuttleBuilder), so occlusion follows the
-            // route chrome continuously instead of hard-cutting at landing.
+            // Keep download controls out of Hero flight.
             if (isPagePlaceholder)
               AspectRatio(
                 // No page payload yet — the work-level ratio is the only
@@ -360,11 +351,7 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                             tierKey: entity.imageTierKeyAt(widget.index),
                             tier: entity.imageTierOf(previewUrl),
                             tierUpgrade: !onHeroPhase,
-                            // The hero-phase URL is the feed card's image:
-                            // decode it at the feed's width so the landing
-                            // frame is the already-decoded cache entry. Once
-                            // detailUrl arrives, the normal page endpoint
-                            // uses screen width.
+                            // Decode hero at feed width; settled page uses screen width.
                             decodeWidth: onHeroPhase
                                 ? widget.heroImageDecodeWidth
                                 : panoramaDecodeWidth,
@@ -375,10 +362,7 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                             filterBlendMode: downloadMode
                                 ? BlendMode.srcOver
                                 : null,
-                            // Estimated box until the first frame: after
-                            // decode the image's own aspect ratio sizes the
-                            // slot instead. Same surfaceContainer tier as
-                            // PixivImage's default backdrop.
+                            // Estimated box until decode lands.
                             placeholderWidget: AspectRatio(
                               aspectRatio: entity.pageAspectRatioAt(
                                 widget.index,
@@ -731,10 +715,7 @@ class _TopSquareLanding extends StatelessWidget {
   }
 }
 
-/// A very wide page gets a readable fixed-height viewport instead of being
-/// compressed to a thin strip (Shaft's panorama rule): the image keeps its
-/// aspect ratio at the viewport height and scrolls sideways, starting at its
-/// center so the Hero flight opens around the middle of the work.
+/// Wide-page scrollable viewport (Shaft's panorama rule), opened centered.
 class _PanoramaFrame extends StatefulWidget {
   const _PanoramaFrame({required this.aspectRatio, required this.builder});
 
@@ -749,12 +730,12 @@ class _PanoramaFrame extends StatefulWidget {
 }
 
 class _PanoramaFrameState extends State<_PanoramaFrame> {
-  /// Above common GPU texture limits a decode fails or tiles; the source
-  /// tier rarely reaches it anyway (ResizeImage never upscales).
   static const _maxDecodeWidth = 8192;
-
   ScrollController? _controller;
   Drag? _drag;
+  double _fraction = 0.5;
+  double? _lastMaxExtent;
+  bool _syncing = false;
 
   @override
   void dispose() {
@@ -763,17 +744,18 @@ class _PanoramaFrameState extends State<_PanoramaFrame> {
     super.dispose();
   }
 
-  /// Whether the panorama itself can move for a finger travelling [dx]
-  /// (positive = rightwards). At an edge the drag belongs to the detail
-  /// pager, so swiping on to the next work still works from the panorama —
-  /// the rule Android's ViewPager applies to scrollable children.
+  void _onScroll() {
+    final c = _controller;
+    if (_syncing || c == null || !c.hasClients) return;
+    final max = c.position.maxScrollExtent;
+    if (max > 0) _fraction = (c.offset / max).clamp(0.0, 1.0);
+  }
+
   bool _canScroll(double dx) {
-    final controller = _controller;
-    if (controller == null || !controller.hasClients) return false;
-    final position = controller.position;
-    return dx > 0
-        ? position.pixels > position.minScrollExtent
-        : position.pixels < position.maxScrollExtent;
+    final c = _controller;
+    if (c == null || !c.hasClients) return false;
+    final p = c.position;
+    return dx > 0 ? p.pixels > p.minScrollExtent : p.pixels < p.maxScrollExtent;
   }
 
   @override
@@ -781,12 +763,12 @@ class _PanoramaFrameState extends State<_PanoramaFrame> {
     if (widget.aspectRatio <= 0) return widget.builder(null);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final contentSize = HomeShellChrome.contentSizeOf(context);
+        final size = HomeShellChrome.contentSizeOf(context);
         final width = constraints.maxWidth.isFinite
             ? constraints.maxWidth
-            : contentSize.width;
+            : size.width;
         final rawHeight = DetailPageImage.panoramaHeight(
-          contentSize,
+          size,
           width,
           widget.aspectRatio,
         );
@@ -794,11 +776,23 @@ class _PanoramaFrameState extends State<_PanoramaFrame> {
         final height = constraints.maxHeight.isFinite
             ? math.min(rawHeight, constraints.maxHeight)
             : rawHeight;
-
         final contentWidth = math.max(width, height * widget.aspectRatio);
+        final maxExtent = math.max(0.0, contentWidth - width);
         final controller = _controller ??= ScrollController(
-          initialScrollOffset: (contentWidth - width) / 2,
-        );
+          initialScrollOffset: maxExtent * _fraction,
+        )..addListener(_onScroll);
+        if (_lastMaxExtent != null &&
+            (_lastMaxExtent! - maxExtent).abs() > 0.5 &&
+            !_syncing) {
+          _syncing = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _syncing = false;
+            if (!mounted || !controller.hasClients) return;
+            final max = controller.position.maxScrollExtent;
+            if (max > 0) controller.jumpTo((_fraction * max).clamp(0.0, max));
+          });
+        }
+        _lastMaxExtent = maxExtent;
         return RawGestureDetector(
           gestures: {
             _EdgeAwareDragRecognizer:
@@ -808,8 +802,11 @@ class _PanoramaFrameState extends State<_PanoramaFrame> {
                     r.gestureSettings = MediaQuery.maybeGestureSettingsOf(
                       context,
                     );
-                    r.onStart = (d) =>
-                        _drag = controller.position.drag(d, () => _drag = null);
+                    r.onStart = (d) {
+                      if (!controller.hasClients) return;
+                      _drag?.cancel();
+                      _drag = controller.position.drag(d, () => _drag = null);
+                    };
                     r.onUpdate = (d) => _drag?.update(d);
                     r.onEnd = (d) => _drag?.end(d);
                     r.onCancel = () => _drag?.cancel();
@@ -842,58 +839,68 @@ class _PanoramaFrameState extends State<_PanoramaFrame> {
   }
 }
 
-/// Clamped panorama scrolling whose drags come only from
-/// [_EdgeAwareDragRecognizer]: refusing user offsets keeps the Scrollable
-/// from adding its own drag recognizer, while flings still settle with
-/// clamping physics.
 class _PanoramaPhysics extends ClampingScrollPhysics {
   const _PanoramaPhysics({super.parent});
-
   @override
   _PanoramaPhysics applyTo(ScrollPhysics? ancestor) =>
       _PanoramaPhysics(parent: buildParent(ancestor));
-
   @override
   bool shouldAcceptUserOffset(ScrollMetrics position) => false;
 }
 
-/// A horizontal drag that only claims the gesture when the panorama can
-/// scroll in the direction the finger moved; otherwise the enclosing pager
-/// wins the arena.
 class _EdgeAwareDragRecognizer extends HorizontalDragGestureRecognizer {
   _EdgeAwareDragRecognizer({required this.canScroll});
-
+  static final _maxTan = math.tan(swipePagingMaxDegrees * math.pi / 180);
   final bool Function(double dx) canScroll;
-  double _dx = 0;
+  final Map<int, Offset> _downAt = <int, Offset>{};
+  int? _primary;
+  Offset _moved = Offset.zero;
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
-    _dx = 0;
+    if (_downAt.isEmpty) {
+      _primary = event.pointer;
+      _moved = Offset.zero;
+    }
+    _downAt[event.pointer] = event.position;
     super.addAllowedPointer(event);
   }
 
   @override
   void handleEvent(PointerEvent event) {
-    if (event is PointerMoveEvent) _dx += event.localDelta.dx;
+    if (event is PointerMoveEvent && event.pointer == _primary) {
+      final down = _downAt[event.pointer];
+      _moved = down == null ? _moved + event.localDelta : event.position - down;
+    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _downAt.remove(event.pointer);
+      if (event.pointer == _primary) {
+        _primary = _downAt.isEmpty ? null : _downAt.keys.first;
+      }
+    }
     super.handleEvent(event);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _downAt.clear();
+    _primary = null;
+    _moved = Offset.zero;
+    super.didStopTrackingLastPointer(pointer);
   }
 
   @override
   bool hasSufficientGlobalDistanceToAccept(
     PointerDeviceKind pointerDeviceKind,
     double? deviceTouchSlop,
-  ) =>
-      super.hasSufficientGlobalDistanceToAccept(
-        pointerDeviceKind,
-        deviceTouchSlop,
-      ) &&
-      canScroll(_dx);
+  ) {
+    final dx = _moved.dx.abs();
+    return dx > computeHitSlop(pointerDeviceKind, gestureSettings) &&
+        _moved.dy.abs() <= dx * _maxTan &&
+        canScroll(_moved.dx);
+  }
 }
 
-/// Stable multi-page placeholder used while the detail payload is pending.
-/// Rendering the feed snapshot's first-page URL in every slot made a strip
-/// appear as duplicated artwork and allowed tapping a page that had no viewer
-/// URL yet.
+/// Placeholder shown while a multi-page detail payload is pending.
 class _DetailImageFallback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -947,7 +954,7 @@ class _HoverQuickActionsBadge extends StatelessWidget {
                 : switch (state) {
                     IllustPageSaveState.exist => UiIcons.checkCircle,
                     IllustPageSaveState.error => UiIcons.errorOutline,
-                    _ => AppIcons.download,
+                    _ => AppIcons.save,
                   },
             foregroundColor: switch (state) {
               IllustPageSaveState.exist => colors.accentGraphic,
@@ -974,9 +981,7 @@ class _HoverQuickActionsBadge extends StatelessWidget {
   }
 }
 
-/// Selection-mode corner badge. Priority: in-flight spinner > selected
-/// check > error/exist markers > unselected hollow circle. Tapping toggles
-/// the page's selection — nothing downloads until the bottom bar's "done".
+/// Selection-mode corner badge.
 class _DownloadBadge extends StatelessWidget {
   const _DownloadBadge({
     required this.state,
