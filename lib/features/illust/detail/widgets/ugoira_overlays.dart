@@ -6,13 +6,202 @@ import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/artwork_controls.dart';
 import '../../../../app/widgets/errors/error_details.dart';
 import '../../../../core/errors/error_category.dart';
+import '../../../../core/ugoira/ugoira_decoder.dart';
 import '../../../../core/ugoira/ugoira_providers.dart';
+import '../../../../core/ugoira/ugoira_repository.dart';
+import '../../../../core/ugoira/ugoira_zip.dart';
 import '../../../../l10n/context.dart';
 
 /// Failure presented by [UgoiraErrorOverlay]: [message] is the headline,
 /// [details] the raw error recorded in the crash log, and [categorized]
 /// whether the headline needs the category sentence underneath.
 typedef UgoiraFailure = ({String message, Object? details, bool categorized});
+
+/// Builds a localized [UgoiraFailure] for [error].
+UgoiraFailure ugoiraFailureFor(BuildContext context, Object error) =>
+    switch (error) {
+      UgoiraArchiveException() => (
+        message: context.l10n.ugoiraArchiveInvalid,
+        details: error,
+        categorized: false,
+      ),
+      UgoiraDecodeException() => (
+        message: context.l10n.ugoiraFrameCorrupt,
+        details: error,
+        categorized: false,
+      ),
+      _ => (
+        message: context.l10n.ugoiraLoadFailed,
+        details: error,
+        categorized: true,
+      ),
+    };
+
+/// Normalized cumulative end progress for each frame in [asset].
+List<double> buildUgoiraCumulativeProgress(UgoiraAsset asset) {
+  final frames = asset.metadata.frames;
+  if (frames.isEmpty) return const [];
+  final totalMs = frames.fold<int>(0, (sum, frame) => sum + frame.delayMs);
+  if (totalMs <= 0) {
+    return List<double>.generate(
+      frames.length,
+      (i) => ((i + 1) / frames.length).clamp(0.0, 1.0),
+      growable: false,
+    );
+  }
+  var played = 0;
+  return List<double>.generate(frames.length, (i) {
+    played += frames[i].delayMs;
+    return (played / totalMs).clamp(0.0, 1.0);
+  }, growable: false);
+}
+
+/// Compact dark translucent pill housing the Ugoira filmstrip icon.
+class UgoiraBadge extends StatelessWidget {
+  const UgoiraBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ParfaitTheme.colorsOf(context);
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: const RoundedSuperellipseBorder(borderRadius: ParfaitShape.pill),
+        color: colors.imageControl,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        child: Icon(AppIcons.ugoira, color: colors.onImageControl, size: 17),
+      ),
+    );
+  }
+}
+
+/// Interactive bottom progress scrubber for [UgoiraViewer]. Supports tap and
+/// horizontal drag seeking with a high-contrast white bar over a soft dark
+/// scrim pill.
+class UgoiraProgressScrubber extends StatefulWidget {
+  const UgoiraProgressScrubber({
+    super.key,
+    required this.progressListenable,
+    required this.progressOf,
+    required this.onScrubStart,
+    required this.onScrubFraction,
+    required this.onScrubEnd,
+  });
+
+  final Listenable progressListenable;
+  final double Function() progressOf;
+  final VoidCallback onScrubStart;
+  final ValueChanged<double> onScrubFraction;
+  final VoidCallback onScrubEnd;
+
+  @override
+  State<UgoiraProgressScrubber> createState() => _UgoiraProgressScrubberState();
+}
+
+class _UgoiraProgressScrubberState extends State<UgoiraProgressScrubber> {
+  static const double _hitHeight = 20;
+  static const double _restTrackHeight = 3;
+  static const double _dragTrackHeight = 5;
+
+  bool _dragging = false;
+
+  void _seekFromLocal(Offset localPosition, double width) {
+    if (width <= 0) return;
+    widget.onScrubFraction((localPosition.dx / width).clamp(0.0, 1.0));
+  }
+
+  void _startDrag(Offset localPosition, double width) {
+    if (!_dragging) setState(() => _dragging = true);
+    widget.onScrubStart();
+    _seekFromLocal(localPosition, width);
+  }
+
+  void _endDrag() {
+    if (_dragging) setState(() => _dragging = false);
+    widget.onScrubEnd();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final barHeight = _dragging ? _dragTrackHeight : _restTrackHeight;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (details) {
+              widget.onScrubStart();
+              _seekFromLocal(details.localPosition, width);
+              widget.onScrubEnd();
+            },
+            onHorizontalDragStart: (details) =>
+                _startDrag(details.localPosition, width),
+            onHorizontalDragUpdate: (details) =>
+                _seekFromLocal(details.localPosition, width),
+            onHorizontalDragEnd: (_) => _endDrag(),
+            onHorizontalDragCancel: _endDrag,
+            child: SizedBox(
+              height: _hitHeight,
+              width: double.infinity,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    ParfaitSpacing.xs,
+                    0,
+                    ParfaitSpacing.xs,
+                    1,
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0x73000000),
+                      borderRadius: ParfaitShape.pill,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(1),
+                      child: SizedBox(
+                        height: barHeight,
+                        width: double.infinity,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: const Color(0x47FFFFFF),
+                            borderRadius: ParfaitShape.pill,
+                          ),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: ListenableBuilder(
+                              listenable: widget.progressListenable,
+                              builder: (context, child) => FractionallySizedBox(
+                                widthFactor: widget.progressOf().clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                                heightFactor: 1,
+                                child: child,
+                              ),
+                              child: const DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Color(0xFFFFFFFF),
+                                  borderRadius: ParfaitShape.pill,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
 
 class UgoiraPlayOverlay extends StatelessWidget {
   const UgoiraPlayOverlay({super.key});

@@ -910,6 +910,99 @@ void main() {
       expect(dragOffset(tester), 0);
       expect(dismissed, isFalse);
     });
+
+    testWidgets(
+      'bidirectional dismiss tracks upward pull, hysteresis, and decoupled progress',
+      (tester) async {
+        final haptics = recordHaptics();
+        final reported = <double>[];
+        var dismissed = false;
+        const backdropKey = Key('dismiss-backdrop');
+        await tester.pumpWidget(
+          _wrap(
+            DragToDismiss(
+              allowUpward: true,
+              onProgressChanged: reported.add,
+              onDismissed: () => dismissed = true,
+              backdropBuilder: (_, progress, content) => Stack(
+                children: [
+                  Positioned.fill(
+                    child: Opacity(
+                      key: backdropKey,
+                      opacity: (1 - progress * 0.85).clamp(0.0, 1.0),
+                      alwaysIncludeSemantics: true,
+                      child: const ColoredBox(color: Color(0xFF000000)),
+                    ),
+                  ),
+                  content,
+                ],
+              ),
+              child: const SizedBox.expand(child: Text('viewer')),
+            ),
+          ),
+        );
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(DragToDismiss)),
+        );
+        // 600 * 0.18 = 108px threshold; move past slop to -120px.
+        await gesture.moveBy(const Offset(0, -138));
+        await tester.pump();
+        expect(dragOffset(tester), lessThan(-108));
+        expect(reported.last, 1.0);
+        expect(tester.getTopLeft(find.byKey(backdropKey)), Offset.zero);
+        expect(haptics.roles, [HapticRole.thresholdOn]);
+
+        await tester.runAsync(
+          () => Future<void>.delayed(AppHaptics.lightInterval),
+        );
+        // Pull back to -95px (above 108 * 0.82 = 88.56): still armed.
+        await gesture.moveBy(const Offset(0, 43));
+        await tester.pump();
+        expect(haptics.roles, [HapticRole.thresholdOn]);
+        // Pull back past hysteresis to -70px: disarms.
+        await gesture.moveBy(const Offset(0, 25));
+        await tester.pump();
+        expect(haptics.roles, [
+          HapticRole.thresholdOn,
+          HapticRole.thresholdOff,
+        ]);
+
+        await gesture.moveBy(const Offset(0, -70));
+        await tester.pump();
+        await gesture.up();
+        await tester.pump();
+        expect(dismissed, isTrue);
+      },
+    );
+
+    testWidgets('second pointer cancels active dismiss drag', (tester) async {
+      var dismissed = false;
+      await tester.pumpWidget(
+        _wrap(
+          DragToDismiss(
+            allowUpward: true,
+            onDismissed: () => dismissed = true,
+            child: const SizedBox.expand(child: Text('viewer')),
+          ),
+        ),
+      );
+      final center = tester.getCenter(find.byType(DragToDismiss));
+      final first = await tester.startGesture(center, pointer: 1);
+      await first.moveBy(const Offset(0, 140));
+      await tester.pump();
+      expect(dragOffset(tester), greaterThan(0));
+
+      final second = await tester.startGesture(
+        center + const Offset(20, 0),
+        pointer: 2,
+      );
+      await tester.pump();
+      await first.up();
+      await second.up();
+      await tester.pumpAndSettle();
+      expect(dismissed, isFalse);
+      expect(dragOffset(tester), 0);
+    });
   });
 
   testWidgets(

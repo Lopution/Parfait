@@ -20,11 +20,9 @@ import '../../../core/network/api_error.dart';
 import '../../../core/network/pixiv_http_client.dart';
 import '../../../core/share/share_service.dart';
 import '../../../core/ugoira/ugoira_cache.dart';
-import '../../../core/ugoira/ugoira_decoder.dart';
 import '../../../core/ugoira/ugoira_providers.dart';
 import '../../../core/ugoira/ugoira_repository.dart';
 import '../../../core/ugoira/ugoira_scheduler.dart';
-import '../../../core/ugoira/ugoira_zip.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../l10n/context.dart';
 import '../../../app/ui/ui.dart';
@@ -123,6 +121,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
   var _loading = false;
   var _frameReady = false;
   var _playRequested = false;
+  var _resumeAfterScrub = false;
   var _visible = true;
   var _appResumed = true;
   int? _lastFrameIndex;
@@ -264,7 +263,9 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
           onFocusChange: (focused) => setState(() => _focused = focused),
           child: Semantics(
             button: true,
-            label: (scheduler?.isPlaying ?? false)
+            label: _loading
+                ? context.l10n.cancel
+                : (scheduler?.isPlaying ?? false)
                 ? context.l10n.ugoiraPause
                 : context.l10n.ugoiraPlay,
             onTap: _togglePlayback,
@@ -298,66 +299,36 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                         )
                       else if (scheduler == null || !scheduler.isPlaying)
                         const UgoiraPlayOverlay(),
-                      PositionedDirectional(
-                        start: 7,
-                        bottom: 7,
-                        child: DecoratedBox(
-                          decoration: ShapeDecoration(
-                            shape: const RoundedSuperellipseBorder(
-                              borderRadius: ParfaitShape.control,
-                            ),
-                            color: ParfaitTheme.colorsOf(context).imageControl,
-                          ),
-                          child: Icon(
-                            AppIcons.ugoira,
-                            color: ParfaitTheme.colorsOf(
-                              context,
-                            ).onImageControl,
-                            size: 30,
-                          ),
-                        ),
-                      ),
-                      PositionedDirectional(
-                        start: 40,
-                        bottom: 0,
-                        child: UgoiraSpeedButton(
-                          speed: _speed,
-                          onSelected: _setSpeed,
-                        ),
-                      ),
                       if (_asset != null)
                         Positioned(
                           left: 0,
                           right: 0,
                           bottom: 0,
-                          child: RepaintBoundary(
-                            child: IgnorePointer(
-                              child: SizedBox(
-                                height: 3,
-                                child: ColoredBox(
-                                  color: const Color(0x61000000),
-                                  child: Align(
-                                    alignment: AlignmentDirectional.centerStart,
-                                    child: ValueListenableBuilder<int>(
-                                      valueListenable: _frameTick,
-                                      builder: (context, _, child) =>
-                                          FractionallySizedBox(
-                                            widthFactor: _playbackProgress(),
-                                            heightFactor: 1,
-                                            child: child,
-                                          ),
-                                      child: ColoredBox(
-                                        color: ParfaitTheme.colorsOf(
-                                          context,
-                                        ).accentGraphic,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                          child: UgoiraProgressScrubber(
+                            key: const Key('ugoira-progress-scrubber'),
+                            progressListenable: _frameTick,
+                            progressOf: _playbackProgress,
+                            onScrubStart: _onScrubStart,
+                            onScrubFraction: _onScrubFraction,
+                            onScrubEnd: _onScrubEnd,
                           ),
                         ),
+                      PositionedDirectional(
+                        start: ParfaitSpacing.sm,
+                        bottom: ParfaitSpacing.xs,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            const UgoiraBadge(),
+                            const SizedBox(width: ParfaitSpacing.xs),
+                            UgoiraSpeedButton(
+                              speed: _speed,
+                              onSelected: _setSpeed,
+                            ),
+                          ],
+                        ),
+                      ),
                       // Always-visible GIF export entry backed by the app-level
                       // controller: works on demand before playback starts and
                       // exposes live progress + cancel across detail re-entries.
@@ -480,6 +451,10 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
 
   void _togglePlayback() {
     if (_disposed) return;
+    if (_loading) {
+      _cancelLoad();
+      return;
+    }
     if (_failure != null) {
       _playRequested = true;
       unawaited(_loadAndPlay());
@@ -499,6 +474,23 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
       unawaited(_startPlaybackIfReady(scheduler));
     }
     setState(() {});
+  }
+
+  void _cancelLoad() {
+    final token = _loadCancelToken;
+    if (token == null) return;
+    _playRequested = false;
+    _loadCancelToken = null;
+    _loadFuture = null;
+    token.cancel();
+    setState(() {
+      _loading = false;
+      _failure = (
+        message: context.l10n.ugoiraLoadCanceled,
+        details: null,
+        categorized: false,
+      );
+    });
   }
 
   Future<void> _loadAndPlay() async {
@@ -527,7 +519,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
         widget.illustId,
         cancelToken: cancelToken,
       );
-      if (_disposed) {
+      if (_disposed || cancelToken.isCancelled) {
         await asset.dispose();
         return;
       }
@@ -539,19 +531,20 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
       );
       final scheduler = _buildScheduler(asset);
       _asset = asset;
-      _cumulativeProgress = _buildCumulativeProgress(asset);
+      _cumulativeProgress = buildUgoiraCumulativeProgress(asset);
       _cache = cache;
       _scheduler = scheduler;
       await _ensureFrame(0);
       if (!_disposed &&
           mounted &&
+          !cancelToken.isCancelled &&
           identical(_scheduler, scheduler) &&
           _cache?.peek(0) != null) {
         _frameReady = true;
         if (_playRequested) unawaited(_startPlaybackIfReady(scheduler));
       }
     } on ApiCancelled {
-      if (!_disposed) {
+      if (!_disposed && mounted && identical(_loadCancelToken, cancelToken)) {
         setState(() {
           _failure = (
             message: context.l10n.ugoiraLoadCanceled,
@@ -561,15 +554,17 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
         });
       }
     } catch (error) {
-      if (!_disposed) {
-        setState(() => _failure = _friendlyError(context, error));
+      if (!_disposed && mounted && !cancelToken.isCancelled) {
+        setState(() => _failure = ugoiraFailureFor(context, error));
       }
     } finally {
-      _loadCancelToken = null;
-      if (!_disposed && mounted) {
-        setState(() => _loading = false);
+      if (identical(_loadCancelToken, cancelToken)) {
+        _loadCancelToken = null;
+        _loadFuture = null;
+        if (!_disposed && mounted) {
+          setState(() => _loading = false);
+        }
       }
-      _loadFuture = null;
     }
   }
 
@@ -699,6 +694,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     _asset = null;
     _cumulativeProgress = const [];
     _frameReady = false;
+    _resumeAfterScrub = false;
     _lastFrameIndex = null;
     _failedFrames.clear();
     scheduler?.dispose();
@@ -746,7 +742,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
           _playRequested = false;
           if (scheduler.isPlaying) scheduler.pause();
         }
-        setState(() => _failure = _friendlyError(context, error));
+        setState(() => _failure = ugoiraFailureFor(context, error));
       }
     } finally {
       image?.dispose();
@@ -778,40 +774,62 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     );
   }
 
+  void _replaceScheduler(int startAt, {required bool resume}) {
+    final asset = _asset;
+    final old = _scheduler;
+    if (asset == null || old == null) return;
+    old.dispose();
+    final next = _buildScheduler(asset, startAt: startAt);
+    _scheduler = next;
+    if (resume) unawaited(_startPlaybackIfReady(next));
+  }
+
   void _setSpeed(double speed) {
     if (_disposed || _speed == speed) return;
     _speed = speed;
-    final asset = _asset;
     final old = _scheduler;
-    if (asset == null || old == null) {
-      setState(() {});
-      return;
+    if (_asset != null && old != null) {
+      _replaceScheduler(old.currentIndex, resume: _playRequested);
     }
-    final current = old.currentIndex;
-    final wasPlaying = _playRequested;
-    old.dispose();
-    final next = _buildScheduler(asset, startAt: current);
-    _scheduler = next;
     setState(() {});
-    if (wasPlaying) unawaited(_startPlaybackIfReady(next));
   }
 
-  static List<double> _buildCumulativeProgress(UgoiraAsset asset) {
-    final frames = asset.metadata.frames;
-    if (frames.isEmpty) return const [];
-    final totalMs = frames.fold<int>(0, (sum, frame) => sum + frame.delayMs);
-    if (totalMs <= 0) {
-      return List<double>.generate(
-        frames.length,
-        (i) => ((i + 1) / frames.length).clamp(0.0, 1.0),
-        growable: false,
-      );
+  void _onScrubStart() {
+    if (_disposed || _scheduler == null) return;
+    _resumeAfterScrub = _playRequested;
+    _playRequested = false;
+    _scheduler?.pause();
+    setState(() {});
+  }
+
+  void _onScrubFraction(double fraction) {
+    final scheduler = _scheduler;
+    final table = _cumulativeProgress;
+    if (_disposed || scheduler == null || table.isEmpty) return;
+    var index = table.length - 1;
+    for (var i = 0; i < table.length; i++) {
+      if (fraction <= table[i]) {
+        index = i;
+        break;
+      }
     }
-    var played = 0;
-    return List<double>.generate(frames.length, (i) {
-      played += frames[i].delayMs;
-      return (played / totalMs).clamp(0.0, 1.0);
-    }, growable: false);
+    if (index == scheduler.currentIndex) return;
+    _replaceScheduler(index, resume: false);
+    unawaited(_ensureFrame(index));
+    _frameTick.value++;
+  }
+
+  void _onScrubEnd() {
+    if (_disposed) return;
+    final scheduler = _scheduler;
+    if (_resumeAfterScrub && scheduler != null) {
+      _resumeAfterScrub = false;
+      _playRequested = true;
+      unawaited(_startPlaybackIfReady(scheduler));
+    } else {
+      _resumeAfterScrub = false;
+    }
+    setState(() {});
   }
 
   double _playbackProgress() {
@@ -909,28 +927,5 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     final asset = _asset;
     if (asset != null) unawaited(asset.dispose());
     super.dispose();
-  }
-
-  /// Archive/decode failures get a specific localized headline; anything
-  /// else gets the generic one plus its category sentence. Either way the
-  /// raw error goes to the crash log.
-  UgoiraFailure _friendlyError(BuildContext context, Object error) {
-    return switch (error) {
-      UgoiraArchiveException() => (
-        message: context.l10n.ugoiraArchiveInvalid,
-        details: error,
-        categorized: false,
-      ),
-      UgoiraDecodeException() => (
-        message: context.l10n.ugoiraFrameCorrupt,
-        details: error,
-        categorized: false,
-      ),
-      _ => (
-        message: context.l10n.ugoiraLoadFailed,
-        details: error,
-        categorized: true,
-      ),
-    };
   }
 }
