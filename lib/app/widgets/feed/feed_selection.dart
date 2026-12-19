@@ -792,9 +792,7 @@ class _FeedSelectableCardDecoratorState
     );
     if (!isPointer && !controller.enabled) return content;
     return ScrollAwareHoverRegion(
-      onHover: (hovered) {
-        if (_hovered != hovered) setState(() => _hovered = hovered);
-      },
+      onHover: (h) => _hovered == h ? null : setState(() => _hovered = h),
       child: content,
     );
   }
