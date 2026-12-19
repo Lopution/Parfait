@@ -313,6 +313,18 @@ void main() {
       container.read(muteStoreProvider.select((s) => s.isWorkMuted(51))),
       isTrue,
     );
+    await tester.pump(const Duration(milliseconds: 50));
+    final hostFade = find.descendant(
+      of: find.byType(MutedCoverHost),
+      matching: find.byType(FadeTransition),
+    );
+    expect(hostFade, findsOneWidget);
+    final transition = tester.widget<FadeTransition>(hostFade);
+    expect(transition.alwaysIncludeSemantics, isTrue);
+    expect(transition.opacity.value, greaterThan(0));
+    expect(transition.opacity.value, lessThan(1));
+    await tester.pumpAndSettle();
+    expect(hostFade, findsNothing);
   });
 
   testWidgets('failed tag add keeps the input for a retry', (tester) async {

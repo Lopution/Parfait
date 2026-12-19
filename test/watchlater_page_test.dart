@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/layout/input_modality.dart';
 import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/feed/feed_selection.dart';
 import 'package:parfait/app/widgets/feed/illust_card.dart';
 import 'package:parfait/app/widgets/selectable_tile.dart';
 import 'package:parfait/core/auth/account_store.dart';
@@ -33,14 +34,13 @@ Widget _app(ProviderContainer container, {InputModality? inputModality}) =>
     );
 
 /// Works 1–3, added in that order: the list shows 3, 2, 1.
-Future<void> _seed(WatchLaterRepository repository) =>
-    repository.restoreAll('100', [
-      for (var id = 1; id <= 3; id++)
-        WatchLaterEntry(
-          addedAt: id * 1000,
-          entity: parseIllust(illustJson(id)),
-        ),
-    ]);
+Future<void> _seed(WatchLaterRepository repository) => repository.restoreAll(
+  '100',
+  [
+    for (var id = 1; id <= 3; id++)
+      WatchLaterEntry(addedAt: id * 1000, entity: parseIllust(illustJson(id))),
+  ],
+);
 
 Future<List<int>> _ids(WatchLaterRepository repository) async => [
   for (final entry in await repository.list('100')) entry.entity.id,
@@ -326,4 +326,54 @@ void main() {
     expect(find.byTooltip('从稍后再看移除'), findsNothing);
     expect(find.text('稍后再看'), findsOneWidget);
   });
+
+  testWidgets(
+    'tablet FeedBatchActionBar keeps non-zero height and ignores input mid-exit',
+    (tester) async {
+      final (world, _, _) = await makeCardWorld();
+      final selection = FeedSelectionController()
+        ..syncEnabledFromLayout(true)
+        ..syncItems([parseIllust(illustJson(1))]);
+      addTearDown(selection.dispose);
+      await tester.pumpWidget(
+        localizedApp(
+          container: world,
+          builder: promptHostBuilder,
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: FeedBatchActionBar(controller: selection),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final bar = find.byKey(const Key('feed-batch-action-bar'));
+      selection.toggle(1);
+      await tester.pumpAndSettle();
+      final activeHeight = tester.getSize(bar).height;
+      expect(activeHeight, greaterThan(0));
+
+      selection.clearSelection();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(bar, findsOneWidget);
+      expect(tester.getSize(bar).height, activeHeight);
+      final fade = tester.widget<FadeTransition>(
+        find.ancestor(of: bar, matching: find.byType(FadeTransition)).first,
+      );
+      expect(fade.alwaysIncludeSemantics, isTrue);
+      expect(fade.opacity.value, greaterThan(0));
+      expect(fade.opacity.value, lessThan(1));
+      final ignore = tester.widget<IgnorePointer>(
+        find.ancestor(of: bar, matching: find.byType(IgnorePointer)).first,
+      );
+      expect(ignore.ignoring, isTrue);
+
+      await tester.pumpAndSettle();
+      expect(bar, findsNothing);
+    },
+  );
 }
