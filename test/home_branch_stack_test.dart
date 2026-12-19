@@ -965,4 +965,137 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'FuncBottomNavDock holds committed slot across delayed selection and null index, and separates ~25deg cancel from ~20deg scrub',
+    (tester) async {
+      int? selected = 0;
+      var calls = 0;
+      var scrubbed = false;
+      int? pendingTarget;
+      StateSetter? setDockState;
+
+      Widget buildDock() => localizedApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              setDockState = setState;
+              return Center(
+                child: SizedBox(
+                  width: 350,
+                  child: FuncBottomNavDock(
+                    floating: true,
+                    height: 60,
+                    count: 5,
+                    selectedIndex: selected,
+                    onSelected: (_) => calls++,
+                    onLensScrub: (v) {
+                      if (v != null) scrubbed = true;
+                    },
+                    onLensScrubEnd: (target) {
+                      pendingTarget = target;
+                      return target != null;
+                    },
+                    itemBuilder: (i, highlighted, _) => FuncBottomNavItem(
+                      icon: AppIcons.home,
+                      selectedIcon: AppIcons.homeFilled,
+                      label: 'T$i',
+                      selected: highlighted,
+                      ambientStyle: const TextStyle(),
+                      labelFit: LabelFit.none,
+                      onTap: () {},
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildDock());
+      final dockRect = tester.getRect(find.byType(FuncBottomNavDock));
+      final lensFinder = find.byKey(const ValueKey('nav-sliding-lens'));
+
+      // (a) Delayed selectedIndex update after onLensScrubEnd returns true keeps
+      // committed tab filled + w600 right after release while old index is passed.
+      final scrub = await tester.startGesture(
+        Offset(dockRect.left + 35, dockRect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 8));
+      for (var i = 0; i < 16; i++) {
+        await scrub.moveBy(const Offset(13, 0));
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      await scrub.up();
+      await tester.pump(const Duration(milliseconds: 8));
+      final target = pendingTarget!;
+      expect(target, greaterThanOrEqualTo(3));
+      expect(selected, 0);
+      expect(
+        tester.widget<Icon>(find.byType(Icon).at(target)).icon,
+        AppIcons.homeFilled,
+      );
+      expect(
+        tester.widget<Text>(find.text('T$target')).style?.fontWeight,
+        FontWeight.w600,
+      );
+      expect(lensFinder, findsOneWidget);
+      setDockState!(() => selected = target);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Icon>(find.byType(Icon).at(target)).icon,
+        AppIcons.homeFilled,
+      );
+
+      // (b) selectedIndex == null press+release keeps lens visible without flashing off.
+      setDockState!(() => selected = null);
+      await tester.pumpAndSettle();
+      expect(lensFinder, findsNothing);
+      calls = 0;
+      final nullTap = await tester.startGesture(
+        Offset(dockRect.left + 105, dockRect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(lensFinder, findsOneWidget);
+      await nullTap.up();
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(lensFinder, findsOneWidget);
+      expect(calls, 1);
+      await tester.pumpAndSettle();
+      expect(lensFinder, findsNothing);
+
+      // (c) ~25deg diagonal upward swipe cancels without scrubbing or selecting.
+      setDockState!(() => selected = 1);
+      await tester.pumpAndSettle();
+      calls = 0;
+      scrubbed = false;
+      final diagCancel = await tester.startGesture(
+        Offset(dockRect.left + 105, dockRect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 8));
+      for (var i = 0; i < 6; i++) {
+        await diagCancel.moveBy(const Offset(2, -4.5));
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      await diagCancel.up();
+      await tester.pumpAndSettle();
+      expect(calls, 0);
+      expect(scrubbed, isFalse);
+
+      // (d) ~20deg diagonal horizontal drag still engages scrubbing cleanly.
+      scrubbed = false;
+      final diagScrub = await tester.startGesture(
+        Offset(dockRect.left + 35, dockRect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 8));
+      for (var i = 0; i < 6; i++) {
+        await diagScrub.moveBy(const Offset(6, -2.2));
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      expect(scrubbed, isTrue);
+      await diagScrub.up();
+      await tester.pumpAndSettle();
+    },
+  );
 }
