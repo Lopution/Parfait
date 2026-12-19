@@ -117,7 +117,8 @@ class ParfaitMenuRoute<T> extends PopupRoute<T> {
   }
 }
 
-/// Overlay-entry surface for contexts mounted above a [Navigator].
+/// Overlay-entry surface for contexts mounted above a [Navigator] or opened
+/// mid-touch via [ParfaitMenuSlideBridge].
 class ParfaitOverlayMenuSurface<T> extends StatelessWidget {
   const ParfaitOverlayMenuSurface({
     super.key,
@@ -129,6 +130,10 @@ class ParfaitOverlayMenuSurface<T> extends StatelessWidget {
     required this.barrierLabel,
     required this.onDismiss,
     required this.onSelected,
+    this.animation = kAlwaysCompleteAnimation,
+    this.enterCurve = Curves.linear,
+    this.reduceMotion = true,
+    this.slideBridge,
   });
 
   final Rect anchorRect;
@@ -139,6 +144,10 @@ class ParfaitOverlayMenuSurface<T> extends StatelessWidget {
   final String barrierLabel;
   final VoidCallback onDismiss;
   final ValueChanged<T> onSelected;
+  final Animation<double> animation;
+  final Curve enterCurve;
+  final bool reduceMotion;
+  final ParfaitMenuSlideBridge? slideBridge;
 
   @override
   Widget build(BuildContext context) {
@@ -149,10 +158,11 @@ class ParfaitOverlayMenuSurface<T> extends StatelessWidget {
       edge: edge,
       minWidth: minWidth,
       maxWidth: maxWidth,
-      animation: kAlwaysCompleteAnimation,
-      enterCurve: Curves.linear,
-      reduceMotion: true,
+      animation: animation,
+      enterCurve: enterCurve,
+      reduceMotion: reduceMotion,
       barrierLabel: barrierLabel,
+      slideBridge: slideBridge,
       onOverlayDismiss: onDismiss,
       onOverlaySelected: onSelected,
     );
@@ -208,6 +218,7 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
   bool _closing = false;
   bool _scrolledDuringTouch = false;
   double _touchScrollDistance = 0.0;
+  Offset? _touchDownPosition;
 
   bool get _isScrollable =>
       _scrollController.hasClients &&
@@ -479,13 +490,18 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
                 ),
                 child: NotificationListener<ScrollNotification>(
                   onNotification: (notification) {
-                    if (_isScrollable &&
-                        notification is ScrollUpdateNotification) {
-                      _touchScrollDistance += (notification.scrollDelta ?? 0)
-                          .abs();
-                      if (_touchScrollDistance > 6.0) {
-                        _scrolledDuringTouch = true;
-                        _setHighlight(null);
+                    if (_isScrollable) {
+                      final delta = notification is ScrollUpdateNotification
+                          ? (notification.scrollDelta ?? 0).abs()
+                          : notification is OverscrollNotification
+                          ? notification.overscroll.abs()
+                          : 0.0;
+                      if (delta > 0) {
+                        _touchScrollDistance += delta;
+                        if (_touchScrollDistance > 6.0) {
+                          _scrolledDuringTouch = true;
+                          _setHighlight(null);
+                        }
                       }
                     }
                     return false;
@@ -551,18 +567,26 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
                 if (_isTouch(e)) {
                   _scrolledDuringTouch = false;
                   _touchScrollDistance = 0.0;
+                  _touchDownPosition = e.position;
                   _handleSlideMove(e.position);
                 }
               },
               onPointerMove: (e) {
-                if (!_scrolledDuringTouch && _isTouch(e)) {
-                  _handleSlideMove(e.position);
+                if (_scrolledDuringTouch || !_isTouch(e)) return;
+                if (_isScrollable &&
+                    _touchDownPosition != null &&
+                    (e.position - _touchDownPosition!).dy.abs() > 6.0) {
+                  _scrolledDuringTouch = true;
+                  _setHighlight(null);
+                  return;
                 }
+                _handleSlideMove(e.position);
               },
               onPointerUp: (e) {
                 final scrolled = _scrolledDuringTouch;
                 _scrolledDuringTouch = false;
                 _touchScrollDistance = 0.0;
+                _touchDownPosition = null;
                 if (!scrolled && _isTouch(e) && _highlightedIndex != null) {
                   _handleSlideUp(e.position);
                 }
@@ -570,6 +594,7 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
               onPointerCancel: (_) {
                 _scrolledDuringTouch = false;
                 _touchScrollDistance = 0.0;
+                _touchDownPosition = null;
                 _setHighlight(null);
               },
               child: widget.reduceMotion

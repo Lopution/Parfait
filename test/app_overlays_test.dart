@@ -307,6 +307,7 @@ void main() {
     final overpullGesture = await tester.startGesture(
       tester.getCenter(find.text('docked-form-sheet')),
     );
+    await overpullGesture.moveBy(const Offset(0, -24));
     await overpullGesture.moveBy(const Offset(0, -160));
     await tester.pump();
     final pulledRect = tester.getRect(dockedClips.first);
@@ -396,7 +397,7 @@ void main() {
       // ParfaitCalendar switches to year/month picker, clamps year-step into range, and jumps cleanly.
       Future<void> tapPump(Finder target) async {
         await tester.tap(target);
-        await tester.pump();
+        await tester.pumpAndSettle();
       }
 
       await tapPump(find.text('16'));

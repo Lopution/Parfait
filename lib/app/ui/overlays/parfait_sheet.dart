@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/widgets.dart';
 
@@ -14,6 +15,30 @@ import '../tokens/parfait_color_engine.dart';
 import '../tokens/parfait_elevation.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
+
+/// Leak-free process-wide cover progress listenable (avoids registering an
+/// undisposed global [ChangeNotifier] with `FlutterMemoryAllocations`).
+class _SheetCoverProgress implements ValueListenable<double> {
+  double _value = 0.0;
+  final Set<VoidCallback> _listeners = <VoidCallback>{};
+
+  @override
+  double get value => _value;
+
+  set value(double next) {
+    if (_value == next) return;
+    _value = next;
+    for (final listener in List<VoidCallback>.of(_listeners)) {
+      listener();
+    }
+  }
+
+  @override
+  void addListener(VoidCallback listener) => _listeners.add(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _listeners.remove(listener);
+}
 
 /// Bridges drag-dismiss state from [ParfaitSheet] to its hosting modal route
 /// for live scrim dimming and velocity-preserving exit transitions.
@@ -63,7 +88,8 @@ class ParfaitSheet extends StatefulWidget {
 
   /// Active modal-sheet cover progress (`0..1`) across root and nested
   /// navigators so underlying chrome can fade trailing/leading actions cleanly.
-  static final ValueNotifier<double> coverProgress = ValueNotifier<double>(0.0);
+  static ValueListenable<double> get coverProgress => _coverProgress;
+  static final _coverProgress = _SheetCoverProgress();
   static final List<(Animation<double>, ParfaitSheetRouteLink?)> _coverSources =
       [];
 
@@ -74,7 +100,7 @@ class ParfaitSheet extends StatefulWidget {
       if (v > maxCover) maxCover = v;
     }
     final clamped = maxCover.clamp(0.0, 1.0);
-    if (coverProgress.value != clamped) coverProgress.value = clamped;
+    if (_coverProgress.value != clamped) _coverProgress.value = clamped;
   }
 
   /// Registers a modal sheet route animation contributing to [coverProgress].
@@ -621,7 +647,8 @@ class ParfaitSheetState extends State<ParfaitSheet>
                 offset: Offset(0, dy),
                 child: draggableSheet,
               );
-              if (!isDocked || dy >= 0) return translated;
+              // Keep the Stack structure unconditional so crossing dy < 0 or
+              // reaching the docked detent never remounts GestureDetector mid-drag.
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -629,7 +656,7 @@ class ParfaitSheetState extends State<ParfaitSheet>
                     left: 0,
                     right: 0,
                     bottom: -1.0,
-                    height: -dy + 1.0,
+                    height: isDocked && dy < 0 ? -dy + 1.0 : 0.0,
                     child: ColoredBox(color: fill),
                   ),
                   translated,

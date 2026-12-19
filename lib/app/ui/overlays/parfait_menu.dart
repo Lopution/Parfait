@@ -86,39 +86,64 @@ Future<T?> _showParfaitMenuInternal<T>({
       : MotionTokens.resolve(context, MotionTokens.stateFade);
   final barrierLabel = context.maybeL10n?.modalBarrierDismissLabel ?? 'Dismiss';
 
-  if (navigator == null) {
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  // When opening mid-touch via [slideBridge], mount directly in [Overlay] with
+  // a [LocalHistoryEntry] instead of `Navigator.push` so Flutter's
+  // `NavigatorState._cancelActivePointers` never kills the live drag pointer.
+  if (navigator == null || slideBridge != null) {
+    final overlay =
+        navigator?.overlay ?? Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return null;
+    final hostRoute = ModalRoute.of(context);
     final completer = Completer<T?>();
-    late final OverlayEntry entry;
-    void close([T? value]) {
-      if (completer.isCompleted) return;
-      entry
-        ..remove()
-        ..dispose();
-      completer.complete(value);
-    }
-
-    // Capture inherited themes and directionality eagerly so OverlayEntry
-    // rebuilds remain safe even if the caller's context later unmounts.
     final capturedThemes = InheritedTheme.capture(
       from: context,
       to: overlay.context,
     );
     final textDirection = Directionality.of(context);
+    final dismissTrigger = ValueNotifier<int>(0);
+    late final OverlayEntry entry;
+    LocalHistoryEntry? localHistory;
+
+    void finalize([T? value]) {
+      if (completer.isCompleted) return;
+      final lh = localHistory;
+      localHistory = null;
+      if (lh != null) hostRoute?.removeLocalHistoryEntry(lh);
+      entry
+        ..remove()
+        ..dispose();
+      dismissTrigger.dispose();
+      completer.complete(value);
+    }
+
+    if (hostRoute != null) {
+      localHistory = LocalHistoryEntry(
+        onRemove: () {
+          localHistory = null;
+          if (!completer.isCompleted) dismissTrigger.value++;
+        },
+      );
+      hostRoute.addLocalHistoryEntry(localHistory!);
+    }
+
     entry = OverlayEntry(
       builder: (_) => capturedThemes.wrap(
         Directionality(
           textDirection: textDirection,
-          child: ParfaitOverlayMenuSurface<T>(
+          child: _ParfaitOverlayMenuHost<T>(
             anchorRect: anchorRect,
             items: items,
             edge: edge,
             minWidth: minWidth,
             maxWidth: maxWidth,
+            enterDuration: enterDuration,
+            exitDuration: exitDuration,
+            enterCurve: enterCurve,
+            reduceMotion: reduceMotion,
             barrierLabel: barrierLabel,
-            onDismiss: () => close(),
-            onSelected: close,
+            slideBridge: slideBridge,
+            dismissTrigger: dismissTrigger,
+            onClosed: finalize,
           ),
         ),
       ),
@@ -361,6 +386,105 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ParfaitOverlayMenuHost<T> extends StatefulWidget {
+  const _ParfaitOverlayMenuHost({
+    required this.anchorRect,
+    required this.items,
+    required this.edge,
+    required this.minWidth,
+    required this.maxWidth,
+    required this.enterDuration,
+    required this.exitDuration,
+    required this.enterCurve,
+    required this.reduceMotion,
+    required this.barrierLabel,
+    required this.dismissTrigger,
+    required this.onClosed,
+    this.slideBridge,
+  });
+
+  final Rect anchorRect;
+  final List<ParfaitMenuItem<T>> items;
+  final ParfaitMenuEdge edge;
+  final double minWidth;
+  final double maxWidth;
+  final Duration enterDuration;
+  final Duration exitDuration;
+  final Curve enterCurve;
+  final bool reduceMotion;
+  final String barrierLabel;
+  final ValueNotifier<int> dismissTrigger;
+  final void Function([T? value]) onClosed;
+  final ParfaitMenuSlideBridge? slideBridge;
+
+  @override
+  State<_ParfaitOverlayMenuHost<T>> createState() =>
+      _ParfaitOverlayMenuHostState<T>();
+}
+
+class _ParfaitOverlayMenuHostState<T> extends State<_ParfaitOverlayMenuHost<T>>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.enterDuration,
+    reverseDuration: widget.exitDuration,
+    value: widget.reduceMotion ? 1.0 : 0.0,
+  );
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.dismissTrigger.addListener(_handleExternalDismiss);
+    if (!widget.reduceMotion && widget.enterDuration > Duration.zero) {
+      unawaited(_controller.forward());
+    } else {
+      _controller.value = 1.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.dismissTrigger.removeListener(_handleExternalDismiss);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _handleExternalDismiss() => _close();
+
+  void _close([T? value]) {
+    if (_closing) return;
+    _closing = true;
+    if (widget.reduceMotion || widget.exitDuration == Duration.zero) {
+      widget.onClosed(value);
+      return;
+    }
+    unawaited(
+      _controller.reverse().whenComplete(() {
+        widget.onClosed(value);
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ParfaitOverlayMenuSurface<T>(
+      anchorRect: widget.anchorRect,
+      items: widget.items,
+      edge: widget.edge,
+      minWidth: widget.minWidth,
+      maxWidth: widget.maxWidth,
+      animation: _controller,
+      enterCurve: widget.enterCurve,
+      reduceMotion: widget.reduceMotion,
+      barrierLabel: widget.barrierLabel,
+      slideBridge: widget.slideBridge,
+      onDismiss: () => _close(),
+      onSelected: (v) => _close(v),
     );
   }
 }

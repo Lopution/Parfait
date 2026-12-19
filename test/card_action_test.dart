@@ -407,7 +407,7 @@ void main() {
         find.ancestor(of: shareRow, matching: find.byType(ColoredBox)).first,
       );
       expect(shareBg.color, colors.pressOverlay);
-      expect(haptics.roles.where((r) => r == HapticRole.select).length, 2);
+      expect(haptics.roles.where((r) => r == HapticRole.select).length, 1);
       expect(share.lastPayload, isNull);
 
       // Release starts retract; action runs strictly after dismiss finishes.

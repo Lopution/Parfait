@@ -627,6 +627,7 @@ class _ContextMenuListState extends State<_ContextMenuList> {
   bool _closing = false;
   bool _scrolledDuringTouch = false;
   double _touchScrollDistance = 0.0;
+  Offset? _touchDownPosition;
 
   bool get _isScrollable =>
       _scrollController.hasClients &&
@@ -644,6 +645,7 @@ class _ContextMenuListState extends State<_ContextMenuList> {
   void _resetTouch() {
     _scrolledDuringTouch = false;
     _touchScrollDistance = 0.0;
+    _touchDownPosition = null;
   }
 
   int? _hitRowAt(Offset globalPosition) {
@@ -686,10 +688,18 @@ class _ContextMenuListState extends State<_ContextMenuList> {
       onPointerDown: (e) {
         if (!_isTouch(e)) return;
         _resetTouch();
-        _setHighlight(_hitRowAt(e.position), haptic: true);
+        _touchDownPosition = e.position;
+        _setHighlight(_hitRowAt(e.position));
       },
       onPointerMove: (e) {
         if (_scrolledDuringTouch || !_isTouch(e)) return;
+        if (_isScrollable &&
+            _touchDownPosition != null &&
+            (e.position - _touchDownPosition!).dy.abs() > 6.0) {
+          _scrolledDuringTouch = true;
+          _setHighlight(null);
+          return;
+        }
         _setHighlight(_hitRowAt(e.position), haptic: true);
       },
       onPointerUp: (e) {
@@ -706,11 +716,18 @@ class _ContextMenuListState extends State<_ContextMenuList> {
       },
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
-          if (_isScrollable && notification is ScrollUpdateNotification) {
-            _touchScrollDistance += (notification.scrollDelta ?? 0).abs();
-            if (_touchScrollDistance > 6.0) {
-              _scrolledDuringTouch = true;
-              _setHighlight(null);
+          if (_isScrollable) {
+            final delta = notification is ScrollUpdateNotification
+                ? (notification.scrollDelta ?? 0).abs()
+                : notification is OverscrollNotification
+                ? notification.overscroll.abs()
+                : 0.0;
+            if (delta > 0) {
+              _touchScrollDistance += delta;
+              if (_touchScrollDistance > 6.0) {
+                _scrolledDuringTouch = true;
+                _setHighlight(null);
+              }
             }
           }
           return false;
