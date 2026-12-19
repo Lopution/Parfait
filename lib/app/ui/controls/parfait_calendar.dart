@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../format/app_format.dart';
 import '../../icons/ui_icons.dart';
+import '../../motion/motion_tokens.dart';
 import '../primitives/parfait_tappable.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
@@ -60,6 +61,8 @@ class ParfaitCalendar extends StatefulWidget {
 class _ParfaitCalendarState extends State<ParfaitCalendar> {
   late DateTime _displayedMonth;
   _CalendarView _view = _CalendarView.days;
+  int _stepDirection = 1;
+  bool _wasViewSwitch = false;
 
   static DateTime _dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -97,6 +100,8 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
   void _stepMonth(int delta) {
     if (!_canStepMonth(delta)) return;
     setState(() {
+      _stepDirection = delta < 0 ? -1 : 1;
+      _wasViewSwitch = false;
       _displayedMonth = DateTime(
         _displayedMonth.year,
         _displayedMonth.month + delta,
@@ -114,6 +119,8 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
     final maxMonth = nextYear == _last.year ? _last.month : 12;
     final nextMonth = _displayedMonth.month.clamp(minMonth, maxMonth);
     setState(() {
+      _stepDirection = delta < 0 ? -1 : 1;
+      _wasViewSwitch = false;
       _displayedMonth = DateTime(nextYear, nextMonth);
     });
   }
@@ -130,6 +137,13 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
     super.didUpdateWidget(oldWidget);
     if (!_isSameDay(oldWidget.selectedDate, widget.selectedDate)) {
       final next = _selected;
+      final diff =
+          (next.year * 12 + next.month) -
+          (_displayedMonth.year * 12 + _displayedMonth.month);
+      if (diff != 0) {
+        _stepDirection = diff > 0 ? 1 : -1;
+        _wasViewSwitch = false;
+      }
       _displayedMonth = DateTime(next.year, next.month);
     }
   }
@@ -146,6 +160,16 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
     final headerLabel = _view == _CalendarView.days
         ? AppFormat.monthYear(context, _displayedMonth)
         : AppFormat.year(context, _displayedMonth.year);
+    final (duration, curve) = MotionTokens.springCurve(
+      context,
+      MotionSpring.spatialFast,
+    );
+    final bodyKey = _view == _CalendarView.days
+        ? ValueKey('days-${_displayedMonth.year}-${_displayedMonth.month}')
+        : ValueKey('ym-${_displayedMonth.year}');
+    final dir =
+        (Directionality.of(context) == TextDirection.rtl ? -1 : 1) *
+        _stepDirection;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -158,6 +182,7 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
                 alignment: AlignmentDirectional.centerStart,
                 child: ParfaitTappable(
                   onTap: () => setState(() {
+                    _wasViewSwitch = true;
                     _view = _view == _CalendarView.days
                         ? _CalendarView.yearMonth
                         : _CalendarView.days;
@@ -189,12 +214,15 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
                           ),
                         ),
                         const SizedBox(width: ParfaitSpacing.xs),
-                        Icon(
-                          _view == _CalendarView.days
-                              ? UiIcons.expandMore
-                              : UiIcons.expandLess,
-                          size: 16,
-                          color: widget.textSecondary,
+                        AnimatedRotation(
+                          turns: _view == _CalendarView.days ? 0.0 : 0.5,
+                          duration: duration,
+                          curve: curve,
+                          child: Icon(
+                            UiIcons.expandMore,
+                            size: 16,
+                            color: widget.textSecondary,
+                          ),
                         ),
                       ],
                     ),
@@ -230,10 +258,51 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
           ],
         ),
         const SizedBox(height: ParfaitSpacing.sm),
-        if (_view == _CalendarView.days)
-          _buildDayGrid(context)
-        else
-          _buildMonthGrid(context),
+        ClipRect(
+          child: AnimatedSwitcher(
+            duration: duration,
+            switchInCurve: Curves.linear,
+            switchOutCurve: Curves.linear,
+            transitionBuilder: (child, animation) {
+              final isIncoming = child.key == bodyKey;
+              final fade = animation.drive(CurveTween(curve: Curves.easeOut));
+              final Widget transitioned;
+              if (_wasViewSwitch) {
+                transitioned = FadeTransition(
+                  opacity: fade,
+                  child: ScaleTransition(
+                    scale: Tween<double>(
+                      begin: 0.96,
+                      end: 1.0,
+                    ).chain(CurveTween(curve: curve)).animate(animation),
+                    child: child,
+                  ),
+                );
+              } else {
+                final slideBegin = Offset((isIncoming ? 0.08 : -0.08) * dir, 0);
+                transitioned = FadeTransition(
+                  opacity: fade,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: slideBegin,
+                      end: Offset.zero,
+                    ).chain(CurveTween(curve: curve)).animate(animation),
+                    child: child,
+                  ),
+                );
+              }
+              return isIncoming
+                  ? transitioned
+                  : IgnorePointer(child: ExcludeSemantics(child: transitioned));
+            },
+            child: KeyedSubtree(
+              key: bodyKey,
+              child: _view == _CalendarView.days
+                  ? _buildDayGrid(context)
+                  : _buildMonthGrid(context),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -405,6 +474,7 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
         minSize: const Size(0, ParfaitSpacing.touchMin),
         onTap: enabled
             ? () => setState(() {
+                _wasViewSwitch = true;
                 _displayedMonth = DateTime(year, month);
                 _view = _CalendarView.days;
               })

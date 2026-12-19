@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
@@ -33,6 +34,7 @@ class ParfaitSlider extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.canRequestFocus = true,
+    this.trackGradient,
   }) : _scrubber = false;
 
   /// Viewer page scrubber with 24dp horizontal inset so page-preview overlays
@@ -49,7 +51,8 @@ class ParfaitSlider extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.canRequestFocus = true,
-  }) : _scrubber = true;
+  }) : trackGradient = null,
+       _scrubber = true;
 
   final double value;
   final ValueChanged<double>? onChanged;
@@ -61,6 +64,7 @@ class ParfaitSlider extends StatefulWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   final bool canRequestFocus;
+  final List<Color>? trackGradient;
   final bool _scrubber;
 
   @override
@@ -453,6 +457,8 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                                   focusRingColor: colors.focusRing,
                                   tickColor: tickColor,
                                   activeTickColor: activeTickColor,
+                                  trackGradient: widget.trackGradient,
+                                  trackBorderColor: colors.divider,
                                 ),
                         ),
                       ),
@@ -570,6 +576,8 @@ class _GappedSliderPainter extends CustomPainter {
     required this.focusRingColor,
     required this.tickColor,
     required this.activeTickColor,
+    required this.trackBorderColor,
+    this.trackGradient,
   });
 
   final double value;
@@ -583,13 +591,100 @@ class _GappedSliderPainter extends CustomPainter {
   final Color focusRingColor;
   final Color tickColor;
   final Color activeTickColor;
+  final Color trackBorderColor;
+  final List<Color>? trackGradient;
 
   static const _trackHeight = 6.0;
+  static const _gradientTrackHeight = 10.0;
   static const _gap = 6.0;
   static const _restThumbW = 4.0;
   static const _activeThumbW = 2.6;
   static const _restThumbH = 22.0;
   static const _activeThumbH = 27.0;
+
+  static Color _sampleGradient(List<Color> colors, double t) {
+    final scaled = t.clamp(0.0, 1.0) * (colors.length - 1);
+    final i = scaled.floor().clamp(0, colors.length - 2);
+    return Color.lerp(colors[i], colors[i + 1], scaled - i)!;
+  }
+
+  void _paintGradient(
+    Canvas canvas, {
+    required List<Color> gradient,
+    required double startX,
+    required double endX,
+    required double cy,
+    required double thumbX,
+  }) {
+    const r = _gradientTrackHeight / 2;
+    final trackRect = Rect.fromLTRB(startX, cy - r, endX, cy + r);
+    final trackRRect = RRect.fromRectXY(trackRect, r, r);
+    canvas.drawRRect(
+      trackRRect,
+      Paint()
+        ..shader = LinearGradient(
+          colors: rtl ? gradient.reversed.toList() : gradient,
+        ).createShader(trackRect),
+    );
+    canvas.drawRRect(
+      trackRRect,
+      Paint()
+        ..color = trackBorderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.75,
+    );
+
+    final thumbRadius = lerpDouble(9.0, 11.0, active)!;
+    final center = Offset(thumbX, cy);
+    if (active > 0.01) {
+      canvas.drawCircle(
+        center,
+        thumbRadius + 4.0,
+        Paint()..color = activeColor.withValues(alpha: 0.16 * active),
+      );
+    }
+    if (focused) {
+      final ringR = thumbRadius + 4.0;
+      canvas.drawCircle(
+        center,
+        ringR,
+        Paint()..color = focusRingColor.withValues(alpha: 0.22),
+      );
+      canvas.drawCircle(
+        center,
+        ringR,
+        Paint()
+          ..color = focusRingColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
+    canvas.drawCircle(
+      Offset(thumbX, cy + 1.0),
+      thumbRadius,
+      Paint()
+        ..color = const Color(0x40000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+    );
+    canvas.drawCircle(
+      center,
+      thumbRadius,
+      Paint()..color = const Color(0xFFFFFFFF),
+    );
+    canvas.drawCircle(
+      center,
+      thumbRadius,
+      Paint()
+        ..color = trackBorderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.5,
+    );
+    canvas.drawCircle(
+      center,
+      thumbRadius - 2.5,
+      Paint()..color = _sampleGradient(gradient, value),
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -599,6 +694,19 @@ class _GappedSliderPainter extends CustomPainter {
     final usable = math.max(1.0, endX - startX);
     final visualT = rtl ? 1.0 - value : value;
     final thumbX = startX + usable * visualT;
+
+    final gradient = trackGradient;
+    if (gradient != null && gradient.length >= 2) {
+      _paintGradient(
+        canvas,
+        gradient: gradient,
+        startX: startX,
+        endX: endX,
+        cy: cy,
+        thumbX: thumbX,
+      );
+      return;
+    }
 
     final thumbW = lerpDouble(_restThumbW, _activeThumbW, active)!;
     final thumbH = lerpDouble(_restThumbH, _activeThumbH, active)!;
@@ -648,6 +756,13 @@ class _GappedSliderPainter extends CustomPainter {
       width: thumbW,
       height: thumbH,
     );
+    if (active > 0.01) {
+      final halo = thumbRect.inflate(4);
+      canvas.drawRRect(
+        RRect.fromRectXY(halo, halo.width / 2, halo.width / 2),
+        Paint()..color = activeColor.withValues(alpha: 0.16 * active),
+      );
+    }
     if (focused) {
       final r = thumbRect.inflate(4);
       final rr = RRect.fromRectXY(r, r.width / 2, r.width / 2);
@@ -678,5 +793,7 @@ class _GappedSliderPainter extends CustomPainter {
       oldDelegate.divisions != divisions ||
       oldDelegate.activeColor != activeColor ||
       oldDelegate.inactiveColor != inactiveColor ||
-      oldDelegate.focusRingColor != focusRingColor;
+      oldDelegate.focusRingColor != focusRingColor ||
+      oldDelegate.trackBorderColor != trackBorderColor ||
+      !listEquals(oldDelegate.trackGradient, trackGradient);
 }

@@ -929,6 +929,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.bySemanticsLabel('光谱'), findsNWidgets(2));
         expect(find.bySemanticsLabel('明度'), findsOneWidget);
+        final spectrumSliders = tester
+            .widgetList<ParfaitSlider>(find.byType(ParfaitSlider))
+            .toList();
+        expect(spectrumSliders.single.trackGradient, hasLength(2));
 
         await tester.ensureVisible(find.text('滑块'));
         await tester.tap(find.text('滑块'));
@@ -936,6 +940,13 @@ void main() {
         expect(find.bySemanticsLabel('色相'), findsOneWidget);
         expect(find.bySemanticsLabel('饱和度'), findsOneWidget);
         expect(find.bySemanticsLabel('明度'), findsOneWidget);
+        final hsvSliders = tester
+            .widgetList<ParfaitSlider>(find.byType(ParfaitSlider))
+            .toList();
+        expect(hsvSliders, hasLength(3));
+        expect(hsvSliders[0].trackGradient, hasLength(7));
+        expect(hsvSliders[1].trackGradient, hasLength(2));
+        expect(hsvSliders[2].trackGradient, hasLength(2));
         await tester.ensureVisible(confirmBtn);
         await tester.tap(confirmBtn);
         await tester.pumpAndSettle();
