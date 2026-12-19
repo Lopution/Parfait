@@ -6,9 +6,11 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/settings/theme_appearance_settings.dart';
 import '../haptics/app_haptics.dart';
 import '../motion/motion_tokens.dart';
 import '../ui/glass/liquid_glass_surface.dart';
+import '../ui/theme/glass_scope.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
@@ -116,10 +118,11 @@ double _asymptoticRubberBand(double overshoot, double limit) {
 
 double _saturate(double value) => 1 - 2 / (math.exp(2 * value) + 1);
 
-/// Opaque, zero-lag elevated neutral surface for [FuncBottomNav] across
-/// Android and iOS: renders either a floating stadium capsule (`floating: true`)
-/// or a full-width docked bar (`floating: false`), with zero `BackdropFilter`
-/// overhead so native-refresh-rate scrolling and Hero flights stay smooth.
+/// Neutral elevated surface for [FuncBottomNav] across Android and iOS:
+/// renders either a floating stadium capsule (`floating: true`, routed through
+/// [LiquidGlassSurface] so `GlassMaterialMode.none` stays opaque with zero
+/// `BackdropFilter` overhead and `standard`/`ultra` render continuous frosted
+/// glass) or a full-width opaque docked bar (`floating: false`).
 class FuncBottomNavSurface extends StatelessWidget {
   const FuncBottomNavSurface({
     super.key,
@@ -169,32 +172,41 @@ ShapeDecoration navLensDecoration(
   double lift = 0,
   double opacity = 1,
 }) {
-  final theme = ParfaitTheme.of(context);
-  final colors = theme.colors;
-  final dark = theme.isDark;
+  final dark = ParfaitTheme.of(context).isDark;
+  final isGlass = GlassScope.of(context) != GlassMaterialMode.none;
   final t = lift.clamp(0.0, 1.0);
   final alpha = opacity.clamp(0.0, 1.0);
+  Color scaleAlpha(Color c) =>
+      alpha >= 1 ? c : c.withValues(alpha: c.a * alpha);
 
-  final restingFill = dark
-      ? colors.elevatedSurfaces.floating
-      : colors.surfaces.inset;
-  final liftedFill = dark
-      ? Color.alphaBlend(
-          const Color.from(alpha: 0.14, red: 1, green: 1, blue: 1),
-          restingFill,
-        )
-      : colors.surfaces.floating;
-  final rawFill = Color.lerp(restingFill, liftedFill, t)!;
-  final fill = alpha >= 1
-      ? rawFill
-      : rawFill.withValues(alpha: rawFill.a * alpha);
+  Color lerpPremul(Color a, Color b) {
+    final outA = ui.lerpDouble(a.a, b.a, t)!;
+    if (outA <= 0) return const Color(0x00000000);
+    return scaleAlpha(
+      Color.from(
+        alpha: outA,
+        red: ui.lerpDouble(a.r * a.a, b.r * b.a, t)! / outA,
+        green: ui.lerpDouble(a.g * a.a, b.g * b.a, t)! / outA,
+        blue: ui.lerpDouble(a.b * a.a, b.b * b.a, t)! / outA,
+      ),
+    );
+  }
 
-  final side = t > 0.01 && alpha > 0.01
+  final resting = dark
+      ? (isGlass ? const Color(0x22FFFFFF) : const Color(0x1AFFFFFF))
+      : (isGlass ? const Color(0x14000000) : const Color(0x12000000));
+  final liftedTop = dark ? const Color(0x3DFFFFFF) : const Color(0xCCFFFFFF);
+  final liftedBottom = dark ? const Color(0x1FFFFFFF) : const Color(0x88FFFFFF);
+  final top = lerpPremul(resting, liftedTop);
+  final bottom = lerpPremul(resting, liftedBottom);
+  final useGradient = t > 0.01;
+
+  final restingRim = dark ? const Color(0x1EFFFFFF) : const Color(0x12000000);
+  final liftedRim = dark ? const Color(0x42FFFFFF) : const Color(0x22000000);
+  final side = alpha > 0.01
       ? BorderSide(
-          color: dark
-              ? Color.from(alpha: 0.24 * t * alpha, red: 1, green: 1, blue: 1)
-              : Color.from(alpha: 0.14 * t * alpha, red: 0, green: 0, blue: 0),
-          width: 0.9,
+          color: lerpPremul(restingRim, liftedRim),
+          width: ui.lerpDouble(0.75, 0.9, t)!,
         )
       : BorderSide.none;
 
@@ -204,14 +216,21 @@ ShapeDecoration navLensDecoration(
             color: const Color(
               0xFF000000,
             ).withValues(alpha: (dark ? 0.32 : 0.12) * t * alpha),
-            blurRadius: 10 * t,
-            offset: Offset(0, 2 * t),
+            blurRadius: 12 * t,
+            offset: Offset(0, 3 * t),
           ),
         ]
       : null;
 
   return ShapeDecoration(
-    color: fill,
+    color: useGradient ? null : top,
+    gradient: useGradient
+        ? LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [top, bottom],
+          )
+        : null,
     shape: StadiumBorder(side: side),
     shadows: shadows,
   );
@@ -278,6 +297,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   static const double _liftSnapThreshold = 0.92;
   static const double _liftReleaseGap = 0.06;
   static const double _dragStartSlop = 4.0;
+  static const double _verticalCancelSlop = 12.0;
   static const double _flingLeadSeconds = 0.10;
 
   late final _SpringDriver _lens = _SpringDriver(
@@ -290,6 +310,9 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   late final _SpringDriver _glow = _SpringDriver(this, 0);
   final ValueNotifier<Offset> _glowCenter = ValueNotifier<Offset>(Offset.zero);
   final ValueNotifier<int> _touchSignal = ValueNotifier<int>(0);
+  late final ValueNotifier<int?> _activeSlot = ValueNotifier<int?>(
+    widget.selectedIndex,
+  );
 
   late final Listenable _lensMotion = Listenable.merge([
     _lens,
@@ -302,12 +325,18 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   int? _pointer;
   int? _pressedIndex;
   double _pressX = 0;
+  double _pressY = 0;
   bool _dragging = false;
   bool _dropping = false;
   double _dockWidth = 0;
   VelocityTracker? _velocityTracker;
 
   int get _lastIndex => math.max(0, widget.count - 1);
+
+  void _syncActiveSlot() {
+    final next = _pointer != null ? _pressedIndex : widget.selectedIndex;
+    if (_activeSlot.value != next) _activeSlot.value = next;
+  }
 
   @override
   void initState() {
@@ -330,6 +359,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   void didUpdateWidget(covariant FuncBottomNavDock oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_pointer != null) return;
+    _syncActiveSlot();
     final next = widget.selectedIndex;
     if (next == null) return;
     final target = next.clamp(0, _lastIndex).toDouble();
@@ -361,6 +391,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       _glow,
       _glowCenter,
       _touchSignal,
+      _activeSlot,
     ]) {
       c.dispose();
     }
@@ -419,6 +450,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _velocityTracker = VelocityTracker.withKind(event.kind)
       ..addPosition(event.timeStamp, event.localPosition);
     _pressX = event.localPosition.dx;
+    _pressY = event.localPosition.dy;
     _dragging = false;
     _dropping = false;
     _glowCenter.value = event.localPosition;
@@ -429,6 +461,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     );
     final index = _indexAt(pos);
     _pressedIndex = index;
+    _syncActiveSlot();
 
     final travelSpring = MotionTokens.spring(
       context,
@@ -449,7 +482,13 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _velocityTracker?.addPosition(event.timeStamp, event.localPosition);
     _glowCenter.value = event.localPosition;
     if (!_dragging) {
-      if ((event.localPosition.dx - _pressX).abs() < _dragStartSlop) return;
+      final dx = event.localPosition.dx - _pressX;
+      final dy = event.localPosition.dy - _pressY;
+      if (dy.abs() > _verticalCancelSlop && dy.abs() > dx.abs() * 1.5) {
+        _finishPointer(commit: false);
+        return;
+      }
+      if (dx.abs() < _dragStartSlop) return;
       _dragging = true;
     }
 
@@ -472,6 +511,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     final nextIndex = _indexAt(pos);
     if (nextIndex != _pressedIndex) {
       _pressedIndex = nextIndex;
+      _syncActiveSlot();
       AppHaptics.tick();
     }
   }
@@ -510,6 +550,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _pressedIndex = null;
     _dragging = false;
     _dropping = true;
+    _syncActiveSlot();
 
     final pressSpring = MotionTokens.spring(context, MotionSpring.dockPress);
     final travelSpring = MotionTokens.spring(
@@ -585,10 +626,8 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                   child: AnimatedBuilder(
                     animation: _lensMotion,
                     builder: (context, itemsChild) {
-                      final activeIndex = _pointer != null
-                          ? _pressedIndex
-                          : widget.selectedIndex;
-                      final showLens = activeIndex != null && widget.count > 0;
+                      final showLens =
+                          _activeSlot.value != null && widget.count > 0;
                       final maxSlot = _lastIndex.toDouble();
                       final lensPos = _lens.value.clamp(
                         -_overdragSlots,
@@ -660,17 +699,20 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                         ],
                       );
                     },
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < widget.count; i++)
-                          Expanded(
-                            child: widget.itemBuilder(
-                              i,
-                              i == widget.selectedIndex,
-                              () => widget.onSelected(i),
+                    child: ValueListenableBuilder<int?>(
+                      valueListenable: _activeSlot,
+                      builder: (context, activeSlot, _) => Row(
+                        children: [
+                          for (var i = 0; i < widget.count; i++)
+                            Expanded(
+                              child: widget.itemBuilder(
+                                i,
+                                i == activeSlot,
+                                () => widget.onSelected(i),
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -728,7 +770,7 @@ class _TouchGlowPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final radius = math.max(size.height * 1.15, 64.0);
-    final peakAlpha = (dark ? 0.11 : 0.055) * strength;
+    final peakAlpha = (dark ? 0.15 : 0.10) * strength;
     final paint = Paint()
       ..shader = ui.Gradient.radial(center, radius, [
         dark
