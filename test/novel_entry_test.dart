@@ -71,8 +71,21 @@ void main() {
             ),
           ),
         );
-        expect(find.textContaining('R-18 · AI 生成'), findsOneWidget);
-        expect(find.textContaining('99 次收藏'), findsOneWidget);
+        String visibleMeta() => tester
+            .widgetList<Text>(
+              find.descendant(
+                of: find.byType(NovelEntry),
+                matching: find.byType(Text),
+              ),
+            )
+            .map(
+              (t) => (t.data ?? '')
+                  .replaceAll('\u2060', '')
+                  .replaceAll('\u00A0', ' '),
+            )
+            .join('\n');
+        expect(visibleMeta(), contains('R-18 · AI 生成'));
+        expect(visibleMeta(), contains('99 次收藏'));
         expect(
           find.bySemanticsLabel(
             RegExp(r'novel 12, author, R-18, AI 生成, 99 次收藏'),
@@ -93,10 +106,10 @@ void main() {
             mutes: const MuteState(tags: {'t1'}),
           ),
         );
-        expect(find.textContaining('R-18G'), findsNothing);
+        expect(visibleMeta(), isNot(contains('R-18G')));
         await tester.tap(find.byType(NovelEntry));
         await tester.pump();
-        expect(find.textContaining('R-18G'), findsOneWidget);
+        expect(visibleMeta(), contains('R-18G'));
       } finally {
         semantics.dispose();
       }

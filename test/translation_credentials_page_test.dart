@@ -66,7 +66,7 @@ Widget _app(TranslationCredentialStore store, {bool baidu = true}) {
   return localizedApp(
     overrides: [translationCredentialStoreProvider.overrideWithValue(store)],
     locale: const Locale('en', 'US'),
-    home: TranslationCredentialsPage(key: ValueKey(baidu), baidu: baidu),
+    home: TranslationCredentialsPage(baidu: baidu),
   );
 }
 

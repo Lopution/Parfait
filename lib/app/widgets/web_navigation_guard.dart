@@ -79,6 +79,11 @@ class WebViewBackController extends ValueNotifier<bool> {
   void attach(InAppWebViewController? controller) {
     if (_disposed || identical(_controller, controller)) return;
     _controller = controller;
+    if (controller == null) {
+      _seq++;
+      value = false;
+      return;
+    }
     unawaited(sync());
   }
 
@@ -96,15 +101,23 @@ class WebViewBackController extends ValueNotifier<bool> {
     if (!_disposed && seq == _seq && identical(c, _controller)) value = next;
   }
 
-  Future<void> handlePop(BuildContext context, {VoidCallback? onGoBack}) async {
+  Future<void> handlePop(
+    BuildContext context, {
+    VoidCallback? onGoBack,
+    bool Function()? isEnabled,
+  }) async {
     final c = _controller;
     if (_popping) return;
     _popping = true;
+    bool active() =>
+        !_disposed && identical(c, _controller) && (isEnabled?.call() ?? true);
     try {
       if (c != null && await c.canGoBack()) {
+        if (!active()) return;
         await c.goBack();
+        if (!active()) return;
         onGoBack?.call();
-        if (!_disposed && identical(c, _controller)) await sync();
+        await sync();
         return;
       }
     } on Object {
@@ -112,8 +125,12 @@ class WebViewBackController extends ValueNotifier<bool> {
     } finally {
       _popping = false;
     }
-    if (!_disposed) value = false;
-    if (context.mounted) Navigator.of(context).pop();
+    if (_disposed || !identical(c, _controller)) return;
+    value = false;
+    if ((isEnabled?.call() ?? true) && context.mounted) {
+      final nav = Navigator.of(context);
+      if (nav.canPop()) nav.pop();
+    }
   }
 
   @override
@@ -130,13 +147,18 @@ Widget webViewPopScope({
   required WebViewBackController back,
   bool enabled = true,
   VoidCallback? onGoBack,
+  bool Function()? isEnabled,
   required Widget child,
 }) => ValueListenableBuilder<bool>(
   valueListenable: back,
   builder: (context, canGoBack, child) => PopScope(
     canPop: !(enabled && canGoBack),
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) unawaited(back.handlePop(context, onGoBack: onGoBack));
+      if (!didPop) {
+        unawaited(
+          back.handlePop(context, onGoBack: onGoBack, isEnabled: isEnabled),
+        );
+      }
     },
     child: child!,
   ),

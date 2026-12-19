@@ -384,18 +384,14 @@ List<RouteBase> _settingsSubRoutes(
     routes: [
       GoRoute(
         path: 'credentials/:provider',
-        pageBuilder: (context, state) {
-          final provider = state.pathParameters['provider'] ?? '';
-          return _adaptiveSettingsPage(
-            context,
-            state,
-            observer,
-            TranslationCredentialsPage(
-              key: ValueKey(provider),
-              baidu: provider == 'baidu',
-            ),
-          );
-        },
+        pageBuilder: (context, state) => _adaptiveSettingsPage(
+          context,
+          state,
+          observer,
+          TranslationCredentialsPage(
+            baidu: state.pathParameters['provider'] == 'baidu',
+          ),
+        ),
       ),
     ],
   ),

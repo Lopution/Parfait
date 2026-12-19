@@ -435,7 +435,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     const creds = '/settings/translate/credentials';
     if (path == creds || path.startsWith('$creds/')) {
       final p = path == creds ? '' : path.substring(creds.length + 1);
-      return TranslationCredentialsPage(key: ValueKey(p), baidu: p == 'baidu');
+      return TranslationCredentialsPage(baidu: p == 'baidu');
     }
     return switch (path) {
       '/settings/account' => const AccountSettingsPage(),

@@ -273,8 +273,6 @@ class _ControlledSauceNaoWebViewState
       widget.onOpenExternal,
     ),
   );
-  String? _error;
-  double? _progress;
 
   @override
   Widget build(BuildContext context) {
@@ -300,11 +298,8 @@ class _ControlledSauceNaoWebViewState
         onOpen: () => widget.onOpenExternal(externalUri),
       );
     }
-    if (_error != null) return _webViewErrorBody(context, _error!);
-    return _guardedWebView(
-      context: context,
+    return _GuardedWebView(
       guard: _guard,
-      progress: _progress,
       initialUrlRequest: result.resultUrl != null
           ? URLRequest(url: WebUri.uri(result.resultUrl!))
           : null,
@@ -317,12 +312,6 @@ class _ControlledSauceNaoWebViewState
               ),
             )
           : null,
-      onProgress: (p) {
-        if (mounted) setState(() => _progress = p);
-      },
-      onError: (e) {
-        if (mounted) setState(() => _error = e);
-      },
     );
   }
 }
@@ -351,17 +340,8 @@ class _UploadInAppWebView extends StatefulWidget {
 }
 
 class _UploadInAppWebViewState extends State<_UploadInAppWebView> {
-  final _back = WebViewBackController();
-  String? _error;
-  double? _progress;
   bool _showUploadHint = true;
   late var _guard = _buildGuard();
-
-  @override
-  void dispose() {
-    _back.dispose();
-    super.dispose();
-  }
 
   WebNavigationGuard _buildGuard() => WebNavigationGuard(
     widget.caps,
@@ -397,96 +377,108 @@ class _UploadInAppWebViewState extends State<_UploadInAppWebView> {
         onOpen: () => widget.onOpenExternal(widget.upload.uploadPageUrl),
       );
     }
-    if (_error != null) return _webViewErrorBody(context, _error!);
-    return webViewPopScope(
-      back: _back,
-      child: Column(
-        children: [
-          Reveal(
-            child: !_showUploadHint
-                ? null
-                : ParfaitInlineBanner(
-                    leading: const Icon(AppIcons.fileImport),
-                    content: Text(
-                      widget.upload.armedUri == null
-                          ? context.l10n.searchReverseUploadPickHint
-                          : context.l10n.searchReverseUploadTapHint,
-                    ),
-                    actions: [
-                      ParfaitButton.iconCircle(
-                        tooltip: context.l10n.closeButtonTooltip,
-                        onPressed: () =>
-                            setState(() => _showUploadHint = false),
-                        icon: UiIcons.close,
-                      ),
-                    ],
+    return Column(
+      children: [
+        Reveal(
+          child: !_showUploadHint
+              ? null
+              : ParfaitInlineBanner(
+                  leading: const Icon(AppIcons.fileImport),
+                  content: Text(
+                    widget.upload.armedUri == null
+                        ? context.l10n.searchReverseUploadPickHint
+                        : context.l10n.searchReverseUploadTapHint,
                   ),
-          ),
-          Expanded(
-            child: _guardedWebView(
-              context: context,
-              guard: _guard,
-              progress: _progress,
-              back: _back,
-              initialUrlRequest: URLRequest(
-                url: WebUri.uri(widget.upload.uploadPageUrl),
-              ),
-              onProgress: (p) {
-                if (mounted) setState(() => _progress = p);
-              },
-              onError: (e) {
-                if (mounted) setState(() => _error = e);
-              },
+                  actions: [
+                    ParfaitButton.iconCircle(
+                      tooltip: context.l10n.closeButtonTooltip,
+                      onPressed: () => setState(() => _showUploadHint = false),
+                      icon: UiIcons.close,
+                    ),
+                  ],
+                ),
+        ),
+        Expanded(
+          child: _GuardedWebView(
+            guard: _guard,
+            initialUrlRequest: URLRequest(
+              url: WebUri.uri(widget.upload.uploadPageUrl),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-Widget _guardedWebView({
-  required BuildContext context,
-  required WebNavigationGuard guard,
-  required double? progress,
-  WebViewBackController? back,
-  URLRequest? initialUrlRequest,
-  InAppWebViewInitialData? initialData,
-  required ValueChanged<double> onProgress,
-  required ValueChanged<String> onError,
-}) {
-  if (DevWebViewEnvironmentHolder.isUnavailableInDevWindows()) {
-    return _webViewErrorBody(
-      context,
-      '${DevWebViewEnvironmentHolder.initError ?? 'Dev WebView2 environment unavailable'}',
+class _GuardedWebView extends StatefulWidget {
+  const _GuardedWebView({
+    required this.guard,
+    this.initialUrlRequest,
+    this.initialData,
+  });
+
+  final WebNavigationGuard guard;
+  final URLRequest? initialUrlRequest;
+  final InAppWebViewInitialData? initialData;
+
+  @override
+  State<_GuardedWebView> createState() => _GuardedWebViewState();
+}
+
+class _GuardedWebViewState extends State<_GuardedWebView> {
+  final _back = WebViewBackController();
+  double? _progress;
+  String? _error;
+
+  @override
+  void dispose() {
+    _back.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) return _webViewErrorBody(context, _error!);
+    if (DevWebViewEnvironmentHolder.isUnavailableInDevWindows()) {
+      return _webViewErrorBody(
+        context,
+        '${DevWebViewEnvironmentHolder.initError ?? 'Dev WebView2 environment unavailable'}',
+      );
+    }
+    final g = widget.guard;
+    final p = _progress;
+    return webViewPopScope(
+      back: _back,
+      child: Stack(
+        children: [
+          InAppWebView(
+            webViewEnvironment: DevWebViewEnvironmentHolder.resolveForWebView(),
+            initialUrlRequest: widget.initialUrlRequest,
+            initialData: widget.initialData,
+            initialSettings: g.settings,
+            onWebViewCreated: _back.attach,
+            shouldOverrideUrlLoading: g.shouldOverrideUrlLoading,
+            onLoadStart: g.onLoadStart,
+            onLoadStop: (_, _) => unawaited(_back.sync()),
+            onUpdateVisitedHistory: (controller, url, _) {
+              if (!g.beforeLoad) g.stopAsStarted(controller, url);
+              unawaited(_back.sync());
+            },
+            onProgressChanged: (_, v) {
+              if (mounted) setState(() => _progress = v / 100.0);
+            },
+            onReceivedError: (_, request, error) {
+              if (mounted && request.isForMainFrame != false) {
+                setState(() => _error = '${error.type}: ${error.description}');
+              }
+            },
+          ),
+          if (p != null && p < 1.0) ParfaitProgressBar(value: p, height: 2),
+        ],
+      ),
     );
   }
-  return Stack(
-    children: [
-      InAppWebView(
-        webViewEnvironment: DevWebViewEnvironmentHolder.resolveForWebView(),
-        initialUrlRequest: initialUrlRequest,
-        initialData: initialData,
-        initialSettings: guard.settings,
-        onWebViewCreated: back?.attach,
-        shouldOverrideUrlLoading: guard.shouldOverrideUrlLoading,
-        onLoadStart: guard.onLoadStart,
-        onLoadStop: back == null ? null : (_, _) => unawaited(back.sync()),
-        onUpdateVisitedHistory: (controller, url, _) {
-          if (!guard.beforeLoad) guard.stopAsStarted(controller, url);
-          if (back != null) unawaited(back.sync());
-        },
-        onProgressChanged: (_, p) => onProgress(p / 100.0),
-        onReceivedError: (_, request, error) {
-          if (request.isForMainFrame != false) {
-            onError('${error.type}: ${error.description}');
-          }
-        },
-      ),
-      if (progress != null && progress < 1.0)
-        ParfaitProgressBar(value: progress, height: 2),
-    ],
-  );
 }
 
 /// Fallback body shown when the platform has no embedded WebView (Linux),

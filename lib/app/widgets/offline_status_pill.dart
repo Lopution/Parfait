@@ -31,21 +31,27 @@ class _OfflineStatusPillState extends ConsumerState<OfflineStatusPill> {
   final _pillKey = GlobalKey();
   final _anchorExtent = ValueNotifier<double>(0.0);
   double _pillHeight = 0.0, _bottomInset = 0.0;
-  bool _visible = false;
+  bool _measurePending = false;
 
   void _syncAnchor() {
-    final next = _visible && _pillHeight > 0 ? _bottomInset + _pillHeight : 0.0;
+    final next = _pillHeight > 0 ? _bottomInset + _pillHeight : 0.0;
     if (_anchorExtent.value != next) _anchorExtent.value = next;
   }
 
-  void _scheduleMeasure() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    final ro = mounted ? _pillKey.currentContext?.findRenderObject() : null;
-    final h = _visible && ro is RenderBox && ro.hasSize ? ro.size.height : 0.0;
-    if (mounted && _pillHeight != h) {
-      _pillHeight = h;
-      _syncAnchor();
-    }
-  });
+  void _scheduleMeasure() {
+    if (_measurePending) return;
+    _measurePending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measurePending = false;
+      if (!mounted || !ref.read(networkIsOfflineProvider)) return;
+      final ro = _pillKey.currentContext?.findRenderObject();
+      final h = ro is RenderBox && ro.hasSize ? ro.size.height : 0.0;
+      if (_pillHeight != h) {
+        _pillHeight = h;
+        _syncAnchor();
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -62,9 +68,9 @@ class _OfflineStatusPillState extends ConsumerState<OfflineStatusPill> {
     final l10n = offline ? context.maybeL10n : null;
     final label = l10n == null
         ? null
-        : pending > 0
-        ? l10n.networkOfflineWithPending(pending)
-        : l10n.networkOfflineBanner;
+        : (pending > 0
+              ? l10n.networkOfflineWithPending(pending)
+              : l10n.networkOfflineBanner);
     Widget child = const SizedBox.shrink();
     if (label != null) {
       final theme = ParfaitTheme.of(context);
@@ -76,10 +82,9 @@ class _OfflineStatusPillState extends ConsumerState<OfflineStatusPill> {
           borderRadius: ParfaitShape.pill,
           minHitSize: const Size(0, ParfaitSpacing.touchMin),
           onTap: () {
-            final router = GoRouter.maybeOf(context);
-            if (router != null &&
-                router.state.uri.path != '/settings/network') {
-              unawaited(router.push<void>('/settings/network'));
+            final r = GoRouter.maybeOf(context);
+            if (r != null && r.state.uri.path != '/settings/network') {
+              unawaited(r.push<void>('/settings/network'));
             }
           },
           child: ParfaitSurface(
@@ -126,8 +131,7 @@ class _OfflineStatusPillState extends ConsumerState<OfflineStatusPill> {
     final anim = extent > 0
         ? chrome!.bottomBarVisibility
         : kAlwaysDismissedAnimation;
-    _visible = label != null;
-    if (_visible) {
+    if (label != null) {
       _scheduleMeasure();
     } else {
       _pillHeight = 0.0;
@@ -136,10 +140,18 @@ class _OfflineStatusPillState extends ConsumerState<OfflineStatusPill> {
       extent: _anchorExtent,
       child: AnimatedBuilder(
         animation: anim,
-        child: AnimatedSwitcher(
-          key: _pillKey,
-          duration: MotionTokens.resolve(context, MotionTokens.stateFade),
-          child: child,
+        child: NotificationListener<SizeChangedLayoutNotification>(
+          onNotification: (_) {
+            _scheduleMeasure();
+            return false;
+          },
+          child: SizeChangedLayoutNotifier(
+            key: _pillKey,
+            child: AnimatedSwitcher(
+              duration: MotionTokens.resolve(context, MotionTokens.stateFade),
+              child: child,
+            ),
+          ),
         ),
         builder: (_, pill) {
           _bottomInset =

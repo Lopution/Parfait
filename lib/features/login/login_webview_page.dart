@@ -153,6 +153,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     if (!mounted) return;
     final missing = version == null;
     if (missing != _webView2Missing) {
+      if (missing) _back.attach(null);
       setState(() => _webView2Missing = missing);
     }
   }
@@ -695,6 +696,7 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
     return webViewPopScope(
       back: _back,
       enabled: webViewActive && !_fatal && !_exchanging,
+      isEnabled: () => mounted && !_webView2Missing && !_fatal && !_exchanging,
       onGoBack: () {
         if (mounted && _error != null && !_fatal) _clearError();
       },
