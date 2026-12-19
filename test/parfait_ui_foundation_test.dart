@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kMiddleMouseButton, kPressTimeout;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -20,6 +21,7 @@ import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_snack_bar.dart';
 import 'package:parfait/app/widgets/card_actions/card_action_sheet.dart';
 import 'package:parfait/app/widgets/card_actions/ios_card_context_menu.dart';
+import 'package:parfait/app/widgets/middle_click_region.dart';
 import 'package:parfait/app/widgets/scroll_edge_fade.dart';
 import 'package:parfait/app/widgets/settings/settings_group.dart';
 import 'package:parfait/core/settings/app_settings.dart';
@@ -1267,6 +1269,121 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Two'), findsNothing);
       expect(opened, 0);
+    },
+  );
+
+  testWidgets(
+    'scroll-safe menu press-holds to slide-select, non-scrollable menu highlights on down, and MiddleClickRegion checks release bounds',
+    (tester) async {
+      setViewSize(tester, const Size(390, 844));
+      String? chosen;
+      var middleClicks = 0;
+      await tester.pumpWidget(
+        _lightApp(
+          ParfaitScaffold(
+            body: Column(
+              children: [
+                ParfaitMenuAnchor<String>(
+                  enableDragOpen: false,
+                  edge: ParfaitMenuEdge.start,
+                  items: const [
+                    ParfaitMenuItem(value: 'a', label: 'Alpha'),
+                    ParfaitMenuItem(value: 'b', label: 'Beta'),
+                  ],
+                  onSelected: (_, v) => chosen = v,
+                  builder: (_, open, _) =>
+                      ParfaitRow(title: const Text('HoldRow'), onTap: open),
+                ),
+                MiddleClickRegion(
+                  onMiddleClick: () => middleClicks++,
+                  child: const SizedBox(
+                    key: Key('mid'),
+                    width: 120,
+                    height: 60,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final colors = ParfaitTheme.colorsOf(
+        tester.element(find.text('HoldRow')),
+      );
+
+      // 1. Stationary press-hold opens enableDragOpen: false menu; slide onto Beta selects it.
+      final hold = await tester.startGesture(
+        tester.getCenter(find.text('HoldRow')),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump(kPressTimeout * 2 + const Duration(milliseconds: 20));
+      await tester.pumpAndSettle();
+      expect(find.text('Beta'), findsOneWidget);
+      await hold.moveTo(tester.getCenter(find.text('Beta')));
+      await tester.pump();
+      expect(chosen, isNull);
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(chosen, 'b');
+
+      // 2. Lifting outside all rows dismisses without selecting.
+      chosen = null;
+      final miss = await tester.startGesture(
+        tester.getCenter(find.text('HoldRow')),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump(kPressTimeout * 2 + const Duration(milliseconds: 20));
+      await tester.pumpAndSettle();
+      expect(find.text('Alpha'), findsOneWidget);
+      await miss.moveTo(const Offset(360, 800));
+      await miss.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Alpha'), findsNothing);
+      expect(chosen, isNull);
+
+      // 3. Non-scrollable menu highlights immediately on touch down with pressOverlay and slides to select.
+      await tester.tap(find.text('HoldRow'));
+      await tester.pumpAndSettle();
+      final slide = await tester.startGesture(
+        tester.getCenter(find.text('Alpha')),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump();
+      final alphaBox = tester.widget<DecoratedBox>(
+        find
+            .ancestor(
+              of: find.text('Alpha'),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect(
+        (alphaBox.decoration as ShapeDecoration).color,
+        colors.pressOverlay,
+      );
+      await slide.moveTo(tester.getCenter(find.text('Beta')));
+      await tester.pump();
+      await slide.up();
+      await tester.pumpAndSettle();
+      expect(chosen, 'b');
+
+      // 4. MiddleClickRegion fires on inside release and cancels outside bounds.
+      final midCenter = tester.getCenter(find.byKey(const Key('mid')));
+      final inside = await tester.startGesture(
+        midCenter,
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await inside.up();
+      expect(middleClicks, 1);
+      final outside = await tester.startGesture(
+        midCenter,
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await outside.moveBy(const Offset(200, 200));
+      await outside.up();
+      expect(middleClicks, 1);
     },
   );
 }

@@ -79,7 +79,7 @@ Future<T?> _showParfaitMenuInternal<T>({
   final reduceMotion = !MotionTokens.enabled(context);
   final (enterDuration, enterCurve) = MotionTokens.springCurve(
     context,
-    MotionSpring.spatialFast,
+    MotionSpring.expressiveSpatialFast,
   );
   final exitDuration = reduceMotion
       ? Duration.zero
@@ -195,6 +195,7 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
   bool _open = false;
   int? _slidePointer;
   Offset? _downPosition;
+  Offset? _lastPosition;
   Timer? _pressHoldTimer;
   ParfaitMenuSlideBridge? _slideBridge;
 
@@ -265,8 +266,10 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
     if (_open) return;
     _slidePointer = event.pointer;
     _downPosition = event.position;
+    _lastPosition = event.position;
     _pressHoldTimer?.cancel();
-    if (!widget.enableDragOpen) return;
+    // Allow stationary press-and-hold even on scroll-safe rows (enableDragOpen
+    // == false); moving > 10dp cancels this timer so vertical drags scroll.
     _pressHoldTimer = Timer(kPressTimeout * 2, () {
       if (!mounted ||
           !widget.enabled ||
@@ -274,7 +277,9 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
           _open) {
         return;
       }
-      final bridge = ParfaitMenuSlideBridge();
+      final bridge = ParfaitMenuSlideBridge(
+        lastPosition: _lastPosition ?? _downPosition,
+      );
       _slideBridge = bridge;
       AppHaptics.select();
       unawaited(_openMenu(slideBridge: bridge));
@@ -283,8 +288,10 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
 
   void _handlePointerMove(PointerMoveEvent event) {
     if (!widget.enabled || event.pointer != _slidePointer) return;
+    _lastPosition = event.position;
     final bridge = _slideBridge;
     if (bridge != null) {
+      bridge.lastPosition = event.position;
       bridge.onPointerMove?.call(event.position);
       return;
     }
@@ -299,7 +306,7 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
     // droplet for zero-wait press-and-slide selection.
     if (delta.dy > 14.0 && delta.dy >= delta.dx.abs()) {
       _pressHoldTimer?.cancel();
-      final nextBridge = ParfaitMenuSlideBridge();
+      final nextBridge = ParfaitMenuSlideBridge(lastPosition: event.position);
       _slideBridge = nextBridge;
       AppHaptics.select();
       unawaited(_openMenu(slideBridge: nextBridge));
@@ -311,8 +318,15 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
     _pressHoldTimer?.cancel();
     _slidePointer = null;
     _downPosition = null;
-    _slideBridge?.onPointerUp?.call(event.position);
+    _lastPosition = null;
+    final bridge = _slideBridge;
     _slideBridge = null;
+    if (bridge != null) {
+      bridge
+        ..released = true
+        ..lastPosition = event.position;
+      bridge.onPointerUp?.call(event.position);
+    }
   }
 
   void _handlePointerCancel(PointerCancelEvent event) {
@@ -320,8 +334,13 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
     _pressHoldTimer?.cancel();
     _slidePointer = null;
     _downPosition = null;
-    _slideBridge?.onPointerCancel?.call();
+    _lastPosition = null;
+    final bridge = _slideBridge;
     _slideBridge = null;
+    if (bridge != null) {
+      bridge.cancelled = true;
+      bridge.onPointerCancel?.call();
+    }
   }
 
   @override

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui show Image, ImageFilter, PictureRecorder;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import '../../../core/entity/illust_entity.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../core/share/share_service.dart';
 import '../../../l10n/context.dart';
+import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
 import '../../motion/motion_tokens.dart';
 import '../../pixiv_image.dart';
@@ -96,9 +98,9 @@ ui.Image? _captureStaticBackdrop(
     }
     final dpr = View.maybeOf(context)?.devicePixelRatio ?? 1.0;
     // Blurred frosted backdrop needs far fewer pixels than sharp UI: cap at
-    // 0.35x logical (~126x274 on 360x784) so both synchronous toImageSync calls
-    // stay under ~2ms on 4x DPR phones.
-    final captureRatio = (dpr * 0.10).clamp(0.15, 0.35);
+    // 0.50x logical (~180x392 on 360x784) for cleaner frost while keeping
+    // synchronous toImageSync calls cheap on 4x DPR phones.
+    final captureRatio = (dpr * 0.10).clamp(0.15, 0.50);
     final raw = boundary.toImageSync(pixelRatio: captureRatio);
     // Pre-bake the blur once onto the downscaled texture: Impeller has no
     // RasterCache, so wrapping RawImage in ImageFiltered(blur) would recompute
@@ -111,8 +113,8 @@ ui.Image? _captureStaticBackdrop(
       Paint()
         ..filterQuality = FilterQuality.low
         ..imageFilter = ui.ImageFilter.blur(
-          sigmaX: 2.2,
-          sigmaY: 2.2,
+          sigmaX: 3.2,
+          sigmaY: 3.2,
           tileMode: TileMode.clamp,
         ),
     );
@@ -285,8 +287,13 @@ class ParfaitCardContextMenu extends ConsumerWidget {
       cardPhysicalWidth: decodeWidth,
     );
     final aspect = (1.0 / preview.heightRatio).clamp(0.55, 1.8);
+    final destructiveIds = {for (final a in muteCardActions) a.id};
+    final hasDestructive = actions.any((a) => destructiveIds.contains(a.id));
+    final hasNormal =
+        onSelect != null || actions.any((a) => !destructiveIds.contains(a.id));
     final desiredMenuHeight =
-        (actions.length + (onSelect != null ? 1 : 0)) * _estimatedRowHeight;
+        (actions.length + (onSelect != null ? 1 : 0)) * _estimatedRowHeight +
+        (hasNormal && hasDestructive ? 4.0 : 0.0);
     final maxAllowedPreview = math.max(
       _minPreviewHeight,
       safeHeight -
@@ -335,6 +342,56 @@ class ParfaitCardContextMenu extends ConsumerWidget {
           )
         : null;
 
+    Future<void> popAndRun(VoidCallback run) async {
+      final navigator = Navigator.of(context);
+      final route = ModalRoute.of(context);
+      if (route == null || !route.isCurrent) return;
+      navigator.pop();
+      if (!reduceMotion) {
+        await route.completed;
+      }
+      if (!fallbackNavigator.mounted) return;
+      run();
+    }
+
+    _Entry entryFor(CardAction action, {required bool destructive}) {
+      final origin = anchorRect ?? shareOriginOf(context);
+      return (
+        id: action.id,
+        icon: action.iconFor(state, entity),
+        label: action.labelFor(state, entity, l10n),
+        destructive: destructive,
+        run: () => unawaited(
+          action is ShareIllustAction
+              ? action.run(
+                  fallbackNavigator,
+                  providers,
+                  entity,
+                  sharePositionOrigin: origin,
+                )
+              : action.run(fallbackNavigator, providers, entity),
+        ),
+      );
+    }
+
+    final normal = <_Entry>[
+      if (onSelect case final select?)
+        (
+          id: 'select',
+          icon: UiIcons.checklist,
+          label: l10n.cardActionSelect,
+          destructive: false,
+          run: select,
+        ),
+      for (final a in actions)
+        if (!destructiveIds.contains(a.id)) entryFor(a, destructive: false),
+    ];
+    final entries = <_Entry>[
+      ...normal,
+      for (final a in actions)
+        if (destructiveIds.contains(a.id)) entryFor(a, destructive: true),
+    ];
+
     final menuCard = SurfaceScope(
       elevated: true,
       child: Builder(
@@ -349,85 +406,27 @@ class ParfaitCardContextMenu extends ConsumerWidget {
             label: entity.title,
             child: DecoratedBox(
               key: const Key('ios-card-context-menu'),
-              decoration: BoxDecoration(
-                borderRadius: ParfaitShape.card,
-                boxShadow: isDark
+              decoration: ShapeDecoration(
+                color: menuSurface,
+                shape: ParfaitShape.superellipse(ParfaitShape.card),
+                shadows: isDark
                     ? ParfaitElevation.floatingDark
                     : ParfaitElevation.floatingLight,
               ),
               child: DecoratedBox(
+                position: DecorationPosition.foreground,
                 decoration: ShapeDecoration(
-                  color: menuSurface,
-                  shape: ParfaitShape.superellipse(ParfaitShape.card),
-                ),
-                child: DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: ShapeDecoration(
-                    shape: ParfaitShape.superellipse(
-                      ParfaitShape.card,
-                      side: BorderSide(color: colors.specularBorder),
-                    ),
+                  shape: ParfaitShape.superellipse(
+                    ParfaitShape.card,
+                    side: BorderSide(color: colors.specularBorder),
                   ),
-                  child: ClipRSuperellipse(
-                    borderRadius: ParfaitShape.card,
-                    child: SingleChildScrollView(
-                      primary: false,
-                      physics: const ClampingScrollPhysics(),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (onSelect != null) ...[
-                            _ContextActionRow(
-                              icon: UiIcons.checklist,
-                              label: l10n.cardActionSelect,
-                              onTap: () {
-                                Navigator.of(context).pop();
-                                onSelect!();
-                              },
-                            ),
-                            if (actions.isNotEmpty)
-                              ParfaitDivider(
-                                thickness: 0.5,
-                                color: colors.divider,
-                              ),
-                          ],
-                          for (var i = 0; i < actions.length; i++) ...[
-                            if (i > 0)
-                              ParfaitDivider(
-                                thickness: 0.5,
-                                color: colors.divider,
-                              ),
-                            _ContextActionRow(
-                              icon: actions[i].iconFor(state, entity),
-                              label: actions[i].labelFor(state, entity, l10n),
-                              onTap: () {
-                                final action = actions[i];
-                                final targetContext = fallbackNavigator.mounted
-                                    ? fallbackNavigator
-                                    : context;
-                                final origin =
-                                    anchorRect ?? shareOriginOf(context);
-                                Navigator.of(context).pop();
-                                if (action is ShareIllustAction) {
-                                  unawaited(
-                                    action.run(
-                                      targetContext,
-                                      providers,
-                                      entity,
-                                      sharePositionOrigin: origin,
-                                    ),
-                                  );
-                                  return;
-                                }
-                                unawaited(
-                                  action.run(targetContext, providers, entity),
-                                );
-                              },
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+                ),
+                child: ClipRSuperellipse(
+                  borderRadius: ParfaitShape.card,
+                  child: _ContextMenuList(
+                    entries: entries,
+                    splitIndex: normal.length,
+                    onCommit: (run) => unawaited(popAndRun(run)),
                   ),
                 ),
               ),
@@ -450,24 +449,29 @@ class ParfaitCardContextMenu extends ConsumerWidget {
       const Color(0xFF000000).withValues(alpha: 0.28),
     );
 
-    Animation<Offset> slideFrom(double dy, Curve curve) => reduceMotion
-        ? const AlwaysStoppedAnimation<Offset>(Offset.zero)
+    Animation<V> drive<V>(V begin, V end, Curve curve) => reduceMotion
+        ? AlwaysStoppedAnimation<V>(end)
         : animation.drive(
-            Tween<Offset>(
-              begin: Offset(0, dy),
-              end: Offset.zero,
-            ).chain(CurveTween(curve: curve)),
+            Tween<V>(begin: begin, end: end).chain(CurveTween(curve: curve)),
           );
-    final previewSlideAnim = slideFrom(0.03, springCurve);
-    final menuSlideAnim = slideFrom(-0.04, Curves.easeOutCubic);
-    final cardScaleAnim = reduceMotion
-        ? const AlwaysStoppedAnimation<double>(1.0)
-        : animation.drive(
-            Tween<double>(
-              begin: 0.94,
-              end: 1.0,
-            ).chain(CurveTween(curve: springCurve)),
+    final anchorLift = anchorRect == null
+        ? const Offset(0, 0.03)
+        : Offset(
+            (anchorRect!.left - previewLeft) / previewWidth,
+            (anchorRect!.top - blockTop) / previewHeight,
           );
+    final previewSlideAnim = drive(anchorLift, Offset.zero, springCurve);
+    final menuSlideAnim = drive(
+      const Offset(0, -0.04),
+      Offset.zero,
+      springCurve,
+    );
+    final cardScaleAnim = drive(0.94, 1.0, springCurve);
+    final menuScaleAnim = drive(0.58, 1.0, springCurve);
+    final menuFadeAnim = drive(0.0, 1.0, const Interval(0.0, 0.55));
+    final menuOrigin = (previewLeft + previewWidth / 2 > viewport.width / 2)
+        ? Alignment.topRight
+        : Alignment.topLeft;
 
     final scrim = GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -516,9 +520,9 @@ class ParfaitCardContextMenu extends ConsumerWidget {
             child: SlideTransition(
               position: menuSlideAnim,
               child: ScaleTransition(
-                scale: cardScaleAnim,
-                alignment: Alignment.topLeft,
-                child: menuCard,
+                scale: menuScaleAnim,
+                alignment: menuOrigin,
+                child: FadeTransition(opacity: menuFadeAnim, child: menuCard),
               ),
             ),
           ),
@@ -551,76 +555,217 @@ class _PreviewCard extends StatelessWidget {
     final tier = preview.tier;
     return DecoratedBox(
       key: const Key('ios-card-context-preview'),
-      decoration: BoxDecoration(
-        borderRadius: ParfaitShape.card,
-        boxShadow: theme.isDark
+      decoration: ShapeDecoration(
+        color: colors.surfaces.floating,
+        shape: ParfaitShape.superellipse(ParfaitShape.card),
+        shadows: theme.isDark
             ? ParfaitElevation.floatingDark
             : ParfaitElevation.groupLight,
       ),
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: colors.surfaces.floating,
-          shape: ParfaitShape.superellipse(ParfaitShape.card),
-        ),
-        child: ClipRSuperellipse(
-          borderRadius: ParfaitShape.card,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: muted || url.isEmpty
-                    ? buildCardActionMutedPlaceholder(context, muted: muted)
-                    : PixivImage.feed(
-                        url,
-                        layoutWidth: width,
-                        decodeWidth: decodeWidth,
-                        fit: BoxFit.cover,
-                        alignment: preview.crop == IllustCardCrop.top
-                            ? Alignment.topCenter
-                            : Alignment.center,
-                        tierKey: tier == null ? null : entity.imageTierKeyAt(0),
-                        tier: tier,
-                        tierUpgrade: false,
-                      ),
+      child: ClipRSuperellipse(
+        borderRadius: ParfaitShape.card,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: muted || url.isEmpty
+                  ? buildCardActionMutedPlaceholder(context, muted: muted)
+                  : PixivImage.feed(
+                      url,
+                      layoutWidth: width,
+                      decodeWidth: decodeWidth,
+                      fit: BoxFit.cover,
+                      alignment: preview.crop == IllustCardCrop.top
+                          ? Alignment.topCenter
+                          : Alignment.center,
+                      tierKey: tier == null ? null : entity.imageTierKeyAt(0),
+                      tier: tier,
+                      tierUpgrade: false,
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.md,
+                vertical: ParfaitSpacing.sm,
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: ParfaitSpacing.md,
-                  vertical: ParfaitSpacing.sm,
-                ),
-                child: CardActionEntityHeader(entity: entity),
-              ),
-            ],
-          ),
+              child: CardActionEntityHeader(entity: entity),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _ContextActionRow extends StatelessWidget {
-  const _ContextActionRow({
-    required this.icon,
-    required this.label,
-    required this.onTap,
+typedef _Entry = ({
+  String id,
+  IconData icon,
+  String label,
+  bool destructive,
+  VoidCallback run,
+});
+
+class _ContextMenuList extends StatefulWidget {
+  const _ContextMenuList({
+    required this.entries,
+    required this.splitIndex,
+    required this.onCommit,
   });
 
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
+  final List<_Entry> entries;
+  final int splitIndex;
+  final ValueChanged<VoidCallback> onCommit;
+
+  @override
+  State<_ContextMenuList> createState() => _ContextMenuListState();
+}
+
+class _ContextMenuListState extends State<_ContextMenuList> {
+  final _scrollController = ScrollController();
+  final _rowKeys = <String, GlobalKey>{};
+  int? _highlightedIndex;
+  bool _closing = false;
+  bool _scrolledDuringTouch = false;
+  double _touchScrollDistance = 0.0;
+
+  bool get _isScrollable =>
+      _scrollController.hasClients &&
+      _scrollController.position.maxScrollExtent > 0.5;
+
+  static bool _isTouch(PointerEvent e) =>
+      e.kind == PointerDeviceKind.touch || e.kind == PointerDeviceKind.stylus;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _resetTouch() {
+    _scrolledDuringTouch = false;
+    _touchScrollDistance = 0.0;
+  }
+
+  int? _hitRowAt(Offset globalPosition) {
+    final entries = widget.entries;
+    for (var i = 0; i < entries.length; i++) {
+      final box = _rowKeys[entries[i].id]?.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) continue;
+      final local = box.globalToLocal(globalPosition);
+      if (Offset.zero <= local &&
+          local.dx <= box.size.width &&
+          local.dy <= box.size.height) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  void _setHighlight(int? next, {bool haptic = false}) {
+    if (_highlightedIndex == next) return;
+    if (haptic && next != null) AppHaptics.select();
+    setState(() => _highlightedIndex = next);
+  }
+
+  void _commit(int index) {
+    if (_closing || index < 0 || index >= widget.entries.length) return;
+    _closing = true;
+    widget.onCommit(widget.entries[index].run);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colors = ParfaitTheme.colorsOf(context);
-    return Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      child: ParfaitRow(
-        dense: true,
-        title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
-        trailing: Icon(icon, size: 18, color: colors.textPrimary),
-        onTap: onTap,
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final entries = widget.entries;
+    final activeIds = {for (final e in entries) e.id};
+    _rowKeys.removeWhere((id, _) => !activeIds.contains(id));
+
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (e) {
+        if (!_isTouch(e)) return;
+        _resetTouch();
+        _setHighlight(_hitRowAt(e.position), haptic: true);
+      },
+      onPointerMove: (e) {
+        if (_scrolledDuringTouch || !_isTouch(e)) return;
+        _setHighlight(_hitRowAt(e.position), haptic: true);
+      },
+      onPointerUp: (e) {
+        final scrolled = _scrolledDuringTouch;
+        _resetTouch();
+        if (!scrolled && _isTouch(e)) {
+          final hit = _hitRowAt(e.position);
+          hit != null ? _commit(hit) : _setHighlight(null);
+        }
+      },
+      onPointerCancel: (_) {
+        _resetTouch();
+        _setHighlight(null);
+      },
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (_isScrollable && notification is ScrollUpdateNotification) {
+            _touchScrollDistance += (notification.scrollDelta ?? 0).abs();
+            if (_touchScrollDistance > 6.0) {
+              _scrolledDuringTouch = true;
+              _setHighlight(null);
+            }
+          }
+          return false;
+        },
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          primary: false,
+          physics: const ClampingScrollPhysics(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < entries.length; i++) ...[
+                if (i > 0)
+                  ParfaitDivider(
+                    thickness: i == widget.splitIndex ? 4.0 : 0.5,
+                    color: i == widget.splitIndex
+                        ? colors.divider.withValues(
+                            alpha: theme.isDark ? 0.35 : 0.45,
+                          )
+                        : colors.divider,
+                  ),
+                Semantics(
+                  key: _rowKeys.putIfAbsent(entries[i].id, GlobalKey.new),
+                  button: true,
+                  label: entries[i].label,
+                  excludeSemantics: true,
+                  child: ColoredBox(
+                    color: _highlightedIndex == i
+                        ? colors.pressOverlay
+                        : const Color(0x00000000),
+                    child: ParfaitRow(
+                      dense: true,
+                      title: Text(
+                        entries[i].label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: entries[i].destructive
+                            ? TextStyle(color: colors.danger)
+                            : null,
+                      ),
+                      trailing: Icon(
+                        entries[i].icon,
+                        size: 18,
+                        color: entries[i].destructive
+                            ? colors.danger
+                            : colors.textPrimary,
+                      ),
+                      onTap: () => _commit(i),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
