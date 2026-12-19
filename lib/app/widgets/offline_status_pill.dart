@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,17 +13,45 @@ import '../icons/app_icons.dart';
 import '../motion/motion_tokens.dart';
 import '../navigation/home_shell_metrics.dart';
 import '../ui/ui.dart';
+import 'prompt_anchor.dart';
 
 /// Floating offline-status pill anchored above the home bottom bar (or bottom
-/// safe area on rail/covered layouts) so it never overlaps `AppTopBar` or
-/// `FuncBottomNav` and wraps localized labels without truncation (`LAYOUT-01`).
-class OfflineStatusPill extends ConsumerWidget {
+/// safe area on rail/covered layouts) so it never overlaps `AppTopBar`,
+/// `FuncBottomNav`, or prompts (`PromptAnchor`) and wraps localized labels
+/// without truncation (`LAYOUT-01`).
+class OfflineStatusPill extends ConsumerStatefulWidget {
   const OfflineStatusPill({super.key, required this.currentBranch});
 
   final int currentBranch;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OfflineStatusPill> createState() => _OfflineStatusPillState();
+}
+
+class _OfflineStatusPillState extends ConsumerState<OfflineStatusPill> {
+  final _anchorExtent = ValueNotifier<double>(0.0);
+  double _pillHeight = 0.0;
+  double _bottomInset = 0.0;
+  bool _visible = false;
+
+  void _syncAnchor() {
+    final next = _visible && _pillHeight > 0 ? _bottomInset + _pillHeight : 0.0;
+    if (_anchorExtent.value != next) _anchorExtent.value = next;
+  }
+
+  void _onPillHeight(double height) {
+    _pillHeight = height;
+    _syncAnchor();
+  }
+
+  @override
+  void dispose() {
+    _anchorExtent.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final offline = ref.watch(networkIsOfflineProvider);
     final pending = offline
         ? (ref.watch(actionQueuePendingCountProvider).value ?? 0)
@@ -85,27 +114,75 @@ class OfflineStatusPill extends ConsumerWidget {
     final covered =
         bar > 0 &&
         ref.watch(
-          branchStackCoveredProvider.select((s) => s.contains(currentBranch)),
+          branchStackCoveredProvider.select(
+            (s) => s.contains(widget.currentBranch),
+          ),
         );
     final extent = covered ? 0.0 : bar;
     final safe = MediaQuery.paddingOf(context).bottom;
     final anim = extent > 0
         ? chrome!.bottomBarVisibility
         : kAlwaysDismissedAnimation;
-    return AnimatedBuilder(
-      animation: anim,
-      child: AnimatedSwitcher(
-        duration: MotionTokens.resolve(context, MotionTokens.stateFade),
-        child: child,
-      ),
-      builder: (_, pill) => Padding(
-        padding: EdgeInsets.only(
-          left: ParfaitSpacing.lg,
-          right: ParfaitSpacing.lg,
-          bottom: math.max(safe, extent * anim.value) + ParfaitSpacing.sm,
+    _visible = label != null;
+    // Publish clearance to PromptHost so SnackBars rest above the pill.
+    return PromptAnchor(
+      extent: _anchorExtent,
+      child: AnimatedBuilder(
+        animation: anim,
+        child: _MeasureHeight(
+          onHeight: _onPillHeight,
+          child: AnimatedSwitcher(
+            duration: MotionTokens.resolve(context, MotionTokens.stateFade),
+            child: child,
+          ),
         ),
-        child: pill,
+        builder: (_, pill) {
+          _bottomInset =
+              math.max(safe, extent * anim.value) + ParfaitSpacing.sm;
+          _syncAnchor();
+          return Padding(
+            padding: EdgeInsets.only(
+              left: ParfaitSpacing.lg,
+              right: ParfaitSpacing.lg,
+              bottom: _bottomInset,
+            ),
+            child: pill,
+          );
+        },
       ),
     );
+  }
+}
+
+class _MeasureHeight extends SingleChildRenderObjectWidget {
+  const _MeasureHeight({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMeasureHeight(onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMeasureHeight renderObject,
+  ) => renderObject.onHeight = onHeight;
+}
+
+class _RenderMeasureHeight extends RenderProxyBox {
+  _RenderMeasureHeight(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _lastHeight;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final height = size.height;
+    if (_lastHeight != height) {
+      _lastHeight = height;
+      onHeight(height);
+    }
   }
 }

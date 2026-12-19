@@ -15,7 +15,10 @@ import 'package:parfait/core/paging/feed_snapshot_store.dart';
 import 'package:parfait/core/paging/paged_feed_controller.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
+import 'package:parfait/app/pixiv_image.dart';
 import 'package:parfait/app/widgets/app_date_picker.dart';
+import 'package:parfait/app/widgets/bookmark_switch_button.dart';
+import 'package:parfait/app/widgets/feed/illust_card.dart';
 import 'package:parfait/app/widgets/tab_swipe_switcher.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/core/illust/ranking_repository.dart';
@@ -505,6 +508,49 @@ void main() {
 
         expectPodium(hasFourth: true);
 
+        setViewSize(tester, const Size(320, 640));
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+        expectPodium();
+        final secondCard = find.byWidgetPredicate(
+          (w) => w is IllustCard && w.rank == 2,
+        );
+        expect(
+          tester
+              .getSize(
+                find.descendant(
+                  of: secondCard,
+                  matching: find.text('ranking 2'),
+                ),
+              )
+              .width,
+          greaterThan(80),
+        );
+        expect(
+          tester
+              .getSize(
+                find.descendant(
+                  of: secondCard,
+                  matching: find.byType(BookmarkSwitchButton),
+                ),
+              )
+              .height,
+          greaterThanOrEqualTo(48),
+        );
+        expect(
+          tester
+              .widget<PixivImage>(
+                find.descendant(
+                  of: secondCard,
+                  matching: find.byType(PixivImage),
+                ),
+              )
+              .fit,
+          BoxFit.cover,
+        );
+
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
         setViewSize(tester, const Size(1280, 800));
         await tester.pumpAndSettle();
         expectPodium();

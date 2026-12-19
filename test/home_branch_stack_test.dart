@@ -12,11 +12,13 @@ import 'package:parfait/app/navigation/forward_history.dart';
 import 'package:parfait/app/navigation/home_shell_metrics.dart';
 import 'package:parfait/app/navigation/keyboard_back.dart';
 import 'package:parfait/app/touch_exploration_scope.dart';
+import 'package:parfait/app/widgets/app_snack_bar.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/app/widgets/fit_label.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/home_branch_stack.dart';
+import 'package:parfait/app/widgets/prompt_host.dart';
 import 'package:parfait/app/widgets/shell_rail.dart';
 import 'package:parfait/app/ui/chrome/parfait_tab_bar.dart';
 import 'package:parfait/app/ui/glass/liquid_glass_surface.dart';
@@ -942,6 +944,17 @@ void main() {
         final navRect = tester.getRect(find.byType(FuncBottomNav));
         expect(bannerRect.top, greaterThanOrEqualTo(topBarRect.bottom));
         expect(bannerRect.bottom, lessThanOrEqualTo(navRect.top));
+
+        final dismiss = showAppSnackBar(tester.element(banner), 'Undo action');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(
+          tester.getRect(find.byKey(PromptHost.promptKey)).bottom,
+          lessThanOrEqualTo(tester.getRect(banner).top),
+        );
+        dismiss();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
 
         await tester.tap(banner);
         await tester.pump();
