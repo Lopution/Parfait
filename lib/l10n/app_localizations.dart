@@ -7498,6 +7498,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'明度'**
   String get themeCustomColorBrightness;
+
+  /// No description provided for @followedPrivately.
+  ///
+  /// In zh, this message translates to:
+  /// **'私密关注中'**
+  String get followedPrivately;
+
+  /// No description provided for @novelReadingMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'阅读方式'**
+  String get novelReadingMode;
+
+  /// No description provided for @novelReaderTheme.
+  ///
+  /// In zh, this message translates to:
+  /// **'阅读主题'**
+  String get novelReaderTheme;
+
+  /// No description provided for @novelProgressRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回原位'**
+  String get novelProgressRestore;
+
+  /// No description provided for @novelSearchTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索正文'**
+  String get novelSearchTooltip;
+
+  /// No description provided for @novelSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入关键词查找'**
+  String get novelSearchHint;
+
+  /// No description provided for @novelSearchMatches.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {count} 处匹配'**
+  String novelSearchMatches(int count);
 }
 
 class _AppLocalizationsDelegate

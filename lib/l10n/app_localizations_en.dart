@@ -4084,4 +4084,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get themeCustomColorBrightness => 'Brightness';
+
+  @override
+  String get followedPrivately => 'Following privately';
+
+  @override
+  String get novelReadingMode => 'Reading mode';
+
+  @override
+  String get novelReaderTheme => 'Theme';
+
+  @override
+  String get novelProgressRestore => 'Return';
+
+  @override
+  String get novelSearchTooltip => 'Search text';
+
+  @override
+  String get novelSearchHint => 'Search in novel';
+
+  @override
+  String novelSearchMatches(int count) {
+    return '$count matches';
+  }
 }

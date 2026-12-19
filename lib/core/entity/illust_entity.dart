@@ -394,6 +394,7 @@ class IllustEntity {
 
   IllustEntity copyWith({
     bool? isBookmarked,
+    int? totalBookmarks,
     Object? caption = _sentinel,
     Object? tags = _sentinel,
     Object? metaPages = _sentinel,
@@ -423,7 +424,7 @@ class IllustEntity {
       aiType: aiType,
       isBookmarked: isBookmarked ?? this.isBookmarked,
       totalView: totalView,
-      totalBookmarks: totalBookmarks,
+      totalBookmarks: totalBookmarks ?? this.totalBookmarks,
       captionVisible: captionVisible,
       metaPages: identical(metaPages, _sentinel)
           ? this.metaPages

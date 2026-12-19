@@ -8,15 +8,18 @@ import 'package:flutter/widgets.dart';
 /// with idle reset, direction-reversal reset, and turn cooldown.
 class NovelPageWheelAccumulator {
   static const double _threshold = 48;
+  static const double _maxResidual = _threshold * 0.5;
   static const int _idleResetMs = 300;
-  static const int _turnCooldownMs = 150;
+  static const int _turnCooldownMs = 80;
 
   double _accum = 0;
   int? _lastEventMs;
   int? _lastTurnMs;
+  int _lastTurnDir = 0;
 
   void reset() {
     _accum = 0;
+    _lastTurnDir = 0;
   }
 
   /// Returns `-1`, `1`, or `0` (no turn yet) for [event].
@@ -31,9 +34,14 @@ class NovelPageWheelAccumulator {
         stampMs >= _lastEventMs! &&
         stampMs - _lastEventMs! > _idleResetMs) {
       _accum = 0;
+      _lastTurnDir = 0;
     }
-    if ((_accum > 0 && primaryDelta < 0) || (_accum < 0 && primaryDelta > 0)) {
+    final dir = primaryDelta > 0 ? 1 : -1;
+    if ((_accum > 0 && dir < 0) || (_accum < 0 && dir > 0)) {
       _accum = 0;
+    }
+    if (_lastTurnDir != 0 && dir != _lastTurnDir) {
+      _lastTurnMs = null;
     }
     _lastEventMs = stampMs;
 
@@ -46,10 +54,11 @@ class NovelPageWheelAccumulator {
     _accum += primaryDelta;
     if (_accum.abs() < _threshold) return 0;
 
-    final delta = _accum > 0 ? 1 : -1;
-    _accum = 0;
+    final residual = _accum - dir * _threshold;
+    _accum = residual.clamp(-_maxResidual, _maxResidual);
     _lastTurnMs = stampMs;
-    return delta;
+    _lastTurnDir = dir;
+    return dir;
   }
 }
 

@@ -68,6 +68,10 @@ class _PageScrubberState extends State<_PageScrubber> {
     final horizontalFraction = previewPage == null || widget.count <= 1
         ? 0.5
         : previewPage / (widget.count - 1);
+    final (previewDuration, previewCurve) = MotionTokens.springCurve(
+      context,
+      MotionSpring.effectsFast,
+    );
     return LayoutBuilder(
       builder: (context, constraints) => MouseRegion(
         onHover: (event) => _setHoverPage(
@@ -97,69 +101,148 @@ class _PageScrubberState extends State<_PageScrubber> {
               // the slider's slot, or the slider is rebuilt and the drag dies.
               // Above the track, over the artwork: display only, so it may
               // overflow the scrubber's own box.
-              if (previewPage != null)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: _PageScrubber._trackHeight,
-                  child: IgnorePointer(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: ParfaitSpacing.sm,
-                      ),
-                      child: Align(
-                        alignment: Alignment(horizontalFraction * 2 - 1, 1),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.imageControl,
-                            borderRadius: ParfaitShape.control,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(ParfaitSpacing.xs),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (thumbnail != null)
-                                  ClipRSuperellipse(
-                                    borderRadius: ParfaitShape.badge,
-                                    child: SizedBox.square(
-                                      dimension: _PageScrubber.thumbnailExtent,
-                                      child: PixivImage.avatar(
-                                        thumbnail,
-                                        key: ValueKey(thumbnail),
-                                        size: _PageScrubber.thumbnailExtent,
-                                      ),
-                                    ),
-                                  ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: ParfaitSpacing.xs,
-                                    vertical: ParfaitSpacing.xxs,
-                                  ),
-                                  child: Text(
-                                    widget.pageLabel(previewPage),
-                                    style: TextStyle(
-                                      color: color,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: _PageScrubber._trackHeight,
+                child: IgnorePointer(
+                  child: AnimatedSwitcher(
+                    duration: previewDuration,
+                    switchInCurve: previewCurve,
+                    switchOutCurve: previewCurve,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      alwaysIncludeSemantics: true,
+                      child: ScaleTransition(
+                        scale: animation.drive(
+                          Tween<double>(begin: 0.92, end: 1.0),
                         ),
+                        alignment: Alignment.bottomCenter,
+                        child: child,
                       ),
                     ),
+                    child: previewPage == null
+                        ? const SizedBox.shrink(
+                            key: ValueKey('scrubber-preview-empty'),
+                          )
+                        : Padding(
+                            key: const ValueKey('scrubber-preview-bubble'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: ParfaitSpacing.sm,
+                            ),
+                            child: Align(
+                              alignment: Alignment(
+                                horizontalFraction * 2 - 1,
+                                1,
+                              ),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: colors.imageControl,
+                                  borderRadius: ParfaitShape.control,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(
+                                    ParfaitSpacing.xs,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (thumbnail != null)
+                                        ClipRSuperellipse(
+                                          borderRadius: ParfaitShape.badge,
+                                          child: SizedBox.square(
+                                            dimension:
+                                                _PageScrubber.thumbnailExtent,
+                                            child: PixivImage.avatar(
+                                              thumbnail,
+                                              key: ValueKey(thumbnail),
+                                              size:
+                                                  _PageScrubber.thumbnailExtent,
+                                            ),
+                                          ),
+                                        ),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: ParfaitSpacing.xs,
+                                          vertical: ParfaitSpacing.xxs,
+                                        ),
+                                        child: Text(
+                                          widget.pageLabel(previewPage),
+                                          style: TextStyle(
+                                            color: color,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                   ),
                 ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// Top chrome bar for [ImageViewerPage]: back pill and `n / total` counter.
+Widget _buildViewerTopBar(
+  BuildContext context, {
+  required int pageCount,
+  required int activePage,
+  required VoidCallback onBack,
+  required VoidCallback onOpenPageSheet,
+}) {
+  final leadingInset = DesktopChromeMetrics.maybeOf(context)?.leadingInset ?? 0;
+  return SafeArea(
+    bottom: false,
+    child: Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: leadingInset > 0 ? 0 : ParfaitSpacing.sm,
+        end: ParfaitSpacing.sm,
+      ),
+      child: Row(
+        children: [
+          if (leadingInset > 0) SizedBox(width: leadingInset),
+          ArtworkControls.pill(
+            context: context,
+            darkSurface: true,
+            child: ParfaitBackButton(
+              color: ParfaitTheme.colorsOf(context).onImageControl,
+              onPressed: onBack,
+            ),
+          ),
+          const Spacer(),
+          if (pageCount > 0)
+            ParfaitTappable(
+              key: const Key('viewer-page-counter'),
+              borderRadius: ParfaitShape.pill,
+              minSize: const Size.square(ParfaitSpacing.touchMin),
+              onTap: onOpenPageSheet,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ParfaitSpacing.sm,
+                ),
+                child: Center(
+                  child: ParfaitTooltip(
+                    message: context.l10n.viewerJumpToPage,
+                    child: PageCountPill(page: activePage, count: pageCount),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Wide-layout docked info panel beside the viewer stage (`>= 840dp`).
@@ -397,308 +480,98 @@ class _ExitSlideState extends State<_ExitSlide> {
   }
 }
 
-enum _ChromeEdge { top, bottom }
+class _ViewerInfoPanelSlot extends StatefulWidget {
+  const _ViewerInfoPanelSlot({required this.open, required this.child});
 
-/// One chrome bar (top or bottom). Hidden chrome stays mounted — dropping
-/// the subtree raced the semantics flush ('!child.attached' in
-/// SemanticsNode._replaceChildren when a page turn lands mid-hide), so the
-/// bar fades via Opacity and drops out of semantics/hit-testing instead.
-class _ChromeEdgeBar extends StatefulWidget {
-  const _ChromeEdgeBar({
-    required this.visible,
-    required this.edge,
-    required this.child,
-  });
-
-  final bool visible;
-  final _ChromeEdge edge;
+  final bool open;
   final Widget child;
 
   @override
-  State<_ChromeEdgeBar> createState() => _ChromeEdgeBarState();
+  State<_ViewerInfoPanelSlot> createState() => _ViewerInfoPanelSlotState();
 }
 
-class _ChromeEdgeBarState extends State<_ChromeEdgeBar>
+class _ViewerInfoPanelSlotState extends State<_ViewerInfoPanelSlot>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  late final CurvedAnimation _curve;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      value: widget.visible ? 1 : 0,
+    _controller = AnimationController(vsync: this, value: widget.open ? 1 : 0)
+      ..addStatusListener(_onStatus);
+    _curve = CurvedAnimation(
+      parent: _controller,
+      curve: MotionTokens.chromeCurve,
+      reverseCurve: MotionTokens.chromeCurve.flipped,
     );
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && mounted) {
+      setState(() {});
+    }
+  }
+
+  bool _syncInstantDuration() {
+    final d = MotionTokens.resolve(context, MotionTokens.chrome);
+    _controller
+      ..duration = d
+      ..reverseDuration = d;
+    if (d != Duration.zero) return false;
+    _controller.value = widget.open ? 1 : 0;
+    return true;
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _controller.duration = MotionTokens.resolve(context, MotionTokens.chrome);
+    _syncInstantDuration();
   }
 
   @override
-  void didUpdateWidget(covariant _ChromeEdgeBar oldWidget) {
+  void didUpdateWidget(covariant _ViewerInfoPanelSlot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.visible != widget.visible) {
-      if (widget.visible) {
-        _controller.forward();
-      } else {
-        _controller.reverse();
-      }
-    }
+    if (oldWidget.open == widget.open || _syncInstantDuration()) return;
+    unawaited(widget.open ? _controller.forward() : _controller.reverse());
   }
 
   @override
   void dispose() {
+    _curve.dispose();
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Positioned(
-      top: widget.edge == _ChromeEdge.top ? 0 : null,
-      bottom: widget.edge == _ChromeEdge.bottom ? 0 : null,
-      left: 0,
-      right: 0,
+    if (!widget.open && _controller.isDismissed) {
+      return const SizedBox.shrink();
+    }
+    return ExcludeSemantics(
+      excluding: !widget.open,
       child: ExcludeFocus(
-        excluding: !widget.visible,
-        child: ExcludeSemantics(
-          excluding: !widget.visible,
-          child: IgnorePointer(
-            ignoring: !widget.visible,
+        excluding: !widget.open,
+        child: IgnorePointer(
+          ignoring: !widget.open,
+          child: ClipRect(
             child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, child) => Opacity(
-                opacity: _controller.value,
-                // alwaysIncludeSemantics: ExcludeSemantics owns the hidden
-                // state; the Opacity stays semantics-complete so the tree
-                // never sees a node vanish mid-flush.
-                alwaysIncludeSemantics: true,
-                child: child,
-              ),
-              // The stage is always black, whatever the theme.
-              child: ArtworkControls(
-                glyph: ParfaitTheme.colorsOf(context).onImageControl,
-                halo: const Color(0xFF000000),
-                child: widget.child,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ViewerPageNavButton extends StatelessWidget {
-  const _ViewerPageNavButton({
-    super.key,
-    required this.visible,
-    required this.alignment,
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-  });
-
-  final bool visible;
-  final AlignmentGeometry alignment;
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final isStart = alignment == AlignmentDirectional.centerStart;
-    return Positioned.directional(
-      textDirection: Directionality.of(context),
-      start: isStart ? ParfaitSpacing.md : null,
-      end: isStart ? null : ParfaitSpacing.md,
-      top: 0,
-      bottom: 0,
-      child: Center(
-        child: ExcludeFocus(
-          excluding: !visible,
-          child: ExcludeSemantics(
-            excluding: !visible,
-            child: IgnorePointer(
-              ignoring: !visible,
-              child: AnimatedOpacity(
-                opacity: visible ? 1 : 0,
-                duration: MotionTokens.resolve(context, MotionTokens.chrome),
-                child: ParfaitSurface(
-                  color: const Color(0x8A000000),
-                  borderRadius: ParfaitShape.pill,
-                  clipContent: true,
-                  child: ParfaitButton.iconCircle(
-                    foregroundColor: ParfaitTheme.colorsOf(
-                      context,
-                    ).onImageControl,
-                    tooltip: tooltip,
-                    onPressed: onPressed,
-                    icon: icon,
+              animation: _curve,
+              builder: (context, child) {
+                final t = _curve.value.clamp(0.0, 1.0);
+                return Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: t,
+                  child: Opacity(
+                    opacity: t,
+                    alwaysIncludeSemantics: true,
+                    child: child,
                   ),
-                ),
-              ),
+                );
+              },
+              child: widget.child,
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The jump sheet's thumbnail grid: about [_cellExtent] per cell, at least
-/// [_minColumns] across. The current page carries a primary outline and
-/// opens scrolled into view.
-class _PageJumpGrid extends StatefulWidget {
-  const _PageJumpGrid({
-    required this.count,
-    required this.current,
-    required this.thumbnailFor,
-    required this.onSelected,
-  });
-
-  static const double _cellExtent = 96;
-  static const int _minColumns = 3;
-  static const double _spacing = ParfaitSpacing.sm;
-  static const double _padding = ParfaitSpacing.lg;
-
-  /// The grid scrolls past this share of the screen height.
-  static const double _maxHeightFactor = 0.6;
-
-  final int count;
-  final int current;
-  final String Function(int page) thumbnailFor;
-  final ValueChanged<int> onSelected;
-
-  @override
-  State<_PageJumpGrid> createState() => _PageJumpGridState();
-}
-
-class _PageJumpGridState extends State<_PageJumpGrid> {
-  ScrollController? _scroll;
-
-  @override
-  void dispose() {
-    _scroll?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const spacing = _PageJumpGrid._spacing;
-        const padding = _PageJumpGrid._padding;
-        final inner = constraints.maxWidth - padding * 2;
-        final columns = math.max(
-          _PageJumpGrid._minColumns,
-          ((inner + spacing) / (_PageJumpGrid._cellExtent + spacing)).floor(),
-        );
-        final cell = (inner - spacing * (columns - 1)) / columns;
-        final rows = (widget.count / columns).ceil();
-        final rowExtent = cell + spacing;
-        final contentHeight = rows * rowExtent - spacing + padding * 2;
-        final height = math.min(
-          contentHeight,
-          MediaQuery.sizeOf(context).height * _PageJumpGrid._maxHeightFactor,
-        );
-        // The current page's row opens with one row of context above it.
-        final currentRow = widget.current ~/ columns;
-        _scroll ??= ScrollController(
-          initialScrollOffset: ((currentRow - 1) * rowExtent).clamp(
-            0,
-            math.max(0, contentHeight - height),
-          ),
-        );
-        return SizedBox(
-          height: height,
-          child: GridView.builder(
-            controller: _scroll,
-            padding: const EdgeInsets.all(padding),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              mainAxisSpacing: spacing,
-              crossAxisSpacing: spacing,
-            ),
-            itemCount: widget.count,
-            itemBuilder: (context, page) => _PageThumbnail(
-              page: page,
-              count: widget.count,
-              url: widget.thumbnailFor(page),
-              extent: cell,
-              current: page == widget.current,
-              onTap: () => widget.onSelected(page),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _PageThumbnail extends StatelessWidget {
-  const _PageThumbnail({
-    required this.page,
-    required this.count,
-    required this.url,
-    required this.extent,
-    required this.current,
-    required this.onTap,
-  });
-
-  static const double _outline = 2;
-  static const double _badgeInset = ParfaitSpacing.xs;
-
-  final int page;
-  final int count;
-  final String url;
-  final double extent;
-  final bool current;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    // The viewer stage is always black: the brand pink, not the light
-    // theme's deeper accent, reads on it (THEME-14).
-    final primary = ParfaitTheme.colorsOf(context).accentFill;
-    return Semantics(
-      key: ValueKey('viewer-jump-page-$page'),
-      container: true,
-      button: true,
-      selected: current,
-      label: context.l10n.viewerPageLabel(page + 1, count),
-      onTap: onTap,
-      excludeSemantics: true,
-      child: ClipRSuperellipse(
-        borderRadius: ParfaitShape.artwork,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            PixivImage.feed(url, layoutWidth: extent),
-            PositionedDirectional(
-              start: _badgeInset,
-              bottom: _badgeInset,
-              child: EntityBadge(label: '${page + 1}'),
-            ),
-            ParfaitTappable(
-              semanticButton: false,
-              borderRadius: ParfaitShape.artwork,
-              onTap: onTap,
-              child: const SizedBox.expand(),
-            ),
-            if (current)
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: ParfaitShape.artwork,
-                    border: Border.all(color: primary, width: _outline),
-                  ),
-                ),
-              ),
-          ],
         ),
       ),
     );

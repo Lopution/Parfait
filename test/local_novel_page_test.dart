@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/haptics/haptics_driver.dart';
+import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/localnovel/local_novel_database.dart';
 import 'package:parfait/core/localnovel/local_novel_repository.dart';
@@ -24,6 +25,7 @@ import 'helpers/recording_haptics.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/waits.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 
@@ -489,6 +491,41 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets('local TXT search finds matches and jumps reader to match', (
+    tester,
+  ) async {
+    final text = [
+      'opening paragraph',
+      for (var i = 0; i < 140; i++) 'filler line $i',
+      'hidden needle destination',
+      for (var i = 141; i < 200; i++) 'filler line $i',
+    ].join('\n');
+    final novel = await importNovel(tester, 'Search Book.txt', text);
+    await pumpScoped(tester, LocalNovelReaderPage(localId: novel.id));
+    await _pumpUntil(tester, find.text('opening paragraph'));
+    expect(find.text('hidden needle destination'), findsNothing);
+
+    await tester.tapAt(const Offset(400, 300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Search text'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'NEEDLE');
+    await tester.pump(MotionTokens.stateFade);
+    await tester.pump();
+    expect(find.text('1 matches'), findsOneWidget);
+    expect(
+      find.textContaining('hidden needle destination', findRichText: true),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.textContaining('hidden needle destination', findRichText: true),
+    );
+    await _pumpUntil(tester, find.text('hidden needle destination'));
+    expect(find.text('hidden needle destination'), findsOneWidget);
+  });
 }
 
 class _LocalNovelDropSource implements DesktopFileDropSource {

@@ -109,6 +109,12 @@ void main() {
       ),
     );
 
+    final scaleBefore = tester.element(
+      find.descendant(
+        of: find.byType(BookmarkSwitchButton),
+        matching: find.byType(ScaleTransition),
+      ),
+    );
     await tester.tap(find.byType(BookmarkSwitchButton));
     await tester.pump();
 
@@ -117,6 +123,18 @@ void main() {
     expect(repository.adds.single.$2, 'public');
     expect(container.read(bookmarkStoreProvider)[_workKey]!.bookmarked, isTrue);
     await tester.pump();
+    expect(
+      identical(
+        scaleBefore,
+        tester.element(
+          find.descendant(
+            of: find.byType(BookmarkSwitchButton),
+            matching: find.byType(ScaleTransition),
+          ),
+        ),
+      ),
+      isTrue,
+    );
     expect(find.byIcon(AppIcons.heartFilled), findsOneWidget);
     expect(
       tester.getSemantics(find.bySemanticsLabel('收藏插画：work 1')),

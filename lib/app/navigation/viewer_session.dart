@@ -42,6 +42,26 @@ int viewerPreviewDecodeWidth(BuildContext context, {bool listen = true}) {
 /// for an immersive view and it stays immersive until they ask otherwise.
 bool viewerSessionChromeVisible = true;
 
+typedef ViewerPageListener = void Function(int illustId, int page);
+
+final Set<ViewerPageListener> _viewerPageListeners = <ViewerPageListener>{};
+
+/// Reports the viewer's current [page] for [illustId] so underlying detail
+/// stages sync their active page and Hero bounds before the viewer closes.
+void reportViewerPage(int illustId, int page) {
+  for (final listener in List<ViewerPageListener>.of(_viewerPageListeners)) {
+    listener(illustId, page);
+  }
+}
+
+/// Subscribes to live viewer page updates (leak-free; no `ChangeNotifier`).
+void addViewerPageListener(ViewerPageListener listener) =>
+    _viewerPageListeners.add(listener);
+
+/// Unsubscribes a listener added via [addViewerPageListener].
+void removeViewerPageListener(ViewerPageListener listener) =>
+    _viewerPageListeners.remove(listener);
+
 /// A fresh viewer session opens with the chrome visible. `openImageViewer` is
 /// the session entry — in-session page swaps go through
 /// `replaceImageViewerPage` and must not reset this.
@@ -54,4 +74,5 @@ void beginImageViewerSession() {
 @visibleForTesting
 void debugResetViewerSession() {
   viewerSessionChromeVisible = true;
+  _viewerPageListeners.clear();
 }

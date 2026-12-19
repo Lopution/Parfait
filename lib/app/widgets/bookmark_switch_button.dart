@@ -101,7 +101,9 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
           BookmarkSwitchButton
         > {
   /// Lazily allocated on first user toggle so scrolling feed cards carry zero
-  /// animation controllers, tickers, or particle painters at rest.
+  /// animation controllers or tickers at rest; proxies keep the tree stable.
+  final _popProxy = ProxyAnimation(kAlwaysCompleteAnimation);
+  final _burstProxy = ProxyAnimation(kAlwaysCompleteAnimation);
   AnimationController? _pop;
   AnimationController? _burst;
 
@@ -111,10 +113,14 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
   );
 
   (AnimationController, AnimationController) _ensureControllers() {
-    final created = _pop == null || _burst == null;
-    final pop = _pop ??= AnimationController.unbounded(vsync: this, value: 1);
-    final burst = _burst ??= AnimationController(vsync: this, value: 1);
-    if (created && mounted) setState(() {});
+    final pop = _pop ??= _popProxy.parent = AnimationController.unbounded(
+      vsync: this,
+      value: 1,
+    );
+    final burst = _burst ??= _burstProxy.parent = AnimationController(
+      vsync: this,
+      value: 1,
+    );
     return (pop, burst);
   }
 
@@ -130,6 +136,8 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
 
   @override
   void dispose() {
+    _popProxy.parent = null;
+    _burstProxy.parent = null;
     _pop?.dispose();
     _burst?.dispose();
     super.dispose();
@@ -242,27 +250,23 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
     final icon = bookmarked
         ? Icon(AppIcons.heartFilled, color: colors.bookmarked, size: 24)
         : const Icon(AppIcons.heart, size: 24);
-    final pop = _pop;
-    final burst = _burst;
-    final Widget heart = pop == null || burst == null
-        ? icon
-        : Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
-            children: [
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: _BurstPainter(
-                      progress: burst,
-                      colors: [colors.bookmarked, colors.accentGraphic],
-                    ),
-                  ),
-                ),
+    final Widget heart = Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: _BurstPainter(
+                progress: _burstProxy,
+                colors: [colors.bookmarked, colors.accentGraphic],
               ),
-              ScaleTransition(scale: pop, child: icon),
-            ],
-          );
+            ),
+          ),
+        ),
+        ScaleTransition(scale: _popProxy, child: icon),
+      ],
+    );
 
     final isPointer = isPointerInput(context);
     Widget inner = widget.isButton

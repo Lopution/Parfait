@@ -1,8 +1,8 @@
 {
   "domains": {
-    "lib/app": 54893,
+    "lib/app": 55120,
     "lib/core": 55247,
-    "lib/features": 47750,
+    "lib/features": 49062,
     "lib/other": 319
   },
   "non_feat_net_lib_max": 250,

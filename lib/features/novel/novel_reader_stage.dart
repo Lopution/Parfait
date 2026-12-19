@@ -45,20 +45,14 @@ import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 part 'novel_reader_stage_widgets.dart';
 
-/// How far the reader's faint text (the bottom progress hint, an image's
-/// notice) fades the page's text: no further than keeps 4.5:1 on every
-/// reader palette (the green one is the closest, about 5:1).
+/// Faint-text alpha keeping 4.5:1 across all reader palettes.
 const novelReaderHintAlpha = 0.75;
 
-/// How far the progress pill's outline fades the page's text: no further
-/// than keeps 3:1 against every reader palette (the green one is the
-/// closest, about 3.4:1).
+/// Pill-outline alpha keeping 3:1 across all reader palettes.
 @visibleForTesting
 const novelReaderPillOutlineAlpha = 0.6;
 
-/// Data seam for [NovelReaderStage]: everything that differs between the
-/// online novel page and the local TXT reader is injected here, so the
-/// stage itself stays source-agnostic.
+/// Source-agnostic data seam for [NovelReaderStage] (online novel vs local TXT).
 class NovelReaderStageSpec {
   const NovelReaderStageSpec({
     required this.novel,
@@ -66,52 +60,56 @@ class NovelReaderStageSpec {
     required this.infoSheet,
     required this.progress,
     this.titleBlock,
+    this.primaryAction,
     this.topActions = const [],
+    this.overflowActions,
+    this.searchSheet,
     this.onImageTap,
     this.onLinkTap,
     this.marker,
     this.bodyWrapper,
   });
 
-  /// The document being read — a real detail entity online, a synthetic
-  /// one built from the TXT file locally.
+  /// The document being read (online entity or synthetic local TXT entity).
   final NovelEntity novel;
 
-  /// Title and byline that open the first page (online only: a file has
-  /// no author, and its name is not a title).
+  /// Title and byline opening the first page (online only).
   final NovelTitleBlock? titleBlock;
 
-  /// Extra actions rendered before the info button in the top bar
-  /// (online: share + bookmark; local: none).
+  /// Single-tap action kept visible on compact (`< 480dp`) and wide bars.
+  final Widget? primaryAction;
+
+  /// Extra actions rendered before the info button on wide bars (`>= 480dp`).
   final List<Widget> topActions;
 
-  /// Opens a tapped illustration (online: the image viewer; a TXT file
-  /// has none).
+  /// Labeled actions folded into the compact (`< 480dp`) overflow sheet.
+  final List<NovelReaderOverflowAction> Function(BuildContext context)?
+  overflowActions;
+
+  /// Optional in-book search sheet owned by the stage's adaptive side sheet.
+  final Widget Function(BuildContext context, NovelReaderHandle handle)?
+  searchSheet;
+
+  /// Opens a tapped illustration (online only).
   final void Function(BuildContext context, NovelImageLoadRequest image)?
   onImageTap;
 
-  /// Opens an author's link to a Pixiv address (online: as a caption link
-  /// opens; a TXT file's read as text).
+  /// Opens an author's link to a Pixiv address (online only).
   final void Function(BuildContext context, Uri uri)? onLinkTap;
 
-  /// Tooltip of the top-bar info button (`novelInfoTitle` for a work,
-  /// `localNovelFileInfo` for a file).
+  /// Tooltip of the top-bar info button.
   final String infoTooltip;
 
-  /// Content builder for the info bottom sheet — the stage owns the
-  /// `showAppBottomSheet` presentation; the spec owns the fields inside.
+  /// Content builder for the info sheet; stage owns presentation.
   final WidgetBuilder infoSheet;
 
   /// Reading-position persistence adapter for this data source.
   final ReaderProgressBinding progress;
 
-  /// The account's bookmark of the novel in the progress sheet (online
-  /// with an account; a file and a guest have none).
+  /// Account bookmark (Pixiv marker) shown in the progress sheet.
   final NovelMarkerBinding? marker;
 
-  /// Optional wrapper around the reader body. The online page uses it to
-  /// attach `HistoryVisibility` (it needs the live anchor for snapshots);
-  /// local passes null — imported files never enter account history (D6).
+  /// Optional body wrapper (e.g. `HistoryVisibility` online; null locally).
   final Widget Function(
     BuildContext context,
     NovelAnchor? anchor,
@@ -120,20 +118,13 @@ class NovelReaderStageSpec {
   bodyWrapper;
 }
 
-/// Two-method persistence adapter behind the stage: `load` resolves the
-/// resume anchor on open, `save` records user-committed positions.
+/// Persisted reading-position adapter behind [NovelReaderStage].
 abstract interface class ReaderProgressBinding {
-  /// Null means no usable record — the reader opens on the first page.
   Future<NovelAnchor?> load();
-
-  /// Persists a user-committed anchor. Called only for
-  /// [NovelAnchorCause.userTurn] notifications — layout echoes never write.
   Future<void> save(NovelAnchor anchor);
 }
 
-/// The progress sheet's view of the account's bookmark (Pixiv's marker)
-/// of the novel: the marked Pixiv page and whether a change is on its way,
-/// watched while the sheet is open, and the write (a null page removes it).
+/// Account bookmark (Pixiv marker) binding shown in the progress sheet.
 class NovelMarkerBinding {
   const NovelMarkerBinding({
     required this.page,
@@ -156,23 +147,16 @@ bool _desktopCommandBarOwnsBack(BuildContext context) {
   return true;
 }
 
-/// Hides the shell rail while a novel reader route (including its initial
-/// loading or error scaffold) is the current route or covered only by popups,
-/// preventing a 200dp layout jump when async detail/prefs resolve.
+/// Hides the shell rail while a novel reader route is active (or under popups).
 mixin _ReaderRailSuppression<T extends ConsumerStatefulWidget>
     on ConsumerState<T> {
   late final ShellRailHiddenNotifier _shellRail;
   bool _hidesRail = false;
   ModalRoute<Object?>? _route;
 
-  void initRailSuppression() {
-    _shellRail = ref.read(shellRailHiddenProvider.notifier);
-  }
+  void initRailSuppression() =>
+      _shellRail = ref.read(shellRailHiddenProvider.notifier);
 
-  /// Hides the rail while the reader is the current route or only popups
-  /// (a panel, a dialog, a menu) lie over it: a popup does not drive the
-  /// route below's secondary animation, a page pushed over it does, and
-  /// then the rail comes back. The text keeps its width under a panel.
   void updateRailSuppression() {
     final route = ModalRoute.of(context);
     if (route != _route) {
@@ -190,15 +174,12 @@ mixin _ReaderRailSuppression<T extends ConsumerStatefulWidget>
         (route.isCurrent || (route.secondaryAnimation?.isDismissed ?? true));
     if (hidesRail == _hidesRail) return;
     _hidesRail = hidesRail;
-    // Providers cannot change while widgets build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _shellRail.setHidden(this, _hidesRail);
     });
   }
 
   void disposeRailSuppression() {
-    // Providers cannot change while the tree is finalized either; release
-    // after the frame (a pending hide above checks `mounted` and skips).
     _route?.secondaryAnimation?.removeStatusListener(_syncShellRail);
     final rail = _shellRail;
     WidgetsBinding.instance.addPostFrameCallback(
@@ -207,9 +188,7 @@ mixin _ReaderRailSuppression<T extends ConsumerStatefulWidget>
   }
 }
 
-/// Status pages keep an ordinary scaffold+appbar so back navigation is
-/// always reachable while the immersive stage is not mounted, and suppress
-/// the shell rail from frame one so loading never shifts 200dp on resolve.
+/// Loading/error scaffold keeping back reachable and rail hidden from frame one.
 class NovelStatusScaffold extends ConsumerStatefulWidget {
   const NovelStatusScaffold({super.key, required this.child});
 
@@ -266,10 +245,7 @@ class _NovelStatusScaffoldState extends ConsumerState<NovelStatusScaffold>
   }
 }
 
-/// Immersive reader stage: the paginated body fills
-/// the screen; a center tap toggles the top/bottom chrome, which slides in
-/// together and stays interactive until the hide animation finishes.
-/// System back closes the chrome first, then leaves the page.
+/// Immersive reader stage with toggleable bars and back-closes-chrome-first.
 class NovelReaderStage extends ConsumerStatefulWidget {
   const NovelReaderStage({super.key, required this.spec});
 
@@ -285,18 +261,13 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         RouteAware,
         BilingualReading,
         _ReaderRailSuppression {
-  /// One controller drives both bars and the passive hint: the hint
-  /// tracks the *rendered* chrome state, not the user's intent — it
-  /// reappears only once the bottom bar is fully dismissed (R4).
+  /// One controller drives both bars and the passive hint from rendered chrome state.
   late final AnimationController _chrome = AnimationController(vsync: this)
     ..addStatusListener(_onChromeStatus);
   bool _chromeVisible = false;
   bool _chromeHidden = true; // == _chrome.isDismissed, cached for build
   int _activeSideSheets = 0;
-  // The bars' contents, built while the chrome shows and kept as they were
-  // while it is dismissed: a dismissed bar stays mounted offstage, so a
-  // page turn does not rebuild it and the next reveal re-lays out only the
-  // text that changed.
+  // Bars stay mounted offstage while hidden so page turns reuse their text layout.
   Widget? _topBar;
   Widget? _bottomBar;
   final NovelReaderHandle _readerHandle = NovelReaderHandle();
@@ -304,10 +275,10 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   int _page = 0;
   int _displayPage = 0;
   int _pageCount = 1;
+  bool _scrubbingProgress = false;
   RouteObserver<ModalRoute<dynamic>>? _routeObserver;
   ModalRoute<dynamic>? _subscribedRoute;
 
-  /// The reader subtree and what it was built from ([_buildStage]).
   Widget? _reader;
   Object? _readerInputs;
 
@@ -316,9 +287,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   bool _prefsReady = false;
   Object? _loadError;
 
-  /// System-bar insets as seen with the bars shown (D1). Hiding the bars
-  /// reports zero insets; reading them live would grow the body and
-  /// repaginate. Each edge keeps its maximum until the screen size changes.
+  // Max insets observed while bars show so hiding bars never repaginates (D1).
   EdgeInsets _stableInsets = EdgeInsets.zero;
   Size? _insetsSize;
 
@@ -340,7 +309,6 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   @override
   void initState() {
     super.initState();
-    // Chrome starts hidden, so the reader opens straight into immersion.
     unawaited(setSystemUiMode(SystemUiMode.immersiveSticky));
     initRailSuppression();
     unawaited(_loadPrefs());
@@ -367,6 +335,8 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         RouteObserverScope.maybeOf(context) ?? replicaRouteObserver;
     if (route != _subscribedRoute || observer != _routeObserver) {
       _settingsPreviewTimer?.cancel();
+      _settingsPreviewTimer = null;
+      _pendingPreview = null;
       _subscribedRoute?.secondaryAnimation?.removeStatusListener(
         _onRouteSecondaryAnimationStatus,
       );
@@ -383,25 +353,16 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   }
 
   @override
-  void didPushNext() {
-    // Another page route (e.g. [[jumpuri]] destination or illustration viewer)
-    // covers the reader — restore system bars so immersive mode never leaks.
-    unawaited(setSystemUiMode(SystemUiMode.edgeToEdge));
-  }
+  void didPushNext() => unawaited(setSystemUiMode(SystemUiMode.edgeToEdge));
 
   @override
   void didPopNext() {
-    // Returned from a covering route — re-enter immersion if chrome is hidden.
-    if (!_chromeVisible) {
-      unawaited(setSystemUiMode(SystemUiMode.immersiveSticky));
-    }
+    if (_chromeVisible) return;
+    unawaited(setSystemUiMode(SystemUiMode.immersiveSticky));
   }
 
   void _onRouteSecondaryAnimationStatus(AnimationStatus status) {
     if (status != AnimationStatus.dismissed) return;
-    // An exiting immersive route (such as ImageViewerPage) restores edgeToEdge
-    // in its dispose on the frame the pop transition finishes; re-assert
-    // immersiveSticky once the reader is the sole active route again.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _chromeVisible) return;
       if (_subscribedRoute?.isCurrent ?? false) {
@@ -420,13 +381,12 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   @override
   void dispose() {
     _settingsPreviewTimer?.cancel();
+    _settingsPreviewTimer = null;
+    _pendingPreview = null;
     _subscribedRoute?.secondaryAnimation?.removeStatusListener(
       _onRouteSecondaryAnimationStatus,
     );
     _routeObserver?.unsubscribe(this);
-    // Leaving without a pop (route replace, go()) skips the pop callback —
-    // restore the ambient bars here as the fallback. Re-setting
-    // edgeToEdge is harmless when the route left through a normal pop.
     unawaited(setSystemUiMode(SystemUiMode.edgeToEdge));
     disposeRailSuppression();
     _chrome.dispose();
@@ -444,9 +404,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         _prefsReady = true;
       });
     } catch (error) {
-      // A failed read must not leave the stage spinning forever — surface
-      // the error with a retry instead of silently defaulting (the saved
-      // anchor may still be there).
+      // Surface load errors with retry instead of leaving a spinner up.
       if (!mounted) return;
       setState(() => _loadError = error);
     }
@@ -465,21 +423,16 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   void _setChromeVisible(bool visible) {
     final effective = visible || pinsImmersiveChromeForAccessibility(context);
     setState(() => _chromeVisible = effective);
-    // System bars share the chrome's visibility: immersive while hidden,
-    // edge-to-edge while the bars are up.
+    // System bars share the chrome's visibility (immersive while hidden).
     unawaited(
       setSystemUiMode(
         effective ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
       ),
     );
     if (!MotionTokens.enabled(context)) {
-      // Reduced motion: land the end state — a zeroed controller still
-      // drives the hittable/dismissed boundary correctly.
       _chrome.value = effective ? 1 : 0;
-    } else if (effective) {
-      _chrome.forward();
     } else {
-      _chrome.reverse();
+      unawaited(effective ? _chrome.forward() : _chrome.reverse());
     }
   }
 
@@ -489,24 +442,31 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   }
 
   Timer? _settingsPreviewTimer;
+  NovelReaderSettings? _pendingPreview;
   void _previewSettings(NovelReaderSettings next) {
-    _settingsPreviewTimer?.cancel();
-    if (next == _settings) return;
-    // 60ms slider preview debounce (non-motion timer, pinned in _durationCensus).
-    _settingsPreviewTimer = Timer(const Duration(milliseconds: 60), () {
-      if (mounted && next != _settings) setState(() => _settings = next);
+    if (next == _settings && _pendingPreview == null) return;
+    _pendingPreview = next;
+    // Non-cancelling coalesced throttle (240ms) keeps drag smooth without
+    // thrashing async relayout; single literal pinned in _durationCensus.
+    _settingsPreviewTimer ??= Timer(const Duration(milliseconds: 240), () {
+      _settingsPreviewTimer = null;
+      final pending = _pendingPreview;
+      _pendingPreview = null;
+      if (mounted && pending != null && pending != _settings) {
+        setState(() => _settings = pending);
+      }
     });
   }
 
   void _applySettings(NovelReaderSettings next) {
     _settingsPreviewTimer?.cancel();
+    _settingsPreviewTimer = null;
+    _pendingPreview = null;
     if (next != _settings) setState(() => _settings = next);
     unawaited(_saveSettings(next));
   }
 
-  /// Immediate write-through for the settings sheet. A failed save must
-  /// be visible — silently dropping it would leave the on-screen values
-  /// pretending to be persisted.
+  /// Immediate write-through for settings; surfaces persistence failures.
   Future<void> _saveSettings(NovelReaderSettings next) async {
     try {
       await ref.read(novelReaderSettingsStoreProvider).save(next);
@@ -518,10 +478,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   }
 
   void _persistAnchor(NovelAnchor anchor) {
-    // Anchor writes stay fire-and-forget — a lost position is non-fatal —
-    // but a broken store must still be observable. Log instead of a
-    // snackbar: this fires on every page turn, so a persistently failing
-    // write would spam the UI far worse than it informs.
+    // Anchor writes stay fire-and-forget; log failures without snackbar spam.
     unawaited(
       widget.spec.progress.save(anchor).catchError((Object error, _) {
         log('novel anchor persist failed: $error');
@@ -532,11 +489,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   @override
   Widget build(BuildContext context) {
     final palette = novelReaderPalette(_settings.theme);
-    // The series bar mounts only with the chrome; a bare autoDispose
-    // provider drops between reveals and refetches, and a manual
-    // subscription does not keep it alive. Watching it here holds the
-    // dependency for the stage's lifetime — the fetch starts at open
-    // and dies with the stage.
+    // Keep the autoDispose series provider alive for the stage's lifetime.
     final seriesId = novel.seriesId;
     if (seriesId != null) {
       ref.watch(
@@ -593,9 +546,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
       _bottomBar = _buildBottomBar(context, l10n, palette);
     }
     return PopScope(
-      // On iOS there is no hardware back button, so keep interactive left-edge
-      // swipe-back active even while reader chrome is open (TRANS-02/NOVEL-05);
-      // Android/desktop still dismiss chrome first on back/Esc.
+      // On iOS keep interactive edge swipe-back active while chrome is open.
       canPop:
           !_chromeVisible ||
           PlatformCaps.fromTargetPlatform(
@@ -604,17 +555,11 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
           pinsImmersiveChromeForAccessibility(context),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
-          // Restore the bars as the pop starts — dispose only runs
-          // after the pop animation, and the previous route needs its
-          // status bar while the transition is still on screen.
           unawaited(setSystemUiMode(SystemUiMode.edgeToEdge));
         } else {
           _hideChrome();
         }
       },
-      // Arrow-key paging lives on the stage's own Focus — when a sheet
-      // route opens it takes the primary focus, so keys reach the sheet
-      // instead of the reader without any extra guard.
       child: Focus(
         autofocus: true,
         onKeyEvent: _onKeyEvent,
@@ -677,12 +622,6 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                       showToolbarLabel: l10n.novelShowToolbar,
                       onShowChrome: _showChrome,
                     ),
-                  // Dismissed bars go offstage here, on the status-driven
-                  // setState frame — not inside the animation builder,
-                  // where a mid-flush semantics change can trip the
-                  // semantics attach assert. While a wide side sheet covers
-                  // the stage, hide the floating bars so their left half
-                  // never hangs orphaned under the modal scrim.
                   if (_topBar case final bar?)
                     _ChromeBar(
                       animation: _chrome,
@@ -724,9 +663,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
             : null,
       );
 
-  /// The hint's text style, shared by the rendered `Text` and the
-  /// [TextPainter] that sizes the reserved band — the two must never
-  /// diverge or the reserve stops matching the painted glyph height.
+  /// Hint style shared by the rendered `Text` and the [TextPainter] reserve.
   TextStyle _hintStyle(BuildContext context, NovelReaderPalette palette) =>
       ParfaitTheme.of(context).typography.bodySmall.copyWith(
         color:
@@ -752,13 +689,8 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         },
       );
     }
-    // Hold the reader until prefs resolve — mounting early would lay the
-    // document out twice (defaults, then the saved settings/anchor).
-    if (!_prefsReady) {
-      return const FeedLoading();
-    }
-    // The reserve depends only on the stable insets and the text scaler,
-    // so chrome show/hide never repaginates (C6 R3 contract).
+    // Hold the reader until prefs resolve to avoid laying out twice.
+    if (!_prefsReady) return const FeedLoading();
     final translations = pageTranslations;
     final inputs = (
       novel,
@@ -769,9 +701,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
       widget.spec.titleBlock,
       padding,
     );
-    // The same reader while its inputs hold: the chrome, the progress hint
-    // and the anchor rebuild the stage on a tap and on every page turn,
-    // and a new reader rebuilt every line of the pages on screen.
+    // Reuse the reader while its inputs hold so chrome toggles never relayout.
     if (inputs != _readerInputs) {
       _readerInputs = inputs;
       final hasSeriesStrip =
@@ -827,18 +757,13 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
 
   void _onAnchorChanged(NovelAnchor anchor, NovelAnchorCause cause) {
     if (_anchor != anchor) setState(() => _anchor = anchor);
-    // D1: only a user-committed turn persists progress. Layout echoes
-    // (open/restore, settings relayout) are not reads — opening and
-    // closing the book leaves no record behind.
-    if (cause == NovelAnchorCause.userTurn) _persistAnchor(anchor);
-    bilingualPageSettled();
+    if (cause == NovelAnchorCause.userTurn && !_scrubbingProgress) {
+      _persistAnchor(anchor);
+    }
+    if (!_scrubbingProgress) bilingualPageSettled();
   }
 
-  /// Shared fill for both chrome bars: the reading palette's background
-  /// (the page surface under `system`), kept one brightness with the
-  /// palette's bar-icon override. Opaque: the page lies under the bars,
-  /// and text showing through a see-through bar read as a smudge behind
-  /// the controls.
+  /// Opaque fill for both chrome bars matching the active reading palette.
   Color _chromeBarColor(BuildContext context, NovelReaderPalette palette) =>
       palette.background ?? ParfaitTheme.colorsOf(context).surfaces.pageGallery;
 
@@ -846,13 +771,41 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
     final parfait = ParfaitTheme.of(context);
     final foreground = palette.foreground ?? parfait.colors.textPrimary;
     final ownsBack = _desktopCommandBarOwnsBack(context);
-    final hairline = foreground.withValues(alpha: 0.10);
+    final compact = MediaQuery.sizeOf(context).width < 480;
+    final overflowBuilder = widget.spec.overflowActions;
+    final foldSecondary = compact && overflowBuilder != null;
     final titleText = Text(
       novel.title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: parfait.typography.titleMedium.copyWith(color: foreground),
     );
+    final translateTip = bilingual
+        ? context.l10n.translationHide
+        : context.l10n.novelTranslatePage;
+    final searchSheet = widget.spec.searchSheet;
+    Widget openSearch(BuildContext ctx) => ParfaitButton.iconCircle(
+      tooltip: context.l10n.novelSearchTooltip,
+      onPressed: () => _showSearchSheet(ctx, searchSheet!),
+      foregroundColor: foreground,
+      icon: AppIcons.search,
+    );
+    final translateBtn = ParfaitButton.iconCircle(
+      tooltip: translateTip,
+      highlighted: bilingual,
+      onPressed: toggleBilingual,
+      foregroundColor: bilingual ? null : foreground,
+      icon: bilingual && translatingPage ? null : AppIcons.translate,
+      iconWidget: bilingual && translatingPage
+          ? ParfaitSpinner(
+              size: 20,
+              strokeWidth: 2,
+              color: foreground,
+              excludeFromSemantics: true,
+            )
+          : null,
+    );
+    // Opaque chrome fill matching the active palette so text never smudges through.
     return ColoredBox(
       color: _chromeBarColor(context, palette),
       child: IconTheme.merge(
@@ -873,9 +826,6 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                           child: ParfaitBackButton(
                             tooltip: context.l10n.backButtonTooltip,
                             color: foreground,
-                            // Imperative pop: the PopScope only intercepts the
-                            // system back gesture (chrome-first); this control
-                            // always leaves.
                             onPressed: () => Navigator.of(context).pop(),
                           ),
                         ),
@@ -890,39 +840,49 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      ...widget.spec.topActions,
-                      ParfaitButton.iconCircle(
-                        tooltip: bilingual
-                            ? context.l10n.translationHide
-                            : context.l10n.novelTranslatePage,
-                        highlighted: bilingual,
-                        onPressed: toggleBilingual,
-                        foregroundColor: bilingual ? null : foreground,
-                        icon: bilingual && translatingPage
-                            ? null
-                            : AppIcons.translate,
-                        iconWidget: bilingual && translatingPage
-                            ? ParfaitSpinner(
-                                size: 20,
-                                strokeWidth: 2,
-                                color: foreground,
-                                excludeFromSemantics: true,
-                              )
-                            : null,
-                      ),
+                      if (!foldSecondary) ...widget.spec.topActions,
+                      ?widget.spec.primaryAction,
+                      if (!foldSecondary) ...[
+                        if (searchSheet != null) openSearch(context),
+                        translateBtn,
+                      ],
                       ParfaitButton.iconCircle(
                         tooltip: widget.spec.infoTooltip,
                         onPressed: () => _showInfoSheet(context),
                         foregroundColor: foreground,
                         icon: AppIcons.info,
                       ),
+                      if (foldSecondary)
+                        ParfaitButton.iconCircle(
+                          tooltip: context.l10n.showMenuTooltip,
+                          onPressed: () => _showTopActionsSheet(
+                            context,
+                            (sheetCtx) => [
+                              if (searchSheet != null)
+                                NovelReaderOverflowAction(
+                                  icon: AppIcons.search,
+                                  label: context.l10n.novelSearchTooltip,
+                                  onSelected: () =>
+                                      _showSearchSheet(context, searchSheet),
+                                ),
+                              NovelReaderOverflowAction(
+                                icon: AppIcons.translate,
+                                label: translateTip,
+                                onSelected: toggleBilingual,
+                              ),
+                              ...overflowBuilder(sheetCtx),
+                            ],
+                          ),
+                          foregroundColor: foreground,
+                          icon: UiIcons.more,
+                        ),
                     ],
                   ),
                 ),
               ),
             ),
             ColoredBox(
-              color: hairline,
+              color: foreground.withValues(alpha: 0.10),
               child: const SizedBox(width: double.infinity, height: 1),
             ),
           ],
@@ -941,6 +901,75 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         : ((_displayPage + 1) / _pageCount * 100);
     final foreground =
         palette.foreground ?? ParfaitTheme.colorsOf(context).textPrimary;
+    final barColor = _chromeBarColor(context, palette);
+    final series = novel.seriesId;
+    final hasAdj = novel.seriesPrevId != null || novel.seriesNextId != null;
+    Widget step(String lbl, int d, String tip) => ParfaitButton.iconCircle(
+      tooltip: tip,
+      onPressed: () =>
+          _applySettings(_settings.copyWith(fontSize: _settings.fontSize + d)),
+      foregroundColor: foreground,
+      iconWidget: novelStepGlyph(context, lbl, foreground),
+    );
+    final bar = ParfaitSurface(
+      color: barColor,
+      borderRadius: ParfaitShape.card,
+      borderSide: BorderSide(color: foreground.withValues(alpha: 0.12)),
+      shadows: ParfaitTheme.of(context).isDark
+          ? ParfaitElevation.floatingDark
+          : ParfaitElevation.floatingLight,
+      child: IconTheme.merge(
+        data: IconThemeData(color: foreground),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (series != null)
+              NovelSeriesBar(
+                seriesId: series,
+                novelId: novel.id,
+                fallbackPrevId: novel.seriesPrevId,
+                fallbackNextId: novel.seriesNextId,
+              )
+            else if (hasAdj)
+              NovelAdjacentBar(
+                prevId: novel.seriesPrevId,
+                nextId: novel.seriesNextId,
+              ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: ParfaitSpacing.touchMin,
+              ),
+              child: Row(
+                children: [
+                  step('A-', -1, l10n.novelDecreaseFont),
+                  Expanded(
+                    child: Center(
+                      child: NovelReaderProgressPill(
+                        label:
+                            '${_displayPage + 1}/$_pageCount · ${percent.round()}%',
+                        semanticsLabel: l10n.novelReadingProgress,
+                        foreground: foreground,
+                        outlineAlpha: novelReaderPillOutlineAlpha,
+                        onTap: () => _showProgressSheet(context),
+                      ),
+                    ),
+                  ),
+                  step('A+', 1, l10n.novelIncreaseFont),
+                  Builder(
+                    builder: (anchorContext) => ParfaitButton.iconCircle(
+                      tooltip: l10n.novelReaderSettings,
+                      onPressed: () => _showReaderSettings(anchorContext),
+                      foregroundColor: foreground,
+                      icon: UiIcons.displaySettings,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         _stableInsets.left + ParfaitSpacing.md,
@@ -948,138 +977,69 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
         _stableInsets.right + ParfaitSpacing.md,
         _stableInsets.bottom + ParfaitSpacing.sm,
       ),
-      child: ParfaitSurface(
-        color: _chromeBarColor(context, palette),
-        borderRadius: ParfaitShape.card,
-        borderSide: BorderSide(color: foreground.withValues(alpha: 0.12)),
-        shadows: ParfaitTheme.of(context).isDark
-            ? ParfaitElevation.floatingDark
-            : ParfaitElevation.floatingLight,
-        child: IconTheme.merge(
-          data: IconThemeData(color: foreground),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (novel.seriesId != null)
-                NovelSeriesBar(
-                  seriesId: novel.seriesId!,
-                  novelId: novel.id,
-                  fallbackPrevId: novel.seriesPrevId,
-                  fallbackNextId: novel.seriesNextId,
-                )
-              else if (novel.seriesPrevId != null || novel.seriesNextId != null)
-                NovelAdjacentBar(
-                  prevId: novel.seriesPrevId,
-                  nextId: novel.seriesNextId,
-                ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: ParfaitSpacing.touchMin,
-                ),
-                child: Row(
-                  children: [
-                    ParfaitButton.iconCircle(
-                      tooltip: l10n.novelDecreaseFont,
-                      onPressed: () => _applySettings(
-                        _settings.copyWith(fontSize: _settings.fontSize - 1),
-                      ),
-                      foregroundColor: foreground,
-                      iconWidget: novelStepGlyph(context, 'A-', foreground),
-                    ),
-                    Expanded(
-                      child: Center(
-                        child: NovelReaderProgressPill(
-                          label:
-                              '${_displayPage + 1}/$_pageCount · ${percent.round()}%',
-                          semanticsLabel: l10n.novelReadingProgress,
-                          foreground: foreground,
-                          outlineAlpha: novelReaderPillOutlineAlpha,
-                          onTap: () => _showProgressSheet(context),
-                        ),
-                      ),
-                    ),
-                    ParfaitButton.iconCircle(
-                      tooltip: l10n.novelIncreaseFont,
-                      onPressed: () => _applySettings(
-                        _settings.copyWith(fontSize: _settings.fontSize + 1),
-                      ),
-                      foregroundColor: foreground,
-                      iconWidget: novelStepGlyph(context, 'A+', foreground),
-                    ),
-                    Builder(
-                      builder: (anchorContext) => ParfaitButton.iconCircle(
-                        tooltip: l10n.novelReaderSettings,
-                        onPressed: () => _showReaderSettings(anchorContext),
-                        foregroundColor: foreground,
-                        icon: UiIcons.displaySettings,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: bar,
         ),
       ),
     );
   }
 
-  /// Reader sheets keep the app theme's colors (not the reading palette),
-  /// so the sheet publishes its own [FuncSystemBars] region: the nav bar
-  /// under it takes icon brightness from the sheet's theme brightness,
-  /// not from the stage behind it.
-  void _showReaderSideSheet({
+  /// Reader sheets use the app theme, so publish matching [FuncSystemBars].
+  Future<void> _showReaderSideSheet({
     required WidgetBuilder builder,
     bool isScrollControlled = false,
   }) {
     final wide = useWideOverlay(context);
     if (wide) setState(() => _activeSideSheets += 1);
-    unawaited(
-      showAppAdaptiveSideSheet<void>(
-        context: context,
-        isScrollControlled: isScrollControlled,
-        showDragHandle: !wide,
-        builder: (sheetContext) => FuncSystemBars(
-          background: ParfaitTheme.of(sheetContext).brightness,
-          child: builder(sheetContext),
-        ),
-      ).whenComplete(() {
-        if (wide && mounted) {
-          setState(
-            () => _activeSideSheets = math.max(0, _activeSideSheets - 1),
-          );
-        }
-      }),
-    );
+    return showAppAdaptiveSideSheet<void>(
+      context: context,
+      isScrollControlled: isScrollControlled,
+      showDragHandle: !wide,
+      builder: (ctx) => FuncSystemBars(
+        background: ParfaitTheme.of(ctx).brightness,
+        child: builder(ctx),
+      ),
+    ).whenComplete(() {
+      if (wide && mounted) {
+        setState(() => _activeSideSheets = math.max(0, _activeSideSheets - 1));
+      }
+    });
   }
 
   void _showReaderSettingsPopover({
     required BuildContext anchorContext,
     required WidgetBuilder builder,
-  }) {
-    unawaited(
-      showAppAdaptivePopover<void>(
-        context: context,
-        anchorContext: anchorContext,
-        minWidth: 320,
-        maxWidth: 380,
-        maxHeight: 520,
-        showDragHandle: true,
-        builder: (sheetContext) => FuncSystemBars(
-          background: ParfaitTheme.of(sheetContext).brightness,
-          child: builder(sheetContext),
-        ),
+  }) => unawaited(
+    showAppAdaptivePopover<void>(
+      context: context,
+      anchorContext: anchorContext,
+      minWidth: 320,
+      maxWidth: 380,
+      maxHeight: 520,
+      showDragHandle: true,
+      builder: (ctx) => FuncSystemBars(
+        background: ParfaitTheme.of(ctx).brightness,
+        child: builder(ctx),
       ),
-    );
-  }
+    ),
+  );
 
-  void _showInfoSheet(BuildContext context) {
-    final title = widget.spec.infoTooltip;
+  void _showSearchSheet(
+    BuildContext context,
+    Widget Function(BuildContext, NovelReaderHandle) builder,
+  ) => unawaited(
     _showReaderSideSheet(
-      builder: (sheetContext) {
-        if (!useWideOverlay(sheetContext)) {
-          return widget.spec.infoSheet(sheetContext);
-        }
+      isScrollControlled: true,
+      builder: (sheetCtx) => builder(sheetCtx, _readerHandle),
+    ),
+  );
+
+  void _showInfoSheet(BuildContext context) => unawaited(
+    _showReaderSideSheet(
+      builder: (sheetCtx) {
+        if (!useWideOverlay(sheetCtx)) return widget.spec.infoSheet(sheetCtx);
         return SafeArea(
           bottom: false,
           child: Column(
@@ -1093,22 +1053,22 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                   ParfaitSpacing.xs,
                 ),
                 child: _ReaderSheetHeader(
-                  title: title,
-                  onClose: () => Navigator.of(sheetContext).pop(),
+                  title: widget.spec.infoTooltip,
+                  onClose: () => Navigator.of(sheetCtx).pop(),
                 ),
               ),
               const ParfaitDivider(),
               Expanded(
                 child: MediaQuery.removePadding(
-                  context: sheetContext,
+                  context: sheetCtx,
                   removeTop: true,
-                  child: widget.spec.infoSheet(sheetContext),
+                  child: widget.spec.infoSheet(sheetCtx),
                 ),
               ),
             ],
           ),
         );
       },
-    );
-  }
+    ),
+  );
 }

@@ -203,7 +203,7 @@ void main() {
 
     testWidgets('the save action submits the active page', (tester) async {
       final container = await pumpWorldViewer(tester);
-      await tester.tap(find.byIcon(AppIcons.download));
+      await tester.tap(find.byIcon(AppIcons.save));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       final manager = container.read(downloadManagerProvider);
@@ -214,7 +214,7 @@ void main() {
     testWidgets('the save icon tracks the live download state (manager events '
         'subscription)', (tester) async {
       final container = await pumpWorldViewer(tester);
-      await tester.tap(find.byIcon(AppIcons.download));
+      await tester.tap(find.byIcon(AppIcons.save));
       await tester.pump();
 
       final manager = container.read(downloadManagerProvider);
@@ -387,5 +387,67 @@ void main() {
         semantics.dispose();
       }
     });
+
+    testWidgets('reports page turns through reportViewerPage', (tester) async {
+      final reported = <(int, int)>[];
+      void listener(int id, int page) => reported.add((id, page));
+      addViewerPageListener(listener);
+      addTearDown(() => removeViewerPageListener(listener));
+
+      await pumpWorldViewer(tester);
+      await tester.fling(find.byType(PageView), const Offset(-500, 0), 1200);
+      await tester.pumpAndSettle();
+
+      expect(reported, contains((42, 1)));
+    });
+
+    testWidgets('1.01x pinch drift does not lock pager swipe', (tester) async {
+      await pumpViewer(tester, urls: twoPages);
+      final zoom = tester
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+          .transformationController!;
+      zoom.value = Matrix4.diagonal3Values(1.01, 1.01, 1);
+      await tester.pump();
+
+      final pager = tester.widget<PageView>(find.byType(PageView));
+      expect(pager.physics, isNot(isA<NeverScrollableScrollPhysics>()));
+      await tester.fling(find.byType(PageView), const Offset(-500, 0), 1200);
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 2'), findsOneWidget);
+    });
+
+    testWidgets(
+      'upward dismiss fades scrim and HUD faster without shrinking scrim',
+      (tester) async {
+        await pumpPushedViewer(tester);
+        final scrimBox = find.byWidgetPredicate(
+          (w) => w is ColoredBox && w.color == const Color(0xFF000000),
+        );
+        final scrimOpacityFinder = find
+            .ancestor(of: scrimBox, matching: find.byType(Opacity))
+            .first;
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(PageView)),
+        );
+        await gesture.moveBy(const Offset(0, -24));
+        await gesture.moveBy(const Offset(0, -68));
+        await tester.pump();
+
+        final hudOpacity = find
+            .ancestor(
+              of: find.byKey(const Key('viewer-page-counter')),
+              matching: find.byType(Opacity),
+            )
+            .evaluate()
+            .map((e) => (e.widget as Opacity).opacity)
+            .reduce((a, b) => a < b ? a : b);
+        final scrimOpacity = tester.widget<Opacity>(scrimOpacityFinder).opacity;
+        expect(scrimOpacity, lessThan(1.0));
+        expect(hudOpacity, lessThan(scrimOpacity));
+        expect(tester.getSize(scrimBox), const Size(800, 600));
+        await gesture.up();
+        await tester.pumpAndSettle();
+      },
+    );
   });
 }

@@ -31,11 +31,11 @@ reviewed: 2026-12-13
 - **Check:** `test/illust_detail_page_test.dart` "two-pane panorama preserves 280dp height, tag block mode shows Done & intercepts back, single tag mute confirms silently on right-click, and TranslationPanel avoids nested SelectableText"
 - **Code:** `lib/features/illust/detail/widgets/page_image.dart`, `lib/features/illust/detail/widgets/detail_image_pager.dart`
 
-### DETAIL-04 An illustration set opens folded, without AnimatedSize
-- **Rule:** On narrow layouts multi-page illustrations open on page 1 plus an expand button (manga shows all pages) without wrapping the lazy sliver in `AnimatedSize`. Page selection expands first; folding from deep in the set lands at the end of page 1.
-- **Why:** `AnimatedSize` forced eager build of every full-size page at once.
-- **Check:** `test/illust_detail_page_test.dart` "an illustration set opens on its first image"
-- **Code:** `lib/features/illust/detail/illust_detail_page.dart`, `lib/features/illust/detail/illust_detail_shells.dart`, `lib/features/illust/detail/illust_detail_menu.dart`
+### DETAIL-04 Multi-page sets (> 2 pages) open folded, without AnimatedSize
+- **Rule:** On narrow layouts multi-page illust and manga sets with more than 2 pages open on page 1 plus an expand button (1P and 2P show directly) without wrapping the lazy sliver in `AnimatedSize`. Page selection expands first; folding from deep in the set lands smoothly at the end of page 1. Expanded multi-P counter pills open a thumbnail jump sheet; folded and 2P counters stay pass-through (`DETAIL-11`).
+- **Why:** `AnimatedSize` forced eager build of every full-size page at once, and long manga sets flooded the scroll before metadata.
+- **Check:** `test/illust_detail_page_test.dart` "an illustration set opens on its first image" "a manga set with more than 2 pages opens folded"
+- **Code:** `lib/features/illust/detail/illust_detail_page.dart`, `lib/features/illust/detail/illust_detail_scroll.dart`, `lib/features/illust/detail/illust_detail_shells.dart`, `lib/features/illust/detail/widgets/detail_page_counter.dart`
 
 ### DETAIL-05 Viewer jumps wait for the sheet to close
 - **Rule:** The viewer's page-jump sheet pops with the target page; the viewer awaits the sheet route's `completed` future before calling `jumpToPage`.

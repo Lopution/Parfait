@@ -2,11 +2,14 @@ import 'package:flutter/widgets.dart';
 
 import '../../../../app/ui/ui.dart';
 
+import '../../../../app/motion/app_overlays.dart';
 import '../../../../app/motion/motion_tokens.dart';
 import '../../../../app/motion/reveal.dart';
 import '../../../../app/navigation/route_animation.dart';
+import '../../../../core/entity/illust_entity.dart';
 import '../../../../l10n/context.dart';
 import '../../../../app/icons/ui_icons.dart';
+import 'page_jump_grid.dart';
 
 /// Page position over the artwork ("N / M"), shared by the narrow scroll
 /// body and the two-pane pager. Hidden for single-page works, while [page]
@@ -24,12 +27,18 @@ class DetailPageCounter extends StatefulWidget {
     required this.page,
     required this.count,
     this.onCollapse,
+    this.onTapPill,
   });
 
   /// Zero-based page shown as `page + 1`; null hides the pill.
   final int? page;
   final int count;
   final VoidCallback? onCollapse;
+
+  /// Optional tap handler on the counter pill (used on expanded multi-P detail
+  /// to open a quick thumbnail jump sheet). When null, taps pass through to
+  /// the artwork underneath (`DETAIL-11`).
+  final VoidCallback? onTapPill;
 
   @override
   State<DetailPageCounter> createState() => _DetailPageCounterState();
@@ -150,17 +159,35 @@ class _DetailPageCounterState extends State<DetailPageCounter>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  IgnorePointer(
-                    child: Semantics(
+                  if (widget.onTapPill case final onTapPill?)
+                    Semantics(
+                      button: true,
                       label: context.l10n.viewerPageLabel(
                         page + 1,
                         widget.count,
                       ),
-                      child: ExcludeSemantics(
-                        child: PageCountPill(page: page, count: widget.count),
+                      child: ParfaitTappable(
+                        key: const Key('detail-page-counter-button'),
+                        onTap: onTapPill,
+                        borderRadius: ParfaitShape.pill,
+                        minHitSize: const Size.square(ParfaitSpacing.touchMin),
+                        child: ExcludeSemantics(
+                          child: PageCountPill(page: page, count: widget.count),
+                        ),
+                      ),
+                    )
+                  else
+                    IgnorePointer(
+                      child: Semantics(
+                        label: context.l10n.viewerPageLabel(
+                          page + 1,
+                          widget.count,
+                        ),
+                        child: ExcludeSemantics(
+                          child: PageCountPill(page: page, count: widget.count),
+                        ),
                       ),
                     ),
-                  ),
                   Reveal(
                     child: onCollapse == null
                         ? null
@@ -262,4 +289,38 @@ class PageCountPill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Opens a compact adaptive thumbnail sheet for jumping straight to any page
+/// in an expanded multi-page detail view; awaits route dismissal before
+/// invoking [onJumpToPage] (`DETAIL-05`).
+Future<void> showDetailPageJumpSheet(
+  BuildContext context, {
+  required IllustEntity entity,
+  required int currentPage,
+  required ValueChanged<int> onJumpToPage,
+}) async {
+  TransitionRoute<int>? sheetRoute;
+  final page = await showAppAdaptiveDialog<int>(
+    context: context,
+    maxWidth: 480,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      sheetRoute ??= ModalRoute.of(sheetContext) as TransitionRoute<int>?;
+      return SafeArea(
+        child: PageJumpGrid(
+          count: entity.pageCount,
+          current: currentPage,
+          keyPrefix: 'detail-jump-page',
+          thumbnailFor: (index) =>
+              entity.squareUrlAt(index) ?? entity.imageUrls.squareMedium,
+          onSelected: (index) => Navigator.of(sheetContext).pop(index),
+        ),
+      );
+    },
+  );
+  if (page == null) return;
+  await sheetRoute?.completed;
+  if (!context.mounted) return;
+  onJumpToPage(page);
 }

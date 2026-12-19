@@ -283,6 +283,7 @@ class IllustDetailSingleColumnScroll extends StatelessWidget {
     required this.pagesToggleOnScreen,
     required this.canCollapseFromPill,
     required this.onCollapsePages,
+    this.onJumpToPage,
   });
 
   final IllustEntity entity;
@@ -296,6 +297,7 @@ class IllustDetailSingleColumnScroll extends StatelessWidget {
   final ValueListenable<bool> pagesToggleOnScreen;
   final bool canCollapseFromPill;
   final VoidCallback onCollapsePages;
+  final ValueChanged<int>? onJumpToPage;
 
   @override
   Widget build(BuildContext context) {
@@ -331,6 +333,16 @@ class IllustDetailSingleColumnScroll extends StatelessWidget {
                   count: entity.pageCount,
                   onCollapse: canCollapseFromPill && !pagesToggleOnScreen.value
                       ? onCollapsePages
+                      : null,
+                  onTapPill: canCollapseFromPill && onJumpToPage != null
+                      ? () => unawaited(
+                          showDetailPageJumpSheet(
+                            context,
+                            entity: entity,
+                            currentPage: topVisiblePage.value ?? 0,
+                            onJumpToPage: onJumpToPage!,
+                          ),
+                        )
                       : null,
                 ),
               ),

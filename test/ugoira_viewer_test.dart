@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -321,4 +322,108 @@ void main() {
       }
     },
   );
+
+  testWidgets('tapping while loading cancels the in-flight request', (
+    tester,
+  ) async {
+    answerConnectivityChannels();
+    final pending = Completer<http.Response>();
+    addTearDown(() {
+      if (!pending.isCompleted) {
+        pending.complete(answer(_metadataJson())(http.Request('GET', Uri())));
+      }
+    });
+    final api = PixivApi({'/v1/ugoira/metadata': (_) => pending.future});
+    final container = await signedInApiContainer(api.client);
+    await tester.pumpWidget(
+      withStalledImages(
+        localizedApp(
+          container: container,
+          home: const Scaffold(body: _viewer),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byType(UgoiraViewer));
+    await tester.pump();
+    expect(find.byIcon(AppIcons.ugoira), findsOneWidget);
+    expect(tester.getSize(find.byIcon(AppIcons.ugoira)).height, lessThan(24));
+
+    await tester.tap(find.byType(UgoiraViewer));
+    await tester.pump();
+    expect(find.text('加载已取消'), findsOneWidget);
+  });
+
+  testWidgets('scrubber seeks frames via tap and horizontal drag', (
+    tester,
+  ) async {
+    answerConnectivityChannels();
+    final tempDir = Directory.systemTemp.createTempSync('ugoira-scrub-');
+    addTearDown(() => tempDir.deleteSync(recursive: true));
+    final zipBytes = ZipEncoder().encode(
+      Archive()
+        ..addFile(ArchiveFile('0.png', onePixelPng.length, onePixelPng))
+        ..addFile(ArchiveFile('1.png', onePixelPng.length, onePixelPng))
+        ..addFile(ArchiveFile('2.png', onePixelPng.length, onePixelPng)),
+    );
+    final container = await signedInApiContainer(
+      PixivApi({
+        '/v1/ugoira/metadata': answer({
+          'ugoira_metadata': {
+            'frames': [
+              {'file': '0.png', 'delay': 100},
+              {'file': '1.png', 'delay': 100},
+              {'file': '2.png', 'delay': 100},
+            ],
+            'zip_urls': {'medium': 'https://i.pximg.net/42/ugoira.zip'},
+          },
+        }),
+      }).client,
+      overrides: [
+        ugoiraRepositoryProvider.overrideWith(
+          (ref) => UgoiraRepository(
+            client: ref.watch(pixivHttpClientProvider),
+            transport: FakeTransport()
+              ..responses.add(ScriptedResponse(chunks: [zipBytes])),
+            temporaryDirectory: () async => tempDir,
+          ),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      withStalledImages(
+        localizedApp(
+          container: container,
+          home: const Scaffold(body: _viewer),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byType(UgoiraViewer));
+    final scrubber = find.byKey(const Key('ugoira-progress-scrubber'));
+    await pumpIoUntil(tester, () => scrubber.tryEvaluate());
+
+    double widthFactor() => tester
+        .widget<FractionallySizedBox>(
+          find.descendant(
+            of: scrubber,
+            matching: find.byType(FractionallySizedBox),
+          ),
+        )
+        .widthFactor!;
+
+    final rect = tester.getRect(scrubber);
+    await tester.tapAt(Offset(rect.left + rect.width * 0.85, rect.bottom - 4));
+    await tester.pump();
+    expect(widthFactor(), closeTo(1.0, 0.01));
+
+    final drag = await tester.startGesture(
+      Offset(rect.left + rect.width * 0.85, rect.bottom - 4),
+    );
+    await drag.moveTo(Offset(rect.left + rect.width * 0.2, rect.bottom - 4));
+    await tester.pump();
+    await drag.up();
+    await tester.pump();
+    expect(widthFactor(), closeTo(1 / 3, 0.01));
+  });
 }

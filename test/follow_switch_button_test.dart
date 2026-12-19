@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 
+import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/ui/controls/parfait_button.dart';
 import 'package:parfait/app/widgets/follow_switch_button.dart';
 import 'package:parfait/core/user/follow_models.dart';
@@ -142,5 +143,64 @@ void main() {
     await tester.tapAndSettle(action('改为私密关注'));
     expect(follows.requests.last, 'add:7:private');
     expect(find.textContaining('关注操作失败'), findsOneWidget);
+  });
+
+  testWidgets('private follow shows followedPrivately with lock cue while '
+      'public follow shows followed', (tester) async {
+    final follows = FollowApi();
+    final container = await _world(follows: follows);
+    await _pump(
+      tester,
+      container,
+      const FollowSwitchButton(userId: 7, userName: 'u'),
+    );
+
+    final semantics = tester.ensureSemantics();
+    try {
+      final store = container.read(followStoreProvider.notifier);
+      store.observeRemote(7, followed: true, restrict: FollowRestrict.private);
+      await tester.pumpAndSettle();
+      expect(find.text('私密关注中'), findsOneWidget);
+      expect(find.byIcon(AppIcons.lock), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('私密关注中')),
+        isSemantics(
+          label: '私密关注中',
+          isButton: true,
+          hasToggledState: true,
+          isToggled: true,
+          hasTapAction: true,
+        ),
+      );
+
+      store.observeRemote(7, followed: true, restrict: FollowRestrict.public);
+      await tester.pumpAndSettle();
+      expect(find.text('已关注'), findsOneWidget);
+      expect(find.text('私密关注中'), findsNothing);
+      expect(find.byIcon(AppIcons.lock), findsNothing);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('private follow renders inside an unbounded Row without layout '
+      'errors', (tester) async {
+    final follows = FollowApi();
+    final container = await _world(follows: follows);
+    container
+        .read(followStoreProvider.notifier)
+        .observeRemote(7, followed: true, restrict: FollowRestrict.private);
+    await _pump(
+      tester,
+      container,
+      const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [FollowSwitchButton(userId: 7, userName: 'u')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('私密关注中'), findsOneWidget);
+    expect(find.byIcon(AppIcons.lock), findsOneWidget);
   });
 }

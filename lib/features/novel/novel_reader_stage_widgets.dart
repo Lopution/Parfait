@@ -1,38 +1,95 @@
 part of 'novel_reader_stage.dart';
 
+/// Labeled action folded into the mobile (`< 480dp`) overflow sheet.
+class NovelReaderOverflowAction {
+  const NovelReaderOverflowAction({
+    required this.icon,
+    required this.label,
+    required this.onSelected,
+    this.enabled = true,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onSelected;
+  final bool enabled;
+}
+
 extension _NovelReaderStageSheets on _NovelReaderStageState {
-  /// Page-jump sheet: the slider only moves a local preview — the reader
-  /// stays put until confirm, so a cancelled drag never rewinds the user.
-  /// Chapter rows jump immediately on tap (D2/D4).
+  void _showTopActionsSheet(
+    BuildContext context,
+    List<NovelReaderOverflowAction> Function(BuildContext) builder,
+  ) => unawaited(
+    _showReaderSideSheet(
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: ParfaitSpacing.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final a in builder(ctx))
+                ParfaitRow(
+                  enabled: a.enabled,
+                  leading: Icon(
+                    a.icon,
+                    color: ParfaitTheme.colorsOf(ctx).textPrimary,
+                  ),
+                  title: Text(a.label),
+                  onTap: () => _popAndRun(ctx, a.onSelected),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  void _popAndRun(BuildContext ctx, VoidCallback run) {
+    final done = ModalRoute.of(ctx)?.completed;
+    Navigator.of(ctx).pop();
+    unawaited(
+      (done ?? Future<void>.value()).then((_) => mounted ? run() : null),
+    );
+  }
+
   void _showProgressSheet(BuildContext context) {
     final l10n = context.l10n;
     final pageCount = _pageCount;
     final chapters = _readerHandle.chapters?.call() ?? const [];
-    var preview = _displayPage;
-    _showReaderSideSheet(
-      isScrollControlled: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          // Same formula as the footer/bottom-bar readout — the sheet
-          // and the bar must report the same percent for the same
-          // page, not position-over-range.
-          final percent = pageCount <= 1
-              ? 100
-              : ((preview + 1) / pageCount * 100).round();
-          void jumpTo(int page) {
-            Navigator.of(sheetContext).pop();
-            _readerHandle.goToPage?.call(page, animate: false);
-          }
+    final initialPage = _displayPage;
+    final initialAnchor = _anchor;
+    var preview = initialPage;
+    var confirmed = false;
+    _scrubbingProgress = true;
+    void previewPage(int p) => _readerHandle.goToPage?.call(p, animate: false);
+    unawaited(
+      _showReaderSideSheet(
+        isScrollControlled: true,
+        builder: (sheetCtx) => StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final pct = pageCount <= 1
+                ? 100
+                : ((preview + 1) / pageCount * 100).round();
+            void jumpTo(int page) {
+              confirmed = true;
+              Navigator.of(sheetCtx).pop();
+              _scrubbingProgress = false;
+              if (page != _displayPage) previewPage(page);
+              if (_anchor != initialAnchor) {
+                if (_anchor != null) _persistAnchor(_anchor!);
+                bilingualPageSettled();
+              }
+            }
 
-          final desktop = useWideOverlay(context);
-          return Padding(
-            padding: MediaQuery.paddingOf(context),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                ParfaitSpacing.xl,
-                desktop ? ParfaitSpacing.lg : 0,
-                ParfaitSpacing.xl,
-                ParfaitSpacing.xl,
+            final desktop = useWideOverlay(ctx);
+            final pad = MediaQuery.paddingOf(ctx);
+            return Padding(
+              padding: pad.add(
+                EdgeInsets.fromLTRB(
+                  ParfaitSpacing.xl,
+                  desktop ? ParfaitSpacing.lg : 0,
+                  ParfaitSpacing.xl,
+                  ParfaitSpacing.xl,
+                ),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -41,7 +98,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                   _ReaderSheetHeader(
                     title: l10n.novelReadingProgress,
                     showClose: desktop,
-                    onClose: () => Navigator.of(sheetContext).pop(),
+                    onClose: () => Navigator.of(sheetCtx).pop(),
                   ),
                   Row(
                     children: [
@@ -55,58 +112,66 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                           max: (pageCount - 1).toDouble(),
                           onChanged: pageCount <= 1
                               ? null
-                              : (v) => setSheetState(() => preview = v.round()),
+                              : (v) {
+                                  final next = v.round();
+                                  if (next == preview) return;
+                                  setSheetState(() => preview = next);
+                                  previewPage(next);
+                                },
                         ),
                       ),
                       const SizedBox(width: ParfaitSpacing.sm),
                       Text(
-                        '${preview + 1}/$pageCount · $percent%',
+                        '${preview + 1}/$pageCount · $pct%',
                         textAlign: TextAlign.end,
                         style: ParfaitTheme.of(
-                          context,
+                          ctx,
                         ).typography.bodyMedium.tabular,
                       ),
                     ],
                   ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      ParfaitButton.quiet(
-                        onPressed: () => Navigator.of(sheetContext).pop(),
-                        child: Text(l10n.cancel),
-                      ),
-                      const SizedBox(width: ParfaitSpacing.sm),
-                      ParfaitButton.primary(
-                        onPressed: () => jumpTo(preview),
-                        child: Text(l10n.searchApply),
-                      ),
-                    ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: ParfaitSpacing.sm,
+                      runSpacing: ParfaitSpacing.xs,
+                      children: [
+                        if (preview != initialPage)
+                          ParfaitButton.quiet(
+                            onPressed: () {
+                              setSheetState(() => preview = initialPage);
+                              previewPage(initialPage);
+                            },
+                            child: Text(l10n.novelProgressRestore),
+                          ),
+                        ParfaitButton.quiet(
+                          onPressed: () => Navigator.of(sheetCtx).pop(),
+                          child: Text(l10n.cancel),
+                        ),
+                        ParfaitButton.primary(
+                          onPressed: () => jumpTo(preview),
+                          child: Text(l10n.searchApply),
+                        ),
+                      ],
+                    ),
                   ),
-                  // The slider and its buttons stay put; on a short
-                  // window the bookmark and the chapters below them
-                  // scroll inside what is left of the sheet.
                   Flexible(
                     child: SingleChildScrollView(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: ParfaitSpacing.sm,
                         children: [
                           ?_markerSection(onJump: jumpTo),
-                          // D4: the TOC section only exists when the
-                          // document actually has chapters — local TXT
-                          // files never do.
                           if (chapters.isNotEmpty) ...[
-                            const SizedBox(height: ParfaitSpacing.sm),
                             const ParfaitDivider(),
-                            const SizedBox(height: ParfaitSpacing.sm),
                             Text(
                               l10n.novelChapters,
-                              style: ParfaitTheme.of(
-                                context,
-                              ).typography.titleSmall,
+                              style: ParfaitTheme.of(ctx).typography.titleSmall,
                             ),
-                            const SizedBox(height: ParfaitSpacing.xs),
-                            _chapterList(context, chapters, onTap: jumpTo),
+                            _chapterList(ctx, chapters, onTap: jumpTo),
                           ],
                         ],
                       ),
@@ -114,16 +179,21 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                   ),
                 ],
               ),
-            ),
-          );
-        },
-      ),
+            );
+          },
+        ),
+      ).whenComplete(() {
+        if (confirmed) return;
+        if (preview != initialPage) previewPage(initialPage);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _scrubbingProgress = false;
+          if (_anchor != initialAnchor) bilingualPageSettled();
+        });
+      }),
     );
   }
 
-  /// The account's bookmark, for a Pixiv novel read with an account. It
-  /// marks the Pixiv page of the reader's place: the paragraph its top
-  /// line belongs to.
   Widget? _markerSection({required ValueChanged<int> onJump}) {
     final marker = widget.spec.marker;
     final document = widget.spec.novel.markup;
@@ -134,12 +204,12 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
       binding: marker,
       pixivPages: starts.length,
       current: switch (anchor) {
-        final anchor? => document.pixivPageOf(anchor.paragraphId) ?? 1,
+        final a? => document.pixivPageOf(a.paragraphId) ?? 1,
         null => 1,
       },
-      screenPageOf: (page) => _readerHandle.layout?.call()?.pageIndexForAnchor(
+      screenPageOf: (p) => _readerHandle.layout?.call()?.pageIndexForAnchor(
         NovelAnchor(
-          paragraphId: starts[math.min(page, starts.length) - 1],
+          paragraphId: starts[math.min(p, starts.length) - 1],
           offset: 0,
         ),
       ),
@@ -147,41 +217,33 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
     );
   }
 
-  /// The chapters, the one the reader is in marked; up to half the
-  /// screen tall, so a long table shows many at once. A short window
-  /// (a turned phone) lowers the floor to two rows, so the table fits
-  /// beside the controls instead of making the sheet scroll.
   Widget _chapterList(
     BuildContext context,
     List<({String title, int pageIndex})> chapters, {
     required ValueChanged<int> onTap,
   }) {
-    final window = MediaQuery.sizeOf(context).height;
-    final floor = window < AppBreakpoints.compactHeight
+    final h = MediaQuery.sizeOf(context).height;
+    final floor = h < AppBreakpoints.compactHeight
         ? 2 * _NovelChapterList.rowExtent
-        : _chapterListMinHeight;
+        : 240.0;
     return _NovelChapterList(
       chapters: chapters,
-      current: chapters.lastIndexWhere(
-        (chapter) => chapter.pageIndex <= _displayPage,
-      ),
+      current: chapters.lastIndexWhere((c) => c.pageIndex <= _displayPage),
       height: math.min(
         chapters.length * _NovelChapterList.rowExtent,
-        math.max(floor, window / 2),
+        math.max(floor, h / 2),
       ),
       onTap: onTap,
     );
   }
-
-  static const _chapterListMinHeight = 240.0;
 
   void _showReaderSettings(BuildContext anchorContext) {
     final l10n = anchorContext.l10n;
     var draft = _settings;
     _showReaderSettingsPopover(
       anchorContext: anchorContext,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) {
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
           void preview(NovelReaderSettings next) {
             if (next == draft) return;
             setSheetState(() => draft = next);
@@ -193,133 +255,151 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
             _applySettings(next);
           }
 
-          double quantizeLineHeight(double v) => (v * 10).round() / 10;
-          final desktop = useWideOverlay(context);
-          final parfait = ParfaitTheme.of(context);
+          final desktop = useWideOverlay(ctx);
+          final parfait = ParfaitTheme.of(ctx);
+          final pad = MediaQuery.paddingOf(ctx);
           return SingleChildScrollView(
-            padding: MediaQuery.paddingOf(context),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
+            padding: pad.add(
+              EdgeInsets.fromLTRB(
                 ParfaitSpacing.lg,
                 desktop ? ParfaitSpacing.lg : 0,
                 ParfaitSpacing.lg,
                 ParfaitSpacing.xl,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (desktop) ...[
-                    _ReaderSheetHeader(
-                      title: l10n.novelReaderSettings,
-                      onClose: () => Navigator.of(sheetContext).pop(),
-                    ),
-                    const SizedBox(height: ParfaitSpacing.xs),
-                  ],
-                  _SettingsSliderRow(
-                    label: l10n.novelFontSize,
-                    value: draft.fontSize,
-                    valueLabel: '${draft.fontSize.round()}',
-                    min: NovelReaderSettings.minFontSize,
-                    max: NovelReaderSettings.maxFontSize,
-                    divisions:
-                        (NovelReaderSettings.maxFontSize -
-                                NovelReaderSettings.minFontSize)
-                            .round(),
-                    onChanged: (v) =>
-                        preview(draft.copyWith(fontSize: v.roundToDouble())),
-                    onChangeEnd: (v) =>
-                        apply(draft.copyWith(fontSize: v.roundToDouble())),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: ParfaitSpacing.sm,
+              children: [
+                if (desktop)
+                  _ReaderSheetHeader(
+                    title: l10n.novelReaderSettings,
+                    onClose: () => Navigator.of(sheetCtx).pop(),
                   ),
-                  _SettingsSliderRow(
-                    label: l10n.novelLineHeight,
-                    value: draft.lineHeight,
-                    valueLabel: draft.lineHeight.toStringAsFixed(1),
-                    min: NovelReaderSettings.minLineHeight,
-                    max: NovelReaderSettings.maxLineHeight,
-                    divisions: 11,
-                    onChanged: (v) => preview(
-                      draft.copyWith(lineHeight: quantizeLineHeight(v)),
-                    ),
-                    onChangeEnd: (v) => apply(
-                      draft.copyWith(lineHeight: quantizeLineHeight(v)),
-                    ),
+                _SettingsSliderRow(
+                  label: l10n.novelFontSize,
+                  value: draft.fontSize,
+                  valueLabel: '${draft.fontSize.round()}',
+                  min: NovelReaderSettings.minFontSize,
+                  max: NovelReaderSettings.maxFontSize,
+                  divisions: 18,
+                  onChanged: (v) =>
+                      preview(draft.copyWith(fontSize: v.roundToDouble())),
+                  onChangeEnd: (v) =>
+                      apply(draft.copyWith(fontSize: v.roundToDouble())),
+                ),
+                _SettingsSliderRow(
+                  label: l10n.novelLineHeight,
+                  value: draft.lineHeight,
+                  valueLabel: draft.lineHeight.toStringAsFixed(1),
+                  min: NovelReaderSettings.minLineHeight,
+                  max: NovelReaderSettings.maxLineHeight,
+                  divisions: 11,
+                  onChanged: (v) => preview(
+                    draft.copyWith(lineHeight: (v * 10).round() / 10),
                   ),
-                  const SizedBox(height: ParfaitSpacing.md),
-                  Wrap(
-                    spacing: ParfaitSpacing.sm,
-                    runSpacing: ParfaitSpacing.xs,
-                    children: [
-                      for (final (pageTurn, label) in [
-                        (NovelPageTurn.scroll, l10n.novelPageTurnScroll),
-                        (NovelPageTurn.pages, l10n.novelPageTurnPages),
-                      ])
-                        AppChoiceChip(
-                          label: Text(label),
-                          selected: draft.pageTurn == pageTurn,
-                          onSelected: () =>
-                              apply(draft.copyWith(pageTurn: pageTurn)),
+                  onChangeEnd: (v) =>
+                      apply(draft.copyWith(lineHeight: (v * 10).round() / 10)),
+                ),
+                _chipSection(parfait, l10n.novelReadingMode, [
+                  for (final (turn, lbl) in [
+                    (NovelPageTurn.scroll, l10n.novelPageTurnScroll),
+                    (NovelPageTurn.pages, l10n.novelPageTurnPages),
+                  ])
+                    AppChoiceChip(
+                      label: Text(lbl),
+                      selected: draft.pageTurn == turn,
+                      onSelected: () => apply(draft.copyWith(pageTurn: turn)),
+                    ),
+                ]),
+                _chipSection(parfait, l10n.novelSpreadMode, [
+                  for (final (m, lbl) in [
+                    (NovelSpreadMode.off, l10n.novelSpreadOff),
+                    (NovelSpreadMode.auto, l10n.novelSpreadAuto),
+                    (NovelSpreadMode.landscape, l10n.novelSpreadLandscape),
+                    (NovelSpreadMode.always, l10n.novelSpreadAlways),
+                  ])
+                    AppChoiceChip(
+                      label: Text(lbl),
+                      selected: draft.spreadMode == m,
+                      onSelected: () => apply(
+                        draft.copyWith(
+                          spreadMode: m,
+                          pageTurn:
+                              m != NovelSpreadMode.off &&
+                                  draft.pageTurn == NovelPageTurn.scroll
+                              ? NovelPageTurn.pages
+                              : null,
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: ParfaitSpacing.sm),
-                  Text(
-                    l10n.novelSpreadMode,
-                    style: parfait.typography.bodyMedium.copyWith(
-                      color: parfait.colors.textPrimary,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: ParfaitSpacing.xs),
-                  Wrap(
-                    spacing: ParfaitSpacing.sm,
-                    runSpacing: ParfaitSpacing.xs,
-                    children: [
-                      for (final (mode, label) in [
-                        (NovelSpreadMode.off, l10n.novelSpreadOff),
-                        (NovelSpreadMode.auto, l10n.novelSpreadAuto),
-                        (NovelSpreadMode.landscape, l10n.novelSpreadLandscape),
-                        (NovelSpreadMode.always, l10n.novelSpreadAlways),
-                      ])
-                        AppChoiceChip(
-                          label: Text(label),
-                          selected: draft.spreadMode == mode,
-                          onSelected: () => apply(
-                            draft.copyWith(
-                              spreadMode: mode,
-                              pageTurn:
-                                  mode != NovelSpreadMode.off &&
-                                      draft.pageTurn == NovelPageTurn.scroll
-                                  ? NovelPageTurn.pages
-                                  : null,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: ParfaitSpacing.sm),
-                  Wrap(
-                    spacing: ParfaitSpacing.sm,
-                    runSpacing: ParfaitSpacing.xs,
-                    children: [
-                      for (final (themeOption, label) in [
-                        (NovelReaderTheme.system, l10n.novelThemeSystem),
-                        (NovelReaderTheme.paper, l10n.novelThemePaper),
-                        (NovelReaderTheme.sepia, l10n.novelThemeSepia),
-                        (NovelReaderTheme.night, l10n.novelThemeNight),
-                      ])
-                        AppChoiceChip(
-                          label: Text(label),
-                          selected: draft.theme == themeOption,
-                          onSelected: () =>
-                              apply(draft.copyWith(theme: themeOption)),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
+                ]),
+                _chipSection(parfait, l10n.novelReaderTheme, [
+                  for (final (theme, lbl) in [
+                    (NovelReaderTheme.system, l10n.novelThemeSystem),
+                    (NovelReaderTheme.paper, l10n.novelThemePaper),
+                    (NovelReaderTheme.sepia, l10n.novelThemeSepia),
+                    (NovelReaderTheme.night, l10n.novelThemeNight),
+                  ])
+                    AppChoiceChip(
+                      avatar: _themeSwatch(ctx, theme),
+                      label: Text(lbl),
+                      selected: draft.theme == theme,
+                      onSelected: () => apply(draft.copyWith(theme: theme)),
+                    ),
+                ]),
+              ],
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _chipSection(ParfaitThemeData p, String title, List<Widget> chips) =>
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: ParfaitSpacing.xs,
+        children: [
+          Text(
+            title,
+            style: p.typography.bodyMedium.copyWith(
+              color: p.colors.textPrimary,
+            ),
+          ),
+          Wrap(
+            spacing: ParfaitSpacing.sm,
+            runSpacing: ParfaitSpacing.xs,
+            children: chips,
+          ),
+        ],
+      );
+
+  Widget _themeSwatch(BuildContext context, NovelReaderTheme theme) {
+    final bg = novelReaderPalette(theme).background;
+    final p = novelReaderPalette(NovelReaderTheme.paper).background!;
+    final n = novelReaderPalette(NovelReaderTheme.night).background!;
+    final c = ParfaitTheme.colorsOf(
+      context,
+    ).textPrimary.withValues(alpha: 0.25);
+    return SizedBox.square(
+      dimension: ParfaitSpacing.md,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: bg,
+          gradient: bg == null
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [p, n],
+                  stops: const [0.5, 0.5],
+                )
+              : null,
+          border: Border.all(color: c),
+        ),
       ),
     );
   }
@@ -338,19 +418,19 @@ class _ReaderSheetHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final parfait = ParfaitTheme.of(context);
-    final titleWidget = Text(
+    final theme = ParfaitTheme.of(context);
+    final label = Text(
       title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: parfait.typography.titleMedium.copyWith(
-        color: parfait.colors.textPrimary,
+      style: theme.typography.titleMedium.copyWith(
+        color: theme.colors.textPrimary,
       ),
     );
-    if (!showClose) return titleWidget;
+    if (!showClose) return label;
     return Row(
       children: [
-        Expanded(child: titleWidget),
+        Expanded(child: label),
         ParfaitButton.iconCircle(
           tooltip: context.l10n.closeButtonTooltip,
           onPressed: onClose,
@@ -362,7 +442,6 @@ class _ReaderSheetHeader extends StatelessWidget {
   }
 }
 
-/// Labelled typography slider row in the reader settings sheet.
 class _SettingsSliderRow extends StatelessWidget {
   const _SettingsSliderRow({
     required this.label,
@@ -376,20 +455,16 @@ class _SettingsSliderRow extends StatelessWidget {
   });
 
   final String label;
-  final double value;
+  final double value, min, max;
   final String? valueLabel;
-  final double min;
-  final double max;
   final int? divisions;
   final ValueChanged<double> onChanged;
   final ValueChanged<double>? onChangeEnd;
 
   @override
   Widget build(BuildContext context) {
-    final parfait = ParfaitTheme.of(context);
-    final valueText = value.toStringAsFixed(
-      value == value.roundToDouble() ? 0 : 1,
-    );
+    final theme = ParfaitTheme.of(context);
+    final text = value.toStringAsFixed(value == value.roundToDouble() ? 0 : 1);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -399,17 +474,17 @@ class _SettingsSliderRow extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: parfait.typography.bodyMedium.copyWith(
-                  color: parfait.colors.textPrimary,
+                style: theme.typography.bodyMedium.copyWith(
+                  color: theme.colors.textPrimary,
                 ),
               ),
             ),
             const SizedBox(width: ParfaitSpacing.sm),
             Text(
-              valueText,
+              text,
               textAlign: TextAlign.end,
-              style: parfait.typography.bodySmall
-                  .copyWith(color: parfait.colors.textSecondary)
+              style: theme.typography.bodySmall
+                  .copyWith(color: theme.colors.textSecondary)
                   .tabular,
             ),
           ],
@@ -430,11 +505,7 @@ class _SettingsSliderRow extends StatelessWidget {
 
 enum _ChromeEdge { top, bottom }
 
-/// One sliding chrome bar driven by the stage's controller. The bar stays
-/// hittable until the hide animation fully completes — a tap landing
-/// mid-slide still hits the button instead of leaking through to the
-/// page-turn zone. Once dismissed it stays mounted offstage: no paint,
-/// hits, semantics or focus.
+/// Sliding chrome bar staying hittable until dismissed, then offstage.
 class _ChromeBar extends StatelessWidget {
   const _ChromeBar({
     required this.animation,
@@ -451,45 +522,29 @@ class _ChromeBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isTop = edge == _ChromeEdge.top;
-    // A tween chain, not a CurvedAnimation: this runs on every build and
-    // holds nothing to dispose.
     final slide = Tween<Offset>(
       begin: Offset(0, isTop ? -1 : 1),
       end: Offset.zero,
     ).chain(CurveTween(curve: MotionTokens.chromeCurve)).animate(animation);
-    // No SafeArea here: the bar surface must paint edge-to-edge so its
-    // background covers the system inset. The inset padding lives inside
-    // each bar's Material instead — the bar slides from the screen edge
-    // while its controls stay clear of the gesture strip.
-    final bar = SlideTransition(position: slide, child: child);
     return Positioned(
       top: isTop ? 0 : null,
       bottom: isTop ? null : 0,
       left: 0,
       right: 0,
-      // RenderOpacity drops the child's semantics below full opacity;
-      // the boundary flipping on each animation frame trips the
-      // semantics attach assert during repeated hide/reveal cycles.
-      // Pinning the boundary keeps one stable semantics parent — the
-      // dismissed bar still leaves the semantics tree, offstage.
       child: Visibility(
         visible: shown,
-        // Tickers stop while dismissed: a kept bar may hold a spinner
-        // (series loading, page translating).
         maintainState: true,
         child: FadeTransition(
           opacity: animation,
           alwaysIncludeSemantics: true,
-          child: bar,
+          child: SlideTransition(position: slide, child: child),
         ),
       ),
     );
   }
 }
 
-/// The progress sheet's chapters, the [current] one marked and scrolled
-/// a row below the top when the sheet opens. Rows are of one height, so
-/// its offset is known before layout.
+/// Progress-sheet chapters list scrolled to [current] on open.
 class _NovelChapterList extends StatefulWidget {
   const _NovelChapterList({
     required this.chapters,
@@ -499,7 +554,6 @@ class _NovelChapterList extends StatefulWidget {
   });
 
   static const rowExtent = 48.0;
-
   final List<({String title, int pageIndex})> chapters;
   final int current;
   final double height;
@@ -526,6 +580,7 @@ class _NovelChapterListState extends State<_NovelChapterList> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
     return SizedBox(
       height: widget.height,
       child: ListView.builder(
@@ -545,8 +600,8 @@ class _NovelChapterListState extends State<_NovelChapterList> {
             ),
             trailing: Text(
               '${chapter.pageIndex + 1}',
-              style: ParfaitTheme.of(context).typography.bodySmall
-                  .copyWith(color: ParfaitTheme.colorsOf(context).textSecondary)
+              style: theme.typography.bodySmall
+                  .copyWith(color: theme.colors.textSecondary)
                   .tabular,
             ),
             onTap: () => widget.onTap(chapter.pageIndex),
@@ -557,12 +612,7 @@ class _NovelChapterListState extends State<_NovelChapterList> {
   }
 }
 
-/// The progress sheet's bookmark row. Without a marker it offers to mark
-/// the reader's Pixiv page; with one it names the screen page the marker
-/// starts on (a tap goes there), offers to move it to the reader's Pixiv
-/// page and to remove it. A single-page novel without a marker shows
-/// nothing: a marker could only point at its start. A write on its way
-/// disables the row; a failed one says so and changes nothing.
+/// Progress-sheet Pixiv bookmark row for adding, jumping, moving, or removing.
 class _NovelMarkerSection extends ConsumerWidget {
   const _NovelMarkerSection({
     required this.binding,
@@ -573,10 +623,7 @@ class _NovelMarkerSection extends ConsumerWidget {
   });
 
   final NovelMarkerBinding binding;
-  final int pixivPages;
-
-  /// The Pixiv page (1-based) the reader is on.
-  final int current;
+  final int pixivPages, current;
   final int? Function(int pixivPage) screenPageOf;
   final ValueChanged<int> onJump;
 
@@ -600,6 +647,7 @@ class _NovelMarkerSection extends ConsumerWidget {
 
     const progress = ParfaitSpinner(size: 18, strokeWidth: 2);
     final screenPage = page == null ? null : screenPageOf(page);
+    final theme = ParfaitTheme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -630,10 +678,8 @@ class _NovelMarkerSection extends ConsumerWidget {
                 if (screenPage != null)
                   Text(
                     '${screenPage + 1}',
-                    style: ParfaitTheme.of(context).typography.bodySmall
-                        .copyWith(
-                          color: ParfaitTheme.colorsOf(context).textSecondary,
-                        )
+                    style: theme.typography.bodySmall
+                        .copyWith(color: theme.colors.textSecondary)
                         .tabular,
                   ),
                 if (pending)
