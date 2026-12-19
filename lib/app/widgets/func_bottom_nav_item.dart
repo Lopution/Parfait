@@ -141,8 +141,11 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
           ? activeIcon
           : widget.icon;
       final directActive = widget.selected && DockDirectTintScope.of(context);
-      final dockIconColor = directActive ? selectedIcon : idleIcon;
-      final dockLabelStyle = directActive ? selectedLabel : idleLabel;
+      final dockColor = directActive ? colors.accentText : idleIcon;
+      final dockLabelStyle = baseLabel.copyWith(
+        color: dockColor,
+        fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
+      );
       return SizedBox.expand(
         child: Center(
           child: Column(
@@ -151,7 +154,7 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
               Icon(
                 resolvedIcon,
                 size: FuncBottomNavItem.iconSize,
-                color: dockIconColor,
+                color: dockColor,
               ),
               const SizedBox(height: ParfaitSpacing.xs / 2),
               Padding(

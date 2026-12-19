@@ -25,6 +25,8 @@ import 'package:parfait/app/ui/controls/parfait_spinner.dart';
 import 'package:parfait/app/ui/controls/parfait_slider.dart';
 import 'package:parfait/app/ui/controls/parfait_switch.dart';
 import 'package:parfait/app/ui/primitives/parfait_surface.dart';
+import 'package:parfait/app/icons/app_icons.dart';
+import 'package:parfait/app/widgets/fit_label.dart';
 import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/skeleton/func_skeleton.dart';
 import 'package:parfait/app/widgets/smooth_wheel_scroll.dart';
@@ -1182,6 +1184,7 @@ void main() {
     tester,
   ) async {
     var selected = 0;
+    var calls = 0;
     await tester.pumpWidget(
       _wrap(
         Center(
@@ -1192,8 +1195,19 @@ void main() {
               height: 60,
               count: 5,
               selectedIndex: selected,
-              onSelected: (i) => selected = i,
-              itemBuilder: (i, _, _) => Center(child: Text('$i')),
+              onSelected: (i) {
+                selected = i;
+                calls++;
+              },
+              itemBuilder: (i, highlighted, _) => FuncBottomNavItem(
+                icon: AppIcons.home,
+                selectedIcon: AppIcons.homeFilled,
+                label: 'T$i',
+                selected: highlighted,
+                ambientStyle: const TextStyle(),
+                labelFit: LabelFit.none,
+                onTap: () {},
+              ),
             ),
           ),
         ),
@@ -1207,18 +1221,44 @@ void main() {
       Offset(dockRect.left + 35, dockRect.center.dy),
     );
     await tester.pump(const Duration(milliseconds: 8));
+    // Touching down keeps w600 weight instead of snapping down to w500.
+    expect(
+      tester.widget<Text>(find.text('T0')).style?.fontWeight,
+      FontWeight.w600,
+    );
     // Stream 20 continuous 8ms (120Hz) pointer moves across the dock.
     for (var i = 0; i < 20; i++) {
       await gesture.moveBy(const Offset(12, 0));
       await tester.pump(const Duration(milliseconds: 8));
     }
-    // Lens must already have tracked well past half the dock before pointer up.
+    // Lens must already have tracked well past half the dock before pointer up,
+    // flipping the scrubbed-over tab's icon to filled and keeping w600 live.
     final midDragX = tester.getCenter(lensFinder).dx;
     expect(midDragX - startX, greaterThan(160));
+    expect(
+      tester.widget<Icon>(find.byType(Icon).at(3)).icon,
+      AppIcons.homeFilled,
+    );
+    expect(
+      tester.widget<Text>(find.text('T3')).style?.fontWeight,
+      FontWeight.w600,
+    );
 
     await gesture.up();
     await tester.pumpAndSettle();
     expect(selected, greaterThanOrEqualTo(3));
+
+    // Upward vertical swipe cancels before horizontal drag locks.
+    calls = 0;
+    final swipeUp = await tester.startGesture(
+      Offset(dockRect.left + 105, dockRect.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 8));
+    await swipeUp.moveBy(const Offset(0, -24));
+    await tester.pump(const Duration(milliseconds: 8));
+    await swipeUp.up();
+    await tester.pumpAndSettle();
+    expect(calls, 0);
   });
 
   group('ScrollHideTracker', () {

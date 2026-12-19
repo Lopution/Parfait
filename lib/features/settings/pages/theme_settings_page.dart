@@ -158,18 +158,15 @@ class ThemeSettingsPage extends ConsumerWidget {
                         ? null
                         : appearance.accentPalette,
                     customArgb: appearance.customAccentArgb,
-                    onSelected: (palette) => persistSettings(
+                    onSelected: persistSettingUpdate(
                       context,
-                      () => ref
-                          .read(settingsProvider.notifier)
-                          .patch(
-                            (s) => s.copyWith(
-                              followSystemColors: false,
-                              appearance: s.appearance.copyWith(
-                                accentPalette: palette,
-                              ),
-                            ),
-                          ),
+                      ref,
+                      (s, palette) => s.copyWith(
+                        followSystemColors: false,
+                        appearance: s.appearance.copyWith(
+                          accentPalette: palette,
+                        ),
+                      ),
                     ),
                     onPickCustom: () => unawaited(
                       _openCustomColorPicker(
@@ -382,9 +379,7 @@ Widget _buildAccentPalettePicker(
   required VoidCallback onPickCustom,
 }) {
   final l10n = context.l10n;
-  final customSeed = customArgb != null
-      ? Color(0xFF000000 | customArgb)
-      : ParfaitPaletteSeeds.sakura;
+  final isDark = ParfaitTheme.of(context).isDark;
   return Padding(
     padding: ParfaitSpacing.allMd,
     child: Wrap(
@@ -393,7 +388,9 @@ Widget _buildAccentPalettePicker(
       children: [
         for (final palette in ParfaitPaletteSeeds.presets)
           _PaletteSwatch(
-            seed: ParfaitPaletteSeeds.seedFor(palette),
+            seed: isDark && palette == AccentPalette.monochrome
+                ? const Color(0xFFE4E7EC)
+                : ParfaitPaletteSeeds.seedFor(palette),
             label: _paletteLabel(l10n, palette),
             selected: selected == palette,
             onTap: () {
@@ -403,7 +400,7 @@ Widget _buildAccentPalettePicker(
           ),
         _PaletteSwatch(
           key: const ValueKey('theme-palette-custom-button'),
-          seed: customSeed,
+          seed: customArgb != null ? Color(0xFF000000 | customArgb) : null,
           label: l10n.themePaletteCustom,
           selected: selected == AccentPalette.custom,
           showPaletteIcon: true,
@@ -424,7 +421,7 @@ class _PaletteSwatch extends StatelessWidget {
     this.showPaletteIcon = false,
   });
 
-  final Color seed;
+  final Color? seed;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -434,7 +431,11 @@ class _PaletteSwatch extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final iconColor = seed.computeLuminance() > 0.45
+    final fill = seed ?? colors.surfaces.inset;
+    final iconColor = seed == null
+        ? colors.textPrimary
+        : ParfaitColorEngine.contrastRatio(const Color(0xFF14161A), fill) >=
+              ParfaitColorEngine.contrastRatio(const Color(0xFFFFFFFF), fill)
         ? const Color(0xFF14161A)
         : const Color(0xFFFFFFFF);
     final icon = selected
@@ -447,10 +448,7 @@ class _PaletteSwatch extends StatelessWidget {
       selected: selected,
       scaleOnPress: true,
       semanticLabel: label,
-      borderRadius: ParfaitShape.control,
-      hoverColor: colors.hoverOverlay,
-      highlightColor: colors.pressOverlay,
-      focusRingColor: colors.focusRing,
+      minHitSize: const Size.square(ParfaitSpacing.touchMin),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: ParfaitSpacing.sm,
@@ -461,8 +459,10 @@ class _PaletteSwatch extends StatelessWidget {
           children: [
             DecoratedBox(
               decoration: ShapeDecoration(
-                color: seed,
-                shape: const CircleBorder(),
+                color: fill,
+                shape: CircleBorder(
+                  side: BorderSide(color: colors.divider, width: 0.75),
+                ),
               ),
               child: SizedBox.square(
                 dimension: 22,
