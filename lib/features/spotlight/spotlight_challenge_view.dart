@@ -62,6 +62,7 @@ class _SpotlightChallengeViewState
 
   HeadlessInAppWebView? _headless;
   InAppWebViewController? _controller;
+  final _back = WebViewBackController();
   Timer? _timeout;
   Timer? _probe;
   var _phase = _ChallengePhase.verifying;
@@ -119,11 +120,13 @@ class _SpotlightChallengeViewState
   @override
   void dispose() {
     _stopTimers();
+    _back.dispose();
     _releaseHeadless();
     super.dispose();
   }
 
   void _begin() {
+    _back.attach(null);
     if (!ref.read(platformCapsProvider).supportsInAppWebView) {
       _phase = _ChallengePhase.unsupported;
       _handedOver = false;
@@ -213,6 +216,7 @@ class _SpotlightChallengeViewState
   void _fail() {
     if (!mounted || _body != null) return;
     _stopTimers();
+    _back.attach(null);
     setState(() => _phase = _ChallengePhase.failed);
     _releaseHeadless();
   }
@@ -281,59 +285,68 @@ class _SpotlightChallengeViewState
       ),
       ParfaitButton.quiet(onPressed: _fail, child: Text(l10n.cancel)),
     ];
-    return Column(
-      children: [
-        ColoredBox(
-          color: ParfaitTheme.of(context).colors.surfaces.group,
-          child: Padding(
-            // The last label, not its 8dp quiet padding, ends on the margin.
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              ParfaitSpacing.lg,
-              ParfaitSpacing.sm,
-              ParfaitSpacing.sm,
-              ParfaitSpacing.sm,
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                if (constraints.maxWidth < 400) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+    return webViewPopScope(
+      back: _back,
+      child: Column(
+        children: [
+          ColoredBox(
+            color: ParfaitTheme.of(context).colors.surfaces.group,
+            child: Padding(
+              // The last label, not its 8dp quiet padding, ends on the margin.
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                ParfaitSpacing.lg,
+                ParfaitSpacing.sm,
+                ParfaitSpacing.sm,
+                ParfaitSpacing.sm,
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth < 400) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(l10n.spotlightChallengeManual),
+                        Wrap(alignment: WrapAlignment.end, children: actions),
+                      ],
+                    );
+                  }
+                  return Row(
                     children: [
-                      Text(l10n.spotlightChallengeManual),
-                      Wrap(alignment: WrapAlignment.end, children: actions),
+                      Expanded(child: Text(l10n.spotlightChallengeManual)),
+                      ...actions,
                     ],
                   );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: Text(l10n.spotlightChallengeManual)),
-                    ...actions,
-                  ],
-                );
-              },
+                },
+              ),
             ),
           ),
-        ),
-        Expanded(
-          child: InAppWebView(
-            key: ValueKey(_attempt),
-            webViewEnvironment: DevWebViewEnvironmentHolder.resolveForWebView(),
-            headlessWebView: _headless,
-            initialSettings: _buildSettings(),
-            shouldOverrideUrlLoading: _guard.shouldOverrideUrlLoading,
-            onLoadStart: _guard.onLoadStart,
-            onUpdateVisitedHistory: (controller, url, _) {
-              if (!_guard.beforeLoad) _guard.stopAsStarted(controller, url);
-            },
-            onWebViewCreated: (controller) {
-              _handedOver = true;
-              _controller = controller;
-            },
-            onLoadStop: (controller, _) => unawaited(_inspect()),
-            onReceivedError: _onReceivedError,
+          Expanded(
+            child: InAppWebView(
+              key: ValueKey(_attempt),
+              webViewEnvironment:
+                  DevWebViewEnvironmentHolder.resolveForWebView(),
+              headlessWebView: _headless,
+              initialSettings: _buildSettings(),
+              shouldOverrideUrlLoading: _guard.shouldOverrideUrlLoading,
+              onLoadStart: _guard.onLoadStart,
+              onUpdateVisitedHistory: (controller, url, _) {
+                if (!_guard.beforeLoad) _guard.stopAsStarted(controller, url);
+                unawaited(_back.sync());
+              },
+              onWebViewCreated: (controller) {
+                _handedOver = true;
+                _controller = controller;
+                _back.attach(controller);
+              },
+              onLoadStop: (controller, _) {
+                unawaited(_inspect());
+                unawaited(_back.sync());
+              },
+              onReceivedError: _onReceivedError,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

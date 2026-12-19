@@ -984,7 +984,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                         _settings.copyWith(fontSize: _settings.fontSize - 1),
                       ),
                       foregroundColor: foreground,
-                      icon: AppIcons.textDecrease,
+                      iconWidget: novelStepGlyph(context, 'A-', foreground),
                     ),
                     Expanded(
                       child: Center(
@@ -1004,14 +1004,14 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
                         _settings.copyWith(fontSize: _settings.fontSize + 1),
                       ),
                       foregroundColor: foreground,
-                      icon: AppIcons.textIncrease,
+                      iconWidget: novelStepGlyph(context, 'A+', foreground),
                     ),
                     Builder(
                       builder: (anchorContext) => ParfaitButton.iconCircle(
                         tooltip: l10n.novelReaderSettings,
                         onPressed: () => _showReaderSettings(anchorContext),
                         foregroundColor: foreground,
-                        icon: AppIcons.filter,
+                        icon: UiIcons.displaySettings,
                       ),
                     ),
                   ],

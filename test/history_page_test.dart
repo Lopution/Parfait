@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/motion/removal.dart';
 import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/entity_row.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
+import 'package:parfait/app/widgets/selectable_tile.dart';
 import 'package:parfait/core/history/history_database.dart';
 import 'package:parfait/core/history/history_feed_controller.dart';
 import 'package:parfait/core/history/history_models.dart';
@@ -117,7 +119,21 @@ void main() {
 
     await tester.tap(find.widgetWithText(ParfaitButton, '管理'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(_selectionTitle('已选 0 项'), findsOneWidget);
+    final novelBadge = find.byType(EntityBadge);
+    final novelTile = find.ancestor(
+      of: novelBadge,
+      matching: find.byType(SelectableTile),
+    );
+    final selectIcon = find.descendant(
+      of: novelTile,
+      matching: find.byIcon(UiIcons.circleUnchecked),
+    );
+    expect(
+      tester.getRect(novelBadge).left,
+      greaterThan(tester.getRect(selectIcon).right + 3),
+    );
 
     await tester.tap(find.byTooltip('全选'));
     await tester.pump();

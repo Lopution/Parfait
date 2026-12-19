@@ -633,7 +633,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
       onPressed: (awaitingPrefill || _submitting)
           ? null
           : () => unawaited(_confirm()),
-      child: Text(l10n.confirm),
+      child: Text(l10n.save),
     );
     final Widget sheet = Align(
       // heightFactor shrink-wraps vertically: a bare Center would expand to

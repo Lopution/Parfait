@@ -81,8 +81,9 @@ class _PageScrubberState extends State<_PageScrubber> {
             children: [
               Positioned.fill(
                 // No scrim under the chrome: ParfaitSlider.scrubber paints a
-                // white active run over a dark inactive track with a shadowed
-                // thumb, keeping position legible on white and black artwork.
+                // white active run and translucent light inactive run over a
+                // soft dark halo with a shadowed thumb, keeping position
+                // legible on white and black artwork.
                 child: ParfaitSlider.scrubber(
                   min: 0,
                   max: (widget.count - 1).toDouble(),

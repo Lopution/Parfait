@@ -15,10 +15,8 @@ import '../../../app/widgets/confirm_dialog.dart';
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/settings/settings_action_tile.dart';
-import '../../../app/widgets/settings/settings_anchor.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_menu_tile.dart';
-import '../../../app/widgets/settings/settings_tile.dart';
 import '../../../app/widgets/settings_load_error.dart';
 import '../../../app/widgets/undo_snack_bar.dart';
 import '../../../core/auth/account_store.dart';
@@ -554,26 +552,15 @@ class _RecommendationProfilePageState
                           ? null
                           : () => unawaited(_rebuildProfile(accountId)),
                     ),
-                    anchorSettingsRow(
-                      Setting.recommendationClearData,
-                      ParfaitRow(
-                        leading: Icon(
-                          AppIcons.trash,
-                          size: SettingsTile.leadingIconSize,
-                          color: canMutate ? theme.colors.danger : null,
-                        ),
-                        title: Text(
-                          l10n.recommendationClearData,
-                          style: canMutate
-                              ? TextStyle(color: theme.colors.danger)
-                              : null,
-                        ),
-                        enabled: canMutate,
-                        trailing: _clearing ? const SettingsRowSpinner() : null,
-                        onTap: accountId == null
-                            ? null
-                            : () => unawaited(_confirmClearData(accountId)),
-                      ),
+                    SettingsActionTile(
+                      setting: Setting.recommendationClearData,
+                      icon: AppIcons.trash,
+                      enabled: canMutate,
+                      destructive: true,
+                      trailing: _clearing ? const SettingsRowSpinner() : null,
+                      onTap: accountId == null
+                          ? null
+                          : () => unawaited(_confirmClearData(accountId)),
                     ),
                   ],
                 ),

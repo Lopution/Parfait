@@ -635,4 +635,61 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets('system back navigates WebView history before popping', (
+    tester,
+  ) async {
+    final oauth = OAuthService(exchangeTimeout: Duration.zero);
+    await tester.pumpWidget(
+      localizedApp(
+        builder: promptHostBuilder,
+        overrides: [
+          ...accountProviderOverrides(),
+          oauthServiceProvider.overrideWithValue(oauth),
+          webProfileSessionProvider.overrideWithValue(FakeWebProfileSession()),
+          platformCapsProvider.overrideWithValue(
+            const PlatformCaps(isMacOS: true),
+          ),
+        ],
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: FilledButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => LoginWebViewPage(oauthService: oauth),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tapAndSettle(find.text('open'));
+    final webView = _WebView(platform.lastWidget!.params);
+    webView.params.onWebViewCreated!(webView.controller.facade);
+    await tester.pumpAndSettle();
+
+    webView.controller.canGoBackValue = true;
+    webView.params.onLoadStop!(
+      webView.controller.facade,
+      WebUri('https://accounts.pixiv.net/login'),
+    );
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(webView.controller.goBackCount, 1);
+    expect(find.byType(LoginWebViewPage), findsOneWidget);
+
+    webView.controller.canGoBackValue = false;
+    webView.params.onUpdateVisitedHistory!(
+      webView.controller.facade,
+      WebUri('https://accounts.pixiv.net/start'),
+      false,
+    );
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginWebViewPage), findsNothing);
+  });
 }

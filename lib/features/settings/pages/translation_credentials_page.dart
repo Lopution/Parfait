@@ -18,18 +18,28 @@ import '../../../l10n/context.dart';
 import '../settings_helpers.dart';
 import '../settings_page_scaffold.dart';
 
-class TranslationCredentialsPage extends ConsumerStatefulWidget {
+class TranslationCredentialsPage extends StatelessWidget {
   const TranslationCredentialsPage({super.key, required this.baidu});
 
   final bool baidu;
 
   @override
-  ConsumerState<TranslationCredentialsPage> createState() =>
-      _TranslationCredentialsPageState();
+  Widget build(BuildContext context) =>
+      _TranslationCredentialsBody(key: ValueKey(baidu), baidu: baidu);
 }
 
-class _TranslationCredentialsPageState
-    extends ConsumerState<TranslationCredentialsPage>
+class _TranslationCredentialsBody extends ConsumerStatefulWidget {
+  const _TranslationCredentialsBody({super.key, required this.baidu});
+
+  final bool baidu;
+
+  @override
+  ConsumerState<_TranslationCredentialsBody> createState() =>
+      _TranslationCredentialsBodyState();
+}
+
+class _TranslationCredentialsBodyState
+    extends ConsumerState<_TranslationCredentialsBody>
     with SettingsBusyMixin {
   late final List<TextEditingController> _controllers = List.generate(
     widget.baidu ? 2 : 3,
@@ -308,6 +318,7 @@ class _TranslationCredentialsPageState
             title: Text(context.l10n.translateCredentialsClear),
             trailing: isBusyWith(#clear) ? const SettingsRowSpinner() : null,
             enabled: !isBusy,
+            destructive: true,
             onTap: _clear,
           ),
         ],

@@ -180,29 +180,19 @@ class _IllustCardBody extends ConsumerWidget {
       SelectionContainer.disabled(child: _buildColumn(context, ref));
 
   Widget _buildColumn(BuildContext context, WidgetRef ref) {
-    return Column(
+    Widget body(double width) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildPreview(context, ref),
+        _buildPreviewWithWidth(context, ref, width),
         const SizedBox(height: ParfaitSpacing.xs),
-        _buildTitle(context),
+        _buildTitle(context, width),
       ],
     );
-  }
-
-  Widget _buildPreview(BuildContext context, WidgetRef ref) {
-    // The grid publishes the resolved column width — reading it skips the
-    // per-card LayoutBuilder entirely. The fallback keeps direct (non-grid)
-    // usages working.
-    final inheritedWidth = FeedItemExtent.maybeOf(context);
-    if (inheritedWidth != null) {
-      return _buildPreviewWithWidth(context, ref, inheritedWidth);
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) =>
-          _buildPreviewWithWidth(context, ref, constraints.maxWidth),
-    );
+    final width = FeedItemExtent.maybeOf(context);
+    return width != null
+        ? body(width)
+        : LayoutBuilder(builder: (_, c) => body(c.maxWidth));
   }
 
   Widget _buildPreviewWithWidth(
@@ -459,9 +449,7 @@ class _IllustCardBody extends ConsumerWidget {
         layoutWidth: width,
         width: width,
         decodeWidth: decodeWidth,
-        fit: cropped || preview.crop != IllustCardCrop.none
-            ? BoxFit.cover
-            : BoxFit.fitWidth,
+        fit: BoxFit.cover,
         alignment: cropped || preview.crop == IllustCardCrop.top
             ? Alignment.topCenter
             : Alignment.center,
@@ -551,10 +539,14 @@ class _IllustCardBody extends ConsumerWidget {
 
   List<Widget> _buildBadges(BuildContext context) {
     final l10n = context.l10n;
-    final selectable = FeedSelectionScope.maybeOf(context)?.enabled ?? false;
+    // Check both feed multi-select and enclosing SelectableTile corner scopes.
+    final watchesCorner =
+        (FeedSelectionScope.maybeOf(context)?.enabled ?? false) ||
+        context.getInheritedWidgetOfExactType<FeedSelectionCornerScope>() !=
+            null;
     return [
       if (entity.isR18)
-        selectable
+        watchesCorner
             ? Builder(
                 builder: (context) {
                   final occupied = FeedSelectionCornerScope.topStartOccupiedOf(
@@ -606,56 +598,64 @@ class _IllustCardBody extends ConsumerWidget {
     ];
   }
 
-  Widget _buildTitle(BuildContext context) {
-    // Clean metadata row below the artwork: 12px indent, title/author stack,
-    // bookmark heart on the right so the image itself stays completely unoccluded.
-    return Row(
-      children: [
-        const SizedBox(width: IllustCard.textIndent),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Read through the image's label (H2).
-              ExcludeSemantics(child: _buildTitleBlock(context)),
-              ?meta,
-            ],
-          ),
-        ),
-        BookmarkSwitchButton(illustId: entity.id, title: entity.title),
-      ],
-    );
-  }
-
-  /// The title over the author; a ranking position leads both as a column
-  /// of its own.
-  Widget _buildTitleBlock(BuildContext context) {
+  Widget _buildTitle(BuildContext context, double width) {
+    final rank = this.rank;
+    final s = rank == null ? 0.0 : MediaQuery.textScalerOf(context).scale(1);
+    final stack =
+        rank != null && width < (rank <= 3 ? 164 + 44 * s : 140 + 28 * s);
+    final label = rank == null ? null : EntityRankLabel(rank);
     final lines = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          entity.title,
-          locale: contentLocale(context, entity.title),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: IllustCard._titleStyle(context),
-        ),
-        Text(
-          entity.user.name,
-          locale: contentLocale(context, entity.user.name),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: IllustCard._authorStyle(context),
-        ),
+        for (final (t, style) in [
+          (entity.title, IllustCard._titleStyle(context)),
+          (entity.user.name, IllustCard._authorStyle(context)),
+        ])
+          Text(
+            t,
+            locale: contentLocale(context, t),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
       ],
     );
-    final rank = this.rank;
-    if (rank == null) return lines;
-    return Row(
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        EntityRankLabel(rank),
-        const SizedBox(width: ParfaitSpacing.sm),
-        Expanded(child: lines),
+        ExcludeSemantics(
+          child: label == null || stack
+              ? lines
+              : Row(
+                  children: [
+                    label,
+                    const SizedBox(width: ParfaitSpacing.sm),
+                    Expanded(child: lines),
+                  ],
+                ),
+        ),
+        ?meta,
+      ],
+    );
+    final top = Row(
+      children: [
+        const SizedBox(width: IllustCard.textIndent),
+        Expanded(child: stack ? ExcludeSemantics(child: label!) : text),
+        BookmarkSwitchButton(illustId: entity.id, title: entity.title),
+      ],
+    );
+    if (!stack) return top;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        top,
+        Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: IllustCard.textIndent,
+            end: ParfaitSpacing.xs,
+          ),
+          child: text,
+        ),
       ],
     );
   }

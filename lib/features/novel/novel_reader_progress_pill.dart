@@ -61,3 +61,24 @@ class NovelReaderProgressPill extends StatelessWidget {
     );
   }
 }
+
+/// Crisp `A-`/`A+` glyph for the novel reader font-size buttons.
+Widget novelStepGlyph(BuildContext context, String label, Color color) =>
+    ExcludeSemantics(
+      child: Padding(
+        padding: ParfaitSpacing.allXs,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: ParfaitTheme.of(context).typography.titleSmall.copyWith(
+              color: color,
+              height: 1,
+              letterSpacing: -0.3,
+            ),
+          ),
+        ),
+      ),
+    );

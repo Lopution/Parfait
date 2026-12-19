@@ -19,7 +19,7 @@ import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
 
 /// Pure-widgets non-Material slider unifying standard gapped capsule tracks and
-/// the dark-scrim viewer scrubber (`ParfaitSlider.scrubber`), `0` `material_ui`.
+/// the viewer scrubber (`ParfaitSlider.scrubber`), `0` `material_ui`.
 class ParfaitSlider extends StatefulWidget {
   const ParfaitSlider({
     super.key,
@@ -35,8 +35,8 @@ class ParfaitSlider extends StatefulWidget {
     this.canRequestFocus = true,
   }) : _scrubber = false;
 
-  /// Dark-scrim viewer page scrubber with 24dp horizontal inset so page-preview
-  /// overlays align directly over the active thumb on white or black artwork.
+  /// Viewer page scrubber with 24dp horizontal inset so page-preview overlays
+  /// align directly over the active thumb on white or black artwork.
   const ParfaitSlider.scrubber({
     super.key,
     required this.value,
@@ -330,7 +330,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
               ? colors.accentFill
               : colors.textPrimary.withValues(alpha: 0.32));
     final inactiveColor = widget._scrubber
-        ? const Color(0x73000000)
+        ? const Color(0x61FFFFFF)
         : (enabled ? insetDeep : colors.textPrimary.withValues(alpha: 0.12));
     final tickColor = colors.textSecondary.withValues(
       alpha: enabled ? 0.35 : 0.16,
@@ -498,8 +498,17 @@ class _ScrubberSliderPainter extends CustomPainter {
     final trackH = lerpDouble(3.0, 4.5, active)!;
     final r = trackH / 2;
 
+    final trackRect = Rect.fromLTRB(startX, cy - r, endX, cy + r);
+    // Soft dark halo behind the full track keeps both the light inactive run
+    // and white active run legible on pure white artwork without a hard wire.
     canvas.drawRRect(
-      RRect.fromRectXY(Rect.fromLTRB(startX, cy - r, endX, cy + r), r, r),
+      RRect.fromRectXY(trackRect.inflate(1.0), r + 1.0, r + 1.0),
+      Paint()
+        ..color = const Color(0x6B000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.0),
+    );
+    canvas.drawRRect(
+      RRect.fromRectXY(trackRect, r, r),
       Paint()..color = inactiveColor,
     );
 

@@ -225,30 +225,12 @@ class EntityRow extends StatelessWidget {
     final footnoteText = footnote == null
         ? null
         : EntityMetaText(footnote!, color: selected ? selectedSecondary : null);
-    final facts =
-        subtitleText != null || metaText != null || footnoteText != null
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (subtitleText != null) Expanded(child: subtitleText),
-              if (metaText != null || footnoteText != null) ...[
-                if (subtitleText != null)
-                  const SizedBox(width: ParfaitSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [?metaText, ?footnoteText],
-                  ),
-                ),
-              ],
-            ],
-          )
-        : null;
 
     final bg = selected
         ? colors.accentSoft
-        : (spread ? colors.surfaces.pageGrouped : const Color(0x00000000));
+        : (spread
+              ? SurfaceScope.resolveSurface(context, level: SurfaceLevel.group)
+              : const Color(0x00000000));
     Widget rowBody = DecoratedBox(
       decoration: hasSurface
           ? ShapeDecoration(color: bg, shape: ParfaitShape.superellipse(radius))
@@ -289,9 +271,18 @@ class EntityRow extends StatelessWidget {
                       ],
                       titleLineWidget,
                       if (spread) ...[
-                        if (facts != null) ...[
+                        if (subtitleText != null || metaText != null) ...[
                           const SizedBox(height: ParfaitSpacing.xs),
-                          facts,
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            spacing: ParfaitSpacing.md,
+                            runSpacing: ParfaitSpacing.xxs,
+                            children: [?subtitleText, ?metaText],
+                          ),
+                        ],
+                        if (footnoteText != null) ...[
+                          const SizedBox(height: ParfaitSpacing.xs),
+                          footnoteText,
                         ],
                       ] else ...[
                         if (subtitleText != null) ...[
