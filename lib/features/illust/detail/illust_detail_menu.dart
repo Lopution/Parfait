@@ -365,13 +365,24 @@ class DetailInspectorActionRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
+    final bookmarked = ref.watch(
+      bookmarkStoreProvider.select(
+        (store) =>
+            store[BookmarkKey(BookmarkEntityType.illust, entity.id)]?.shown ??
+            false,
+      ),
+    );
     return Row(
       children: [
         DecoratedBox(
           decoration: BoxDecoration(
-            color: colors.brandTint,
+            color: bookmarked ? colors.brandTint : colors.surfaces.group,
             borderRadius: ParfaitShape.pill,
-            border: Border.all(color: colors.brandTintStroke),
+            border: Border.all(
+              color: bookmarked
+                  ? colors.brandTintStroke
+                  : colors.neutralHairline,
+            ),
           ),
           child: Padding(
             padding: const EdgeInsetsDirectional.only(
@@ -386,7 +397,7 @@ class DetailInspectorActionRow extends ConsumerWidget {
                   AppFormat.count(context, entity.totalBookmarks),
                   style: theme.typography.numeric.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: colors.accentText,
+                    color: bookmarked ? colors.accentText : colors.textPrimary,
                   ),
                 ),
               ],

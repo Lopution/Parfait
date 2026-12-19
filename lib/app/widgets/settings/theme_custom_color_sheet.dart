@@ -311,7 +311,7 @@ class _CustomAccentColorSheetState extends State<_CustomAccentColorSheet> {
                         : () => Navigator.of(
                             context,
                           ).pop(CustomAccentPicked(_draft.value.toARGB32())),
-                    child: Text(l10n.confirm),
+                    child: Text(l10n.searchApply),
                   ),
                 ],
               ),

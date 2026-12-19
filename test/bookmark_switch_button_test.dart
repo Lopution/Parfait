@@ -164,7 +164,7 @@ void main() {
       expect(find.text('procreate'), findsOneWidget);
       expect(find.text('らくがき'), findsOneWidget);
 
-      await _tapAndSettle(tester, find.text('确定'));
+      await _tapAndSettle(tester, find.text('保存'));
       expect(repository.adds, hasLength(1));
       expect(repository.adds.single.$2, 'private');
       expect(repository.adds.single.$3, ['procreate', 'らくがき']);
@@ -194,7 +194,7 @@ void main() {
     expect(find.text('procreate'), findsOneWidget);
     expect(find.text('らくがき'), findsOneWidget);
 
-    await _tapAndSettle(tester, find.text('确定'));
+    await _tapAndSettle(tester, find.text('保存'));
     expect(repository.adds, hasLength(1));
     expect(repository.adds.single.$2, 'private');
     expect(repository.adds.single.$3, ['procreate', 'らくがき']);
@@ -244,11 +244,11 @@ void main() {
       await accounts.future;
       final gate = repository.addGate = Completer<void>();
       await _openSheet(tester);
-      await tester.tap(find.text('确定'));
+      await tester.tap(find.text('保存'));
       await tester.pump();
       expect(
         tester
-            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '确定'))
+            .widget<ParfaitButton>(find.widgetWithText(ParfaitButton, '保存'))
             .loading,
         isTrue,
       );
@@ -291,7 +291,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '新タグ');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    await _tapAndSettle(tester, find.text('确定'));
+    await _tapAndSettle(tester, find.text('保存'));
 
     expect(find.text('收藏插画'), findsOneWidget);
     expect(find.textContaining('收藏操作失败'), findsOneWidget);
@@ -300,7 +300,7 @@ void main() {
     expect(find.text('新タグ'), findsOneWidget);
 
     repository.addFailure = null;
-    await _tapAndSettle(tester, find.text('确定'));
+    await _tapAndSettle(tester, find.text('保存'));
     expect(find.text('收藏插画'), findsNothing);
     expect(repository.adds, hasLength(2));
     for (final (_, restrict, tags) in repository.adds) {
@@ -316,7 +316,7 @@ void main() {
     await _openSheet(tester);
 
     await tester.enterText(find.byType(TextField), '途中タグ');
-    await _tapAndSettle(tester, find.text('确定'));
+    await _tapAndSettle(tester, find.text('保存'));
 
     expect(find.text('收藏插画'), findsNothing);
     expect(repository.adds, hasLength(1));
@@ -365,7 +365,7 @@ void main() {
       expect(find.text('keep-tag'), findsOneWidget);
 
       await _tapAndSettle(tester, find.text('私密'));
-      await _tapAndSettle(tester, find.text('确定'));
+      await _tapAndSettle(tester, find.text('保存'));
       expect(repository.adds.single.$2, 'private');
       expect(repository.adds.single.$3, ['keep-tag']);
     },
@@ -403,7 +403,7 @@ void main() {
       expect(find.byType(TagChip), findsNWidgets(2));
 
       await _tapAndSettle(tester, find.byType(TagChip).first);
-      await _tapAndSettle(tester, find.text('确定'));
+      await _tapAndSettle(tester, find.text('保存'));
       expect(repository.adds.single.$2, 'private');
       expect(repository.adds.single.$3, ['風景']);
     },

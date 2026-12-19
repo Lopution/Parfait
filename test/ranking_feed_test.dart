@@ -318,7 +318,7 @@ void main() {
       expect(picker.lastDate, rankingLastDate());
       expect(picker.initialDate, rankingLastDate());
 
-      await tester.tap(find.text('确定'));
+      await tester.tap(find.text('应用'));
       await tester.pumpAndSettle();
       expect(
         router.state.uri.queryParameters['date'],

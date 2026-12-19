@@ -28,6 +28,7 @@ import 'helpers/localized_app.dart';
 import 'helpers/test_preferences.dart';
 import 'helpers/view_size.dart';
 import 'package:parfait/app/icons/app_icons.dart';
+import 'package:parfait/app/icons/ui_icons.dart';
 
 /// Stage-level test with a recording progress binding: pins the D1 write
 /// gate — only user-committed turns reach `save`.
@@ -97,7 +98,7 @@ void main() {
 
     await tester.tapAt(const Offset(400, 300));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(AppIcons.filter));
+    await tester.tap(find.byIcon(UiIcons.displaySettings));
     await tester.pumpAndSettle();
     await tester.tap(find.text('左右翻页'));
     await tester.pumpAndSettle();
@@ -212,7 +213,7 @@ void main() {
 
     await tester.tapAt(const Offset(400, 300));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(AppIcons.textDecrease));
+    await tester.tap(find.text('A-'));
     await pumpNovelLayout(tester);
 
     expect(shownPrompt, findsOneWidget);
@@ -225,7 +226,7 @@ void main() {
     // programmatically so it stops covering the bottom bar.
     PromptHost.of(tester.element(find.byType(Scaffold).first)).hideCurrent();
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(AppIcons.filter));
+    await tester.tap(find.byIcon(UiIcons.displaySettings));
     await tester.pumpAndSettle();
     expect(find.text('16'), findsOneWidget);
   });

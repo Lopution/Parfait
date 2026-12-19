@@ -80,7 +80,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                         const SizedBox(width: ParfaitSpacing.sm),
                         ParfaitButton.primary(
                           onPressed: () => jumpTo(preview),
-                          child: Text(l10n.confirm),
+                          child: Text(l10n.searchApply),
                         ),
                       ],
                     ),

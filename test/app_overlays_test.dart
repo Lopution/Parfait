@@ -157,13 +157,11 @@ void main() {
     'AppDatePickerDialog clamps out-of-range today and returns a local DateTime',
     (tester) async {
       DateTime? picked;
-      late String okLabel;
       await tester.pumpWidget(
         localizedApp(
           body: Builder(
             builder: (context) => TextButton(
               onPressed: () async {
-                okLabel = MaterialLocalizations.of(context).okButtonLabel;
                 picked = await showAppDatePicker(
                   context: context,
                   firstDate: DateTime(2007, 9, 13),
@@ -180,7 +178,7 @@ void main() {
       await tester.tapText('Pick');
       expect(find.byType(ParfaitCalendar), findsOneWidget);
 
-      await tester.tapText(okLabel);
+      await tester.tapText('应用');
       expect(picked, DateTime(2007, 9, 18));
       expect(picked!.isUtc, isFalse);
     },

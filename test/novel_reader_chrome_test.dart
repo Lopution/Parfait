@@ -242,7 +242,9 @@ void main() {
     expect(find.byIcon(UiIcons.arrowBack), findsOneWidget);
     expect(find.byIcon(AppIcons.info), findsOneWidget);
     expect(find.byIcon(AppIcons.share), findsOneWidget);
-    expect(find.byIcon(AppIcons.textDecrease), findsOneWidget);
+    expect(find.text('A-'), findsOneWidget);
+    expect(find.text('A+'), findsOneWidget);
+    expect(find.byIcon(UiIcons.displaySettings), findsOneWidget);
     // Adjacent navigation from the webview payload rides the bottom bar.
     expect(find.byIcon(UiIcons.chevronLeft), findsOneWidget);
     expect(find.byIcon(UiIcons.chevronRight), findsOneWidget);
