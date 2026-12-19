@@ -214,6 +214,7 @@ class IllustDetailScrollController {
           entity: entity,
           isPagesExpanded: isPagesExpanded,
           onExpandPages: onExpandPages,
+          allowFirstPage: true,
           instantWhenHidden: true,
         ),
       );

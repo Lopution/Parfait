@@ -24,7 +24,6 @@ class DragToDismiss extends StatefulWidget {
     this.dismissDistance,
     this.dismissVelocity,
     this.backdropBuilder,
-    this.onProgressChanged,
   });
 
   final Widget child;
@@ -64,10 +63,6 @@ class DragToDismiss extends StatefulWidget {
   final Widget Function(BuildContext context, double progress, Widget content)?
   backdropBuilder;
 
-  /// Called outside `build` whenever normalized dismiss progress `[0, 1]`
-  /// changes.
-  final ValueChanged<double>? onProgressChanged;
-
   @override
   State<DragToDismiss> createState() => _DragToDismissState();
 }
@@ -87,21 +82,17 @@ class _DragToDismissState extends State<DragToDismiss>
   /// spring may pass zero.
   late final AnimationController _offset = AnimationController.unbounded(
     vsync: this,
-  )..addListener(_notifyProgress);
+  );
   final Set<int> _activePointers = <int>{};
   bool _dismissing = false;
   bool _dragging = false;
   bool _multiTouchCancelled = false;
   bool _thresholdArmed = false;
   int _updateSamples = 0;
-  double _lastReportedProgress = 0;
-  double _currentThreshold = _defaultDismissDistance;
 
   @override
   void dispose() {
-    _offset
-      ..removeListener(_notifyProgress)
-      ..dispose();
+    _offset.dispose();
     super.dispose();
   }
 
@@ -120,21 +111,6 @@ class _DragToDismissState extends State<DragToDismiss>
       (widget.allowUpward
           ? _defaultBidirectionalVelocity
           : _defaultDownwardVelocity);
-
-  double _visibleOffsetFor(double raw) =>
-      (!widget.allowUpward && !_dragging) ? math.max(0.0, raw) : raw;
-
-  void _notifyProgress() {
-    final callback = widget.onProgressChanged;
-    if (callback == null) return;
-    final threshold = math.max(1.0, _currentThreshold);
-    final progress = (_visibleOffsetFor(_offset.value).abs() / threshold)
-        .clamp(0.0, 1.0)
-        .toDouble();
-    if (progress == _lastReportedProgress) return;
-    _lastReportedProgress = progress;
-    callback(progress);
-  }
 
   void _handlePointerDown(PointerDownEvent event) {
     _activePointers.add(event.pointer);
@@ -162,7 +138,6 @@ class _DragToDismissState extends State<DragToDismiss>
     _offset.stop();
     _dragging = true;
     _updateSamples = 0;
-    _currentThreshold = _dismissThreshold(context);
   }
 
   void _onVerticalDragUpdate(DragUpdateDetails details) {
@@ -182,14 +157,15 @@ class _DragToDismissState extends State<DragToDismiss>
     }
     // Crossing the distance threshold is felt both ways with hysteresis:
     // releasing past it dismisses, pulling back under 82% disarms.
-    final absOffset = _offset.value.abs();
+    final effectiveOffset = widget.allowUpward
+        ? _offset.value.abs()
+        : math.max(0.0, _offset.value);
     final threshold = _dismissThreshold(context);
-    _currentThreshold = threshold;
-    if (!_thresholdArmed && absOffset >= threshold) {
+    if (!_thresholdArmed && effectiveOffset >= threshold) {
       _thresholdArmed = true;
       AppHaptics.thresholdOn();
     } else if (_thresholdArmed &&
-        absOffset < threshold * _thresholdHysteresis) {
+        effectiveOffset < threshold * _thresholdHysteresis) {
       _thresholdArmed = false;
       AppHaptics.thresholdOff();
     }
@@ -206,10 +182,9 @@ class _DragToDismissState extends State<DragToDismiss>
         ? 0.0
         : rawVelocity;
     final threshold = _dismissThreshold(context);
-    _currentThreshold = threshold;
     final velocityThreshold = _dismissVelocity;
     final shouldDismiss = widget.allowUpward
-        ? offset.abs() >= threshold ||
+        ? _thresholdArmed ||
               (velocity.abs() >= velocityThreshold &&
                   (offset == 0 || velocity.sign == offset.sign))
         : offset >= threshold || velocity >= velocityThreshold;
@@ -249,7 +224,6 @@ class _DragToDismissState extends State<DragToDismiss>
   Widget build(BuildContext context) {
     final motionEnabled = MotionTokens.enabled(context);
     final dismissDistance = math.max(1.0, _dismissThreshold(context));
-    _currentThreshold = dismissDistance;
     final backdropBuilder = widget.backdropBuilder;
     final surface = AnimatedBuilder(
       animation: _offset,
@@ -258,8 +232,11 @@ class _DragToDismissState extends State<DragToDismiss>
       // neither rebuild nor repaint the underlying page subtree.
       child: RepaintBoundary(child: widget.child),
       builder: (context, child) {
-        final offset = _visibleOffsetFor(_offset.value);
-        final progress = (offset.abs() / dismissDistance)
+        final offset = _offset.value;
+        final effective = widget.allowUpward
+            ? offset.abs()
+            : math.max(0.0, offset);
+        final progress = (effective / dismissDistance)
             .clamp(0.0, 1.0)
             .toDouble();
         final transformed = Transform.translate(
@@ -320,7 +297,16 @@ class _DismissDragRecognizer extends VerticalDragGestureRecognizer {
   bool Function(double dy)? canStartDismiss;
   bool Function()? isMultiTouch;
   final Map<int, Offset> _downPositions = <int, Offset>{};
-  int? _acceptedPointer;
+  int? _primary;
+  Offset _moved = Offset.zero;
+
+  void _removePointer(int pointer) {
+    _downPositions.remove(pointer);
+    if (_primary == pointer) {
+      _primary = _downPositions.isEmpty ? null : _downPositions.keys.first;
+      _moved = Offset.zero;
+    }
+  }
 
   @override
   bool isPointerAllowed(PointerEvent event) =>
@@ -331,50 +317,54 @@ class _DismissDragRecognizer extends VerticalDragGestureRecognizer {
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
+    if (_downPositions.isEmpty) {
+      _primary = event.pointer;
+      _moved = Offset.zero;
+    }
     _downPositions[event.pointer] = event.position;
     super.addAllowedPointer(event);
   }
 
   @override
   void handleEvent(PointerEvent event) {
-    if (isMultiTouch?.call() ?? false) {
-      _downPositions.remove(event.pointer);
+    if (event is PointerMoveEvent && event.pointer == _primary) {
+      final down = _downPositions[event.pointer];
+      _moved = down == null ? _moved + event.localDelta : event.position - down;
+    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _removePointer(event.pointer);
+    }
+    if ((isMultiTouch?.call() ?? false) &&
+        event is! PointerUpEvent &&
+        event is! PointerCancelEvent) {
       resolvePointer(event.pointer, GestureDisposition.rejected);
       return;
-    }
-    if (event is PointerMoveEvent && _acceptedPointer != event.pointer) {
-      final down = _downPositions[event.pointer];
-      final check = canStartDismiss;
-      if (down != null && check != null) {
-        final delta = event.position - down;
-        final slop = gestureSettings?.touchSlop ?? kTouchSlop;
-        if (delta.dy.abs() >= slop && delta.dy.abs() > delta.dx.abs()) {
-          if (!check(delta.dy)) {
-            _downPositions.remove(event.pointer);
-            resolvePointer(event.pointer, GestureDisposition.rejected);
-            return;
-          }
-          _acceptedPointer = event.pointer;
-        }
-      }
-    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
-      _downPositions.remove(event.pointer);
-      if (_acceptedPointer == event.pointer) _acceptedPointer = null;
     }
     super.handleEvent(event);
   }
 
   @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) {
+    if (isMultiTouch?.call() ?? false) return false;
+    final dy = _moved.dy.abs();
+    return dy > computeHitSlop(pointerDeviceKind, gestureSettings) &&
+        dy > _moved.dx.abs() &&
+        (canStartDismiss?.call(_moved.dy) ?? true);
+  }
+
+  @override
   void rejectGesture(int pointer) {
-    _downPositions.remove(pointer);
-    if (_acceptedPointer == pointer) _acceptedPointer = null;
+    _removePointer(pointer);
     super.rejectGesture(pointer);
   }
 
   @override
   void didStopTrackingLastPointer(int pointer) {
     _downPositions.clear();
-    _acceptedPointer = null;
+    _primary = null;
+    _moved = Offset.zero;
     super.didStopTrackingLastPointer(pointer);
   }
 }

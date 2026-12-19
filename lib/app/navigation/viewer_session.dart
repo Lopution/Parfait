@@ -44,20 +44,15 @@ bool viewerSessionChromeVisible = true;
 
 typedef ViewerPageListener = void Function(int illustId, int page);
 
-final Map<int, int> _viewerLastPages = <int, int>{};
 final Set<ViewerPageListener> _viewerPageListeners = <ViewerPageListener>{};
 
 /// Reports the viewer's current [page] for [illustId] so underlying detail
 /// stages sync their active page and Hero bounds before the viewer closes.
 void reportViewerPage(int illustId, int page) {
-  _viewerLastPages[illustId] = page;
   for (final listener in List<ViewerPageListener>.of(_viewerPageListeners)) {
     listener(illustId, page);
   }
 }
-
-/// Last page reported by an active or recently closed viewer for [illustId].
-int? lastViewerPageFor(int illustId) => _viewerLastPages[illustId];
 
 /// Subscribes to live viewer page updates (leak-free; no `ChangeNotifier`).
 void addViewerPageListener(ViewerPageListener listener) =>
@@ -79,6 +74,5 @@ void beginImageViewerSession() {
 @visibleForTesting
 void debugResetViewerSession() {
   viewerSessionChromeVisible = true;
-  _viewerLastPages.clear();
   _viewerPageListeners.clear();
 }

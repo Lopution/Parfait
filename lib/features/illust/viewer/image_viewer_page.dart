@@ -38,7 +38,6 @@ import '../../../l10n/lookup.dart';
 import '../../../app/widgets/artwork_controls.dart';
 import '../../../app/widgets/author_row.dart';
 import '../../../app/widgets/author_summary.dart';
-import '../../../app/widgets/entity_row.dart' show EntityBadge;
 import '../../../app/widgets/tag_chips.dart' show TagChip, TagChips;
 import '../../../app/widgets/feed/feed_states.dart' show FeedLoading;
 import '../../../app/widgets/errors/error_details.dart';
@@ -47,6 +46,7 @@ import '../../../app/window/desktop_title_bar.dart';
 import '../../../l10n/context.dart';
 import '../../../app/ui/ui.dart';
 import '../detail/widgets/detail_page_counter.dart' show PageCountPill;
+import '../detail/widgets/page_jump_grid.dart' show PageJumpGrid;
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 
@@ -563,7 +563,9 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
       if (status == AnimationStatus.completed && _popAfterZoom) {
         _popAfterZoom = false;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) Navigator.of(context).pop<void>();
+          if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+            Navigator.of(context).pop<void>();
+          }
         });
       }
     }
@@ -578,7 +580,15 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     final target = _transformationFor(_activePage);
     final zoomed = target.value.getMaxScaleOnAxis() >= 1.5;
     final focal = _doubleTapFocal ?? _stageSize().center(Offset.zero);
-    _animateZoom(target, zoomed ? Matrix4.identity() : _focalZoom(focal, 2.5));
+    final end = zoomed ? Matrix4.identity() : _focalZoom(focal, 2.5);
+    if (!zoomed) {
+      clampViewerZoomTranslation(
+        end,
+        _stageSize(),
+        _aspectRatioFor(_activePage),
+      );
+    }
+    _animateZoom(target, end);
   }
 
   Matrix4 _focalZoom(Offset focal, double scale) => Matrix4.identity()
@@ -600,7 +610,9 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     TransformationController target,
     Matrix4 end, {
     Duration? durationOverride,
+    bool popOnComplete = false,
   }) {
+    _popAfterZoom = popOnComplete;
     final duration =
         durationOverride ?? MotionTokens.resolve(context, MotionTokens.spatial);
     if (duration == Duration.zero) {
@@ -679,9 +691,11 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
       builder: (sheetContext) {
         sheetRoute ??= ModalRoute.of(sheetContext) as TransitionRoute<int>?;
         return SafeArea(
-          child: _PageJumpGrid(
+          child: PageJumpGrid(
             count: _pageCount,
             current: _activePage,
+            keyPrefix: 'viewer-jump-page',
+            activeBorderColor: ParfaitTheme.colorsOf(sheetContext).accentFill,
             // The square tier when the work is known; a cold deep link only
             // has the viewer URLs, decoded at the cell size.
             thumbnailFor: (page) =>
@@ -806,6 +820,13 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
   double? _aspectRatioFor(int page) {
     final entity = _viewer.entity;
     if (entity == null) return null;
+    if (page > 0) {
+      if (page >= entity.metaPages.length) return null;
+      final meta = entity.metaPages[page];
+      final w = meta.width;
+      final h = meta.height;
+      return w != null && h != null && w > 0 && h > 0 ? w / h : null;
+    }
     final w = entity.pageWidthAt(page);
     final h = entity.pageHeightAt(page);
     return w > 0 && h > 0 ? w / h : null;
@@ -838,6 +859,46 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
         (InputModalityScope.maybeOf(context) ??
                 defaultInputModalityFor(ParfaitTheme.of(context).platform)) ==
             InputModality.pointer;
+    final hud = RepaintBoundary(
+      child: Stack(
+        children: [
+          if (showPointerNav) ...[
+            ViewerPageNavButton(
+              key: const Key('viewer-prev-page'),
+              visible: _chromeVisible && _activePage > 0,
+              alignment: AlignmentDirectional.centerStart,
+              icon: UiIcons.chevronLeft,
+              tooltip: context.l10n.viewerPreviousPage,
+              onPressed: _pageBackward,
+            ),
+            ViewerPageNavButton(
+              key: const Key('viewer-next-page'),
+              visible: _chromeVisible && _activePage + 1 < _pageCount,
+              alignment: AlignmentDirectional.centerEnd,
+              icon: UiIcons.chevronRight,
+              tooltip: context.l10n.viewerNextPage,
+              onPressed: _pageForward,
+            ),
+          ],
+          ViewerChromeEdgeBar(
+            visible: _chromeVisible,
+            edge: ViewerChromeEdge.top,
+            child: _buildViewerTopBar(
+              context,
+              pageCount: _pageCount,
+              activePage: _activePage,
+              onBack: _imperativePop,
+              onOpenPageSheet: _openPageSheet,
+            ),
+          ),
+          ViewerChromeEdgeBar(
+            visible: _chromeVisible,
+            edge: ViewerChromeEdge.bottom,
+            child: _buildBottomBar(context, saveState),
+          ),
+        ],
+      ),
+    );
     return PopScope<void>(
       canPop: !wideInfoOpen && _isAtInitialScale,
       onPopInvokedWithResult: (didPop, _) {
@@ -909,57 +970,9 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
                                 Positioned.fill(child: content),
                                 Positioned.fill(
                                   child: Opacity(
-                                    opacity: hudOpacity,
+                                    opacity: motionEnabled ? hudOpacity : 1.0,
                                     alwaysIncludeSemantics: true,
-                                    child: Stack(
-                                      children: [
-                                        if (showPointerNav) ...[
-                                          ViewerPageNavButton(
-                                            key: const Key('viewer-prev-page'),
-                                            visible:
-                                                _chromeVisible &&
-                                                _activePage > 0,
-                                            alignment: AlignmentDirectional
-                                                .centerStart,
-                                            icon: UiIcons.chevronLeft,
-                                            tooltip:
-                                                context.l10n.viewerPreviousPage,
-                                            onPressed: _pageBackward,
-                                          ),
-                                          ViewerPageNavButton(
-                                            key: const Key('viewer-next-page'),
-                                            visible:
-                                                _chromeVisible &&
-                                                _activePage + 1 < _pageCount,
-                                            alignment:
-                                                AlignmentDirectional.centerEnd,
-                                            icon: UiIcons.chevronRight,
-                                            tooltip:
-                                                context.l10n.viewerNextPage,
-                                            onPressed: _pageForward,
-                                          ),
-                                        ],
-                                        ViewerChromeEdgeBar(
-                                          visible: _chromeVisible,
-                                          edge: ViewerChromeEdge.top,
-                                          child: _buildViewerTopBar(
-                                            context,
-                                            pageCount: _pageCount,
-                                            activePage: _activePage,
-                                            onBack: _imperativePop,
-                                            onOpenPageSheet: _openPageSheet,
-                                          ),
-                                        ),
-                                        ViewerChromeEdgeBar(
-                                          visible: _chromeVisible,
-                                          edge: ViewerChromeEdge.bottom,
-                                          child: _buildBottomBar(
-                                            context,
-                                            saveState,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                    child: hud,
                                   ),
                                 ),
                               ],
@@ -1115,12 +1128,18 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     if (duration == Duration.zero) {
       target.value = Matrix4.identity();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).pop<void>();
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+          Navigator.of(context).pop<void>();
+        }
       });
       return;
     }
-    _popAfterZoom = true;
-    _animateZoom(target, Matrix4.identity(), durationOverride: duration);
+    _animateZoom(
+      target,
+      Matrix4.identity(),
+      durationOverride: duration,
+      popOnComplete: true,
+    );
   }
 
   void _saveActivePageIfAny() {
@@ -1397,102 +1416,4 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
   bool _isZoomed(int page) =>
       _transformationFor(page).value.getMaxScaleOnAxis() >
       _initialScaleTolerance;
-}
-
-class _ViewerInfoPanelSlot extends StatefulWidget {
-  const _ViewerInfoPanelSlot({required this.open, required this.child});
-
-  final bool open;
-  final Widget child;
-
-  @override
-  State<_ViewerInfoPanelSlot> createState() => _ViewerInfoPanelSlotState();
-}
-
-class _ViewerInfoPanelSlotState extends State<_ViewerInfoPanelSlot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final CurvedAnimation _curve;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(vsync: this, value: widget.open ? 1 : 0)
-      ..addStatusListener(_onStatus);
-    _curve = CurvedAnimation(
-      parent: _controller,
-      curve: MotionTokens.chromeCurve,
-      reverseCurve: MotionTokens.chromeCurve.flipped,
-    );
-  }
-
-  void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && mounted) {
-      setState(() {});
-    }
-  }
-
-  bool _syncInstantDuration() {
-    final d = MotionTokens.resolve(context, MotionTokens.chrome);
-    _controller
-      ..duration = d
-      ..reverseDuration = d;
-    if (d != Duration.zero) return false;
-    _controller.value = widget.open ? 1 : 0;
-    return true;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncInstantDuration();
-  }
-
-  @override
-  void didUpdateWidget(covariant _ViewerInfoPanelSlot oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.open == widget.open || _syncInstantDuration()) return;
-    unawaited(widget.open ? _controller.forward() : _controller.reverse());
-  }
-
-  @override
-  void dispose() {
-    _curve.dispose();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!widget.open && _controller.isDismissed) {
-      return const SizedBox.shrink();
-    }
-    return ExcludeSemantics(
-      excluding: !widget.open,
-      child: ExcludeFocus(
-        excluding: !widget.open,
-        child: IgnorePointer(
-          ignoring: !widget.open,
-          child: ClipRect(
-            child: AnimatedBuilder(
-              animation: _curve,
-              builder: (context, child) {
-                final t = _curve.value.clamp(0.0, 1.0);
-                return Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  widthFactor: t,
-                  child: Opacity(
-                    opacity: t,
-                    alwaysIncludeSemantics: true,
-                    child: child,
-                  ),
-                );
-              },
-              child: widget.child,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

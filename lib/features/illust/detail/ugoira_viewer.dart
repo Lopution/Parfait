@@ -8,11 +8,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
-import '../../../app/clipboard.dart';
 import '../../../app/navigation/route_animation.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/motion/hero_transition.dart';
-import '../../../app/widgets/display_actions.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../core/entity/illust_entity.dart';
 import '../../../core/entity/illust_store.dart';
@@ -26,8 +24,6 @@ import '../../../core/ugoira/ugoira_scheduler.dart';
 import '../../../app/widgets/app_snack_bar.dart';
 import '../../../l10n/context.dart';
 import '../../../app/ui/ui.dart';
-import '../../../app/icons/app_icons.dart';
-import '../../../app/icons/ui_icons.dart';
 import 'widgets/ugoira_overlays.dart';
 import 'widgets/ugoira_speed_button.dart';
 import 'ugoira_export_action.dart';
@@ -106,6 +102,8 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
   Future<void>? _loadFuture;
   Future<void>? _decodeFuture;
   int? _decodeIndex;
+  int? _pendingFrameIndex;
+  Completer<void>? _pendingFrameWaiter;
   late final Ticker _ticker;
   void Function(Duration delta)? _onTick;
   Duration _lastTickElapsed = Duration.zero;
@@ -315,7 +313,9 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                         ),
                       PositionedDirectional(
                         start: ParfaitSpacing.sm,
-                        bottom: ParfaitSpacing.xs,
+                        bottom: _asset != null
+                            ? ParfaitSpacing.xl
+                            : ParfaitSpacing.xs,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.center,
@@ -333,8 +333,10 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                       // controller: works on demand before playback starts and
                       // exposes live progress + cancel across detail re-entries.
                       PositionedDirectional(
-                        end: 7,
-                        bottom: 7,
+                        end: ParfaitSpacing.sm,
+                        bottom: _asset != null
+                            ? ParfaitSpacing.xl
+                            : ParfaitSpacing.sm,
                         child: UgoiraExportButton(
                           exportState: exportState,
                           onExport: _export,
@@ -483,6 +485,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     _loadCancelToken = null;
     _loadFuture = null;
     token.cancel();
+    _releaseLoadedResources();
     setState(() {
       _loading = false;
       _failure = (
@@ -535,13 +538,20 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
       _cache = cache;
       _scheduler = scheduler;
       await _ensureFrame(0);
-      if (!_disposed &&
-          mounted &&
-          !cancelToken.isCancelled &&
-          identical(_scheduler, scheduler) &&
-          _cache?.peek(0) != null) {
+      if (_disposed ||
+          !mounted ||
+          cancelToken.isCancelled ||
+          !identical(_scheduler, scheduler)) {
+        if (!_disposed && identical(_scheduler, scheduler)) {
+          _releaseLoadedResources();
+        }
+        return;
+      }
+      if (_cache?.peek(0) != null) {
         _frameReady = true;
         if (_playRequested) unawaited(_startPlaybackIfReady(scheduler));
+      } else {
+        _releaseLoadedResources();
       }
     } on ApiCancelled {
       if (!_disposed && mounted && identical(_loadCancelToken, cancelToken)) {
@@ -659,33 +669,58 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     }
   }
 
+  void _clearPendingFrame() {
+    final waiter = _pendingFrameWaiter;
+    _pendingFrameIndex = null;
+    _pendingFrameWaiter = null;
+    if (waiter != null && !waiter.isCompleted) waiter.complete();
+  }
+
   Future<void> _ensureFrame(int index) {
     final asset = _asset;
     final cache = _cache;
     if (asset == null || cache == null || _disposed) return Future.value();
-    if (cache.peek(index) != null) return Future.value();
-    if (_failedFrames.contains(index)) return Future.value();
+    if (cache.peek(index) != null || _failedFrames.contains(index)) {
+      return Future.value();
+    }
     final active = _decodeFuture;
     if (active != null) {
       if (_decodeIndex == index) return active;
-      return active.then((_) => _ensureFrame(index));
+      if (_pendingFrameIndex != index) {
+        _clearPendingFrame();
+        _pendingFrameIndex = index;
+        _pendingFrameWaiter = Completer<void>();
+      }
+      return _pendingFrameWaiter!.future;
     }
     final future = _decodeOne(asset, cache, index);
     _decodeFuture = future;
     _decodeIndex = index;
     return future.whenComplete(() {
-      if (identical(_decodeFuture, future)) {
-        _decodeFuture = null;
-        _decodeIndex = null;
-        final scheduler = _scheduler;
-        if (scheduler != null && scheduler.currentIndex != index) {
-          unawaited(_ensureFrame(scheduler.currentIndex));
+      if (!identical(_decodeFuture, future)) return;
+      _decodeFuture = null;
+      _decodeIndex = null;
+      final scheduler = _scheduler;
+      final next =
+          _pendingFrameIndex ??
+          (scheduler != null && scheduler.currentIndex != index
+              ? scheduler.currentIndex
+              : null);
+      final waiter = _pendingFrameWaiter;
+      _pendingFrameIndex = _pendingFrameWaiter = null;
+      if (!_disposed && scheduler != null && next != null) {
+        final follow = _ensureFrame(next);
+        if (waiter != null) {
+          unawaited(follow.whenComplete(() => waiter.complete()));
         }
+      } else if (waiter != null && !waiter.isCompleted) {
+        waiter.complete();
       }
     });
   }
 
   void _releaseLoadedResources() {
+    _clearPendingFrame();
     final scheduler = _scheduler;
     final cache = _cache;
     final asset = _asset;
@@ -815,7 +850,11 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     }
     if (index == scheduler.currentIndex) return;
     _replaceScheduler(index, resume: false);
-    unawaited(_ensureFrame(index));
+    if (_cache?.peek(index) != null) {
+      _clearPendingFrame();
+    } else {
+      unawaited(_ensureFrame(index));
+    }
     _frameTick.value++;
   }
 
@@ -841,52 +880,23 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
   }
 
   void _openContextMenu(TapUpDetails details) {
-    final l10n = context.l10n;
     final scheduler = _scheduler;
-    final playing = scheduler?.isPlaying ?? false;
-    final exporting =
-        ref.read(ugoiraExportControllerProvider)[widget.illustId]?.isActive ==
-        true;
     unawaited(
-      showDisplayActions(
+      showUgoiraContextMenu(
         context,
-        position: details.globalPosition,
-        kind: details.kind,
-        onLongPress: () {},
-        actions: [
-          DisplayAction(
-            icon: playing ? UiIcons.pause : UiIcons.play,
-            label: playing
-                ? l10n.pauseDownload
-                : scheduler == null
-                ? l10n.start
-                : l10n.resumeDownload,
-            onSelected: _togglePlayback,
-          ),
-          DisplayAction(
-            icon: exporting ? UiIcons.close : AppIcons.download,
-            label: exporting ? l10n.cancel : l10n.ugoiraSaveGif,
-            onSelected: exporting ? _cancelExport : _export,
-          ),
-          DisplayAction(
-            icon: AppIcons.share,
-            label: l10n.share,
-            onSelected: () => unawaited(
-              _share(origin: shareOriginAt(context, details.globalPosition)),
-            ),
-          ),
-          DisplayAction(
-            icon: AppIcons.link,
-            label: l10n.copyLink,
-            onSelected: () => unawaited(
-              copyToClipboard(
-                context,
-                'https://www.pixiv.net/artworks/${widget.illustId}',
-                message: l10n.linkCopied,
-              ),
-            ),
-          ),
-        ],
+        details: details,
+        illustId: widget.illustId,
+        hasScheduler: scheduler != null,
+        playing: scheduler?.isPlaying ?? false,
+        exporting:
+            ref
+                .read(ugoiraExportControllerProvider)[widget.illustId]
+                ?.isActive ==
+            true,
+        onTogglePlayback: _togglePlayback,
+        onExport: _export,
+        onCancelExport: _cancelExport,
+        onShare: (origin) => unawaited(_share(origin: origin)),
       ),
     );
   }
@@ -920,12 +930,9 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     _routeAnimation?.removeStatusListener(_handleRouteAnimationStatus);
     WidgetsBinding.instance.removeObserver(this);
     _loadCancelToken?.cancel();
-    _scheduler?.dispose();
+    _releaseLoadedResources();
     _ticker.dispose();
     _frameTick.dispose();
-    _cache?.clear();
-    final asset = _asset;
-    if (asset != null) unawaited(asset.dispose());
     super.dispose();
   }
 }

@@ -915,14 +915,12 @@ void main() {
       'bidirectional dismiss tracks upward pull, hysteresis, and decoupled progress',
       (tester) async {
         final haptics = recordHaptics();
-        final reported = <double>[];
         var dismissed = false;
         const backdropKey = Key('dismiss-backdrop');
         await tester.pumpWidget(
           _wrap(
             DragToDismiss(
               allowUpward: true,
-              onProgressChanged: reported.add,
               onDismissed: () => dismissed = true,
               backdropBuilder: (_, progress, content) => Stack(
                 children: [
@@ -948,7 +946,10 @@ void main() {
         await gesture.moveBy(const Offset(0, -138));
         await tester.pump();
         expect(dragOffset(tester), lessThan(-108));
-        expect(reported.last, 1.0);
+        expect(
+          tester.widget<Opacity>(find.byKey(backdropKey)).opacity,
+          closeTo(0.15, 0.001),
+        );
         expect(tester.getTopLeft(find.byKey(backdropKey)), Offset.zero);
         expect(haptics.roles, [HapticRole.thresholdOn]);
 

@@ -240,6 +240,10 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
     final download = ref.watch(illustDownloadControllerProvider);
     final viewQuality = ref.watch(viewQualityProvider);
     final state = download.stateFor(entity.id, widget.index);
+    final filterColor = downloadMode
+        ? ParfaitTheme.colorsOf(context).imageOverlay
+        : null;
+    final filterBlendMode = downloadMode ? BlendMode.srcOver : null;
     final isPagePlaceholder = widget.placeholderOnly && widget.index > 0;
     // PixivImage keeps its last decoded frame when this URL changes. That
     // gives every quality hand-off (preview -> detail and medium -> large ->
@@ -326,12 +330,8 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                             tier: entity.imageTierOf(widget.heroImageUrl!),
                             tierUpgrade: false,
                             decodeWidth: widget.heroImageDecodeWidth,
-                            filterColor: downloadMode
-                                ? ParfaitTheme.colorsOf(context).imageOverlay
-                                : null,
-                            filterBlendMode: downloadMode
-                                ? BlendMode.srcOver
-                                : null,
+                            filterColor: filterColor,
+                            filterBlendMode: filterBlendMode,
                           ),
                     child: heroTopSquare
                         ? _topSquareImage(
@@ -356,12 +356,8 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                                 ? widget.heroImageDecodeWidth
                                 : panoramaDecodeWidth,
                             progress: onHeroPhase ? null : _progress,
-                            filterColor: downloadMode
-                                ? ParfaitTheme.colorsOf(context).imageOverlay
-                                : null,
-                            filterBlendMode: downloadMode
-                                ? BlendMode.srcOver
-                                : null,
+                            filterColor: filterColor,
+                            filterBlendMode: filterBlendMode,
                             // Estimated box until decode lands.
                             placeholderWidget: AspectRatio(
                               aspectRatio: entity.pageAspectRatioAt(
@@ -866,18 +862,29 @@ class _EdgeAwareDragRecognizer extends HorizontalDragGestureRecognizer {
     super.addAllowedPointer(event);
   }
 
+  void _releasePointer(int pointer) {
+    _downAt.remove(pointer);
+    if (pointer == _primary) {
+      _primary = _downAt.isEmpty ? null : _downAt.keys.first;
+      _moved = Offset.zero;
+    }
+  }
+
   @override
   void handleEvent(PointerEvent event) {
     if (event is PointerMoveEvent && event.pointer == _primary) {
       final down = _downAt[event.pointer];
       _moved = down == null ? _moved + event.localDelta : event.position - down;
     } else if (event is PointerUpEvent || event is PointerCancelEvent) {
-      _downAt.remove(event.pointer);
-      if (event.pointer == _primary) {
-        _primary = _downAt.isEmpty ? null : _downAt.keys.first;
-      }
+      _releasePointer(event.pointer);
     }
     super.handleEvent(event);
+  }
+
+  @override
+  void rejectGesture(int pointer) {
+    _releasePointer(pointer);
+    super.rejectGesture(pointer);
   }
 
   @override

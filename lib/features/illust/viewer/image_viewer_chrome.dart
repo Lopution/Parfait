@@ -480,156 +480,98 @@ class _ExitSlideState extends State<_ExitSlide> {
   }
 }
 
-/// The jump sheet's thumbnail grid: about [_cellExtent] per cell, at least
-/// [_minColumns] across. The current page carries a primary outline and
-/// opens scrolled into view.
-class _PageJumpGrid extends StatefulWidget {
-  const _PageJumpGrid({
-    required this.count,
-    required this.current,
-    required this.thumbnailFor,
-    required this.onSelected,
-  });
+class _ViewerInfoPanelSlot extends StatefulWidget {
+  const _ViewerInfoPanelSlot({required this.open, required this.child});
 
-  static const double _cellExtent = 96;
-  static const int _minColumns = 3;
-  static const double _spacing = ParfaitSpacing.sm;
-  static const double _padding = ParfaitSpacing.lg;
-
-  /// The grid scrolls past this share of the screen height.
-  static const double _maxHeightFactor = 0.6;
-
-  final int count;
-  final int current;
-  final String Function(int page) thumbnailFor;
-  final ValueChanged<int> onSelected;
+  final bool open;
+  final Widget child;
 
   @override
-  State<_PageJumpGrid> createState() => _PageJumpGridState();
+  State<_ViewerInfoPanelSlot> createState() => _ViewerInfoPanelSlotState();
 }
 
-class _PageJumpGridState extends State<_PageJumpGrid> {
-  ScrollController? _scroll;
+class _ViewerInfoPanelSlotState extends State<_ViewerInfoPanelSlot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final CurvedAnimation _curve;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, value: widget.open ? 1 : 0)
+      ..addStatusListener(_onStatus);
+    _curve = CurvedAnimation(
+      parent: _controller,
+      curve: MotionTokens.chromeCurve,
+      reverseCurve: MotionTokens.chromeCurve.flipped,
+    );
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && mounted) {
+      setState(() {});
+    }
+  }
+
+  bool _syncInstantDuration() {
+    final d = MotionTokens.resolve(context, MotionTokens.chrome);
+    _controller
+      ..duration = d
+      ..reverseDuration = d;
+    if (d != Duration.zero) return false;
+    _controller.value = widget.open ? 1 : 0;
+    return true;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncInstantDuration();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ViewerInfoPanelSlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.open == widget.open || _syncInstantDuration()) return;
+    unawaited(widget.open ? _controller.forward() : _controller.reverse());
+  }
 
   @override
   void dispose() {
-    _scroll?.dispose();
+    _curve.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const spacing = _PageJumpGrid._spacing;
-        const padding = _PageJumpGrid._padding;
-        final inner = constraints.maxWidth - padding * 2;
-        final columns = math.max(
-          _PageJumpGrid._minColumns,
-          ((inner + spacing) / (_PageJumpGrid._cellExtent + spacing)).floor(),
-        );
-        final cell = (inner - spacing * (columns - 1)) / columns;
-        final rows = (widget.count / columns).ceil();
-        final rowExtent = cell + spacing;
-        final contentHeight = rows * rowExtent - spacing + padding * 2;
-        final height = math.min(
-          contentHeight,
-          MediaQuery.sizeOf(context).height * _PageJumpGrid._maxHeightFactor,
-        );
-        // The current page's row opens with one row of context above it.
-        final currentRow = widget.current ~/ columns;
-        _scroll ??= ScrollController(
-          initialScrollOffset: ((currentRow - 1) * rowExtent).clamp(
-            0,
-            math.max(0, contentHeight - height),
-          ),
-        );
-        return SizedBox(
-          height: height,
-          child: GridView.builder(
-            controller: _scroll,
-            padding: const EdgeInsets.all(padding),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              mainAxisSpacing: spacing,
-              crossAxisSpacing: spacing,
-            ),
-            itemCount: widget.count,
-            itemBuilder: (context, page) => _PageThumbnail(
-              page: page,
-              count: widget.count,
-              url: widget.thumbnailFor(page),
-              extent: cell,
-              current: page == widget.current,
-              onTap: () => widget.onSelected(page),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _PageThumbnail extends StatelessWidget {
-  const _PageThumbnail({
-    required this.page,
-    required this.count,
-    required this.url,
-    required this.extent,
-    required this.current,
-    required this.onTap,
-  });
-
-  static const double _outline = 2;
-  static const double _badgeInset = ParfaitSpacing.xs;
-
-  final int page;
-  final int count;
-  final String url;
-  final double extent;
-  final bool current;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    // The viewer stage is always black: the brand pink, not the light
-    // theme's deeper accent, reads on it (THEME-14).
-    final primary = ParfaitTheme.colorsOf(context).accentFill;
-    return Semantics(
-      key: ValueKey('viewer-jump-page-$page'),
-      container: true,
-      button: true,
-      selected: current,
-      label: context.l10n.viewerPageLabel(page + 1, count),
-      onTap: onTap,
-      excludeSemantics: true,
-      child: ClipRSuperellipse(
-        borderRadius: ParfaitShape.artwork,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            PixivImage.feed(url, layoutWidth: extent),
-            PositionedDirectional(
-              start: _badgeInset,
-              bottom: _badgeInset,
-              child: EntityBadge(label: '${page + 1}'),
-            ),
-            ParfaitTappable(
-              semanticButton: false,
-              borderRadius: ParfaitShape.artwork,
-              onTap: onTap,
-              child: const SizedBox.expand(),
-            ),
-            if (current)
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: ParfaitShape.artwork,
-                    border: Border.all(color: primary, width: _outline),
+    if (!widget.open && _controller.isDismissed) {
+      return const SizedBox.shrink();
+    }
+    return ExcludeSemantics(
+      excluding: !widget.open,
+      child: ExcludeFocus(
+        excluding: !widget.open,
+        child: IgnorePointer(
+          ignoring: !widget.open,
+          child: ClipRect(
+            child: AnimatedBuilder(
+              animation: _curve,
+              builder: (context, child) {
+                final t = _curve.value.clamp(0.0, 1.0);
+                return Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: t,
+                  child: Opacity(
+                    opacity: t,
+                    alwaysIncludeSemantics: true,
+                    child: child,
                   ),
-                ),
-              ),
-          ],
+                );
+              },
+              child: widget.child,
+            ),
+          ),
         ),
       ),
     );

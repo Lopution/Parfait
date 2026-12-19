@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
+import '../../../../app/clipboard.dart';
 import '../../../../app/icons/app_icons.dart';
 import '../../../../app/icons/ui_icons.dart';
 import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/artwork_controls.dart';
+import '../../../../app/widgets/display_actions.dart';
 import '../../../../app/widgets/errors/error_details.dart';
 import '../../../../core/errors/error_category.dart';
+import '../../../../core/share/share_service.dart' show shareOriginAt;
 import '../../../../core/ugoira/ugoira_decoder.dart';
 import '../../../../core/ugoira/ugoira_providers.dart';
 import '../../../../core/ugoira/ugoira_repository.dart';
@@ -111,7 +116,11 @@ class _UgoiraProgressScrubberState extends State<UgoiraProgressScrubber> {
 
   void _seekFromLocal(Offset localPosition, double width) {
     if (width <= 0) return;
-    widget.onScrubFraction((localPosition.dx / width).clamp(0.0, 1.0));
+    final raw = (localPosition.dx / width).clamp(0.0, 1.0);
+    final fraction = Directionality.of(context) == TextDirection.rtl
+        ? 1.0 - raw
+        : raw;
+    widget.onScrubFraction(fraction);
   }
 
   void _startDrag(Offset localPosition, double width) {
@@ -366,4 +375,59 @@ class UgoiraExportButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Opens the context menu for `UgoiraViewer`.
+Future<void> showUgoiraContextMenu(
+  BuildContext context, {
+  required TapUpDetails details,
+  required int illustId,
+  required bool hasScheduler,
+  required bool playing,
+  required bool exporting,
+  required VoidCallback onTogglePlayback,
+  required VoidCallback onExport,
+  required VoidCallback onCancelExport,
+  required ValueChanged<Rect?> onShare,
+}) {
+  final l10n = context.l10n;
+  return showDisplayActions(
+    context,
+    position: details.globalPosition,
+    kind: details.kind,
+    onLongPress: () {},
+    actions: [
+      DisplayAction(
+        icon: playing ? UiIcons.pause : UiIcons.play,
+        label: playing
+            ? l10n.pauseDownload
+            : !hasScheduler
+            ? l10n.start
+            : l10n.resumeDownload,
+        onSelected: onTogglePlayback,
+      ),
+      DisplayAction(
+        icon: exporting ? UiIcons.close : AppIcons.download,
+        label: exporting ? l10n.cancel : l10n.ugoiraSaveGif,
+        onSelected: exporting ? onCancelExport : onExport,
+      ),
+      DisplayAction(
+        icon: AppIcons.share,
+        label: l10n.share,
+        onSelected: () =>
+            onShare(shareOriginAt(context, details.globalPosition)),
+      ),
+      DisplayAction(
+        icon: AppIcons.link,
+        label: l10n.copyLink,
+        onSelected: () => unawaited(
+          copyToClipboard(
+            context,
+            'https://www.pixiv.net/artworks/$illustId',
+            message: l10n.linkCopied,
+          ),
+        ),
+      ),
+    ],
+  );
 }

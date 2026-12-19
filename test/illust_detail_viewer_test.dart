@@ -398,7 +398,6 @@ void main() {
       await tester.fling(find.byType(PageView), const Offset(-500, 0), 1200);
       await tester.pumpAndSettle();
 
-      expect(lastViewerPageFor(42), 1);
       expect(reported, contains((42, 1)));
     });
 

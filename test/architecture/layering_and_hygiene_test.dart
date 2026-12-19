@@ -88,7 +88,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1040,
   'lib/features/illust/detail/ugoira_viewer.dart': 940,
   'lib/features/illust/detail/widgets/page_image.dart': 1057,
-  'lib/features/illust/viewer/image_viewer_page.dart': 1510,
+  'lib/features/illust/viewer/image_viewer_page.dart': 1439,
   'lib/features/novel/novel_layout.dart': 1725,
   'lib/features/novel/novel_reader.dart': 1224,
   'lib/features/novel/novel_reader_stage.dart': 1122,
@@ -102,7 +102,7 @@ const _grandfatheredFileLineCaps = <String, int>{
 /// pinned at their summed line count plus 20-line slack.
 const _grandfatheredLibraryLineCaps = <String, int>{
   'lib/app/motion/hero_transition.dart': 1636,
-  'lib/features/illust/viewer/image_viewer_page.dart': 2155,
+  'lib/features/illust/viewer/image_viewer_page.dart': 2018,
   'lib/features/novel/novel_reader.dart': 1708,
   'lib/features/novel/novel_reader_stage.dart': 1777,
   'lib/features/profile/user_page.dart': 1297,

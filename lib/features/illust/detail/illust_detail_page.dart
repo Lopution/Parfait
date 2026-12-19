@@ -1,8 +1,10 @@
 import 'dart:async';
+
 import '../../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../app/ui/controls/parfait_button.dart';
 
 import '../../../app/accessibility/immersive_chrome_policy.dart';
@@ -118,6 +120,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
 
   bool _blockMode = false;
   bool _pagesExpanded = false;
+  bool _collapsing = false;
   StreamSubscription<DownloadEvent>? _downloadEvents;
 
   @override
@@ -269,10 +272,20 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
   }
 
   Future<void> _collapsePages(double firstPageEnd) async {
-    await _scroll.clampForCollapse(context, firstPageEnd);
-    if (!mounted) return;
-    setState(() => _pagesExpanded = false);
-    _scroll.schedulePostLayoutSync();
+    if (_collapsing) return;
+    _collapsing = true;
+    try {
+      await _scroll.clampForCollapse(context, firstPageEnd);
+      if (!mounted || _downloadMode) return;
+      final pos = _scroll.narrowScroll;
+      if (pos.hasClients && pos.offset > firstPageEnd) {
+        pos.jumpTo(firstPageEnd);
+      }
+      setState(() => _pagesExpanded = false);
+      _scroll.schedulePostLayoutSync();
+    } finally {
+      _collapsing = false;
+    }
   }
 
   void _jumpToPage(IllustEntity entity, int page) {
@@ -472,18 +485,8 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
                   }
                   return const IllustDetailSkeleton();
                 },
-                error: (Object error, StackTrace _) => FeedError(
-                  title: context.l10n.illustDetailLoadFailed,
-                  error: error,
-                  retryLabel: context.l10n.retry,
-                  onRetry: () => ref
-                      .read(
-                        illustDetailControllerProvider(
-                          widget.illustId,
-                        ).notifier,
-                      )
-                      .reload(),
-                ),
+                error: (Object error, StackTrace _) =>
+                    _errorView(context, error),
                 data: (state) => switch (state) {
                   IllustDetailRestricted(:final entity) => FeedEmpty(
                     icon: AppIcons.eyeOff,
@@ -776,6 +779,15 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
       ref.read(illustStoreProvider).get(widget.illustId) ??
       widget.initialEntity;
 
+  Widget _errorView(BuildContext context, Object error) => FeedError(
+    title: context.l10n.illustDetailLoadFailed,
+    error: error,
+    retryLabel: context.l10n.retry,
+    onRetry: () => ref
+        .read(illustDetailControllerProvider(widget.illustId).notifier)
+        .reload(),
+  );
+
   Widget _errorOrSnapshot(
     BuildContext context,
     Object error,
@@ -783,13 +795,6 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
   ) {
     final entity = snapshot ?? _snapshotEntity();
     if (entity != null) return _buildContent(context, entity);
-    return FeedError(
-      title: context.l10n.illustDetailLoadFailed,
-      error: error,
-      retryLabel: context.l10n.retry,
-      onRetry: () => ref
-          .read(illustDetailControllerProvider(widget.illustId).notifier)
-          .reload(),
-    );
+    return _errorView(context, error);
   }
 }
