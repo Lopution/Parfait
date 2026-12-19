@@ -147,10 +147,8 @@ class SettingsRowSpinner extends StatelessWidget {
 
 /// Zero-`saveLayer` bottom-to-top paper-fade scrim behind the mobile floating
 /// settings search pill so scrolling cards dissolve cleanly underneath it.
-Widget settingsBottomSearchScrimBody(
-  BuildContext context, {
-  required Widget child,
-}) => _SettingsBottomSearchScrimBody(child: child);
+Widget settingsBottomSearchScrimBody({required Widget child}) =>
+    _SettingsBottomSearchScrimBody(child: child);
 
 class _SettingsBottomSearchScrimBody extends StatelessWidget {
   const _SettingsBottomSearchScrimBody({required this.child});
@@ -172,11 +170,19 @@ class _SettingsBottomSearchScrimBody extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         child,
+        if (bottomInset > 0)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: bottomInset,
+            child: IgnorePointer(child: ColoredBox(color: base)),
+          ),
         Positioned(
           left: 0,
           right: 0,
-          bottom: 0,
-          height: bottomInset + _scrimHeightAboveInset,
+          bottom: bottomInset,
+          height: _scrimHeightAboveInset,
           child: IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(

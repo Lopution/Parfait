@@ -531,7 +531,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             context,
             padding: EdgeInsets.zero,
           ),
-          body: settingsBottomSearchScrimBody(context, child: body),
+          body: settingsBottomSearchScrimBody(child: body),
         ),
       );
     }

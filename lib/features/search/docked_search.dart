@@ -38,7 +38,8 @@ const double _gap = 8;
 /// rectangle — over the whole shell and its scrim (R10).
 ///
 /// The panel is as wide as the trigger, at least [dockedSearchMinWidth], and
-/// runs to the bottom of the content area. [anchorOf] answers where the
+/// sizes adaptively up to [_maxHeight] (`560dp`), clamped clear of safe-area
+/// cutouts and soft-keyboard insets. [anchorOf] answers where the
 /// trigger is *now*, so a window that resizes while the panel is open keeps
 /// the panel under it; without it the panel keeps the rectangle it opened
 /// with. It closes with an outcome: the user searched, opened what a draft

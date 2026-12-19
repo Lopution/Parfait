@@ -524,35 +524,6 @@ class _NetworkProbeOverviewContent extends ConsumerWidget {
   }
 }
 
-class NetworkProbeHostPanel extends StatelessWidget {
-  const NetworkProbeHostPanel({
-    super.key,
-    required this.host,
-    required this.report,
-    required this.error,
-    required this.running,
-  });
-
-  final String host;
-  final NetworkProbeReport? report;
-  final Object? error;
-  final bool running;
-
-  @override
-  Widget build(BuildContext context) => SettingsGroup(
-    children: [
-      SettingsGroupContent(
-        child: _NetworkProbeHostContent(
-          host: host,
-          report: report,
-          error: error,
-          running: running,
-        ),
-      ),
-    ],
-  );
-}
-
 class _NetworkProbeHostContent extends StatelessWidget {
   const _NetworkProbeHostContent({
     required this.host,

@@ -7,6 +7,7 @@ import '../../../app/icons/ui_icons.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/feed/feed_states.dart';
+import '../../../app/widgets/scroll_edge_fade.dart';
 import '../../../core/download/download_manager.dart';
 import '../../../core/download/download_task.dart';
 import '../../../l10n/context.dart';
@@ -89,20 +90,23 @@ class DownloadTasksFilterFrame extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(
-            ParfaitSpacing.lg,
-            ParfaitSpacing.sm,
-            ParfaitSpacing.lg,
-            ParfaitSpacing.xs,
-          ),
-          child: Row(
-            spacing: ParfaitSpacing.sm,
-            children: [
-              for (final option in DownloadTaskFilter.values)
-                _buildFilterTab(context, option, theme),
-            ],
+        ScrollEdgeFade(
+          axis: Axis.horizontal,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(
+              ParfaitSpacing.lg,
+              ParfaitSpacing.sm,
+              ParfaitSpacing.lg,
+              ParfaitSpacing.xs,
+            ),
+            child: Row(
+              spacing: ParfaitSpacing.sm,
+              children: [
+                for (final option in DownloadTaskFilter.values)
+                  _buildFilterTab(context, option, theme),
+              ],
+            ),
           ),
         ),
         if (failedCount > 0)
@@ -145,7 +149,6 @@ class DownloadTasksFilterFrame extends StatelessWidget {
         : theme.colors.textSecondary;
     return ParfaitChip(
       key: ValueKey('download-filter-${option.name}'),
-      pill: true,
       selected: selected,
       emitHaptics: false,
       onSelected: (_) {

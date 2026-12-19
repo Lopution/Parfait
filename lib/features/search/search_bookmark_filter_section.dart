@@ -133,7 +133,8 @@ class SearchDateRangeRow extends StatelessWidget {
               onTap: onPickEnd,
               onClear: endDate == null ? null : onClearEnd,
             );
-            if (constraints.maxWidth < 320 * scale) {
+            final hasAnyDate = startDate != null || endDate != null;
+            if (constraints.maxWidth < (hasAnyDate ? 420.0 : 340.0) * scale) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: ParfaitSpacing.xs,
@@ -183,6 +184,7 @@ class _DatePill extends StatelessWidget {
       color: colors.surfaces.inset,
       borderRadius: ParfaitShape.pill,
       borderSide: BorderSide(color: reversed ? colors.danger : colors.divider),
+      clipContent: true,
       child: Row(
         children: [
           Expanded(
@@ -212,8 +214,6 @@ class _DatePill extends StatelessWidget {
                         children: [
                           Text(
                             label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: type.labelSmall.copyWith(
                               color: colors.textSecondary,
                             ),

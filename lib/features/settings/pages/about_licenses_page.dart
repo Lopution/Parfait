@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart' show LicenseEntry, LicenseRegistry;
 import 'package:flutter/widgets.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import '../../../app/layout/content_widths.dart';
 import '../../../app/motion/motion_tokens.dart';
 import '../../../app/navigation/func_page.dart';
 import '../../../app/ui/ui.dart';
@@ -13,7 +12,6 @@ import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/settings_group_content.dart';
 import '../../../app/widgets/settings/settings_tile.dart';
 import '../../../l10n/context.dart';
-import '../settings_helpers.dart';
 import '../settings_page_scaffold.dart';
 
 /// The launcher icon, the app's name and its attribution, on the page
@@ -120,11 +118,8 @@ class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final materialL10n = context.l10n;
-    final embedded = SettingsDetailScope.maybeOf(context) != null;
-    final contentWidth = embedded ? 780.0 : ContentWidths.settings;
     return SettingsPageScaffold(
       title: materialL10n.licensesPageTitle,
-      contentWidth: contentWidth,
       body: FutureBuilder<_LicenseCatalog>(
         future: _catalog,
         builder: (context, snapshot) {
@@ -179,7 +174,6 @@ class _LicensesSettingsPageState extends State<LicensesSettingsPage> {
                               child: _PackageLicensesPage(
                                 packageName: entry.key,
                                 blocks: entry.value,
-                                contentWidth: contentWidth,
                               ),
                             ).createRoute(context),
                           ),
@@ -204,20 +198,14 @@ class _LicenseCatalog {
 }
 
 class _PackageLicensesPage extends StatelessWidget {
-  const _PackageLicensesPage({
-    required this.packageName,
-    required this.blocks,
-    required this.contentWidth,
-  });
+  const _PackageLicensesPage({required this.packageName, required this.blocks});
 
   final String packageName;
   final List<String> blocks;
-  final double contentWidth;
 
   @override
   Widget build(BuildContext context) => SettingsPageScaffold(
     title: packageName,
-    contentWidth: contentWidth,
     children: [
       ParfaitSelectionArea(
         child: SettingsGroup(

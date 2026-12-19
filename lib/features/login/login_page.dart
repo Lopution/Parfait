@@ -384,8 +384,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   /// The register/login row is the page's primary action and stays in place
-  /// regardless of the help toggle — `_help` only reveals the network
-  /// compatibility note below it, it never replaces this row.
+  /// regardless of the help toggle — `_help` reveals the network
+  /// compatibility note directly beneath the network toggle card above.
   Widget _buildMainActions(String Function(String) text) => Row(
     children: [
       Expanded(

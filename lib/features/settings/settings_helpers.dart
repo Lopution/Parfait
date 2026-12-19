@@ -53,19 +53,24 @@ class _SettingsNarrowBody extends StatefulWidget {
 }
 
 class _SettingsNarrowBodyState extends State<_SettingsNarrowBody> {
-  final ScrollController _scrollController = ScrollController();
+  ScrollController? _fallbackController;
 
   static final Set<TargetPlatform> _allPlatforms = TargetPlatform.values
       .toSet();
 
+  ScrollController _ensureFallback() =>
+      _fallbackController ??= ScrollController();
+
   @override
   void dispose() {
-    _scrollController.dispose();
+    _fallbackController?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final controller =
+        PrimaryScrollController.maybeOf(context) ?? _ensureFallback();
     final embedded = SettingsDetailScope.maybeOf(context) != null;
     final paperColor = settingsPageSurface(context);
     final platform = FormFactor.targetPlatformOf(context);
@@ -87,7 +92,7 @@ class _SettingsNarrowBodyState extends State<_SettingsNarrowBody> {
       );
     }
     body = PrimaryScrollController(
-      controller: _scrollController,
+      controller: controller,
       scrollDirection: Axis.vertical,
       automaticallyInheritForPlatforms: _allPlatforms,
       child: platformScrollbar(
@@ -95,7 +100,7 @@ class _SettingsNarrowBodyState extends State<_SettingsNarrowBody> {
         ScrollConfiguration(behavior: innerBehavior, child: body),
         ScrollableDetails(
           direction: AxisDirection.down,
-          controller: _scrollController,
+          controller: controller,
         ),
       ),
     );

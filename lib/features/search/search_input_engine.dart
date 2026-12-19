@@ -489,7 +489,7 @@ class _SearchInputBody extends ConsumerWidget {
     if (keyword == null ||
         completionQueryOf(keyword.textInside(text)).isEmpty) {
       return Align(
-        alignment: Alignment.topLeft,
+        alignment: AlignmentDirectional.topStart,
         heightFactor: shrinkWrap ? 1 : null,
         child: operatorBar,
       );
