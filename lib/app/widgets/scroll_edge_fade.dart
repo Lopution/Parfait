@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import '../ui/theme/parfait_theme_data.dart';
-import '../ui/theme/surface_scope.dart';
+import '../ui/chrome/parfait_fade_scrim.dart';
 import '../ui/tokens/parfait_spacing.dart';
 
 /// Zero-`saveLayer` directional edge fade for horizontal or vertical scrollables
@@ -160,121 +159,34 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
     }
   }
 
-  static Widget _edgeScrim({
-    required AlignmentGeometry begin,
-    required AlignmentGeometry end,
-    required Color base,
-    required double strength,
-    double? left,
-    double? right,
-    double? top,
-    double? bottom,
-    double? width,
-    double? height,
-  }) => Positioned(
-    left: left,
-    right: right,
-    top: top,
-    bottom: bottom,
-    width: width,
-    height: height,
-    child: IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: begin,
-            end: end,
-            colors: [
-              base.withValues(alpha: base.a * strength),
-              base.withValues(alpha: 0.0),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
-    final horizontal = widget.axis == Axis.horizontal;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
     final fadeExtent = widget.fadeExtent ?? ScrollEdgeFade._defaultFadeExtent;
-    final resolvedBase =
-        widget.fadeColor ??
-        SurfaceScope.resolveSurface(context, level: SurfaceLevel.page);
-    final base = resolvedBase.a == 0
-        ? ParfaitTheme.colorsOf(context).surfaces.pageGallery
-        : resolvedBase;
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) =>
           _onMetrics(notification.metrics, notification.depth),
       child: NotificationListener<ScrollUpdateNotification>(
         onNotification: (notification) =>
             _onMetrics(notification.metrics, notification.depth),
-        // Always keep Stack mounted around [child] so edge-fade updates never
-        // reparent the scrollable or drop TextField focus.
+        // ParfaitEdgeFadeOverlay keeps Stack mounted around [child] so
+        // edge-fade updates never reparent the scrollable or drop focus.
         child: ValueListenableBuilder<_FadeState>(
           valueListenable: _fades,
           child: widget.child,
           builder: (_, fade, child) {
-            final (start, end) = horizontal
-                ? (fade.before, fade.after)
-                : (fade.verticalReversed
-                      ? (fade.after, fade.before)
-                      : (fade.before, fade.after));
-            final left = horizontal ? (rtl ? end : start) : 0.0;
-            final right = horizontal ? (rtl ? start : end) : 0.0;
-            final top = horizontal ? 0.0 : start;
-            final bottom = horizontal ? 0.0 : end;
-            return Stack(
-              fit: StackFit.passthrough,
-              children: [
-                child!,
-                if (fadeExtent > 0 && left > 0)
-                  _edgeScrim(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    base: base,
-                    strength: left,
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: fadeExtent,
-                  ),
-                if (fadeExtent > 0 && right > 0)
-                  _edgeScrim(
-                    begin: Alignment.centerRight,
-                    end: Alignment.centerLeft,
-                    base: base,
-                    strength: right,
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: fadeExtent,
-                  ),
-                if (fadeExtent > 0 && top > 0)
-                  _edgeScrim(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    base: base,
-                    strength: top,
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: fadeExtent,
-                  ),
-                if (fadeExtent > 0 && bottom > 0)
-                  _edgeScrim(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    base: base,
-                    strength: bottom,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: fadeExtent,
-                  ),
-              ],
+            final (
+              start,
+              end,
+            ) = widget.axis == Axis.vertical && fade.verticalReversed
+                ? (fade.after, fade.before)
+                : (fade.before, fade.after);
+            return ParfaitEdgeFadeOverlay(
+              axis: widget.axis,
+              startStrength: start,
+              endStrength: end,
+              fadeExtent: fadeExtent,
+              color: widget.fadeColor,
+              child: child!,
             );
           },
         ),

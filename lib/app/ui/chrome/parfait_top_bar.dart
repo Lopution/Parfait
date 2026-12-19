@@ -370,7 +370,8 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
   }
 
   void _handleScrollNotification(ScrollNotification notification) {
-    if (notification is! ScrollUpdateNotification ||
+    if ((notification is! ScrollUpdateNotification &&
+            notification is! ScrollMetricsNotification) ||
         !widget.notificationPredicate(notification)) {
       return;
     }
@@ -496,6 +497,11 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       fontWeight: FontWeight.w700,
       color: foreground,
     );
+    final expandedSize = largeTitleStyle.fontSize!;
+    final inlineCompactScale =
+        titleStyle.copyWith(fontSize: 18).fontSize! / expandedSize;
+    final twoRowCompactScale =
+        largeTitleStyle.copyWith(fontSize: 20).fontSize! / expandedSize;
     final namesRoute = switch (FormFactor.targetPlatformOf(context)) {
       TargetPlatform.iOS || TargetPlatform.macOS => null,
       _ => true,
@@ -543,23 +549,30 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         ? startInset
         : (leading != null ? ParfaitSpacing.xs : 0.0);
 
-    Widget collapsingTitle(TextStyle expanded, TextStyle collapsed) =>
+    // Scale a fixed base TextStyle instead of lerping fontSize so scrolling
+    // never churns fractional CJK glyph sizes in the rasterizer atlas.
+    Widget collapsingTitle(TextStyle expanded, double targetScale) =>
         ValueListenableBuilder<double>(
           valueListenable: _largeTitleCollapse,
-          builder: (_, collapse, _) => Semantics(
+          child: Semantics(
             header: true,
             namesRoute: namesRoute,
             child: DefaultTextStyle.merge(
-              style: TextStyle.lerp(expanded, collapsed, collapse)!,
+              style: expanded,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               child: widget.title!,
             ),
           ),
+          builder: (_, collapse, c) => Transform.scale(
+            alignment: AlignmentDirectional.centerStart,
+            scale: 1.0 + (targetScale - 1.0) * collapse.clamp(0.0, 1.0),
+            child: c,
+          ),
         );
 
     Widget titleSlot(Widget headerTitle) => inlineLargeTitle
-        ? collapsingTitle(largeTitleStyle, titleStyle.copyWith(fontSize: 18))
+        ? collapsingTitle(largeTitleStyle, inlineCompactScale)
         : twoRowLargeTitle
         ? ValueListenableBuilder<double>(
             valueListenable: _largeTitleCollapse,
@@ -569,7 +582,13 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
               return Opacity(
                 opacity: t,
                 alwaysIncludeSemantics: true,
-                child: ExcludeSemantics(excluding: t < 0.5, child: c),
+                child: ExcludeSemantics(
+                  excluding: t < 0.5,
+                  child: Transform.translate(
+                    offset: Offset(0, ParfaitSpacing.sm * (1.0 - t)),
+                    child: c,
+                  ),
+                ),
               );
             },
           )
@@ -636,53 +655,51 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       children: [
         SizedBox(height: topPadding),
         toolbarRow,
+        // Keep two-row large-title layout height fixed so child scroll never
+        // triggers Column relayout bounce, 2x scroll jumps, or extendBody gaps.
         if (twoRowLargeTitle)
-          ValueListenableBuilder<double>(
-            valueListenable: _largeTitleCollapse,
-            builder: (_, collapse, _) {
-              final t = collapse.clamp(0.0, 1.0);
-              final rowHeight = ParfaitTopBar._largeRowHeight(textScaler);
-              return ClipRect(
-                child: SizedBox(
-                  height: rowHeight * (1.0 - t),
-                  child: Opacity(
-                    opacity: (1.0 - t).clamp(0.0, 1.0),
-                    alwaysIncludeSemantics: true,
-                    child: OverflowBox(
-                      alignment: AlignmentDirectional.bottomStart,
-                      minHeight: rowHeight,
-                      maxHeight: rowHeight,
-                      child: Padding(
-                        padding: EdgeInsetsDirectional.only(
-                          start: math.max(0.0, startInset) + ParfaitSpacing.lg,
-                          end: endPadding + ParfaitSpacing.sm,
-                        ),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: ExcludeSemantics(
-                            excluding: t >= 0.5,
-                            child: Semantics(
-                              header: true,
-                              namesRoute: namesRoute,
-                              child: DefaultTextStyle.merge(
-                                style: TextStyle.lerp(
-                                  largeTitleStyle,
-                                  largeTitleStyle.copyWith(fontSize: 20),
-                                  t,
-                                )!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                child: widget.title!,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+          SizedBox(
+            height: ParfaitTopBar._largeRowHeight(textScaler),
+            child: ValueListenableBuilder<double>(
+              valueListenable: _largeTitleCollapse,
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(
+                  start: math.max(0.0, startInset) + ParfaitSpacing.lg,
+                  end: endPadding + ParfaitSpacing.sm,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Semantics(
+                    header: true,
+                    namesRoute: namesRoute,
+                    child: DefaultTextStyle.merge(
+                      style: largeTitleStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      child: widget.title!,
                     ),
                   ),
                 ),
-              );
-            },
+              ),
+              builder: (_, collapse, c) {
+                final t = collapse.clamp(0.0, 1.0);
+                return Opacity(
+                  opacity: (1.0 - t).clamp(0.0, 1.0),
+                  alwaysIncludeSemantics: true,
+                  child: ExcludeSemantics(
+                    excluding: t >= 0.5,
+                    child: Transform.translate(
+                      offset: Offset(0, -ParfaitSpacing.sm * t),
+                      child: Transform.scale(
+                        alignment: AlignmentDirectional.centerStart,
+                        scale: 1.0 + (twoRowCompactScale - 1.0) * t,
+                        child: c,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
         if (!widget.tabsBesideTitle && widget.bottom != null) widget.bottom!,
       ],

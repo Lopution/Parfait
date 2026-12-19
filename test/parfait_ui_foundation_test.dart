@@ -50,6 +50,11 @@ void main() {
         (brightness: Brightness.dark, pureBlack: false),
         (brightness: Brightness.dark, pureBlack: true),
       ];
+      void expectRatio(Color fg, Color bg, double min, String r) => expect(
+        ParfaitColorEngine.contrastRatio(fg, bg),
+        greaterThanOrEqualTo(min),
+        reason: r,
+      );
       for (final palette in ParfaitPaletteSeeds.presets) {
         for (final style in ThemeColorStyle.values) {
           for (final mode in modes) {
@@ -60,33 +65,11 @@ void main() {
               colorStyle: style,
             );
             final tag = '$palette/$style/${mode.brightness}/${mode.pureBlack}';
-            expect(
-              ParfaitColorEngine.contrastRatio(
-                tokens.onAccent,
-                tokens.accentFill,
-              ),
-              greaterThanOrEqualTo(4.6),
-              reason: '$tag fill contrast',
-            );
-            for (final surfaceSet in [
-              tokens.surfaces,
-              tokens.elevatedSurfaces,
-            ]) {
-              for (final bg in [
-                surfaceSet.pageGallery,
-                surfaceSet.pageGrouped,
-                surfaceSet.group,
-              ]) {
-                expect(
-                  ParfaitColorEngine.contrastRatio(tokens.accentText, bg),
-                  greaterThanOrEqualTo(4.6),
-                  reason: '$tag text contrast',
-                );
-                expect(
-                  ParfaitColorEngine.contrastRatio(tokens.accentGraphic, bg),
-                  greaterThanOrEqualTo(3.1),
-                  reason: '$tag graphic contrast',
-                );
+            expectRatio(tokens.onAccent, tokens.accentFill, 4.6, '$tag fill');
+            for (final s in [tokens.surfaces, tokens.elevatedSurfaces]) {
+              for (final bg in [s.pageGallery, s.pageGrouped, s.group]) {
+                expectRatio(tokens.accentText, bg, 4.6, '$tag text contrast');
+                expectRatio(tokens.accentGraphic, bg, 3.1, '$tag graphic');
                 if (style == ThemeColorStyle.tinted) {
                   expect(
                     Hct.fromInt(bg.toARGB32()).chroma,
@@ -103,7 +86,7 @@ void main() {
                 reason: '$tag dark elevated +1 lift',
               );
             }
-            for (final pair in [
+            for (final p in [
               tokens.networkProbeSuccess,
               tokens.networkProbeWarning,
               tokens.networkProbeError,
@@ -111,31 +94,27 @@ void main() {
               tokens.networkProbeNoSni,
               tokens.networkProbeNeutral,
             ]) {
-              expect(
-                ParfaitColorEngine.contrastRatio(
-                  pair.foreground,
-                  pair.background,
-                ),
-                greaterThanOrEqualTo(4.5),
-                reason: '$tag probe badge contrast',
-              );
+              expectRatio(p.foreground, p.background, 4.5, '$tag probe badge');
             }
           }
         }
       }
       // Scheme A token ladder & ui.dart exports.
+      const r6 = BorderRadius.all(Radius.circular(6));
+      expect((ParfaitShape.badge, ParfaitShape.cover), (r6, r6));
       expect(
         ParfaitShape.coverCompact,
         const BorderRadius.all(Radius.circular(4)),
       );
-      expect(ParfaitShape.badge, const BorderRadius.all(Radius.circular(6)));
-      expect(ParfaitShape.cover, const BorderRadius.all(Radius.circular(6)));
       expect(ParfaitShape.artwork, const BorderRadius.all(Radius.circular(12)));
-      expect(ParfaitSpacing.lgPlus, 20);
-      expect(ParfaitSpacing.xl, 24);
-      expect(ParfaitSpacing.xxl, 32);
-      expect(ParfaitSpacing.xxxl, 48);
-      expect(ParfaitSpacing.dialogPadding, const EdgeInsets.all(24));
+      final s = (
+        ParfaitSpacing.lgPlus,
+        ParfaitSpacing.xl,
+        ParfaitSpacing.xxl,
+        ParfaitSpacing.xxxl,
+        ParfaitSpacing.dialogPadding,
+      );
+      expect(s, (20, 24, 32, 48, const EdgeInsets.all(24)));
       final base = ParfaitThemeData.resolve(brightness: Brightness.light);
       expect(base.typography.bodyMedium.tabular.fontFeatures, isNotEmpty);
       expect(
@@ -1394,10 +1373,14 @@ void main() {
   );
 
   testWidgets(
-    'ParfaitTopBar collapses continuously and ScrollEdgeFade interpolates alpha',
+    'ParfaitTopBar keeps height stable with continuous t and ScrollEdgeFade resets on metrics shrink',
     (tester) async {
       final topScroll = ScrollController();
-      addTearDown(topScroll.dispose);
+      final itemCount = ValueNotifier<int>(40);
+      addTearDown(() {
+        topScroll.dispose();
+        itemCount.dispose();
+      });
       await tester.pumpWidget(
         _lightApp(
           ParfaitScaffold(
@@ -1408,46 +1391,50 @@ void main() {
             ),
             body: ScrollEdgeFade(
               axis: Axis.vertical,
-              child: ListView.builder(
-                controller: topScroll,
-                itemCount: 40,
-                itemExtent: 60,
-                itemBuilder: (_, i) => Text('Row $i'),
+              child: ValueListenableBuilder<int>(
+                valueListenable: itemCount,
+                builder: (_, count, _) => ListView.builder(
+                  controller: topScroll,
+                  itemCount: count,
+                  itemExtent: 60,
+                  itemBuilder: (_, i) => Text('Row $i'),
+                ),
               ),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
+      Finder anc<T extends Widget>(int i) => find
+          .ancestor(of: find.text('Settings').at(i), matching: find.byType(T))
+          .first;
+      double op(int i) => tester.widget<Opacity>(anc<Opacity>(i)).opacity;
       final h0 = tester.getSize(find.byType(ParfaitTopBar)).height;
-      final fadeState = tester.state<ScrollEdgeFadeState>(
+      final fade = tester.state<ScrollEdgeFadeState>(
         find.byType(ScrollEdgeFade),
       );
-      expect(fadeState.fadeStrengths, (0.0, 1.0));
+      expect(fade.fadeStrengths, (0.0, 1.0));
       topScroll.jumpTo(15.0);
       await tester.pump();
-      final hMid = tester.getSize(find.byType(ParfaitTopBar)).height;
-      expect(hMid, lessThan(h0));
-      expect(hMid, greaterThan(kParfaitToolbarHeight));
-      final compactOpacity = tester
-          .widget<Opacity>(
-            find
-                .ancestor(
-                  of: find.text('Settings').first,
-                  matching: find.byType(Opacity),
-                )
-                .first,
-          )
-          .opacity;
-      expect(compactOpacity, closeTo(15.0 / 44.0, 0.02));
-      expect(fadeState.fadeStrengths.$1, closeTo(15.0 / 24.0, 0.02));
+      expect(tester.getSize(find.byType(ParfaitTopBar)).height, h0);
+      expect(op(0), closeTo(15.0 / 44.0, 0.02));
+      expect(op(1), closeTo(1.0 - 15.0 / 44.0, 0.02));
+      final midScale = tester
+          .widget<Transform>(anc<Transform>(1))
+          .transform
+          .getMaxScaleOnAxis();
+      expect(midScale, inExclusiveRange(20.0 / 24.0, 1.0));
+      expect(fade.fadeStrengths.$1, closeTo(15.0 / 24.0, 0.02));
       topScroll.jumpTo(60.0);
       await tester.pump();
-      expect(
-        tester.getSize(find.byType(ParfaitTopBar)).height,
-        closeTo(kParfaitToolbarHeight, 0.5),
-      );
-      expect(fadeState.fadeStrengths, (1.0, 1.0));
+      expect(tester.getSize(find.byType(ParfaitTopBar)).height, h0);
+      expect(op(0), 1.0);
+      expect(fade.fadeStrengths, (1.0, 1.0));
+      itemCount.value = 2;
+      await tester.pump();
+      await tester.pump();
+      expect(op(0), 0.0);
+      expect(fade.fadeStrengths, (0.0, 0.0));
     },
   );
 }

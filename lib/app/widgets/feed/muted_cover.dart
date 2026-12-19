@@ -77,25 +77,12 @@ class MutedCoverHost extends StatefulWidget {
   State<MutedCoverHost> createState() => _MutedCoverHostState();
 }
 
-class _MutedCoverHostState extends State<MutedCoverHost>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _veilOpacity = AnimationController(
-    vsync: this,
-    value: 0,
-  );
-  late final Animation<double> _curvedOpacity = _veilOpacity.drive(
-    CurveTween(curve: MotionTokens.stateFadeCurve),
-  );
+class _MutedCoverHostState extends State<MutedCoverHost> {
   String? _fadingLabel;
+  Duration _fadingDuration = Duration.zero;
 
-  @override
-  void initState() {
-    super.initState();
-    _veilOpacity.addStatusListener(_onStatus);
-  }
-
-  void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && _fadingLabel != null) {
+  void _onFadeFinished() {
+    if (mounted && _fadingLabel != null) {
       setState(() => _fadingLabel = null);
     }
   }
@@ -108,25 +95,14 @@ class _MutedCoverHostState extends State<MutedCoverHost>
     if (oldLabel != null && newLabel == null) {
       final duration = MotionTokens.resolve(context, MotionTokens.stateFade);
       if (duration == Duration.zero) {
-        _veilOpacity.value = 0;
         _fadingLabel = null;
       } else {
         _fadingLabel = oldLabel;
-        _veilOpacity.value = 1;
-        unawaited(_veilOpacity.animateBack(0, duration: duration));
+        _fadingDuration = duration;
       }
     } else if (newLabel != null && _fadingLabel != null) {
-      _veilOpacity.stop();
-      _veilOpacity.value = 0;
       _fadingLabel = null;
     }
-  }
-
-  @override
-  void dispose() {
-    _veilOpacity.removeStatusListener(_onStatus);
-    _veilOpacity.dispose();
-    super.dispose();
   }
 
   @override
@@ -136,25 +112,80 @@ class _MutedCoverHostState extends State<MutedCoverHost>
       return MutedCover(reasonLabel: mutedLabel, child: widget.image);
     }
     final fadingLabel = _fadingLabel;
-    if (fadingLabel == null) return widget.child;
+    // Keep [widget.child] in slot 0 across fading -> settled so PixivImage /
+    // Hero never unmounts and remounts when the veil completes.
     return Stack(
       fit: StackFit.expand,
       children: [
         widget.child,
-        Positioned.fill(
-          child: IgnorePointer(
-            child: ExcludeSemantics(
-              child: FadeTransition(
-                opacity: _curvedOpacity,
-                alwaysIncludeSemantics: true,
-                child: _MutedVeil(reasonLabel: fadingLabel),
+        if (fadingLabel != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: _FadingMutedVeil(
+                reasonLabel: fadingLabel,
+                duration: _fadingDuration,
+                onFinished: _onFadeFinished,
               ),
             ),
           ),
-        ),
       ],
     );
   }
+}
+
+/// Ticker-owning leaf mounted only for the brief reveal fade after unmuting,
+/// keeping non-muted cards free of AnimationControllers (`MOTION-06`).
+class _FadingMutedVeil extends StatefulWidget {
+  const _FadingMutedVeil({
+    required this.reasonLabel,
+    required this.duration,
+    required this.onFinished,
+  });
+
+  final String reasonLabel;
+  final Duration duration;
+  final VoidCallback onFinished;
+
+  @override
+  State<_FadingMutedVeil> createState() => _FadingMutedVeilState();
+}
+
+class _FadingMutedVeilState extends State<_FadingMutedVeil>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _opacity = AnimationController(
+    vsync: this,
+    value: 1.0,
+  );
+  late final Animation<double> _curvedOpacity = _opacity.drive(
+    CurveTween(curve: MotionTokens.stateFadeCurve),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _opacity.addStatusListener(_onStatus);
+    unawaited(_opacity.animateBack(0.0, duration: widget.duration));
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) {
+      widget.onFinished();
+    }
+  }
+
+  @override
+  void dispose() {
+    _opacity.removeStatusListener(_onStatus);
+    _opacity.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _curvedOpacity,
+    alwaysIncludeSemantics: true,
+    child: ExcludeSemantics(child: _MutedVeil(reasonLabel: widget.reasonLabel)),
+  );
 }
 
 class _MutedVeil extends StatelessWidget {

@@ -136,11 +136,8 @@ class _ShellRailState extends State<ShellRail>
     final chrome = DesktopChromeMetrics.maybeOf(context);
     final expanded = widget.expanded;
     final targetWidth = expanded ? ShellRail.expandedWidth : ShellRail.width;
-    final widthDuration = MotionTokens.resolve(context, MotionTokens.chrome);
     return ParfaitDesktopSidebarSurface(
-      child: AnimatedContainer(
-        duration: widthDuration,
-        curve: MotionTokens.chromeCurve,
+      child: SizedBox(
         width: targetWidth,
         child: ClipRect(
           child: SafeArea(
@@ -642,6 +639,9 @@ class _RailEntry extends StatelessWidget {
       alignment: AlignmentDirectional.centerStart,
       children: [
         child,
+        // Keep PositionedDirectional(width: 3) scoped to the active entry to
+        // match desktop_command_bar_test, while fading color directly (zero
+        // OpacityLayer).
         if (selected)
           PositionedDirectional(
             start: ParfaitSpacing.xs,
@@ -655,11 +655,11 @@ class _RailEntry extends StatelessWidget {
               ),
               duration: duration,
               curve: MotionTokens.stateFadeCurve,
-              builder: (_, t, bar) =>
-                  Opacity(opacity: t, alwaysIncludeSemantics: true, child: bar),
-              child: DecoratedBox(
+              builder: (_, t, _) => DecoratedBox(
                 decoration: BoxDecoration(
-                  color: colors.accentGraphic,
+                  color: colors.accentGraphic.withValues(
+                    alpha: colors.accentGraphic.a * t,
+                  ),
                   borderRadius: ParfaitShape.pill,
                 ),
               ),

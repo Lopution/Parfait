@@ -241,7 +241,7 @@ class _ExpandableTextState extends State<ExpandableText> {
                     ).createShader(bounds, textDirection: direction),
                     child: ClipRect(
                       child: OverflowBox(
-                        alignment: Alignment.topLeft,
+                        alignment: AlignmentDirectional.topStart,
                         minHeight: 0,
                         maxHeight: double.infinity,
                         child: Transform.translate(

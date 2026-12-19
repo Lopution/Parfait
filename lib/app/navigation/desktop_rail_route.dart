@@ -1,6 +1,68 @@
 import 'package:go_router/go_router.dart';
 import 'package:flutter/widgets.dart';
 
+/// Root-level app overlay prefixes shared by routing, keyboard back-handling,
+/// and desktop rail highlighting (`ARCH-03`).
+const overlayRootPaths = <String>['/me', '/reverse-image', '/downloads'];
+
+/// Whether [path] is a root overlay or a nested route pushed beneath one.
+bool isOverlayPath(String? path) {
+  if (path == null) return false;
+  for (final root in overlayRootPaths) {
+    if (path == root || path.startsWith('$root/')) return true;
+  }
+  return false;
+}
+
+/// Maps a root overlay [uri] (including nested detail routes pushed beneath
+/// `/me`, `/downloads`, or `/reverse-image`) to its desktop rail section.
+DesktopRailSection? overlayRailSectionForUri(Uri? uri) {
+  if (uri == null || !isOverlayPath(uri.path)) return null;
+  final path = uri.path;
+  if (path == '/downloads' || path.startsWith('/downloads/')) {
+    return DesktopRailSection.downloads;
+  }
+  if (path == '/me' || path.startsWith('/me/')) {
+    final tab = uri.queryParameters['tab'];
+    return tab == null || tab == 'bookmarks'
+        ? DesktopRailSection.bookmarks
+        : DesktopRailSection.none;
+  }
+  return DesktopRailSection.none;
+}
+
+/// Resolves the active desktop rail section across root overlays (highest
+/// priority, including nested pushes like `/downloads/illust/1`), the branch-4
+/// stack, and branch-hosted library routes (`/downloads`, `/me`).
+DesktopRailSection resolveDesktopRailSection(
+  GoRouter? router, {
+  required int currentBranch,
+  required int meBranch,
+  required GlobalKey<NavigatorState>? branchKey,
+}) {
+  if (router == null) return DesktopRailSection.none;
+  final root = rootTopUri(router);
+  if (overlayRailSectionForUri(root) case final overlaySection?) {
+    return overlaySection;
+  }
+  if (currentBranch == meBranch && branchKey != null) {
+    final branchSection = desktopRailSectionOfBranch(router, branchKey);
+    if (branchSection != DesktopRailSection.none) return branchSection;
+  }
+  final uri =
+      (branchKey == null ? null : branchTopUri(router, branchKey)) ?? root;
+  if (uri == null) return DesktopRailSection.none;
+  final p = uri.path;
+  if (p == '/downloads' || p.endsWith('/downloads')) {
+    return DesktopRailSection.downloads;
+  }
+  final tab = uri.queryParameters['tab'];
+  return (p == '/me' || p.endsWith('/me')) &&
+          (tab == null || tab == 'bookmarks')
+      ? DesktopRailSection.bookmarks
+      : DesktopRailSection.none;
+}
+
 /// Sub-destinations hosted inside branch 4 (`/settings`) that appear as
 /// dedicated entries on the desktop [ShellRail] (`NAV-20`).
 enum DesktopRailSection { none, bookmarks, downloads, settings }
