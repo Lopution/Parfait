@@ -158,18 +158,15 @@ class ThemeSettingsPage extends ConsumerWidget {
                         ? null
                         : appearance.accentPalette,
                     customArgb: appearance.customAccentArgb,
-                    onSelected: (palette) => persistSettings(
+                    onSelected: persistSettingUpdate(
                       context,
-                      () => ref
-                          .read(settingsProvider.notifier)
-                          .patch(
-                            (s) => s.copyWith(
-                              followSystemColors: false,
-                              appearance: s.appearance.copyWith(
-                                accentPalette: palette,
-                              ),
-                            ),
-                          ),
+                      ref,
+                      (s, palette) => s.copyWith(
+                        followSystemColors: false,
+                        appearance: s.appearance.copyWith(
+                          accentPalette: palette,
+                        ),
+                      ),
                     ),
                     onPickCustom: () => unawaited(
                       _openCustomColorPicker(
@@ -382,8 +379,7 @@ Widget _buildAccentPalettePicker(
   required VoidCallback onPickCustom,
 }) {
   final l10n = context.l10n;
-  final theme = ParfaitTheme.of(context);
-  final customSeed = customArgb != null ? Color(0xFF000000 | customArgb) : null;
+  final isDark = ParfaitTheme.of(context).isDark;
   return Padding(
     padding: ParfaitSpacing.allMd,
     child: Wrap(
@@ -392,7 +388,7 @@ Widget _buildAccentPalettePicker(
       children: [
         for (final palette in ParfaitPaletteSeeds.presets)
           _PaletteSwatch(
-            seed: theme.isDark && palette == AccentPalette.monochrome
+            seed: isDark && palette == AccentPalette.monochrome
                 ? const Color(0xFFE4E7EC)
                 : ParfaitPaletteSeeds.seedFor(palette),
             label: _paletteLabel(l10n, palette),
@@ -404,7 +400,7 @@ Widget _buildAccentPalettePicker(
           ),
         _PaletteSwatch(
           key: const ValueKey('theme-palette-custom-button'),
-          seed: customSeed,
+          seed: customArgb != null ? Color(0xFF000000 | customArgb) : null,
           label: l10n.themePaletteCustom,
           selected: selected == AccentPalette.custom,
           showPaletteIcon: true,
@@ -451,11 +447,8 @@ class _PaletteSwatch extends StatelessWidget {
       selected: selected,
       scaleOnPress: true,
       semanticLabel: label,
-      borderRadius: ParfaitShape.control,
       minHitSize: const Size.square(ParfaitSpacing.touchMin),
-      hoverColor: colors.hoverOverlay,
       highlightColor: colors.pressOverlay,
-      focusRingColor: colors.focusRing,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: ParfaitSpacing.sm,
