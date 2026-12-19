@@ -683,18 +683,23 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
               ),
               builder: (_, collapse, c) {
                 final t = collapse.clamp(0.0, 1.0);
+                final scale = 1.0 + (twoRowCompactScale - 1.0) * t;
                 return Opacity(
                   opacity: (1.0 - t).clamp(0.0, 1.0),
                   alwaysIncludeSemantics: true,
                   child: ExcludeSemantics(
                     excluding: t >= 0.5,
-                    child: Transform.translate(
-                      offset: Offset(0, -ParfaitSpacing.sm * t),
-                      child: Transform.scale(
-                        alignment: AlignmentDirectional.centerStart,
-                        scale: 1.0 + (twoRowCompactScale - 1.0) * t,
-                        child: c,
-                      ),
+                    child: Transform(
+                      alignment: AlignmentDirectional.centerStart,
+                      transform: Matrix4.identity()
+                        ..translateByDouble(
+                          0.0,
+                          -ParfaitSpacing.sm * t,
+                          0.0,
+                          1.0,
+                        )
+                        ..scaleByDouble(scale, scale, 1.0, 1.0),
+                      child: c,
                     ),
                   ),
                 );

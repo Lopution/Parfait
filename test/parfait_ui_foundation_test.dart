@@ -1422,7 +1422,7 @@ void main() {
       final midScale = tester
           .widget<Transform>(anc<Transform>(1))
           .transform
-          .getMaxScaleOnAxis();
+          .storage[0];
       expect(midScale, inExclusiveRange(20.0 / 24.0, 1.0));
       expect(fade.fadeStrengths.$1, closeTo(15.0 / 24.0, 0.02));
       topScroll.jumpTo(60.0);
