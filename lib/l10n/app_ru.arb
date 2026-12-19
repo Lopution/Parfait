@@ -1717,5 +1717,19 @@
   "mutedTagAlreadyExists": "Тег уже скрыт",
   "themeCustomColorHue": "Оттенок",
   "themeCustomColorSaturation": "Насыщенность",
-  "themeCustomColorBrightness": "Яркость"
+  "themeCustomColorBrightness": "Яркость",
+  "followedPrivately": "Скрытая подписка",
+  "novelReadingMode": "Режим чтения",
+  "novelReaderTheme": "Тема",
+  "novelProgressRestore": "Вернуться",
+  "novelSearchTooltip": "Поиск по тексту",
+  "novelSearchHint": "Найти в тексте",
+  "novelSearchMatches": "Совпадений: {count}",
+  "@novelSearchMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

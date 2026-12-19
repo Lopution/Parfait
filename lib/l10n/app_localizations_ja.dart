@@ -3975,4 +3975,27 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get themeCustomColorBrightness => '明度';
+
+  @override
+  String get followedPrivately => '非公開フォロー中';
+
+  @override
+  String get novelReadingMode => '閲覧モード';
+
+  @override
+  String get novelReaderTheme => 'テーマ';
+
+  @override
+  String get novelProgressRestore => '元の位置へ';
+
+  @override
+  String get novelSearchTooltip => '本文を検索';
+
+  @override
+  String get novelSearchHint => 'キーワードで検索';
+
+  @override
+  String novelSearchMatches(int count) {
+    return '$count 件一致';
+  }
 }

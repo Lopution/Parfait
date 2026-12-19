@@ -4067,4 +4067,27 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get themeCustomColorBrightness => 'Яркость';
+
+  @override
+  String get followedPrivately => 'Скрытая подписка';
+
+  @override
+  String get novelReadingMode => 'Режим чтения';
+
+  @override
+  String get novelReaderTheme => 'Тема';
+
+  @override
+  String get novelProgressRestore => 'Вернуться';
+
+  @override
+  String get novelSearchTooltip => 'Поиск по тексту';
+
+  @override
+  String get novelSearchHint => 'Найти в тексте';
+
+  @override
+  String novelSearchMatches(int count) {
+    return 'Совпадений: $count';
+  }
 }

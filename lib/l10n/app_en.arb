@@ -1724,5 +1724,19 @@
   "mutedTagAlreadyExists": "Tag is already muted",
   "themeCustomColorHue": "Hue",
   "themeCustomColorSaturation": "Saturation",
-  "themeCustomColorBrightness": "Brightness"
+  "themeCustomColorBrightness": "Brightness",
+  "followedPrivately": "Following privately",
+  "novelReadingMode": "Reading mode",
+  "novelReaderTheme": "Theme",
+  "novelProgressRestore": "Return",
+  "novelSearchTooltip": "Search text",
+  "novelSearchHint": "Search in novel",
+  "novelSearchMatches": "{count} matches",
+  "@novelSearchMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

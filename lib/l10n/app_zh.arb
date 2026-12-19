@@ -2459,5 +2459,19 @@
   "mutedTagAlreadyExists": "该标签已在屏蔽列表中",
   "themeCustomColorHue": "色相",
   "themeCustomColorSaturation": "饱和度",
-  "themeCustomColorBrightness": "明度"
+  "themeCustomColorBrightness": "明度",
+  "followedPrivately": "私密关注中",
+  "novelReadingMode": "阅读方式",
+  "novelReaderTheme": "阅读主题",
+  "novelProgressRestore": "返回原位",
+  "novelSearchTooltip": "搜索正文",
+  "novelSearchHint": "输入关键词查找",
+  "novelSearchMatches": "共 {count} 处匹配",
+  "@novelSearchMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

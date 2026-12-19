@@ -1717,5 +1717,19 @@
   "mutedTagAlreadyExists": "このタグはすでにミュート済みです",
   "themeCustomColorHue": "色相",
   "themeCustomColorSaturation": "彩度",
-  "themeCustomColorBrightness": "明度"
+  "themeCustomColorBrightness": "明度",
+  "followedPrivately": "非公開フォロー中",
+  "novelReadingMode": "閲覧モード",
+  "novelReaderTheme": "テーマ",
+  "novelProgressRestore": "元の位置へ",
+  "novelSearchTooltip": "本文を検索",
+  "novelSearchHint": "キーワードで検索",
+  "novelSearchMatches": "{count} 件一致",
+  "@novelSearchMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

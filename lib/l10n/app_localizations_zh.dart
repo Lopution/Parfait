@@ -3941,4 +3941,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get themeCustomColorBrightness => '明度';
+
+  @override
+  String get followedPrivately => '私密关注中';
+
+  @override
+  String get novelReadingMode => '阅读方式';
+
+  @override
+  String get novelReaderTheme => '阅读主题';
+
+  @override
+  String get novelProgressRestore => '返回原位';
+
+  @override
+  String get novelSearchTooltip => '搜索正文';
+
+  @override
+  String get novelSearchHint => '输入关键词查找';
+
+  @override
+  String novelSearchMatches(int count) {
+    return '共 $count 处匹配';
+  }
 }
