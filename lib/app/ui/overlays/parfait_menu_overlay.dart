@@ -355,10 +355,8 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     }
   }
 
-  void _handleSlideMove(Offset globalPosition) {
-    final hit = _hitRowAt(globalPosition);
-    _setHighlight(hit, haptic: true, fromTouch: true);
-  }
+  void _handleSlideMove(Offset globalPosition, {bool haptic = true}) =>
+      _setHighlight(_hitRowAt(globalPosition), haptic: haptic, fromTouch: true);
 
   void _handleSlideUp(Offset globalPosition, {bool dismissOnMiss = false}) {
     final hit = _hitRowAt(globalPosition);
@@ -568,7 +566,9 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
               behavior: HitTestBehavior.translucent,
               onPointerDown: (e) {
                 _arbitrator.onPointerDown(e);
-                if (_arbitrator.lastDownWasTouch) _handleSlideMove(e.position);
+                if (_arbitrator.lastDownWasTouch) {
+                  _handleSlideMove(e.position, haptic: false);
+                }
               },
               onPointerMove: (e) {
                 if (_arbitrator.onPointerMove(

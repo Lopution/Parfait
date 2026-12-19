@@ -165,8 +165,8 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
       MotionSpring.spatialFast,
     );
     final bodyKey = _view == _CalendarView.days
-        ? ValueKey('days-${_displayedMonth.year}-${_displayedMonth.month}')
-        : ValueKey('ym-${_displayedMonth.year}');
+        ? ValueKey((_view, _displayedMonth.year, _displayedMonth.month))
+        : ValueKey((_view, _displayedMonth.year));
     final dir =
         (Directionality.of(context) == TextDirection.rtl ? -1 : 1) *
         _stepDirection;
