@@ -81,6 +81,7 @@ Future<T?> showAppBottomSheet<T>({
       ? Duration.zero
       : MotionTokens.resolve(context, MotionTokens.sheetExit);
   final dismissLabel = _barrierLabelOf(context);
+  final sheetLink = ParfaitSheetRouteLink();
   return navigator.push(
     _SlideOverlayRoute<T>(
       builder: (_) => ParfaitSheet(
@@ -89,6 +90,7 @@ Future<T?> showAppBottomSheet<T>({
         isScrollControlled: isScrollControlled,
         useSafeArea: useSafeArea,
         showDragHandle: showDragHandle,
+        routeLink: sheetLink,
       ),
       themes: InheritedTheme.capture(from: context, to: navigator.context),
       barrierColor: ParfaitTheme.colorsOf(context).scrim,
@@ -98,6 +100,7 @@ Future<T?> showAppBottomSheet<T>({
       transitionDuration: enterDuration,
       reverseTransitionDuration: exitDuration,
       enterCurve: enterCurve,
+      sheetLink: sheetLink,
     ),
   );
 }
@@ -607,22 +610,6 @@ abstract class _BaseAppOverlayRoute<T> extends PopupRoute<T> {
       child: _ReleaseDismissBarrier(route: this, onTapHint: barrierOnTapHint),
     ),
   );
-
-  Widget _buildSlideTransition(
-    Animation<double> animation,
-    Widget child, {
-    required Curve enterCurve,
-    required Offset begin,
-  }) => transitionDuration == Duration.zero
-      ? child
-      : SlideTransition(
-          position: TurnCurve.drive(
-            animation,
-            curve: enterCurve,
-            reverseCurve: Curves.easeInCubic,
-          ).drive(Tween<Offset>(begin: begin, end: Offset.zero)),
-          child: child,
-        );
 }
 
 class _AppPanelRoute<T> extends _BaseAppOverlayRoute<T> {
@@ -692,10 +679,28 @@ class _SlideOverlayRoute<T> extends _BaseAppOverlayRoute<T> {
     required super.reverseTransitionDuration,
     required this.enterCurve,
     this.fromTrailingEdge = false,
+    this.sheetLink,
   });
 
   final Curve enterCurve;
   final bool fromTrailingEdge;
+  final ParfaitSheetRouteLink? sheetLink;
+  Animation<double>? _cover;
+
+  @override
+  void install() {
+    super.install();
+    if (animation case final a?) {
+      ParfaitSheet.attachCover(_cover = a, sheetLink);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_cover case final a?) ParfaitSheet.detachCover(a);
+    sheetLink?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget buildTransitions(
@@ -703,16 +708,25 @@ class _SlideOverlayRoute<T> extends _BaseAppOverlayRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => _buildSlideTransition(
-    animation,
-    child,
-    enterCurve: enterCurve,
-    begin: !fromTrailingEdge
+  ) {
+    if (transitionDuration == Duration.zero ||
+        (sheetLink?.handedOffDismiss ?? false)) {
+      return child;
+    }
+    final begin = !fromTrailingEdge
         ? const Offset(0, 1)
         : Directionality.of(context) == TextDirection.rtl
         ? const Offset(-1, 0)
-        : const Offset(1, 0),
-  );
+        : const Offset(1, 0);
+    return SlideTransition(
+      position: TurnCurve.drive(
+        animation,
+        curve: enterCurve,
+        reverseCurve: Curves.easeInCubic,
+      ).drive(Tween<Offset>(begin: begin, end: Offset.zero)),
+      child: child,
+    );
+  }
 }
 
 /// Modal scrim that closes its route the way a native Android dialog does:
@@ -762,13 +776,18 @@ class _ReleaseDismissBarrier extends StatelessWidget {
     Widget scrim = const SizedBox.expand();
     if (color != null && color.a != 0 && !route.offstage) {
       final transparent = color.withValues(alpha: 0);
+      final link = route is _SlideOverlayRoute
+          ? (route as _SlideOverlayRoute).sheetLink
+          : null;
       scrim = AnimatedBuilder(
-        animation: animation,
+        animation: link?.listenable(animation) ?? animation,
         builder: (context, child) => ColoredBox(
           color: Color.lerp(
             transparent,
             color,
-            route.barrierCurve.transform(animation.value),
+            route.barrierCurve.transform(
+              link?.mask(animation.value) ?? animation.value,
+            ),
           )!,
           child: child,
         ),

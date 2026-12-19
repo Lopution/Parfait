@@ -7,6 +7,7 @@ import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/scroll_behavior.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_date_picker.dart';
+
 import 'helpers/localized_app.dart';
 import 'helpers/view_size.dart';
 
@@ -263,9 +264,10 @@ void main() {
     }
     expect(find.byType(ParfaitSheet), findsNothing);
 
-    // Reduced motion opens immediately with floating superellipse chrome.
+    // Reduced motion opens immediately with floating superellipse chrome for
+    // compact (non-scroll-controlled) sheets.
     await pumpSheetHost(
-      isScrollControlled: true,
+      isScrollControlled: false,
       disableAnimations: true,
       child: const SizedBox(height: 160, child: Text('reduced-sheet')),
     );
@@ -283,6 +285,37 @@ void main() {
     expect(sheetRect.right, lessThan(_page.width));
     expect(sheetRect.bottom, lessThan(_page.height));
     Navigator.of(tester.element(find.text('reduced-sheet'))).pop();
+    await tester.pumpAndSettle();
+
+    // Tall form sheets (`isScrollControlled: true`) dock flush to bottom edge
+    // with zero 12dp floating margin and rubber-band upward pulls < 28dp.
+    await pumpSheetHost(
+      isScrollControlled: true,
+      bottomSafe: 34,
+      child: const SizedBox(height: 240, child: Text('docked-form-sheet')),
+    );
+    await tester.tapText('open-sheet');
+    expect(find.text('docked-form-sheet'), findsOneWidget);
+    final dockedClips = find.descendant(
+      of: find.byType(ParfaitSheet),
+      matching: find.byType(ClipRSuperellipse),
+    );
+    final dockedRect = tester.getRect(dockedClips.first);
+    expect(dockedRect.left, closeTo(0, 0.5));
+    expect(dockedRect.right, closeTo(_page.width, 0.5));
+    expect(dockedRect.bottom, closeTo(_page.height, 0.5));
+    final overpullGesture = await tester.startGesture(
+      tester.getCenter(find.text('docked-form-sheet')),
+    );
+    await overpullGesture.moveBy(const Offset(0, -160));
+    await tester.pump();
+    final pulledRect = tester.getRect(dockedClips.first);
+    expect(dockedRect.top - pulledRect.top, greaterThan(0));
+    expect(dockedRect.top - pulledRect.top, lessThan(28.0));
+    await overpullGesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(dockedClips.first).top, closeTo(dockedRect.top, 0.5));
+    Navigator.of(tester.element(find.text('docked-form-sheet'))).pop();
     await tester.pumpAndSettle();
 
     // Safe-area drag-handle expansion preserves child state and vetoed pop recovers.
@@ -495,6 +528,143 @@ void main() {
         ),
       );
       expect(routeScopesOf('dialog-body'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ParfaitBannerCard keeps short actions inline at 320dp @ 1.3x and wraps long ones',
+    (tester) async {
+      setViewSize(tester, const Size(320, 640));
+      Future<void> pumpBanner(String label) => tester.pumpWidget(
+        localizedApp(
+          builder: (_, child) => MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 640),
+              textScaler: TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ParfaitBannerCard(
+                message: '已移除收藏',
+                actionLabel: label,
+                onAction: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await pumpBanner('撤销');
+      final msgShort = tester.getRect(find.text('已移除收藏'));
+      final actShort = tester.getRect(find.byKey(ParfaitBannerCard.actionKey));
+      expect(actShort.top, lessThan(msgShort.bottom));
+
+      await pumpBanner('在下载管理中查看全部任务');
+      final msgLong = tester.getRect(find.text('已移除收藏'));
+      final actLong = tester.getRect(find.byKey(ParfaitBannerCard.actionKey));
+      expect(actLong.top, greaterThanOrEqualTo(msgLong.bottom - 1));
+    },
+  );
+
+  testWidgets(
+    'ParfaitSheet.coverProgress tracks sheet lifecycle and fades underlying top-bar actions',
+    (tester) async {
+      setViewSize(tester, _page);
+      expect(ParfaitSheet.coverProgress.value, 0.0);
+
+      Future<void> pumpHost({required bool disableAnimations}) =>
+          tester.pumpWidget(
+            localizedApp(
+              builder: (_, child) => MediaQuery(
+                data: MediaQueryData(
+                  size: _page,
+                  disableAnimations: disableAnimations,
+                ),
+                child: child!,
+              ),
+              home: ParfaitScaffold(
+                appBar: const ParfaitTopBar(
+                  leading: Text('lead-btn'),
+                  title: Text('page-title'),
+                  actions: [Text('trail-btn')],
+                ),
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => showAppBottomSheet<void>(
+                      context: context,
+                      builder: (_) =>
+                          const SizedBox(height: 180, child: Text('cover')),
+                    ),
+                    child: const Text('open-cover'),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+      await pumpHost(disableAnimations: false);
+      expect(
+        find.ancestor(
+          of: find.text('trail-btn'),
+          matching: find.byType(Opacity),
+        ),
+        findsNothing,
+      );
+
+      await tester.tapText('open-cover');
+      expect(ParfaitSheet.coverProgress.value, 1.0);
+      final trailOpacity = tester.widget<Opacity>(
+        find
+            .ancestor(
+              of: find.text('trail-btn'),
+              matching: find.byType(Opacity),
+            )
+            .first,
+      );
+      final leadOpacity = tester.widget<Opacity>(
+        find
+            .ancestor(of: find.text('lead-btn'), matching: find.byType(Opacity))
+            .first,
+      );
+      expect(trailOpacity.opacity, 0.0);
+      expect(leadOpacity.opacity, 0.0);
+      expect(
+        find.ancestor(
+          of: find.text('page-title'),
+          matching: find.byType(Opacity),
+        ),
+        findsNothing,
+      );
+
+      Navigator.of(tester.element(find.text('cover'))).pop();
+      await tester.pumpAndSettle();
+      expect(ParfaitSheet.coverProgress.value, 0.0);
+      expect(
+        find.ancestor(
+          of: find.text('trail-btn'),
+          matching: find.byType(Opacity),
+        ),
+        findsNothing,
+      );
+
+      await pumpHost(disableAnimations: true);
+      await tester.tap(find.text('open-cover'));
+      await tester.pump();
+      expect(ParfaitSheet.coverProgress.value, 1.0);
+      expect(
+        find.ancestor(
+          of: find.text('trail-btn'),
+          matching: find.byType(Opacity),
+        ),
+        findsNothing,
+      );
+      Navigator.of(tester.element(find.text('cover'))).pop();
+      await tester.pumpAndSettle();
+      expect(ParfaitSheet.coverProgress.value, 0.0);
     },
   );
 }
