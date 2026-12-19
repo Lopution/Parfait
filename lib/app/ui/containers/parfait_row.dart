@@ -5,6 +5,26 @@ import '../theme/parfait_theme_data.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
 
+/// Corner radius inherited by descendant [ParfaitRow]s whose own
+/// [ParfaitRow.borderRadius] is left at [BorderRadius.zero].
+class ParfaitRowRadiusScope extends InheritedWidget {
+  const ParfaitRowRadiusScope({
+    super.key,
+    required this.borderRadius,
+    required super.child,
+  });
+
+  final BorderRadiusGeometry borderRadius;
+
+  static BorderRadiusGeometry? of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<ParfaitRowRadiusScope>()
+      ?.borderRadius;
+
+  @override
+  bool updateShouldNotify(ParfaitRowRadiusScope oldWidget) =>
+      borderRadius != oldWidget.borderRadius;
+}
+
 /// Pure-widgets non-Material replacement for `ListTile` (`0` `material_ui`).
 class ParfaitRow extends StatelessWidget {
   const ParfaitRow({
@@ -25,6 +45,7 @@ class ParfaitRow extends StatelessWidget {
     this.minHeight,
     this.contentPadding,
     this.borderRadius = BorderRadius.zero,
+    this.highlightColor,
     this.semanticLabel,
   });
 
@@ -44,18 +65,32 @@ class ParfaitRow extends StatelessWidget {
   final double? minHeight;
   final EdgeInsetsGeometry? contentPadding;
   final BorderRadiusGeometry borderRadius;
+  final Color? highlightColor;
   final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
+    final padV = dense ? ParfaitSpacing.sm : ParfaitSpacing.md;
+    // Standalone trailing icons carry ~2–3dp of trailing glyph box margin, so
+    // pull the end inset from 16dp to 14dp for optical alignment.
     final padding =
         contentPadding ??
-        EdgeInsets.symmetric(
-          horizontal: ParfaitSpacing.lg,
-          vertical: dense ? ParfaitSpacing.sm : ParfaitSpacing.md,
-        );
+        (trailing is Icon
+            ? EdgeInsetsDirectional.fromSTEB(
+                ParfaitSpacing.lg,
+                padV,
+                ParfaitSpacing.md + ParfaitSpacing.xxs,
+                padV,
+              )
+            : EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.lg,
+                vertical: padV,
+              ));
+    final effectiveRadius = borderRadius == BorderRadius.zero
+        ? (ParfaitRowRadiusScope.of(context) ?? BorderRadius.zero)
+        : borderRadius;
     final titleColor = !enabled
         ? colors.textTertiary
         : selected
@@ -120,7 +155,7 @@ class ParfaitRow extends StatelessWidget {
       content = DecoratedBox(
         decoration: ShapeDecoration(
           color: selectedBackgroundColor ?? colors.accentSoft,
-          shape: ParfaitShape.superellipse(borderRadius),
+          shape: ParfaitShape.superellipse(effectiveRadius),
         ),
         child: content,
       );
@@ -151,9 +186,9 @@ class ParfaitRow extends StatelessWidget {
       enabled: enabled,
       selected: semanticsSelected,
       semanticLabel: semanticLabel,
-      borderRadius: borderRadius,
+      borderRadius: effectiveRadius,
       hoverColor: colors.hoverOverlay,
-      highlightColor: colors.pressOverlay,
+      highlightColor: highlightColor ?? colors.pressOverlay,
       focusRingColor: colors.focusRing,
       minSize: Size(0, effectiveMinHeight),
       child: Align(alignment: AlignmentDirectional.centerStart, child: content),

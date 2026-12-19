@@ -1,7 +1,6 @@
 import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart'
     show KeyDownEvent, KeyEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
@@ -9,18 +8,25 @@ import 'package:flutter/widgets.dart';
 import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
 import '../../layout/form_factor.dart';
+import '../../motion/page_transitions.dart' show TurnCurve;
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
-import 'parfait_menu.dart' show ParfaitMenuEdge, ParfaitMenuItem;
+import 'parfait_menu.dart'
+    show MenuTouchSlideArbitrator, ParfaitMenuEdge, ParfaitMenuItem;
 
 /// Live touch press-and-slide bridge between `ParfaitMenuAnchor` and its open
 /// menu route so a single press-drag-release gesture highlights rows with
 /// haptic ticks and commits after the droplet retracts.
 class ParfaitMenuSlideBridge {
+  ParfaitMenuSlideBridge({this.lastPosition});
+
+  Offset? lastPosition;
+  bool released = false;
+  bool cancelled = false;
   void Function(Offset globalPosition)? onPointerMove;
   void Function(Offset globalPosition)? onPointerUp;
   VoidCallback? onPointerCancel;
@@ -53,7 +59,6 @@ class ParfaitMenuRoute<T> extends PopupRoute<T> {
     required this.enterCurve,
     required this.reduceMotion,
     required String barrierLabel,
-    this.slideBridge,
   }) : _barrierLabel = barrierLabel;
 
   final Rect anchorRect;
@@ -68,7 +73,6 @@ class ParfaitMenuRoute<T> extends PopupRoute<T> {
   final Curve enterCurve;
   final bool reduceMotion;
   final String _barrierLabel;
-  final ParfaitMenuSlideBridge? slideBridge;
 
   @override
   Color? get barrierColor => null;
@@ -105,14 +109,14 @@ class ParfaitMenuRoute<T> extends PopupRoute<T> {
           enterCurve: enterCurve,
           reduceMotion: reduceMotion,
           barrierLabel: _barrierLabel,
-          slideBridge: slideBridge,
         ),
       ),
     );
   }
 }
 
-/// Overlay-entry surface for contexts mounted above a [Navigator].
+/// Overlay-entry surface for contexts mounted above a [Navigator] or opened
+/// mid-touch via [ParfaitMenuSlideBridge].
 class ParfaitOverlayMenuSurface<T> extends StatelessWidget {
   const ParfaitOverlayMenuSurface({
     super.key,
@@ -124,6 +128,10 @@ class ParfaitOverlayMenuSurface<T> extends StatelessWidget {
     required this.barrierLabel,
     required this.onDismiss,
     required this.onSelected,
+    this.animation = kAlwaysCompleteAnimation,
+    this.enterCurve = Curves.linear,
+    this.reduceMotion = true,
+    this.slideBridge,
   });
 
   final Rect anchorRect;
@@ -134,6 +142,10 @@ class ParfaitOverlayMenuSurface<T> extends StatelessWidget {
   final String barrierLabel;
   final VoidCallback onDismiss;
   final ValueChanged<T> onSelected;
+  final Animation<double> animation;
+  final Curve enterCurve;
+  final bool reduceMotion;
+  final ParfaitMenuSlideBridge? slideBridge;
 
   @override
   Widget build(BuildContext context) {
@@ -144,10 +156,11 @@ class ParfaitOverlayMenuSurface<T> extends StatelessWidget {
       edge: edge,
       minWidth: minWidth,
       maxWidth: maxWidth,
-      animation: kAlwaysCompleteAnimation,
-      enterCurve: Curves.linear,
-      reduceMotion: true,
+      animation: animation,
+      enterCurve: enterCurve,
+      reduceMotion: reduceMotion,
       barrierLabel: barrierLabel,
+      slideBridge: slideBridge,
       onOverlayDismiss: onDismiss,
       onOverlaySelected: onSelected,
     );
@@ -199,15 +212,29 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
   );
   int? _highlightedIndex;
   bool _keyboardHighlight = false;
+  bool _touchHighlight = false;
   bool _closing = false;
-  bool _scrolledDuringTouch = false;
+  final _arbitrator = MenuTouchSlideArbitrator();
+  late Animation<double> _curved = _buildCurved();
+
+  Animation<double> _buildCurved() => TurnCurve.drive(
+    widget.animation,
+    curve: widget.enterCurve,
+    reverseCurve: Curves.easeInCubic,
+  );
+
+  @override
+  void didUpdateWidget(_ParfaitMenuSurface<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.enterCurve != widget.enterCurve) {
+      _curved = _buildCurved();
+    }
+  }
 
   bool get _isScrollable =>
       _scrollController.hasClients &&
       _scrollController.position.maxScrollExtent > 0.5;
-
-  static bool _isTouch(PointerEvent e) =>
-      e.kind == PointerDeviceKind.touch || e.kind == PointerDeviceKind.stylus;
 
   @override
   void initState() {
@@ -216,11 +243,20 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     if (bridge != null) {
       bridge
         ..onPointerMove = _handleSlideMove
-        ..onPointerUp = _handleSlideUp
+        ..onPointerUp = ((pos) => _handleSlideUp(pos, dismissOnMiss: true))
         ..onPointerCancel = _dismiss;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focusNode.requestFocus();
+      if (!mounted) return;
+      _focusNode.requestFocus();
+      if (bridge == null || _closing) return;
+      if (bridge.cancelled) {
+        _dismiss();
+      } else if (bridge.released && bridge.lastPosition != null) {
+        _handleSlideUp(bridge.lastPosition!, dismissOnMiss: true);
+      } else if (bridge.lastPosition != null) {
+        _handleSlideMove(bridge.lastPosition!);
+      }
     });
   }
 
@@ -287,15 +323,21 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     int? next, {
     bool haptic = false,
     bool fromKeyboard = false,
+    bool fromTouch = false,
   }) {
     final prev = _highlightedIndex;
-    if (prev == next && _keyboardHighlight == fromKeyboard) return;
-    if (haptic && next != null) {
+    if (prev == next &&
+        _keyboardHighlight == fromKeyboard &&
+        _touchHighlight == fromTouch) {
+      return;
+    }
+    if (haptic && next != null && next != prev) {
       AppHaptics.select();
     }
     setState(() {
       _highlightedIndex = next;
       _keyboardHighlight = fromKeyboard;
+      _touchHighlight = fromTouch;
     });
     if (fromKeyboard && next != null) {
       final rowCtx = _rowKeys[next].currentContext;
@@ -313,15 +355,15 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     }
   }
 
-  void _handleSlideMove(Offset globalPosition) {
-    final hit = _hitRowAt(globalPosition);
-    _setHighlight(hit, haptic: true);
-  }
+  void _handleSlideMove(Offset globalPosition, {bool haptic = true}) =>
+      _setHighlight(_hitRowAt(globalPosition), haptic: haptic, fromTouch: true);
 
-  void _handleSlideUp(Offset globalPosition) {
+  void _handleSlideUp(Offset globalPosition, {bool dismissOnMiss = false}) {
     final hit = _hitRowAt(globalPosition);
     if (hit != null) {
       _selectIndex(hit);
+    } else if (dismissOnMiss) {
+      _dismiss();
     }
   }
 
@@ -414,6 +456,7 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
     final spaceAbove = widget.anchorRect.top - safe.top - ParfaitSpacing.sm;
     final openAbove = estimatedHeight > spaceBelow && spaceAbove > spaceBelow;
 
+    final curved = _curved;
     final originAlignment = Alignment(
       alignRight ? 1.0 : -1.0,
       openAbove ? 1.0 : -1.0,
@@ -454,12 +497,12 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
                   color: colors.textPrimary,
                 ),
                 child: NotificationListener<ScrollNotification>(
-                  onNotification: (notification) {
-                    if (notification is ScrollStartNotification ||
-                        notification is OverscrollNotification ||
-                        (notification is ScrollUpdateNotification &&
-                            (notification.scrollDelta ?? 0).abs() > 0.5)) {
-                      _scrolledDuringTouch = true;
+                  onNotification: (n) {
+                    if (_arbitrator.onScroll(
+                      context,
+                      n,
+                      isScrollable: _isScrollable,
+                    )) {
                       _setHighlight(null);
                     }
                     return false;
@@ -522,42 +565,54 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
             child: Listener(
               behavior: HitTestBehavior.translucent,
               onPointerDown: (e) {
-                if (_isTouch(e)) _scrolledDuringTouch = false;
+                _arbitrator.onPointerDown(e);
+                if (_arbitrator.lastDownWasTouch) {
+                  _handleSlideMove(e.position, haptic: false);
+                }
               },
               onPointerMove: (e) {
-                if (!_scrolledDuringTouch && !_isScrollable && _isTouch(e)) {
+                if (_arbitrator.onPointerMove(
+                  context,
+                  e,
+                  isScrollable: _isScrollable,
+                )) {
+                  _setHighlight(null);
+                } else if (!_arbitrator.scrolledDuringTouch &&
+                    MenuTouchSlideArbitrator.isTouch(e)) {
                   _handleSlideMove(e.position);
                 }
               },
               onPointerUp: (e) {
-                final scrolled = _scrolledDuringTouch || _isScrollable;
-                _scrolledDuringTouch = false;
-                if (!scrolled && _isTouch(e) && _highlightedIndex != null) {
+                if (_arbitrator.onPointerUp(e) && _highlightedIndex != null) {
                   _handleSlideUp(e.position);
                 }
               },
               onPointerCancel: (_) {
-                _scrolledDuringTouch = false;
+                _arbitrator.reset();
                 _setHighlight(null);
               },
               child: widget.reduceMotion
                   ? menuCard
-                  : ScaleTransition(
-                      scale: widget.animation.drive(
-                        Tween<double>(
-                          begin: 0.86,
-                          end: 1.0,
-                        ).chain(CurveTween(curve: widget.enterCurve)),
-                      ),
-                      alignment: originAlignment,
-                      child: FadeTransition(
-                        opacity: widget.animation.drive(
-                          Tween<double>(
-                            begin: 0.0,
-                            end: 1.0,
-                          ).chain(CurveTween(curve: const Interval(0.0, 0.72))),
+                  : SlideTransition(
+                      position: curved.drive(
+                        Tween<Offset>(
+                          begin: Offset(0, openAbove ? 0.08 : -0.08),
+                          end: Offset.zero,
                         ),
-                        child: RepaintBoundary(child: menuCard),
+                      ),
+                      child: ScaleTransition(
+                        scale: curved.drive(
+                          Tween<double>(begin: 0.42, end: 1.0),
+                        ),
+                        alignment: originAlignment,
+                        child: FadeTransition(
+                          opacity: widget.animation.drive(
+                            Tween<double>(begin: 0.0, end: 1.0).chain(
+                              CurveTween(curve: const Interval(0.0, 0.55)),
+                            ),
+                          ),
+                          child: RepaintBoundary(child: menuCard),
+                        ),
                       ),
                     ),
             ),
@@ -585,10 +640,13 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
         ? colors.textTertiary
         : dangerColor ??
               (isChecked ? colors.accentGraphic : colors.textSecondary);
+    final overlayColor = (_touchHighlight || _keyboardHighlight)
+        ? colors.pressOverlay
+        : colors.hoverOverlay;
     final rowBg = highlighted && isChecked
-        ? Color.alphaBlend(colors.hoverOverlay, colors.accentSoft)
+        ? Color.alphaBlend(overlayColor, colors.accentSoft)
         : highlighted
-        ? colors.hoverOverlay
+        ? overlayColor
         : isChecked
         ? colors.accentSoft
         : const Color(0x00000000);
@@ -618,7 +676,11 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: item.enabled ? () => _selectIndex(index) : null,
+            onTap: item.enabled
+                ? () {
+                    if (!_arbitrator.lastDownWasTouch) _selectIndex(index);
+                  }
+                : null,
             child: DecoratedBox(
               decoration: ShapeDecoration(
                 color: rowBg,

@@ -189,7 +189,7 @@ class ParfaitBannerCard extends StatelessWidget {
     final actionWidth =
         painter.width + 2 * ParfaitSpacing.lg + ParfaitSpacing.sm;
     painter.dispose();
-    return actionWidth / width > 0.25;
+    return actionWidth / width > 0.42 || (width - actionWidth) < 120;
   }
 }
 

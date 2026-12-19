@@ -11,116 +11,113 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
     var preview = _displayPage;
     _showReaderSideSheet(
       isScrollControlled: true,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            // Same formula as the footer/bottom-bar readout — the sheet
-            // and the bar must report the same percent for the same
-            // page, not position-over-range.
-            final percent = pageCount <= 1
-                ? 100
-                : ((preview + 1) / pageCount * 100).round();
-            void jumpTo(int page) {
-              Navigator.of(sheetContext).pop();
-              _readerHandle.goToPage?.call(page, animate: false);
-            }
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          // Same formula as the footer/bottom-bar readout — the sheet
+          // and the bar must report the same percent for the same
+          // page, not position-over-range.
+          final percent = pageCount <= 1
+              ? 100
+              : ((preview + 1) / pageCount * 100).round();
+          void jumpTo(int page) {
+            Navigator.of(sheetContext).pop();
+            _readerHandle.goToPage?.call(page, animate: false);
+          }
 
-            final desktop = useWideOverlay(context);
-            return Padding(
-              padding: MediaQuery.paddingOf(context),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  ParfaitSpacing.xl,
-                  desktop ? ParfaitSpacing.lg : 0,
-                  ParfaitSpacing.xl,
-                  ParfaitSpacing.xl,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _ReaderSheetHeader(
-                      title: l10n.novelReadingProgress,
-                      showClose: desktop,
-                      onClose: () => Navigator.of(sheetContext).pop(),
-                    ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ParfaitSlider(
-                            value: preview.toDouble().clamp(
-                              0.0,
-                              (pageCount - 1).toDouble(),
-                            ),
-                            min: 0,
-                            max: (pageCount - 1).toDouble(),
-                            onChanged: pageCount <= 1
-                                ? null
-                                : (v) =>
-                                      setSheetState(() => preview = v.round()),
+          final desktop = useWideOverlay(context);
+          return Padding(
+            padding: MediaQuery.paddingOf(context),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                ParfaitSpacing.xl,
+                desktop ? ParfaitSpacing.lg : 0,
+                ParfaitSpacing.xl,
+                ParfaitSpacing.xl,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _ReaderSheetHeader(
+                    title: l10n.novelReadingProgress,
+                    showClose: desktop,
+                    onClose: () => Navigator.of(sheetContext).pop(),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ParfaitSlider(
+                          value: preview.toDouble().clamp(
+                            0.0,
+                            (pageCount - 1).toDouble(),
                           ),
-                        ),
-                        const SizedBox(width: ParfaitSpacing.sm),
-                        Text(
-                          '${preview + 1}/$pageCount · $percent%',
-                          textAlign: TextAlign.end,
-                          style: ParfaitTheme.of(
-                            context,
-                          ).typography.bodyMedium.tabular,
-                        ),
-                      ],
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        ParfaitButton.quiet(
-                          onPressed: () => Navigator.of(sheetContext).pop(),
-                          child: Text(l10n.cancel),
-                        ),
-                        const SizedBox(width: ParfaitSpacing.sm),
-                        ParfaitButton.primary(
-                          onPressed: () => jumpTo(preview),
-                          child: Text(l10n.searchApply),
-                        ),
-                      ],
-                    ),
-                    // The slider and its buttons stay put; on a short
-                    // window the bookmark and the chapters below them
-                    // scroll inside what is left of the sheet.
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            ?_markerSection(onJump: jumpTo),
-                            // D4: the TOC section only exists when the
-                            // document actually has chapters — local TXT
-                            // files never do.
-                            if (chapters.isNotEmpty) ...[
-                              const SizedBox(height: ParfaitSpacing.sm),
-                              const ParfaitDivider(),
-                              const SizedBox(height: ParfaitSpacing.sm),
-                              Text(
-                                l10n.novelChapters,
-                                style: ParfaitTheme.of(
-                                  context,
-                                ).typography.titleSmall,
-                              ),
-                              const SizedBox(height: ParfaitSpacing.xs),
-                              _chapterList(context, chapters, onTap: jumpTo),
-                            ],
-                          ],
+                          min: 0,
+                          max: (pageCount - 1).toDouble(),
+                          onChanged: pageCount <= 1
+                              ? null
+                              : (v) => setSheetState(() => preview = v.round()),
                         ),
                       ),
+                      const SizedBox(width: ParfaitSpacing.sm),
+                      Text(
+                        '${preview + 1}/$pageCount · $percent%',
+                        textAlign: TextAlign.end,
+                        style: ParfaitTheme.of(
+                          context,
+                        ).typography.bodyMedium.tabular,
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      ParfaitButton.quiet(
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                        child: Text(l10n.cancel),
+                      ),
+                      const SizedBox(width: ParfaitSpacing.sm),
+                      ParfaitButton.primary(
+                        onPressed: () => jumpTo(preview),
+                        child: Text(l10n.searchApply),
+                      ),
+                    ],
+                  ),
+                  // The slider and its buttons stay put; on a short
+                  // window the bookmark and the chapters below them
+                  // scroll inside what is left of the sheet.
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ?_markerSection(onJump: jumpTo),
+                          // D4: the TOC section only exists when the
+                          // document actually has chapters — local TXT
+                          // files never do.
+                          if (chapters.isNotEmpty) ...[
+                            const SizedBox(height: ParfaitSpacing.sm),
+                            const ParfaitDivider(),
+                            const SizedBox(height: ParfaitSpacing.sm),
+                            Text(
+                              l10n.novelChapters,
+                              style: ParfaitTheme.of(
+                                context,
+                              ).typography.titleSmall,
+                            ),
+                            const SizedBox(height: ParfaitSpacing.xs),
+                            _chapterList(context, chapters, onTap: jumpTo),
+                          ],
+                        ],
+                      ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            );
-          },
-        );
-      },
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -183,150 +180,147 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
     var draft = _settings;
     _showReaderSettingsPopover(
       anchorContext: anchorContext,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            void preview(NovelReaderSettings next) {
-              if (next == draft) return;
-              setSheetState(() => draft = next);
-              _previewSettings(next);
-            }
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          void preview(NovelReaderSettings next) {
+            if (next == draft) return;
+            setSheetState(() => draft = next);
+            _previewSettings(next);
+          }
 
-            void apply(NovelReaderSettings next) {
-              setSheetState(() => draft = next);
-              _applySettings(next);
-            }
+          void apply(NovelReaderSettings next) {
+            setSheetState(() => draft = next);
+            _applySettings(next);
+          }
 
-            double quantizeLineHeight(double v) => (v * 10).round() / 10;
-            final desktop = useWideOverlay(context);
-            final parfait = ParfaitTheme.of(context);
-            return SingleChildScrollView(
-              padding: MediaQuery.paddingOf(context),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  ParfaitSpacing.lg,
-                  desktop ? ParfaitSpacing.lg : 0,
-                  ParfaitSpacing.lg,
-                  ParfaitSpacing.xl,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (desktop) ...[
-                      _ReaderSheetHeader(
-                        title: l10n.novelReaderSettings,
-                        onClose: () => Navigator.of(sheetContext).pop(),
-                      ),
-                      const SizedBox(height: ParfaitSpacing.xs),
-                    ],
-                    _SettingsSliderRow(
-                      label: l10n.novelFontSize,
-                      value: draft.fontSize,
-                      min: NovelReaderSettings.minFontSize,
-                      max: NovelReaderSettings.maxFontSize,
-                      divisions:
-                          (NovelReaderSettings.maxFontSize -
-                                  NovelReaderSettings.minFontSize)
-                              .round(),
-                      onChanged: (v) =>
-                          preview(draft.copyWith(fontSize: v.roundToDouble())),
-                      onChangeEnd: (v) =>
-                          apply(draft.copyWith(fontSize: v.roundToDouble())),
-                    ),
-                    _SettingsSliderRow(
-                      label: l10n.novelLineHeight,
-                      value: draft.lineHeight,
-                      min: NovelReaderSettings.minLineHeight,
-                      max: NovelReaderSettings.maxLineHeight,
-                      divisions: 11,
-                      onChanged: (v) => preview(
-                        draft.copyWith(lineHeight: quantizeLineHeight(v)),
-                      ),
-                      onChangeEnd: (v) => apply(
-                        draft.copyWith(lineHeight: quantizeLineHeight(v)),
-                      ),
-                    ),
-                    const SizedBox(height: ParfaitSpacing.md),
-                    Wrap(
-                      spacing: ParfaitSpacing.sm,
-                      runSpacing: ParfaitSpacing.xs,
-                      children: [
-                        for (final (pageTurn, label) in [
-                          (NovelPageTurn.scroll, l10n.novelPageTurnScroll),
-                          (NovelPageTurn.pages, l10n.novelPageTurnPages),
-                        ])
-                          AppChoiceChip(
-                            label: Text(label),
-                            selected: draft.pageTurn == pageTurn,
-                            onSelected: () =>
-                                apply(draft.copyWith(pageTurn: pageTurn)),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: ParfaitSpacing.sm),
-                    Text(
-                      l10n.novelSpreadMode,
-                      style: parfait.typography.bodyMedium.copyWith(
-                        color: parfait.colors.textPrimary,
-                      ),
+          double quantizeLineHeight(double v) => (v * 10).round() / 10;
+          final desktop = useWideOverlay(context);
+          final parfait = ParfaitTheme.of(context);
+          return SingleChildScrollView(
+            padding: MediaQuery.paddingOf(context),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                ParfaitSpacing.lg,
+                desktop ? ParfaitSpacing.lg : 0,
+                ParfaitSpacing.lg,
+                ParfaitSpacing.xl,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (desktop) ...[
+                    _ReaderSheetHeader(
+                      title: l10n.novelReaderSettings,
+                      onClose: () => Navigator.of(sheetContext).pop(),
                     ),
                     const SizedBox(height: ParfaitSpacing.xs),
-                    Wrap(
-                      spacing: ParfaitSpacing.sm,
-                      runSpacing: ParfaitSpacing.xs,
-                      children: [
-                        for (final (mode, label) in [
-                          (NovelSpreadMode.off, l10n.novelSpreadOff),
-                          (NovelSpreadMode.auto, l10n.novelSpreadAuto),
-                          (
-                            NovelSpreadMode.landscape,
-                            l10n.novelSpreadLandscape,
-                          ),
-                          (NovelSpreadMode.always, l10n.novelSpreadAlways),
-                        ])
-                          AppChoiceChip(
-                            label: Text(label),
-                            selected: draft.spreadMode == mode,
-                            onSelected: () => apply(
-                              draft.copyWith(
-                                spreadMode: mode,
-                                pageTurn:
-                                    mode != NovelSpreadMode.off &&
-                                        draft.pageTurn == NovelPageTurn.scroll
-                                    ? NovelPageTurn.pages
-                                    : null,
-                              ),
+                  ],
+                  _SettingsSliderRow(
+                    label: l10n.novelFontSize,
+                    value: draft.fontSize,
+                    valueLabel: '${draft.fontSize.round()}',
+                    min: NovelReaderSettings.minFontSize,
+                    max: NovelReaderSettings.maxFontSize,
+                    divisions:
+                        (NovelReaderSettings.maxFontSize -
+                                NovelReaderSettings.minFontSize)
+                            .round(),
+                    onChanged: (v) =>
+                        preview(draft.copyWith(fontSize: v.roundToDouble())),
+                    onChangeEnd: (v) =>
+                        apply(draft.copyWith(fontSize: v.roundToDouble())),
+                  ),
+                  _SettingsSliderRow(
+                    label: l10n.novelLineHeight,
+                    value: draft.lineHeight,
+                    valueLabel: draft.lineHeight.toStringAsFixed(1),
+                    min: NovelReaderSettings.minLineHeight,
+                    max: NovelReaderSettings.maxLineHeight,
+                    divisions: 11,
+                    onChanged: (v) => preview(
+                      draft.copyWith(lineHeight: quantizeLineHeight(v)),
+                    ),
+                    onChangeEnd: (v) => apply(
+                      draft.copyWith(lineHeight: quantizeLineHeight(v)),
+                    ),
+                  ),
+                  const SizedBox(height: ParfaitSpacing.md),
+                  Wrap(
+                    spacing: ParfaitSpacing.sm,
+                    runSpacing: ParfaitSpacing.xs,
+                    children: [
+                      for (final (pageTurn, label) in [
+                        (NovelPageTurn.scroll, l10n.novelPageTurnScroll),
+                        (NovelPageTurn.pages, l10n.novelPageTurnPages),
+                      ])
+                        AppChoiceChip(
+                          label: Text(label),
+                          selected: draft.pageTurn == pageTurn,
+                          onSelected: () =>
+                              apply(draft.copyWith(pageTurn: pageTurn)),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: ParfaitSpacing.sm),
+                  Text(
+                    l10n.novelSpreadMode,
+                    style: parfait.typography.bodyMedium.copyWith(
+                      color: parfait.colors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: ParfaitSpacing.xs),
+                  Wrap(
+                    spacing: ParfaitSpacing.sm,
+                    runSpacing: ParfaitSpacing.xs,
+                    children: [
+                      for (final (mode, label) in [
+                        (NovelSpreadMode.off, l10n.novelSpreadOff),
+                        (NovelSpreadMode.auto, l10n.novelSpreadAuto),
+                        (NovelSpreadMode.landscape, l10n.novelSpreadLandscape),
+                        (NovelSpreadMode.always, l10n.novelSpreadAlways),
+                      ])
+                        AppChoiceChip(
+                          label: Text(label),
+                          selected: draft.spreadMode == mode,
+                          onSelected: () => apply(
+                            draft.copyWith(
+                              spreadMode: mode,
+                              pageTurn:
+                                  mode != NovelSpreadMode.off &&
+                                      draft.pageTurn == NovelPageTurn.scroll
+                                  ? NovelPageTurn.pages
+                                  : null,
                             ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: ParfaitSpacing.sm),
-                    Wrap(
-                      spacing: ParfaitSpacing.sm,
-                      runSpacing: ParfaitSpacing.xs,
-                      children: [
-                        for (final (themeOption, label) in [
-                          (NovelReaderTheme.system, l10n.novelThemeSystem),
-                          (NovelReaderTheme.paper, l10n.novelThemePaper),
-                          (NovelReaderTheme.sepia, l10n.novelThemeSepia),
-                          (NovelReaderTheme.night, l10n.novelThemeNight),
-                        ])
-                          AppChoiceChip(
-                            label: Text(label),
-                            selected: draft.theme == themeOption,
-                            onSelected: () =>
-                                apply(draft.copyWith(theme: themeOption)),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: ParfaitSpacing.sm),
+                  Wrap(
+                    spacing: ParfaitSpacing.sm,
+                    runSpacing: ParfaitSpacing.xs,
+                    children: [
+                      for (final (themeOption, label) in [
+                        (NovelReaderTheme.system, l10n.novelThemeSystem),
+                        (NovelReaderTheme.paper, l10n.novelThemePaper),
+                        (NovelReaderTheme.sepia, l10n.novelThemeSepia),
+                        (NovelReaderTheme.night, l10n.novelThemeNight),
+                      ])
+                        AppChoiceChip(
+                          label: Text(label),
+                          selected: draft.theme == themeOption,
+                          onSelected: () =>
+                              apply(draft.copyWith(theme: themeOption)),
+                        ),
+                    ],
+                  ),
+                ],
               ),
-            );
-          },
-        );
-      },
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -368,8 +362,7 @@ class _ReaderSheetHeader extends StatelessWidget {
   }
 }
 
-/// One labelled slider row inside the reader settings sheet: each
-/// typography knob maps to a continuous slider.
+/// Labelled typography slider row in the reader settings sheet.
 class _SettingsSliderRow extends StatelessWidget {
   const _SettingsSliderRow({
     required this.label,
@@ -377,12 +370,14 @@ class _SettingsSliderRow extends StatelessWidget {
     required this.min,
     required this.max,
     required this.onChanged,
+    this.valueLabel,
     this.onChangeEnd,
     this.divisions,
   });
 
   final String label;
   final double value;
+  final String? valueLabel;
   final double min;
   final double max;
   final int? divisions;
@@ -424,6 +419,7 @@ class _SettingsSliderRow extends StatelessWidget {
           min: min,
           max: max,
           divisions: divisions,
+          label: valueLabel,
           onChanged: onChanged,
           onChangeEnd: onChangeEnd,
         ),

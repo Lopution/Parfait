@@ -534,6 +534,10 @@ class _SpectrumPad extends StatelessWidget {
             min: 0.0,
             max: 1.0,
             label: valPct,
+            trackGradient: [
+              const Color(0xFF000000),
+              hsv.withValue(1).toColor(),
+            ],
             onChanged: (v) => onChanged(hsv.withValue(v).toColor()),
           ),
         ),
@@ -615,12 +619,19 @@ class _HsvSliders extends StatelessWidget {
     final valueStyle = labelStyle
         .copyWith(color: theme.colors.textSecondary)
         .tabular;
+    final hueSat = hsv.saturation.clamp(0.25, 1.0);
+    final hueVal = hsv.value.clamp(0.35, 1.0);
+    final hueGradient = [
+      for (var h = 0; h <= 360; h += 60)
+        HSVColor.fromAHSV(1.0, h % 360.0, hueSat, hueVal).toColor(),
+    ];
     final rows = [
       (
         l10n.themeCustomColorHue,
         '${hsv.hue.round()}°',
         hsv.hue,
         360.0,
+        hueGradient,
         (double v) => onChanged(hsv.withHue(v % 360).toColor()),
       ),
       (
@@ -628,6 +639,7 @@ class _HsvSliders extends StatelessWidget {
         '${(hsv.saturation * 100).round()}%',
         hsv.saturation,
         1.0,
+        [hsv.withSaturation(0).toColor(), hsv.withSaturation(1).toColor()],
         (double v) => onChanged(hsv.withSaturation(v).toColor()),
       ),
       (
@@ -635,6 +647,7 @@ class _HsvSliders extends StatelessWidget {
         '${(hsv.value * 100).round()}%',
         hsv.value,
         1.0,
+        [const Color(0xFF000000), hsv.withValue(1).toColor()],
         (double v) => onChanged(hsv.withValue(v).toColor()),
       ),
     ];
@@ -642,7 +655,8 @@ class _HsvSliders extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: ParfaitSpacing.xs,
       children: [
-        for (final (label, formatted, value, max, onSlide) in rows) ...[
+        for (final (label, formatted, value, max, gradient, onSlide)
+            in rows) ...[
           ExcludeSemantics(
             child: Row(
               children: [
@@ -658,6 +672,7 @@ class _HsvSliders extends StatelessWidget {
               min: 0.0,
               max: max,
               label: formatted,
+              trackGradient: gradient,
               onChanged: onSlide,
             ),
           ),

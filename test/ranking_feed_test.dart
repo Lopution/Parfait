@@ -329,6 +329,72 @@ void main() {
       );
       expect(find.text('回到最新'), findsOneWidget);
     });
+
+    testWidgets(
+      'ParfaitCalendar animates chevron and month transitions and snaps under reduced motion',
+      (tester) async {
+        Widget calendar({bool reduce = false}) => MediaQuery(
+          data: MediaQueryData(disableAnimations: reduce),
+          child: localizedApp(
+            body: AppDatePickerDialog(
+              firstDate: DateTime(2025, 1, 1),
+              lastDate: DateTime(2026, 12, 31),
+              initialDate: DateTime(2026, 3, 15),
+            ),
+          ),
+        );
+        final cal = find.byType(ParfaitCalendar);
+        AnimatedRotation rotation() => tester.widget<AnimatedRotation>(
+          find.descendant(of: cal, matching: find.byType(AnimatedRotation)),
+        );
+        AnimatedSwitcher switcher() => tester.widget<AnimatedSwitcher>(
+          find.descendant(of: cal, matching: find.byType(AnimatedSwitcher)),
+        );
+
+        await tester.pumpWidget(calendar());
+        await tester.pumpAndSettle();
+        expect(rotation().turns, 0.0);
+        expect(rotation().duration, greaterThan(Duration.zero));
+        expect(switcher().duration, greaterThan(Duration.zero));
+
+        // Header toggle rotates chevron and scales/fades into year-month grid.
+        await tester.tap(find.text('2026年3月'));
+        await tester.pump();
+        expect(rotation().turns, 0.5);
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(
+          find.descendant(of: cal, matching: find.byType(ScaleTransition)),
+          findsWidgets,
+        );
+        await tester.pumpAndSettle();
+
+        // Month step slides horizontally with outgoing child pointer-guarded.
+        await tester.tap(find.text('2月'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(UiIcons.chevronLeft));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(
+          find.descendant(of: cal, matching: find.byType(SlideTransition)),
+          findsWidgets,
+        );
+        expect(
+          find.descendant(of: cal, matching: find.byType(IgnorePointer)),
+          findsWidgets,
+        );
+        await tester.pumpAndSettle();
+
+        // Reduced motion collapses durations to zero while preserving state.
+        await tester.pumpWidget(calendar(reduce: true));
+        await tester.pump();
+        expect(rotation().duration, Duration.zero);
+        expect(switcher().duration, Duration.zero);
+        await tester.tap(find.text('2026年1月'));
+        await tester.pump();
+        expect(rotation().turns, 0.5);
+        expect(find.text('2026年'), findsOneWidget);
+      },
+    );
   });
 
   test('cancel returns an active feed to idle without an error', () async {

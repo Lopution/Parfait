@@ -1,6 +1,15 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind, kPressTimeout;
+import 'package:flutter/gestures.dart'
+    show
+        LongPressEndDetails,
+        LongPressGestureRecognizer,
+        LongPressMoveUpdateDetails,
+        LongPressStartDetails,
+        PointerDeviceKind,
+        kPressTimeout,
+        kTouchSlop;
+import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../../l10n/context.dart';
@@ -12,6 +21,78 @@ export 'parfait_menu_overlay.dart' show ParfaitMenuRow;
 
 /// Upper bound on a droplet menu's width so long translations truncate cleanly.
 const double kParfaitMenuMaxWidth = 360.0;
+
+/// Arbitrates touch slide-to-select against inner scrolling using device touch
+/// slop (`MOTION-18`) and prevents touch `onTap` double-fires on slide/scroll.
+class MenuTouchSlideArbitrator {
+  bool scrolledDuringTouch = false;
+  bool lastDownWasTouch = false;
+  double _scrollDistance = 0.0;
+  Offset? _downPosition;
+
+  static bool isTouch(PointerEvent e) =>
+      e.kind == PointerDeviceKind.touch || e.kind == PointerDeviceKind.stylus;
+
+  static double _thresholdOf(BuildContext context) => math.max(
+    6.0,
+    (MediaQuery.maybeGestureSettingsOf(context)?.touchSlop ?? kTouchSlop) * 0.4,
+  );
+
+  void reset() {
+    scrolledDuringTouch = false;
+    _scrollDistance = 0.0;
+    _downPosition = null;
+  }
+
+  void onPointerDown(PointerDownEvent e) {
+    lastDownWasTouch = isTouch(e);
+    if (!lastDownWasTouch) return;
+    reset();
+    _downPosition = e.position;
+  }
+
+  bool onPointerMove(
+    BuildContext context,
+    PointerMoveEvent e, {
+    required bool isScrollable,
+  }) {
+    if (scrolledDuringTouch || !isTouch(e)) return false;
+    final down = _downPosition;
+    if (isScrollable &&
+        down != null &&
+        (e.position - down).dy.abs() > _thresholdOf(context)) {
+      scrolledDuringTouch = true;
+      return true;
+    }
+    return false;
+  }
+
+  bool onScroll(
+    BuildContext context,
+    ScrollNotification n, {
+    required bool isScrollable,
+  }) {
+    if (!isScrollable) return false;
+    final d = n is ScrollUpdateNotification
+        ? (n.scrollDelta ?? 0).abs()
+        : n is OverscrollNotification
+        ? n.overscroll.abs()
+        : 0.0;
+    if (d <= 0) return false;
+    _scrollDistance += d;
+    if (_scrollDistance > _thresholdOf(context)) {
+      scrolledDuringTouch = true;
+      return true;
+    }
+    return false;
+  }
+
+  bool onPointerUp(PointerUpEvent e) {
+    final scrolled = scrolledDuringTouch;
+    reset();
+    return !scrolled && isTouch(e);
+  }
+}
 
 /// Which horizontal edge of its anchor a [ParfaitMenuAnchor] aligns to.
 enum ParfaitMenuEdge { start, end }
@@ -79,46 +160,74 @@ Future<T?> _showParfaitMenuInternal<T>({
   final reduceMotion = !MotionTokens.enabled(context);
   final (enterDuration, enterCurve) = MotionTokens.springCurve(
     context,
-    MotionSpring.spatialFast,
+    MotionSpring.expressiveSpatialFast,
   );
   final exitDuration = reduceMotion
       ? Duration.zero
       : MotionTokens.resolve(context, MotionTokens.stateFade);
   final barrierLabel = context.maybeL10n?.modalBarrierDismissLabel ?? 'Dismiss';
 
-  if (navigator == null) {
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  // When opening mid-touch via [slideBridge], mount directly in [Overlay] with
+  // a [LocalHistoryEntry] instead of `Navigator.push` so Flutter's
+  // `NavigatorState._cancelActivePointers` never kills the live drag pointer.
+  if (navigator == null || slideBridge != null) {
+    final overlay =
+        navigator?.overlay ?? Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return null;
+    final hostRoute = ModalRoute.of(context);
     final completer = Completer<T?>();
-    late final OverlayEntry entry;
-    void close([T? value]) {
-      if (completer.isCompleted) return;
-      entry
-        ..remove()
-        ..dispose();
-      completer.complete(value);
-    }
-
-    // Capture inherited themes and directionality eagerly so OverlayEntry
-    // rebuilds remain safe even if the caller's context later unmounts.
     final capturedThemes = InheritedTheme.capture(
       from: context,
       to: overlay.context,
     );
     final textDirection = Directionality.of(context);
+    final dismissTrigger = ValueNotifier<int>(0);
+    late final OverlayEntry entry;
+    LocalHistoryEntry? localHistory;
+    var finalized = false;
+
+    void finalize([T? value]) {
+      if (finalized) return;
+      finalized = true;
+      final lh = localHistory;
+      localHistory = null;
+      if (lh != null && hostRoute != null && hostRoute.isActive) {
+        hostRoute.removeLocalHistoryEntry(lh);
+      }
+      if (overlay.mounted && entry.mounted) entry.remove();
+      entry.dispose();
+      dismissTrigger.dispose();
+      if (!completer.isCompleted) completer.complete(value);
+    }
+
+    if (hostRoute != null) {
+      localHistory = LocalHistoryEntry(
+        onRemove: () {
+          localHistory = null;
+          if (!finalized && !completer.isCompleted) dismissTrigger.value++;
+        },
+      );
+      hostRoute.addLocalHistoryEntry(localHistory!);
+    }
+
     entry = OverlayEntry(
       builder: (_) => capturedThemes.wrap(
         Directionality(
           textDirection: textDirection,
-          child: ParfaitOverlayMenuSurface<T>(
+          child: _ParfaitOverlayMenuHost<T>(
             anchorRect: anchorRect,
             items: items,
             edge: edge,
             minWidth: minWidth,
             maxWidth: maxWidth,
+            enterDuration: enterDuration,
+            exitDuration: exitDuration,
+            enterCurve: enterCurve,
+            reduceMotion: reduceMotion,
             barrierLabel: barrierLabel,
-            onDismiss: () => close(),
-            onSelected: close,
+            slideBridge: slideBridge,
+            dismissTrigger: dismissTrigger,
+            onClosed: finalize,
           ),
         ),
       ),
@@ -140,7 +249,6 @@ Future<T?> _showParfaitMenuInternal<T>({
     enterCurve: enterCurve,
     reduceMotion: reduceMotion,
     barrierLabel: barrierLabel,
-    slideBridge: slideBridge,
   );
 
   final result = await navigator.push<T>(route);
@@ -195,8 +303,18 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
   bool _open = false;
   int? _slidePointer;
   Offset? _downPosition;
+  Offset? _lastPosition;
   Timer? _pressHoldTimer;
   ParfaitMenuSlideBridge? _slideBridge;
+
+  @override
+  void didUpdateWidget(ParfaitMenuAnchor<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled || !widget.enableDragOpen) {
+      _pressHoldTimer?.cancel();
+      _pressHoldTimer = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -265,8 +383,10 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
     if (_open) return;
     _slidePointer = event.pointer;
     _downPosition = event.position;
+    _lastPosition = event.position;
     _pressHoldTimer?.cancel();
-    if (!widget.enableDragOpen) return;
+    // Allow stationary press-and-hold even on scroll-safe rows (enableDragOpen
+    // == false); moving > 10dp cancels this timer so vertical drags scroll.
     _pressHoldTimer = Timer(kPressTimeout * 2, () {
       if (!mounted ||
           !widget.enabled ||
@@ -274,32 +394,71 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
           _open) {
         return;
       }
-      final bridge = ParfaitMenuSlideBridge();
+      final bridge = ParfaitMenuSlideBridge(
+        lastPosition: _lastPosition ?? _downPosition,
+      );
       _slideBridge = bridge;
       AppHaptics.select();
       unawaited(_openMenu(slideBridge: bridge));
     });
   }
 
+  void _handleLongPressStart(LongPressStartDetails details) {
+    if (!widget.enabled || _open) return;
+    final bridge = ParfaitMenuSlideBridge(lastPosition: details.globalPosition);
+    _slideBridge = bridge;
+    AppHaptics.select();
+    unawaited(_openMenu(slideBridge: bridge));
+  }
+
+  void _handleLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
+    final bridge = _slideBridge;
+    if (bridge == null) return;
+    bridge.lastPosition = details.globalPosition;
+    bridge.onPointerMove?.call(details.globalPosition);
+  }
+
+  void _handleLongPressEnd(LongPressEndDetails details) {
+    final bridge = _slideBridge;
+    _slideBridge = null;
+    if (bridge == null) return;
+    bridge
+      ..released = true
+      ..lastPosition = details.globalPosition;
+    bridge.onPointerUp?.call(details.globalPosition);
+  }
+
+  void _handleLongPressCancel() {
+    final bridge = _slideBridge;
+    _slideBridge = null;
+    if (bridge == null) return;
+    bridge.cancelled = true;
+    bridge.onPointerCancel?.call();
+  }
+
   void _handlePointerMove(PointerMoveEvent event) {
     if (!widget.enabled || event.pointer != _slidePointer) return;
+    _lastPosition = event.position;
     final bridge = _slideBridge;
     if (bridge != null) {
+      bridge.lastPosition = event.position;
       bridge.onPointerMove?.call(event.position);
       return;
     }
     final down = _downPosition;
     if (down == null || _open) return;
+    final slop =
+        MediaQuery.maybeGestureSettingsOf(context)?.touchSlop ?? kTouchSlop;
     final delta = event.position - down;
-    if (delta.distance > 10.0) {
+    if (delta.distance > slop * 0.56) {
       _pressHoldTimer?.cancel();
     }
     if (!widget.enableDragOpen) return;
     // Dragging downward off a toolbar trigger button immediately unfurls the
     // droplet for zero-wait press-and-slide selection.
-    if (delta.dy > 14.0 && delta.dy >= delta.dx.abs()) {
+    if (delta.dy > slop * 0.78 && delta.dy >= delta.dx.abs()) {
       _pressHoldTimer?.cancel();
-      final nextBridge = ParfaitMenuSlideBridge();
+      final nextBridge = ParfaitMenuSlideBridge(lastPosition: event.position);
       _slideBridge = nextBridge;
       AppHaptics.select();
       unawaited(_openMenu(slideBridge: nextBridge));
@@ -311,8 +470,15 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
     _pressHoldTimer?.cancel();
     _slidePointer = null;
     _downPosition = null;
-    _slideBridge?.onPointerUp?.call(event.position);
+    _lastPosition = null;
+    final bridge = _slideBridge;
     _slideBridge = null;
+    if (bridge != null) {
+      bridge
+        ..released = true
+        ..lastPosition = event.position;
+      bridge.onPointerUp?.call(event.position);
+    }
   }
 
   void _handlePointerCancel(PointerCancelEvent event) {
@@ -320,26 +486,176 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
     _pressHoldTimer?.cancel();
     _slidePointer = null;
     _downPosition = null;
-    _slideBridge?.onPointerCancel?.call();
+    _lastPosition = null;
+    final bridge = _slideBridge;
     _slideBridge = null;
+    if (bridge != null) {
+      bridge.cancelled = true;
+      bridge.onPointerCancel?.call();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final anchorChild = KeyedSubtree(
+      key: _anchorKey,
+      child: Builder(
+        builder: (anchorContext) =>
+            widget.builder(anchorContext, () => unawaited(_openMenu()), _open),
+      ),
+    );
+    if (!widget.enableDragOpen) {
+      // Compete in the GestureArena so a stationary press-hold cleanly locks
+      // ancestor scrollables (e.g. ListView) while sliding across menu rows.
+      return RawGestureDetector(
+        behavior: HitTestBehavior.translucent,
+        gestures: widget.enabled
+            ? <Type, GestureRecognizerFactory>{
+                LongPressGestureRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                      LongPressGestureRecognizer
+                    >(
+                      () => LongPressGestureRecognizer(
+                        duration: kPressTimeout * 2,
+                        supportedDevices: const {
+                          PointerDeviceKind.touch,
+                          PointerDeviceKind.stylus,
+                        },
+                      ),
+                      (instance) {
+                        instance
+                          ..gestureSettings = MediaQuery.maybeGestureSettingsOf(
+                            context,
+                          )
+                          ..onLongPressStart = _handleLongPressStart
+                          ..onLongPressMoveUpdate = _handleLongPressMoveUpdate
+                          ..onLongPressEnd = _handleLongPressEnd
+                          ..onLongPressCancel = _handleLongPressCancel;
+                      },
+                    ),
+              }
+            : const <Type, GestureRecognizerFactory>{},
+        child: anchorChild,
+      );
+    }
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _handlePointerDown,
       onPointerMove: _handlePointerMove,
       onPointerUp: _handlePointerUp,
       onPointerCancel: _handlePointerCancel,
-      child: KeyedSubtree(
-        key: _anchorKey,
-        child: Builder(
-          builder: (anchorContext) => widget.builder(
-            anchorContext,
-            () => unawaited(_openMenu()),
-            _open,
-          ),
+      child: anchorChild,
+    );
+  }
+}
+
+class _ParfaitOverlayMenuHost<T> extends StatefulWidget {
+  const _ParfaitOverlayMenuHost({
+    required this.anchorRect,
+    required this.items,
+    required this.edge,
+    required this.minWidth,
+    required this.maxWidth,
+    required this.enterDuration,
+    required this.exitDuration,
+    required this.enterCurve,
+    required this.reduceMotion,
+    required this.barrierLabel,
+    required this.dismissTrigger,
+    required this.onClosed,
+    this.slideBridge,
+  });
+
+  final Rect anchorRect;
+  final List<ParfaitMenuItem<T>> items;
+  final ParfaitMenuEdge edge;
+  final double minWidth;
+  final double maxWidth;
+  final Duration enterDuration;
+  final Duration exitDuration;
+  final Curve enterCurve;
+  final bool reduceMotion;
+  final String barrierLabel;
+  final ValueNotifier<int> dismissTrigger;
+  final void Function([T? value]) onClosed;
+  final ParfaitMenuSlideBridge? slideBridge;
+
+  @override
+  State<_ParfaitOverlayMenuHost<T>> createState() =>
+      _ParfaitOverlayMenuHostState<T>();
+}
+
+class _ParfaitOverlayMenuHostState<T> extends State<_ParfaitOverlayMenuHost<T>>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.enterDuration,
+    reverseDuration: widget.exitDuration,
+    value: widget.reduceMotion ? 1.0 : 0.0,
+  );
+  bool _closing = false;
+  bool _completed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.dismissTrigger.addListener(_handleExternalDismiss);
+    if (!widget.reduceMotion && widget.enterDuration > Duration.zero) {
+      unawaited(_controller.forward());
+    } else {
+      _controller.value = 1.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.dismissTrigger.removeListener(_handleExternalDismiss);
+    _controller.dispose();
+    if (!_completed) {
+      _completed = true;
+      scheduleMicrotask(widget.onClosed);
+    }
+    super.dispose();
+  }
+
+  void _handleExternalDismiss() => _close();
+
+  void _close([T? value]) {
+    if (_closing) return;
+    _closing = true;
+    if (widget.reduceMotion || widget.exitDuration == Duration.zero) {
+      _completed = true;
+      widget.onClosed(value);
+      return;
+    }
+    unawaited(
+      _controller.reverse().whenComplete(() {
+        if (mounted && !_completed) {
+          _completed = true;
+          widget.onClosed(value);
+        }
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlockSemantics(
+      child: FocusScope(
+        autofocus: true,
+        child: ParfaitOverlayMenuSurface<T>(
+          anchorRect: widget.anchorRect,
+          items: widget.items,
+          edge: widget.edge,
+          minWidth: widget.minWidth,
+          maxWidth: widget.maxWidth,
+          animation: _controller,
+          enterCurve: widget.enterCurve,
+          reduceMotion: widget.reduceMotion,
+          barrierLabel: widget.barrierLabel,
+          slideBridge: widget.slideBridge,
+          onDismiss: () => _close(),
+          onSelected: (v) => _close(v),
         ),
       ),
     );

@@ -1,13 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
+import 'package:parfait/app/layout/window_layout_spec.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/card_actions/illust_card_actions.dart';
+import 'package:parfait/app/widgets/card_actions/ios_card_context_menu.dart';
 import 'package:parfait/app/widgets/feed/illust_card.dart';
 import 'package:parfait/app/widgets/feed/muted_cover.dart';
 import 'package:parfait/core/mute/mute_models.dart';
@@ -27,6 +30,7 @@ import 'helpers/prompt_host.dart';
 import 'helpers/recording_haptics.dart';
 import 'helpers/recording_share_service.dart';
 import 'helpers/test_preferences.dart';
+import 'helpers/view_size.dart';
 import 'helpers/waits.dart';
 
 /// Records the payloads the card sheet hands to the platform share
@@ -357,4 +361,62 @@ void main() {
       isTrue,
     );
   });
+
+  testWidgets(
+    'ParfaitCardContextMenu groups mute actions, highlights on touch-slide, and runs after retract',
+    (tester) async {
+      setViewSize(tester, const Size(360, 780));
+      final haptics = recordHaptics();
+      final share = RecordingShareService();
+      final (container, _, _) = await makeCardWorld(shareService: share);
+      await tester.pumpWidget(
+        WindowEnvironmentOverride(
+          targetPlatform: TargetPlatform.iOS,
+          child: _cardApp(
+            container,
+            IllustCard(entity: parseIllust(illustJson(42))),
+          ),
+        ),
+      );
+      await _openSheet(tester);
+      expect(find.byType(ParfaitCardContextMenu), findsOneWidget);
+
+      final colors = ParfaitTheme.colorsOf(
+        tester.element(find.byType(ParfaitCardContextMenu)),
+      );
+      // Mute actions are grouped at the bottom and painted in danger color.
+      final shareRect = tester.getRect(find.widgetWithText(ParfaitRow, '分享'));
+      final muteRect = tester.getRect(find.widgetWithText(ParfaitRow, '屏蔽此作品'));
+      expect(muteRect.top, greaterThan(shareRect.bottom));
+      expect(
+        tester.widget<Text>(find.text('屏蔽此作品')).style?.color,
+        colors.danger,
+      );
+
+      // Touch-down highlights first row, slide highlights target with select haptic.
+      final dlRow = find.widgetWithText(ParfaitRow, '下载');
+      final shareRow = find.widgetWithText(ParfaitRow, '分享');
+      final g = await tester.startGesture(
+        tester.getCenter(dlRow),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump();
+      await g.moveTo(tester.getCenter(shareRow));
+      await tester.pump();
+      final shareBg = tester.widget<ColoredBox>(
+        find.ancestor(of: shareRow, matching: find.byType(ColoredBox)).first,
+      );
+      expect(shareBg.color, colors.pressOverlay);
+      expect(haptics.roles.where((r) => r == HapticRole.select).length, 1);
+      expect(share.lastPayload, isNull);
+
+      // Release starts retract; action runs strictly after dismiss finishes.
+      await g.up();
+      await tester.pump();
+      expect(share.lastPayload, isNull);
+      await tester.pumpAndSettle();
+      expect(find.byType(ParfaitCardContextMenu), findsNothing);
+      expect(share.lastPayload?.text, contains('artworks/42'));
+    },
+  );
 }

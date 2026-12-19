@@ -216,15 +216,19 @@ class _ParfaitTappableState extends State<ParfaitTappable>
     super.dispose();
   }
 
-  void _syncState(VoidCallback update) {
+  void _syncState(VoidCallback update, {bool animate = true}) {
     update();
     if (!mounted || _deactivated) return;
-    _syncVisualTargets(animate: true);
+    _syncVisualTargets(animate: animate);
     setState(() {});
   }
 
   void _setPressed(bool value) {
-    if (_pressed != value) _syncState(() => _pressed = value);
+    if (_pressed != value) {
+      // Snap press-in so mouse clicks and post-hold touches acknowledge on
+      // frame 1; fade smoothly on release.
+      _syncState(() => _pressed = value, animate: !value);
+    }
   }
 
   void _setHovered(bool value) {

@@ -13,6 +13,7 @@ import '../../system_ui.dart';
 import '../../window/desktop_command_bar_scope.dart'
     show DesktopCommandBarScope;
 import '../controls/parfait_button.dart';
+import '../overlays/parfait_sheet.dart';
 import '../primitives/parfait_tappable.dart';
 import '../primitives/parfait_tooltip.dart';
 import '../theme/parfait_theme_data.dart';
@@ -564,6 +565,23 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
             builder: (_, v, c) => Opacity(opacity: v.clamp(0.0, 1.0), child: c),
           );
 
+    final reduceMotion = !MotionTokens.enabled(context);
+    final fadeUnderSheet =
+        !reduceMotion &&
+        !embedded &&
+        context.findAncestorWidgetOfExactType<ParfaitSheet>() == null;
+    Widget coverFade(Widget child) => !fadeUnderSheet
+        ? child
+        : ValueListenableBuilder<double>(
+            valueListenable: ParfaitSheet.coverProgress,
+            child: child,
+            builder: (_, cover, c) => Opacity(
+              opacity: (1.0 - cover).clamp(0.0, 1.0),
+              alwaysIncludeSemantics: true,
+              child: c,
+            ),
+          );
+
     final toolbarRow = ConstrainedBox(
       constraints: BoxConstraints(minHeight: effectiveToolbarHeight),
       child: Padding(
@@ -575,7 +593,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
           data: IconThemeData(color: foreground),
           child: Row(
             children: [
-              ?leading,
+              if (leading != null) coverFade(leading),
               if (headerTitle != null)
                 Expanded(
                   child: Padding(
@@ -588,7 +606,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
               if (trailingWidget != null) ...[
                 if (widget.floatingActions)
                   const SizedBox(width: ParfaitSpacing.xs),
-                trailingWidget,
+                coverFade(trailingWidget),
               ],
             ],
           ),

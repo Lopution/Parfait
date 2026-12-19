@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
@@ -33,6 +34,7 @@ class ParfaitSlider extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.canRequestFocus = true,
+    this.trackGradient,
   }) : _scrubber = false;
 
   /// Viewer page scrubber with 24dp horizontal inset so page-preview overlays
@@ -49,7 +51,8 @@ class ParfaitSlider extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.canRequestFocus = true,
-  }) : _scrubber = true;
+  }) : trackGradient = null,
+       _scrubber = true;
 
   final double value;
   final ValueChanged<double>? onChanged;
@@ -61,6 +64,7 @@ class ParfaitSlider extends StatefulWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   final bool canRequestFocus;
+  final List<Color>? trackGradient;
   final bool _scrubber;
 
   @override
@@ -435,6 +439,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                               ? _ScrubberSliderPainter(
                                   value: normalized,
                                   rtl: rtl,
+                                  enabled: enabled,
                                   active: _active.value.clamp(0.0, 1.0),
                                   focused: _focused && enabled,
                                   horizontalPad: pad,
@@ -444,6 +449,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                               : _GappedSliderPainter(
                                   value: normalized,
                                   rtl: rtl,
+                                  enabled: enabled,
                                   active: _active.value.clamp(0.0, 1.0),
                                   focused: _focused && enabled,
                                   divisions: widget.divisions,
@@ -453,6 +459,8 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                                   focusRingColor: colors.focusRing,
                                   tickColor: tickColor,
                                   activeTickColor: activeTickColor,
+                                  trackGradient: widget.trackGradient,
+                                  trackBorderColor: colors.divider,
                                 ),
                         ),
                       ),
@@ -472,6 +480,7 @@ class _ScrubberSliderPainter extends CustomPainter {
   const _ScrubberSliderPainter({
     required this.value,
     required this.rtl,
+    required this.enabled,
     required this.active,
     required this.focused,
     required this.horizontalPad,
@@ -481,6 +490,7 @@ class _ScrubberSliderPainter extends CustomPainter {
 
   final double value;
   final bool rtl;
+  final bool enabled;
   final double active;
   final bool focused;
   final double horizontalPad;
@@ -561,6 +571,7 @@ class _GappedSliderPainter extends CustomPainter {
   const _GappedSliderPainter({
     required this.value,
     required this.rtl,
+    required this.enabled,
     required this.active,
     required this.focused,
     required this.divisions,
@@ -570,10 +581,13 @@ class _GappedSliderPainter extends CustomPainter {
     required this.focusRingColor,
     required this.tickColor,
     required this.activeTickColor,
+    required this.trackBorderColor,
+    this.trackGradient,
   });
 
   final double value;
   final bool rtl;
+  final bool enabled;
   final double active;
   final bool focused;
   final int? divisions;
@@ -583,13 +597,97 @@ class _GappedSliderPainter extends CustomPainter {
   final Color focusRingColor;
   final Color tickColor;
   final Color activeTickColor;
+  final Color trackBorderColor;
+  final List<Color>? trackGradient;
 
   static const _trackHeight = 6.0;
+  static const _gradientTrackHeight = 10.0;
   static const _gap = 6.0;
   static const _restThumbW = 4.0;
   static const _activeThumbW = 2.6;
   static const _restThumbH = 22.0;
   static const _activeThumbH = 27.0;
+
+  static Color _sampleGradient(List<Color> colors, double t) {
+    final scaled = t.clamp(0.0, 1.0) * (colors.length - 1);
+    final i = scaled.floor().clamp(0, colors.length - 2);
+    return Color.lerp(colors[i], colors[i + 1], scaled - i)!;
+  }
+
+  Color _mute(Color c) {
+    if (enabled) return c;
+    final l = c.computeLuminance();
+    final gray = Color.from(alpha: c.a, red: l, green: l, blue: l);
+    return Color.lerp(c, gray, 0.72)!.withValues(alpha: c.a * 0.45);
+  }
+
+  void _paintHaloAndFocus(Canvas canvas, RRect haloRRect) {
+    if (active > 0.01) {
+      canvas.drawRRect(
+        haloRRect,
+        Paint()..color = activeColor.withValues(alpha: 0.16 * active),
+      );
+    }
+    if (focused) {
+      canvas.drawRRect(
+        haloRRect,
+        Paint()..color = focusRingColor.withValues(alpha: 0.22),
+      );
+      canvas.drawRRect(
+        haloRRect,
+        Paint()
+          ..color = focusRingColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
+  }
+
+  void _paintGradient(Canvas canvas, List<Color> gradient, Rect r, double tx) {
+    final cy = r.center.dy;
+    final rr = RRect.fromRectXY(r, r.height / 2, r.height / 2);
+    final colors = [
+      for (final c in (rtl ? gradient.reversed : gradient)) _mute(c),
+    ];
+    final border = Paint()
+      ..color = trackBorderColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.75;
+    canvas.drawRRect(
+      rr,
+      Paint()..shader = LinearGradient(colors: colors).createShader(r),
+    );
+    canvas.drawRRect(rr, border);
+
+    final thumbR = lerpDouble(9.0, 11.0, active)!;
+    final center = Offset(tx, cy);
+    final halo = Rect.fromCircle(center: center, radius: thumbR + 4.0);
+    _paintHaloAndFocus(
+      canvas,
+      RRect.fromRectXY(halo, halo.width / 2, halo.width / 2),
+    );
+    final shadow = Paint()
+      ..color = Color.from(
+        alpha: enabled ? 0.25 : 0.1,
+        red: 0,
+        green: 0,
+        blue: 0,
+      )
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
+    canvas.drawCircle(Offset(tx, cy + 1.0), thumbR, shadow);
+    final whiteAlpha = enabled ? 1.0 : 0.55;
+    canvas.drawCircle(
+      center,
+      thumbR,
+      Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: whiteAlpha),
+    );
+    canvas.drawCircle(center, thumbR, border..strokeWidth = 0.5);
+    canvas.drawCircle(
+      center,
+      thumbR - 2.5,
+      Paint()..color = _mute(_sampleGradient(gradient, value)),
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -599,6 +697,14 @@ class _GappedSliderPainter extends CustomPainter {
     final usable = math.max(1.0, endX - startX);
     final visualT = rtl ? 1.0 - value : value;
     final thumbX = startX + usable * visualT;
+
+    final gradient = trackGradient;
+    if (gradient != null && gradient.length >= 2) {
+      const hr = _gradientTrackHeight / 2;
+      final r = Rect.fromLTRB(startX, cy - hr, endX, cy + hr);
+      _paintGradient(canvas, gradient, r, thumbX);
+      return;
+    }
 
     final thumbW = lerpDouble(_restThumbW, _activeThumbW, active)!;
     final thumbH = lerpDouble(_restThumbH, _activeThumbH, active)!;
@@ -648,21 +754,11 @@ class _GappedSliderPainter extends CustomPainter {
       width: thumbW,
       height: thumbH,
     );
-    if (focused) {
-      final r = thumbRect.inflate(4);
-      final rr = RRect.fromRectXY(r, r.width / 2, r.width / 2);
-      canvas.drawRRect(
-        rr,
-        Paint()..color = focusRingColor.withValues(alpha: 0.22),
-      );
-      canvas.drawRRect(
-        rr,
-        Paint()
-          ..color = focusRingColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
-    }
+    final halo = thumbRect.inflate(4);
+    _paintHaloAndFocus(
+      canvas,
+      RRect.fromRectXY(halo, halo.width / 2, halo.width / 2),
+    );
     canvas.drawRRect(
       RRect.fromRectXY(thumbRect, thumbW / 2, thumbW / 2),
       Paint()..color = activeColor,
@@ -673,10 +769,13 @@ class _GappedSliderPainter extends CustomPainter {
   bool shouldRepaint(covariant _GappedSliderPainter oldDelegate) =>
       oldDelegate.value != value ||
       oldDelegate.rtl != rtl ||
+      oldDelegate.enabled != enabled ||
       oldDelegate.active != active ||
       oldDelegate.focused != focused ||
       oldDelegate.divisions != divisions ||
       oldDelegate.activeColor != activeColor ||
       oldDelegate.inactiveColor != inactiveColor ||
-      oldDelegate.focusRingColor != focusRingColor;
+      oldDelegate.focusRingColor != focusRingColor ||
+      oldDelegate.trackBorderColor != trackBorderColor ||
+      !listEquals(oldDelegate.trackGradient, trackGradient);
 }
