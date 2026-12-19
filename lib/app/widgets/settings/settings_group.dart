@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../motion/motion_tokens.dart';
 import '../../motion/removal.dart';
+import '../../ui/containers/parfait_row.dart';
 import '../../ui/primitives/parfait_surface.dart';
 import '../../ui/theme/parfait_theme_data.dart';
 import '../../ui/theme/surface_scope.dart';
@@ -120,6 +121,11 @@ class SettingsGroup extends StatelessWidget {
     final motion = inMasterIndex
         ? null
         : MotionTokens.springCurve(context, MotionSpring.spatialFast);
+    final visibleCount = inMasterIndex
+        ? 0
+        : children
+              .where((c) => !(c is Removable && leaving.contains(c.id)))
+              .length;
     final rows = <Widget>[];
     var position = 0;
     for (final child in children) {
@@ -130,12 +136,23 @@ class SettingsGroup extends StatelessWidget {
         }
         rows.add(child);
       } else {
+        final BorderRadiusGeometry rowRadius = isLeaving
+            ? BorderRadius.zero
+            : switch ((position, visibleCount)) {
+                (_, 1) => ParfaitShape.group,
+                (0, _) => BorderRadius.vertical(
+                  top: ParfaitShape.group.topLeft,
+                ),
+                (final p, final count) when p == count - 1 =>
+                  BorderRadius.vertical(bottom: ParfaitShape.group.bottomLeft),
+                _ => BorderRadius.zero,
+              };
         rows.add(
           _Row(
             key: child is Removable ? ValueKey(child.id) : null,
             showDivider: !isLeaving && position > 0,
             motion: motion!,
-            child: child,
+            child: ParfaitRowRadiusScope(borderRadius: rowRadius, child: child),
           ),
         );
       }

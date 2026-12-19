@@ -7,6 +7,7 @@ import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/motion/press_scale.dart';
 import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/settings/settings_group.dart';
 
 import '../../helpers/localized_app.dart';
 import '../../helpers/view_size.dart';
@@ -516,6 +517,249 @@ void main() {
       } finally {
         semantics.dispose();
       }
+    },
+  );
+
+  testWidgets(
+    'SettingsGroup propagates ParfaitRow corner radii and ParfaitRow applies optical trailing icon inset',
+    (tester) async {
+      await tester.pumpWidget(
+        _enApp(
+          SingleChildScrollView(
+            child: Column(
+              children: [
+                SettingsGroup(
+                  key: const Key('solo-group'),
+                  children: [
+                    ParfaitRow(
+                      key: const Key('solo-row'),
+                      title: const Text('Solo'),
+                      trailing: const Icon(UiIcons.chevronRight),
+                      onTap: () {},
+                    ),
+                  ],
+                ),
+                SettingsGroup(
+                  key: const Key('multi-group'),
+                  children: [
+                    ParfaitRow(
+                      key: const Key('first-row'),
+                      title: const Text('First'),
+                      trailing: const Icon(UiIcons.chevronRight),
+                      onTap: () {},
+                    ),
+                    ParfaitRow(
+                      key: const Key('mid-row'),
+                      title: const Text('Middle'),
+                      trailing: const Text('Value'),
+                      onTap: () {},
+                    ),
+                    ParfaitRow(
+                      key: const Key('last-row'),
+                      title: const Text('Last'),
+                      onTap: () {},
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      BorderRadiusGeometry radiusOf(Key rowKey) => tester
+          .widget<ParfaitTappable>(
+            find.descendant(
+              of: find.byKey(rowKey),
+              matching: find.byType(ParfaitTappable),
+            ),
+          )
+          .borderRadius;
+
+      expect(radiusOf(const Key('solo-row')), ParfaitShape.group);
+      expect(
+        radiusOf(const Key('first-row')),
+        BorderRadius.vertical(top: ParfaitShape.group.topLeft),
+      );
+      expect(radiusOf(const Key('mid-row')), BorderRadius.zero);
+      expect(
+        radiusOf(const Key('last-row')),
+        BorderRadius.vertical(bottom: ParfaitShape.group.bottomLeft),
+      );
+
+      EdgeInsetsGeometry paddingOf(Key rowKey) => tester
+          .widget<Padding>(
+            find
+                .descendant(
+                  of: find.byKey(rowKey),
+                  matching: find.byType(Padding),
+                )
+                .first,
+          )
+          .padding;
+
+      expect(
+        paddingOf(const Key('first-row')).resolve(TextDirection.ltr).right,
+        ParfaitSpacing.md + ParfaitSpacing.xxs,
+      );
+      expect(
+        paddingOf(const Key('mid-row')).resolve(TextDirection.ltr).right,
+        ParfaitSpacing.lg,
+      );
+    },
+  );
+
+  testWidgets(
+    'ParfaitTappable delays touch highlight inside ListView while mouse highlights immediately',
+    (tester) async {
+      await tester.pumpWidget(
+        _enApp(
+          ListView(
+            children: [
+              ParfaitTappable(
+                key: const Key('scroll-item'),
+                onTap: () {},
+                child: const SizedBox(height: 56, child: Text('Item')),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      final item = find.byKey(const Key('scroll-item'));
+      bool hasOverlay() {
+        final box = tester.widget<DecoratedBox>(
+          find.descendant(of: item, matching: find.byType(DecoratedBox)).first,
+        );
+        return box.decoration is ShapeDecoration &&
+            ((box.decoration as ShapeDecoration).color?.a ?? 0) > 0;
+      }
+
+      // Touch canceled within 50ms: zero accidental press flash.
+      final touch = await tester.startGesture(tester.getCenter(item));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(hasOverlay(), isFalse);
+      await touch.cancel();
+      await tester.pump();
+      expect(hasOverlay(), isFalse);
+
+      // Touch held past 120ms: press highlight appears.
+      final hold = await tester.startGesture(tester.getCenter(item));
+      await tester.pump(const Duration(milliseconds: 130));
+      await tester.pump();
+      expect(hasOverlay(), isTrue);
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(hasOverlay(), isFalse);
+
+      // Mouse click highlights immediately with zero delay.
+      final mouse = await tester.startGesture(
+        tester.getCenter(item),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      expect(hasOverlay(), isTrue);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(hasOverlay(), isFalse);
+    },
+  );
+
+  testWidgets(
+    'ParfaitSegmented drags thumb live across slots and commits on release',
+    (tester) async {
+      var selected = 'a';
+      final commits = <String>[];
+      await tester.pumpWidget(
+        _enApp(
+          SizedBox(
+            width: 300,
+            child: StatefulBuilder(
+              builder: (_, setState) => ParfaitSegmented<String>(
+                options: const [
+                  ParfaitSegmentOption(value: 'a', label: 'A'),
+                  ParfaitSegmentOption(value: 'b', label: 'B'),
+                  ParfaitSegmentOption(value: 'c', label: 'C'),
+                ],
+                selected: selected,
+                onSelected: (v) {
+                  commits.add(v);
+                  setState(() => selected = v);
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final thumbAlign = find.descendant(
+        of: find.byType(ParfaitSegmented<String>),
+        matching: find.byType(AnimatedAlign),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('A')),
+      );
+      // Drag across touch slop into middle slot 'B'.
+      await gesture.moveBy(const Offset(100, 0));
+      await tester.pump();
+      expect(commits, isEmpty);
+      final midAlign = tester.widget<AnimatedAlign>(thumbAlign);
+      expect(midAlign.duration, Duration.zero);
+      expect((midAlign.alignment as Alignment).x, closeTo(0.0, 0.1));
+      expect(
+        tester.widget<Text>(find.text('B')).style?.fontWeight,
+        FontWeight.w600,
+      );
+
+      // Continue to 'C' and release to commit.
+      await gesture.moveTo(tester.getCenter(find.text('C')));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(commits, ['c']);
+      expect(selected, 'c');
+      expect(
+        tester.widget<AnimatedAlign>(thumbAlign).duration,
+        isNot(Duration.zero),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        (tester.widget<AnimatedAlign>(thumbAlign).alignment as Alignment).x,
+        closeTo(1.0, 0.01),
+      );
+    },
+  );
+
+  testWidgets(
+    'ParfaitSurface paints ambient shadows using RoundedSuperellipseBorder ShapeDecoration',
+    (tester) async {
+      await tester.pumpWidget(
+        _enApp(
+          const ParfaitSurface(
+            color: Color(0xFFFFFFFF),
+            borderRadius: ParfaitShape.card,
+            shadows: ParfaitElevation.groupLight,
+            child: SizedBox(width: 80, height: 40),
+          ),
+        ),
+      );
+
+      final outerBox = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byType(ParfaitSurface),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect(outerBox.decoration, isA<ShapeDecoration>());
+      final deco = outerBox.decoration as ShapeDecoration;
+      expect(deco.shape, isA<RoundedSuperellipseBorder>());
+      expect(
+        (deco.shape as RoundedSuperellipseBorder).borderRadius,
+        ParfaitShape.card,
+      );
+      expect(deco.shadows, ParfaitElevation.groupLight);
     },
   );
 }
