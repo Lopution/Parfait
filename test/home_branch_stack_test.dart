@@ -1121,15 +1121,25 @@ void main() {
       expect(railWidget().bookmarksSelected, isTrue);
       expect(railWidget().downloadsSelected, isFalse);
 
-      router.go('/downloads');
+      router.go('/recommended/reverse-image');
+      await tester.pumpAndSettle();
+      expect(find.byType(ShellRail), findsOneWidget);
+      expect(railWidget().bookmarksSelected, isFalse);
+      expect(railWidget().downloadsSelected, isFalse);
+
+      unawaited(router.push<void>('/downloads'));
       await tester.pumpAndSettle();
       expect(railWidget().downloadsSelected, isTrue);
       expect(railWidget().selectedIndex, isNull);
+      router.pop();
+      await tester.pumpAndSettle();
 
-      router.go('/me?tab=following');
+      unawaited(router.push<void>('/me?tab=following'));
       await tester.pumpAndSettle();
       expect(railWidget().bookmarksSelected, isFalse);
       expect(railWidget().selectedIndex, isNull);
+      router.pop();
+      await tester.pumpAndSettle();
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );

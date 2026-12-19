@@ -165,7 +165,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   }
 
   bool _isOverlay(GoRouter? r) =>
-      _overlayPaths.contains(r?.routerDelegate.currentConfiguration.uri.path);
+      r != null && _overlayPaths.contains(rootTopUri(r)?.path);
   bool _hasRail(BuildContext context) =>
       FormFactor.of(context).hasRail(MediaQuery.sizeOf(context).width);
   DesktopRailSection _computeRailSection(GoRouter? router) {
@@ -175,10 +175,11 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
         ? desktopRailSectionOfBranch(router, key)
         : DesktopRailSection.none;
     if (s != DesktopRailSection.none) return s;
-    final root = router.routerDelegate.currentConfiguration.uri;
-    final uri = _overlayPaths.contains(root.path)
+    final root = rootTopUri(router);
+    final uri = root != null && _overlayPaths.contains(root.path)
         ? root
         : (key == null ? null : branchTopUri(router, key)) ?? root;
+    if (uri == null) return DesktopRailSection.none;
     final p = uri.path;
     if (p == '/downloads' || p.endsWith('/downloads')) {
       return DesktopRailSection.downloads;

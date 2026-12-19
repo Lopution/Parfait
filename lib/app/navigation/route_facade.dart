@@ -423,7 +423,15 @@ Future<void> openBookmarkTagFeed(
 Future<void> openReverseImageSearch(
   BuildContext context, {
   ReverseImageInputReference? initialReference,
-}) => pushRoute(context, '/reverse-image', extra: initialReference);
+}) => pushRoute(
+  context,
+  appPageLocation(
+    GoRouter.of(context),
+    'reverse-image',
+    rail: hasShellRail(context),
+  ),
+  extra: initialReference,
+);
 
 /// Pre-hides `DesktopCommandBar` synchronously before pushing a viewer route so
 /// Frame 0 / Hero measurement sees the full dark-stage viewport, releasing the

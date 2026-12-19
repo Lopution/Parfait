@@ -52,6 +52,13 @@ Uri? _uriOfMatch(RouteMatchBase match, Uri configUri) {
   return Uri.tryParse(location);
 }
 
+/// Top-most URI across the root router stack, including imperative `push`es.
+Uri? rootTopUri(GoRouter router) {
+  final config = router.routerDelegate.currentConfiguration;
+  if (config.matches.isEmpty) return config.uri;
+  return _uriOfMatch(config.matches.last, config.uri);
+}
+
 /// Top-most URI currently visible inside [branchKey]'s navigator.
 Uri? branchTopUri(GoRouter router, GlobalKey<NavigatorState> branchKey) {
   final config = router.routerDelegate.currentConfiguration;

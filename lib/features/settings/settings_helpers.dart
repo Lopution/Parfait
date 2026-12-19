@@ -55,14 +55,8 @@ class _SettingsNarrowBody extends StatefulWidget {
 class _SettingsNarrowBodyState extends State<_SettingsNarrowBody> {
   final ScrollController _scrollController = ScrollController();
 
-  static const _allPlatforms = <TargetPlatform>{
-    TargetPlatform.android,
-    TargetPlatform.iOS,
-    TargetPlatform.fuchsia,
-    TargetPlatform.linux,
-    TargetPlatform.macOS,
-    TargetPlatform.windows,
-  };
+  static final Set<TargetPlatform> _allPlatforms = TargetPlatform.values
+      .toSet();
 
   @override
   void dispose() {
@@ -75,8 +69,9 @@ class _SettingsNarrowBodyState extends State<_SettingsNarrowBody> {
     final embedded = SettingsDetailScope.maybeOf(context) != null;
     final paperColor = settingsPageSurface(context);
     final platform = FormFactor.targetPlatformOf(context);
-    final innerBehavior = ScrollConfiguration.of(context)
-        .copyWith(scrollbars: false);
+    final innerBehavior = ScrollConfiguration.of(
+      context,
+    ).copyWith(scrollbars: false);
     Widget body = Align(
       alignment: embedded ? AlignmentDirectional.topStart : Alignment.topCenter,
       child: ConstrainedBox(

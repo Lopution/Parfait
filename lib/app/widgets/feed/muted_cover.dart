@@ -113,7 +113,7 @@ class _MutedCoverHostState extends State<MutedCoverHost>
       } else {
         _fadingLabel = oldLabel;
         _veilOpacity.value = 1;
-        unawaited(_veilOpacity.animateTo(0, duration: duration));
+        unawaited(_veilOpacity.animateBack(0, duration: duration));
       }
     } else if (newLabel != null && _fadingLabel != null) {
       _veilOpacity.stop();
