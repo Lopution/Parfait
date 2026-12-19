@@ -284,7 +284,7 @@ class ParfaitButton extends StatelessWidget {
           ? ParfaitElevation.none
           : theme.isDark
           ? ParfaitElevation.floatingDark
-          : ParfaitElevation.groupLight,
+          : ParfaitElevation.floatingLight,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           minWidth: visualMin.width,
@@ -358,7 +358,7 @@ Widget _pillSurface(
         opaqueColor: color,
         shadows: theme.isDark
             ? ParfaitElevation.floatingDark
-            : ParfaitElevation.groupLight,
+            : ParfaitElevation.floatingLight,
         child: child,
       )
     : ParfaitSurface(

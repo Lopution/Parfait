@@ -48,7 +48,7 @@ class ArtworkControls extends StatelessWidget {
         borderSide: BorderSide(color: border),
         shadows: theme.isDark || darkSurface
             ? ParfaitElevation.floatingDark
-            : ParfaitElevation.groupLight,
+            : ParfaitElevation.floatingLight,
         padding: padding,
         clipContent: true,
         child: child,

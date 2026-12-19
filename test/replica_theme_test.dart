@@ -155,12 +155,27 @@ void main() {
   test(
     'ParfaitThemeData surfaces and hairlines stay calibrated across themes',
     () {
-      for (final brightness in Brightness.values) {
-        final theme = replicaTheme(brightness);
+      for (final (brightness, pureBlack) in const [
+        (Brightness.light, false),
+        (Brightness.dark, false),
+        (Brightness.dark, true),
+      ]) {
+        final theme = replicaTheme(brightness, pureBlack: pureBlack);
         final parfait = _parfait(theme);
-        expect(parfait.colors.neutralHairline.a, greaterThan(0));
-        expect(parfait.colors.divider.a, greaterThan(0));
-        expect(parfait.colors.specularBorder.a, greaterThan(0));
+        final colors = parfait.colors;
+        expect(colors.neutralHairline, colors.divider);
+        expect(colors.divider.a, greaterThan(0));
+        expect(colors.specularBorder.a, greaterThan(0));
+        expect(
+          contrastRatio(colors.sidebarSurface, colors.surfaces.pageGallery),
+          greaterThan(1.04),
+        );
+        if (brightness == Brightness.dark) {
+          expect(
+            contrastRatio(colors.surfaces.group, colors.surfaces.pageGallery),
+            greaterThanOrEqualTo(1.14),
+          );
+        }
         expect(theme.splashFactory, NoSplash.splashFactory);
       }
     },

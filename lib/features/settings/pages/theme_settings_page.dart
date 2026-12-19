@@ -382,9 +382,8 @@ Widget _buildAccentPalettePicker(
   required VoidCallback onPickCustom,
 }) {
   final l10n = context.l10n;
-  final customSeed = customArgb != null
-      ? Color(0xFF000000 | customArgb)
-      : ParfaitPaletteSeeds.sakura;
+  final theme = ParfaitTheme.of(context);
+  final customSeed = customArgb != null ? Color(0xFF000000 | customArgb) : null;
   return Padding(
     padding: ParfaitSpacing.allMd,
     child: Wrap(
@@ -393,7 +392,9 @@ Widget _buildAccentPalettePicker(
       children: [
         for (final palette in ParfaitPaletteSeeds.presets)
           _PaletteSwatch(
-            seed: ParfaitPaletteSeeds.seedFor(palette),
+            seed: theme.isDark && palette == AccentPalette.monochrome
+                ? const Color(0xFFE4E7EC)
+                : ParfaitPaletteSeeds.seedFor(palette),
             label: _paletteLabel(l10n, palette),
             selected: selected == palette,
             onTap: () {
@@ -424,7 +425,7 @@ class _PaletteSwatch extends StatelessWidget {
     this.showPaletteIcon = false,
   });
 
-  final Color seed;
+  final Color? seed;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -434,7 +435,10 @@ class _PaletteSwatch extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final iconColor = seed.computeLuminance() > 0.45
+    final fill = seed ?? colors.surfaces.inset;
+    final iconColor = seed == null
+        ? colors.textPrimary
+        : fill.computeLuminance() > 0.45
         ? const Color(0xFF14161A)
         : const Color(0xFFFFFFFF);
     final icon = selected
@@ -448,6 +452,7 @@ class _PaletteSwatch extends StatelessWidget {
       scaleOnPress: true,
       semanticLabel: label,
       borderRadius: ParfaitShape.control,
+      minHitSize: const Size.square(ParfaitSpacing.touchMin),
       hoverColor: colors.hoverOverlay,
       highlightColor: colors.pressOverlay,
       focusRingColor: colors.focusRing,
@@ -461,8 +466,10 @@ class _PaletteSwatch extends StatelessWidget {
           children: [
             DecoratedBox(
               decoration: ShapeDecoration(
-                color: seed,
-                shape: const CircleBorder(),
+                color: fill,
+                shape: CircleBorder(
+                  side: BorderSide(color: colors.divider, width: 0.75),
+                ),
               ),
               child: SizedBox.square(
                 dimension: 22,
