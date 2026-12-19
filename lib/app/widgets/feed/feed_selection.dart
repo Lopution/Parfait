@@ -406,8 +406,9 @@ class _SelectableFeedHostState extends State<SelectableFeedHost> {
                           bottom:
                               math.max(
                                 MediaQuery.paddingOf(context).bottom,
-                                HomeShellChrome.maybeOf(context)
-                                        ?.bottomBarExtent ??
+                                HomeShellChrome.maybeOf(
+                                      context,
+                                    )?.bottomBarExtent ??
                                     0,
                               ) +
                               ParfaitSpacing.lg,

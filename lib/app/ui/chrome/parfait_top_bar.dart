@@ -498,8 +498,8 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       color: foreground,
     );
     final expandedSize = largeTitleStyle.fontSize!;
-    final inlineCompactScale =
-        titleStyle.copyWith(fontSize: 18).fontSize! / expandedSize;
+    final inlineCompactStyle = titleStyle.copyWith(fontSize: 18);
+    final inlineCompactScale = inlineCompactStyle.fontSize! / expandedSize;
     final twoRowCompactScale =
         largeTitleStyle.copyWith(fontSize: 20).fontSize! / expandedSize;
     final namesRoute = switch (FormFactor.targetPlatformOf(context)) {
@@ -549,30 +549,44 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         ? startInset
         : (leading != null ? ParfaitSpacing.xs : 0.0);
 
-    // Scale a fixed base TextStyle instead of lerping fontSize so scrolling
-    // never churns fractional CJK glyph sizes in the rasterizer atlas.
-    Widget collapsingTitle(TextStyle expanded, double targetScale) =>
-        ValueListenableBuilder<double>(
-          valueListenable: _largeTitleCollapse,
-          child: Semantics(
-            header: true,
-            namesRoute: namesRoute,
-            child: DefaultTextStyle.merge(
-              style: expanded,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              child: widget.title!,
-            ),
-          ),
-          builder: (_, collapse, c) => Transform.scale(
-            alignment: AlignmentDirectional.centerStart,
-            scale: 1.0 + (targetScale - 1.0) * collapse.clamp(0.0, 1.0),
-            child: c,
-          ),
+    // Scale a fixed base TextStyle while scrolling so fractional CJK sizes
+    // never churn the rasterizer atlas, then settle onto crisp [compact] at 1.
+    Widget collapsingTitle(
+      TextStyle expanded,
+      TextStyle compact,
+      double targetScale,
+    ) => ValueListenableBuilder<double>(
+      valueListenable: _largeTitleCollapse,
+      child: Semantics(
+        header: true,
+        namesRoute: namesRoute,
+        child: widget.title!,
+      ),
+      builder: (_, collapse, c) {
+        final t = collapse.clamp(0.0, 1.0);
+        final settled = t >= 1.0;
+        final styled = DefaultTextStyle.merge(
+          style: settled ? compact : expanded,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          child: c!,
         );
+        return settled
+            ? styled
+            : Transform.scale(
+                alignment: AlignmentDirectional.centerStart,
+                scale: 1.0 + (targetScale - 1.0) * t,
+                child: styled,
+              );
+      },
+    );
 
     Widget titleSlot(Widget headerTitle) => inlineLargeTitle
-        ? collapsingTitle(largeTitleStyle, inlineCompactScale)
+        ? collapsingTitle(
+            largeTitleStyle,
+            inlineCompactStyle,
+            inlineCompactScale,
+          )
         : twoRowLargeTitle
         ? ValueListenableBuilder<double>(
             valueListenable: _largeTitleCollapse,
