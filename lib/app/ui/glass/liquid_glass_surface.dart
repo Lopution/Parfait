@@ -186,12 +186,16 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
       widget.borderRadius.topLeft.x,
       widget.borderRadius.topLeft.y,
     );
+    final scrollPosition = isGlass && program != null
+        ? Scrollable.maybeOf(context)?.position
+        : null;
     final surface = ClipRSuperellipse(
       borderRadius: widget.borderRadius,
       clipBehavior: isGlass && widget.clipBehavior == Clip.none
           ? Clip.antiAlias
           : widget.clipBehavior,
       child: _LiquidGlassBackdrop(
+        scrollPosition: scrollPosition,
         spec: (
           isGlass,
           program,
@@ -231,22 +235,32 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
 }
 
 class _LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
-  const _LiquidGlassBackdrop({required this.spec, required super.child});
+  const _LiquidGlassBackdrop({
+    required this.spec,
+    required this.scrollPosition,
+    required super.child,
+  });
   final _BackdropSpec spec;
+  final ScrollPosition? scrollPosition;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderLiquidGlassBackdrop(spec);
+      _RenderLiquidGlassBackdrop(spec, scrollPosition);
 
   @override
   void updateRenderObject(
     BuildContext context,
     covariant _RenderLiquidGlassBackdrop renderObject,
-  ) => renderObject.spec = spec;
+  ) {
+    renderObject
+      ..spec = spec
+      ..scrollPosition = scrollPosition;
+  }
 }
 
 class _RenderLiquidGlassBackdrop extends RenderProxyBox {
-  _RenderLiquidGlassBackdrop(this._spec) : _shader = _spec.$2?.fragmentShader();
+  _RenderLiquidGlassBackdrop(this._spec, this._scrollPosition)
+    : _shader = _spec.$2?.fragmentShader();
 
   static ui.ImageFilter _clampBlur(double sigma) => ui.ImageFilter.blur(
     sigmaX: sigma,
@@ -257,9 +271,30 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
   static final _ultraInnerBlur = _clampBlur(10);
 
   _BackdropSpec _spec;
+  ScrollPosition? _scrollPosition;
   ui.FragmentShader? _shader;
+  final _shaderLayer = LayerHandle<BackdropFilterLayer>();
   ui.ImageFilter? _cachedFilter;
   (double, double, double, double, double, double, bool)? _cachedUniforms;
+
+  set scrollPosition(ScrollPosition? next) {
+    if (identical(_scrollPosition, next)) return;
+    if (attached) _scrollPosition?.removeListener(markNeedsPaint);
+    _scrollPosition = next;
+    if (attached) _scrollPosition?.addListener(markNeedsPaint);
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _scrollPosition?.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _scrollPosition?.removeListener(markNeedsPaint);
+    super.detach();
+  }
 
   set spec(_BackdropSpec next) {
     if (_spec == next) return;
@@ -277,9 +312,7 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
   @override
   bool get alwaysNeedsCompositing => _spec.$1 && child != null;
 
-  ui.ImageFilter _resolveFilter() {
-    final shader = _shader;
-    if (shader == null) return _standardBlur;
+  ui.ImageFilter _resolveShaderFilter(ui.FragmentShader shader) {
     final dpr = _spec.$4 > 0 ? _spec.$4 : 1.0;
     final tl = localToGlobal(Offset.zero);
     final l = (tl.dx * dpr).roundToDouble();
@@ -299,33 +332,50 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
       ..setFloat(7, dpr)
       ..setFloat(8, _spec.$5 ? 1.0 : 0.0);
     _cachedUniforms = u;
-    return _cachedFilter = ui.ImageFilter.compose(
-      outer: ui.ImageFilter.shader(shader),
-      inner: _ultraInnerBlur,
-    );
+    return _cachedFilter = ui.ImageFilter.shader(shader);
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
     if (!_spec.$1 || child == null) {
       layer = null;
+      _shaderLayer.layer = null;
       super.paint(context, offset);
       return;
     }
     assert(needsCompositing);
-    final filterLayer = layer is BackdropFilterLayer
+    final shader = _shader;
+    final blurLayer = layer is BackdropFilterLayer
         ? layer! as BackdropFilterLayer
         : BackdropFilterLayer();
-    filterLayer
-      ..filter = _resolveFilter()
+    blurLayer
+      ..filter = shader == null ? _standardBlur : _ultraInnerBlur
       ..blendMode = BlendMode.srcOver
       ..backdropKey = _spec.$6;
-    layer = filterLayer;
-    context.pushLayer(filterLayer, super.paint, offset);
+    layer = blurLayer;
+    if (shader == null) {
+      _shaderLayer.layer = null;
+      context.pushLayer(blurLayer, super.paint, offset);
+      return;
+    }
+    final refractLayer = _shaderLayer.layer ??= BackdropFilterLayer();
+    refractLayer
+      ..filter = _resolveShaderFilter(shader)
+      ..blendMode = BlendMode.srcOver
+      ..backdropKey = null;
+    context.pushLayer(
+      blurLayer,
+      (innerContext, innerOffset) =>
+          innerContext.pushLayer(refractLayer, super.paint, innerOffset),
+      offset,
+    );
   }
 
   @override
   void dispose() {
+    _scrollPosition?.removeListener(markNeedsPaint);
+    _scrollPosition = null;
+    _shaderLayer.layer = null;
     _cachedFilter = null;
     _cachedUniforms = null;
     _shader?.dispose();
