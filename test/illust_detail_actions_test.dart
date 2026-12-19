@@ -14,6 +14,7 @@ import 'package:parfait/app/clipboard.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/navigation/route_extras.dart';
+import 'package:parfait/app/widgets/bookmark_switch_button.dart';
 import 'package:parfait/app/widgets/comment_composer.dart';
 import 'package:parfait/app/widgets/comment_text.dart';
 import 'package:parfait/app/widgets/tag_chips.dart';
@@ -28,6 +29,7 @@ import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/share/share_service.dart';
 import 'package:parfait/core/translation/translation_service.dart';
 import 'package:parfait/features/home/recommended/recommended_home_page.dart';
+import 'package:parfait/features/illust/detail/illust_detail_menu.dart';
 import 'package:parfait/features/illust/detail/illust_detail_page.dart';
 import 'package:parfait/features/illust/detail/illust_detail_shells.dart';
 import 'package:parfait/features/illust/detail/widgets/detail_action_bar.dart';
@@ -119,6 +121,83 @@ void main() {
       );
       expect(inBar(find.byType(BackdropFilter)), findsNothing);
       expect(inBar(find.byType(ParfaitDivider)), findsOneWidget);
+    });
+
+    testWidgets('bookmarking optimistically updates detail and inspector '
+        'bookmark counts +1 and reverts -1 on unbookmark', (tester) async {
+      final json = illustJson(42, totalBookmarks: 124, bookmarked: false);
+      final entity = parseIllust(json);
+      final (container, _, _) = await makeWorld(detailOverrides: {42: json});
+      await pumpDetail(tester, container, locale: const Locale('zh', 'CN'));
+      await tester.pumpAndSettle();
+
+      final stats = find.byKey(const Key('illust-detail-stats'));
+      expect(
+        find.descendant(of: stats, matching: find.text('124')),
+        findsOneWidget,
+      );
+      final barHeart = inBar(find.byType(BookmarkSwitchButton));
+      await tester.tap(barHeart);
+      await tester.pump();
+      expect(
+        find.descendant(of: stats, matching: find.text('125')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: stats, matching: find.byIcon(AppIcons.heartFilled)),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(barHeart);
+      await tester.pump();
+      expect(
+        find.descendant(of: stats, matching: find.text('124')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: stats, matching: find.byIcon(AppIcons.heart)),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(
+        localizedApp(
+          container: container,
+          locale: const Locale('zh', 'CN'),
+          builder: promptHostBuilder,
+          body: Center(
+            child: DetailInspectorActionRow(
+              entity: entity,
+              moreMenu: const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final row = find.byType(DetailInspectorActionRow);
+      expect(
+        find.descendant(of: row, matching: find.text('124')),
+        findsOneWidget,
+      );
+      final rowHeart = find.descendant(
+        of: row,
+        matching: find.byType(BookmarkSwitchButton),
+      );
+      await tester.tap(rowHeart);
+      await tester.pump();
+      expect(
+        find.descendant(of: row, matching: find.text('125')),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(rowHeart);
+      await tester.pump();
+      expect(
+        find.descendant(of: row, matching: find.text('124')),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle();
     });
   });
 

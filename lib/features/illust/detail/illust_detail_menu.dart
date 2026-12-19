@@ -369,7 +369,7 @@ class DetailInspectorActionRow extends ConsumerWidget {
       bookmarkStoreProvider.select(
         (store) =>
             store[BookmarkKey(BookmarkEntityType.illust, entity.id)]?.shown ??
-            false,
+            entity.isBookmarked,
       ),
     );
     return Row(
@@ -394,7 +394,10 @@ class DetailInspectorActionRow extends ConsumerWidget {
               children: [
                 BookmarkSwitchButton(illustId: entity.id, title: entity.title),
                 Text(
-                  AppFormat.count(context, entity.totalBookmarks),
+                  AppFormat.count(
+                    context,
+                    effectiveBookmarkCount(entity, bookmarked),
+                  ),
                   style: theme.typography.numeric.copyWith(
                     fontWeight: FontWeight.w600,
                     color: bookmarked ? colors.accentText : colors.textPrimary,

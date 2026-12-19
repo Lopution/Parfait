@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +20,8 @@ import '../../../../app/widgets/person_card.dart';
 import '../../../../app/widgets/tag_chips.dart';
 import '../../../../app/window/desktop_workspace_tabs.dart';
 import '../../../../core/auth/account_store.dart';
+import '../../../../core/bookmark/bookmark_models.dart';
+import '../../../../core/bookmark/bookmark_store.dart';
 import '../../../../core/entity/illust_entity.dart';
 import '../../../../core/mute/mute_store.dart';
 import '../../../../core/search/search_models.dart';
@@ -40,8 +43,6 @@ const _buttonRowMargin = EdgeInsetsDirectional.only(
   start: ParfaitSpacing.lg,
   end: ParfaitSpacing.lg - EdgeIconButtons.glyphInset,
 );
-
-Widget _inMargin(Widget child) => Padding(padding: _margin, child: child);
 
 /// The author's "@account" line, if the work names one.
 String? _handle(IllustUser author) =>
@@ -94,21 +95,19 @@ class InfoBlock extends StatelessWidget {
             padding: EdgeInsets.only(
               top: showAuthor ? ParfaitSpacing.sm : ParfaitSpacing.md,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Official client order: the work title leads the meta block,
-                // wraps without a line cap, and stays selectable — a one-line
-                // AppBar title could only ellipsise. Without a caption the
-                // title carries the translate button.
-                entity.caption.isEmpty
-                    ? Padding(
-                        padding: _buttonRowMargin,
-                        child: _TranslatableTitle(title: entity.title),
-                      )
-                    : _inMargin(_Title(title: entity.title)),
-              ],
-            ),
+            // Official client order: the work title leads the meta block,
+            // wraps without a line cap, and stays selectable — a one-line
+            // AppBar title could only ellipsise. Without a caption the
+            // title carries the translate button.
+            child: entity.caption.isEmpty
+                ? Padding(
+                    padding: _buttonRowMargin,
+                    child: _TranslatableTitle(title: entity.title),
+                  )
+                : Padding(
+                    padding: _margin,
+                    child: _Title(title: entity.title),
+                  ),
           ),
         ),
         if (showAuthor)
@@ -496,20 +495,38 @@ class _Mark extends StatelessWidget {
   }
 }
 
+/// Displayed bookmark count adjusted by the live optimistic toggle state.
+int effectiveBookmarkCount(IllustEntity entity, bool isBookmarked) => math.max(
+  0,
+  entity.totalBookmarks +
+      (isBookmarked ? 1 : 0) -
+      (entity.isBookmarked ? 1 : 0),
+);
+
 /// What the work is marked as and how it was received, under the title:
 /// the marks (AI-generated, R-18, R-18G; only those it has), then views,
 /// bookmarks and the full posting time.
-class DetailMarksAndStats extends StatelessWidget {
+class DetailMarksAndStats extends ConsumerWidget {
   const DetailMarksAndStats({super.key, required this.entity});
 
   final IllustEntity entity;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final style = MetaFact.styleOf(context);
+    final bookmarked = ref.watch(
+      bookmarkStoreProvider.select(
+        (store) =>
+            store[BookmarkKey(BookmarkEntityType.illust, entity.id)]?.shown ??
+            entity.isBookmarked,
+      ),
+    );
     final views = AppFormat.count(context, entity.totalView);
-    final bookmarks = AppFormat.count(context, entity.totalBookmarks);
+    final bookmarks = AppFormat.count(
+      context,
+      effectiveBookmarkCount(entity, bookmarked),
+    );
     final created = DateTime.tryParse(entity.createDate ?? '');
     final date = created == null
         ? null
@@ -538,7 +555,11 @@ class DetailMarksAndStats extends StatelessWidget {
                   children: marks,
                 ),
               MetaFact(icon: AppIcons.eye, text: views, style: style),
-              MetaFact(icon: AppIcons.heart, text: bookmarks, style: style),
+              MetaFact(
+                icon: bookmarked ? AppIcons.heartFilled : AppIcons.heart,
+                text: bookmarks,
+                style: style,
+              ),
               if (date != null) Text(date, style: style),
             ],
           ),
@@ -645,18 +666,15 @@ class _CopyableId extends StatelessWidget {
   }
 }
 
-/// The secondary metadata tier: the theme's small body text, tabular.
 /// The work title: large, wrapping without a line cap, selectable.
 class _Title extends StatelessWidget {
   const _Title({required this.title});
 
   final String title;
 
-  static TextStyle _style(BuildContext context) =>
-      ParfaitTheme.of(context).typography.workTitle;
-
   @override
-  Widget build(BuildContext context) => Text(title, style: _style(context));
+  Widget build(BuildContext context) =>
+      Text(title, style: ParfaitTheme.of(context).typography.workTitle);
 }
 
 /// The title of a work without a caption, with the translate button at its
@@ -763,12 +781,10 @@ class _Section extends StatelessWidget {
     this.action,
     this.horizontalInset = ParfaitSpacing.lg,
   });
-
   final String heading;
   final Widget child;
   final Widget? action;
   final double horizontalInset;
-
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
