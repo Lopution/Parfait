@@ -3,7 +3,6 @@ import 'package:flutter/services.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/format/app_format.dart';
 import '../../core/auth/account_store.dart';
 import '../../core/search/search_bookmark_synthesis.dart';
 import '../../core/search/search_models.dart';
@@ -189,9 +188,6 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
     if (_reversedDates) _revealInvalidAfterFrame();
   }
 
-  String _dateText(BuildContext context, DateTime? value) =>
-      value == null ? '—' : AppFormat.date(context, value);
-
   void _update(SearchFilters next) => setState(() => _filters = next);
 
   void _pop({required bool makeDefault}) =>
@@ -308,10 +304,7 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
         ),
       ),
     );
-    final divider = ParfaitDivider(
-      thickness: 1,
-      color: theme.colors.neutralHairline,
-    );
+    final divider = ParfaitDivider(thickness: 1, color: theme.colors.divider);
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
     final compactThreshold = 240 * (scale < 1.0 ? 1.0 : scale);
     return Padding(
@@ -432,24 +425,16 @@ class _SearchFilterSheetState extends ConsumerState<_SearchFilterSheet> {
           ),
       ],
     ),
-    const SizedBox(height: ParfaitSpacing.xs),
-    SearchDateFilterTile(
-      label: context.l10n.searchStartDate,
-      value: _dateText(context, _filters.startDate),
-      onTap: () => _pickDate(start: true),
-      onClear: _filters.startDate == null
-          ? null
-          : () => _update(_filters.copyShared(startDate: null)),
-    ),
-    SearchDateFilterTile(
+    const SizedBox(height: ParfaitSpacing.sm),
+    SearchDateRangeRow(
       key: _dateRangeKey,
-      label: context.l10n.searchEndDate,
-      value: _dateText(context, _filters.endDate),
-      onTap: () => _pickDate(start: false),
-      errorText: _reversedDates ? context.l10n.searchInvalidDateRange : null,
-      onClear: _filters.endDate == null
-          ? null
-          : () => _update(_filters.copyShared(endDate: null)),
+      startDate: _filters.startDate,
+      endDate: _filters.endDate,
+      reversed: _reversedDates,
+      onPickStart: () => _pickDate(start: true),
+      onPickEnd: () => _pickDate(start: false),
+      onClearStart: () => _update(_filters.copyShared(startDate: null)),
+      onClearEnd: () => _update(_filters.copyShared(endDate: null)),
     ),
   ];
 
@@ -644,16 +629,15 @@ class _ActionBar extends StatelessWidget {
   }
 }
 
-/// Fades the bottom edge of the filter scroll view while more sections remain
-/// below the fold, so partially visible rows never look hard-sliced above the
-/// fixed action bar.
+/// Softly fades the bottom edge of the filter scroll view while more sections
+/// remain below the fold, above the footer divider hairline.
 class _BottomScrollFade extends StatefulWidget {
   const _BottomScrollFade({required this.controller, required this.child});
 
   final ScrollController controller;
   final Widget child;
 
-  static const _fadeHeight = ParfaitSpacing.lg + ParfaitSpacing.xs;
+  static const _fadeHeight = ParfaitSpacing.md;
   static const _edgeSlop = 0.5;
 
   @override
@@ -666,65 +650,45 @@ class _BottomScrollFadeState extends State<_BottomScrollFade> {
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_syncFromController);
     _scheduleCheck();
   }
 
   @override
   void didUpdateWidget(_BottomScrollFade oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_syncFromController);
-      widget.controller.addListener(_syncFromController);
-    }
     _scheduleCheck();
-  }
-
-  @override
-  void dispose() {
-    widget.controller.removeListener(_syncFromController);
-    super.dispose();
   }
 
   void _scheduleCheck() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _syncFromController();
+      if (!mounted || !widget.controller.hasClients) return;
+      final position = widget.controller.position;
+      if (position.hasContentDimensions) _onMetrics(position);
     });
-  }
-
-  void _syncFromController() {
-    if (!widget.controller.hasClients) return;
-    final position = widget.controller.position;
-    if (!position.hasContentDimensions) return;
-    _setMoreBelow(position.extentAfter > _BottomScrollFade._edgeSlop);
   }
 
   bool _onMetrics(ScrollMetrics metrics) {
     if (metrics.axis != Axis.vertical) return false;
-    _setMoreBelow(metrics.extentAfter > _BottomScrollFade._edgeSlop);
+    final more = metrics.extentAfter > _BottomScrollFade._edgeSlop;
+    if (more != _hasMoreBelow && mounted) setState(() => _hasMoreBelow = more);
     return false;
-  }
-
-  void _setMoreBelow(bool more) {
-    if (more != _hasMoreBelow && mounted) {
-      setState(() => _hasMoreBelow = more);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final surface = SurfaceScope.resolveSurface(
+      context,
+      level: SurfaceLevel.floating,
+    );
     return NotificationListener<ScrollMetricsNotification>(
-      onNotification: (notification) => _onMetrics(notification.metrics),
+      onNotification: (n) => _onMetrics(n.metrics),
       child: NotificationListener<ScrollUpdateNotification>(
-        onNotification: (notification) => _onMetrics(notification.metrics),
+        onNotification: (n) => _onMetrics(n.metrics),
         child: ParfaitEdgeFadeOverlay(
           axis: Axis.vertical,
           fadeEnd: _hasMoreBelow,
           fadeExtent: _BottomScrollFade._fadeHeight,
-          color: SurfaceScope.resolveSurface(
-            context,
-            level: SurfaceLevel.floating,
-          ),
+          color: surface.withValues(alpha: 0.85),
           child: widget.child,
         ),
       ),
@@ -821,10 +785,8 @@ class _BoundRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ParfaitTheme.of(context);
     final l10n = context.l10n;
     final label = this.label;
-    final errorText = this.errorText;
     final fields = Row(
       spacing: ParfaitSpacing.md,
       children: [
@@ -845,25 +807,7 @@ class _BoundRow extends StatelessWidget {
     return Column(
       key: bound.key,
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        fields,
-        Reveal(
-          child: errorText == null
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.only(top: ParfaitSpacing.xs),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      errorText,
-                      style: theme.typography.bodySmall.copyWith(
-                        color: theme.colors.danger,
-                      ),
-                    ),
-                  ),
-                ),
-        ),
-      ],
+      children: [fields, searchRangeErrorReveal(context, errorText)],
     );
   }
 }

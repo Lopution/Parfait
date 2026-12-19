@@ -127,25 +127,36 @@ class ScrollableFormShell extends StatelessWidget {
         maxHeight: bodyMaxHeight,
       );
       final beside = AppBreakpoints.useSideBySideForm(bodyConstraints.biggest);
+      final centered =
+          !beside && bodyConstraints.maxWidth >= AppBreakpoints.expanded;
       final form = beside
           ? _sideBySide(bodyConstraints, bottomSafe: bottomSafe)
-          : _stacked(bodyConstraints, bottomSafe: bottomSafe);
+          : _stacked(
+              bodyConstraints,
+              bottomSafe: bottomSafe,
+              centered: centered,
+            );
       if (showTopBar) {
         final body = !brandGlow
             ? form
             : Stack(
                 fit: StackFit.expand,
                 children: [
-                  _BrandGlow(beside: beside, maxExtent: contentMaxWidth),
+                  _BrandGlow(
+                    beside: beside,
+                    centered: centered,
+                    maxExtent: contentMaxWidth,
+                  ),
                   form,
                 ],
               );
         return ReplicaScaffold(
           title: title,
           actions: actions,
-          // The form occupies the right half in a short side-by-side window;
-          // a centred full-page inset would put the bar over neither column.
-          contentWidth: beside ? null : contentMaxWidth,
+          // Untitled centered forms anchor back chrome to the window top-left
+          // instead of floating over the centered column; side-by-side forms
+          // also skip the centered inset.
+          contentWidth: (beside || title == null) ? null : contentMaxWidth,
           child: body,
         );
       }
@@ -156,7 +167,11 @@ class ScrollableFormShell extends StatelessWidget {
             : Stack(
                 fit: StackFit.expand,
                 children: [
-                  _BrandGlow(beside: beside, maxExtent: contentMaxWidth),
+                  _BrandGlow(
+                    beside: beside,
+                    centered: centered,
+                    maxExtent: contentMaxWidth,
+                  ),
                   safeForm,
                 ],
               ),
@@ -174,9 +189,12 @@ class ScrollableFormShell extends StatelessWidget {
   static double _minColumnHeight(double height) =>
       (height - 2 * ParfaitSpacing.xl).clamp(0.0, double.infinity);
 
-  Widget _stacked(BoxConstraints constraints, {required double bottomSafe}) {
+  Widget _stacked(
+    BoxConstraints constraints, {
+    required double bottomSafe,
+    required bool centered,
+  }) {
     final horizontal = _horizontalPadding(constraints.maxWidth);
-    final centered = constraints.maxWidth >= AppBreakpoints.expanded;
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         horizontal,
@@ -306,10 +324,17 @@ class ScrollableFormShell extends StatelessWidget {
 /// body's top edge so the bar above does not cut it. Opaque, like the page
 /// under it.
 class _BrandGlow extends StatelessWidget {
-  const _BrandGlow({required this.beside, required this.maxExtent});
+  const _BrandGlow({
+    required this.beside,
+    required this.centered,
+    required this.maxExtent,
+  });
 
   /// The header's place: beside the form, or above it.
   final bool beside;
+
+  /// Whether the stacked form group is vertically centered on a wide window.
+  final bool centered;
 
   /// The glow's scale is the shorter side of the page, up to this (the
   /// form's width), so a tablet's glow stays the size of its form.
@@ -335,10 +360,15 @@ class _BrandGlow extends StatelessWidget {
         final size = constraints.biggest;
         final scale = math.min(size.shortestSide, maxExtent);
         final fromStart = beside ? size.width / 4 : size.width / 2;
+        final verticalCenter = beside
+            ? size.height / 2
+            : centered
+            ? size.height * 0.42
+            : _stackedHeadCenter;
         final center = Offset(switch (direction) {
           TextDirection.ltr => fromStart,
           TextDirection.rtl => size.width - fromStart,
-        }, beside ? size.height / 2 : _stackedHeadCenter);
+        }, verticalCenter);
         final icon = scale * 0.9;
         final surface = theme.colors.surfaces.pageGallery;
         final align = Alignment(
@@ -382,13 +412,14 @@ class _BrandGlow extends StatelessWidget {
                     decoration: BoxDecoration(
                       gradient: RadialGradient(
                         center: align,
-                        radius: 0.95,
+                        radius: 1.05,
                         colors: [
-                          surface.withValues(alpha: 0.0),
-                          surface.withValues(alpha: 0.45),
+                          surface.withValues(alpha: 0.25),
+                          surface.withValues(alpha: 0.52),
+                          surface.withValues(alpha: 0.86),
                           surface,
                         ],
-                        stops: const [0.0, 0.5, 1.0],
+                        stops: const [0.0, 0.35, 0.7, 1.0],
                       ),
                     ),
                   ),

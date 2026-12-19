@@ -46,6 +46,7 @@ import 'pages/translate_settings_page.dart';
 import 'pages/translation_credentials_page.dart';
 import 'settings_catalog.dart';
 import 'settings_helpers.dart';
+import 'settings_page_scaffold.dart';
 import '../../app/icons/app_icons.dart';
 
 export 'pages/about_settings_page.dart';
@@ -530,7 +531,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             context,
             padding: EdgeInsets.zero,
           ),
-          body: body,
+          body: settingsBottomSearchScrimBody(child: body),
         ),
       );
     }

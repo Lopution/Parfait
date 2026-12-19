@@ -468,135 +468,143 @@ class FeedBatchActionBar extends ConsumerWidget {
   final bool inlineTop;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final content = ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        if (!controller.hasSelection) {
-          return const SizedBox.shrink(key: ValueKey('feed-batch-empty'));
-        }
-        final l10n = context.l10n;
-        final parfait = ParfaitTheme.of(context);
-        final pColors = parfait.colors;
-        Widget quietBtn(IconData icon, String label, VoidCallback onPressed) =>
-            ParfaitButton.quiet(
-              compact: true,
-              onPressed: onPressed,
-              icon: icon,
-              child: Text(label),
-            );
-        void bookmark(BookmarkRestrict restrict) =>
-            unawaited(_bookmarkSelected(context, ref, controller, restrict));
-        final actions = <Widget>[
-          quietBtn(UiIcons.selectAll, l10n.selectAll, controller.selectAll),
-          quietBtn(
-            AppIcons.download,
-            l10n.batchDownloadOriginal,
-            () => unawaited(_downloadSelected(context, ref, controller)),
-          ),
-          quietBtn(
-            AppIcons.heart,
-            l10n.batchBookmarkPublic,
-            () => bookmark(BookmarkRestrict.public),
-          ),
-          quietBtn(
-            AppIcons.lock,
-            l10n.batchBookmarkPrivate,
-            () => bookmark(BookmarkRestrict.private),
-          ),
-          ParfaitButton.iconCircle(
-            onPressed: controller.clearSelection,
-            icon: UiIcons.close,
-            iconSize: 18,
-            tooltip: l10n.batchClearSelection,
-          ),
-        ];
-
-        if (inlineTop) {
-          final accent = pColors.accentGraphic;
-          return Container(
-            key: const Key('feed-batch-action-bar'),
-            padding: const EdgeInsets.symmetric(
-              horizontal: ParfaitSpacing.lg - ParfaitSpacing.xxs,
-              vertical: ParfaitSpacing.xxs,
-            ),
-            decoration: BoxDecoration(
-              color: pColors.surfaces.pageGrouped,
-              border: Border(bottom: BorderSide(color: pColors.divider)),
-            ),
-            child: Row(
-              children: [
-                Icon(UiIcons.checkCircle, size: 18, color: accent),
-                const SizedBox(width: ParfaitSpacing.sm),
-                Text(
-                  l10n.selectedCount(controller.selectedCount),
-                  style: parfait.typography.labelLarge.copyWith(
-                    color: pColors.accentText,
-                  ),
-                ),
-                const SizedBox(width: ParfaitSpacing.md),
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: actions,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-
-        return ParfaitSurface(
-          key: const Key('feed-batch-action-bar'),
-          color: pColors.surfaces.floating,
-          borderRadius: ParfaitShape.pill,
-          borderSide: BorderSide(color: pColors.specularBorder),
-          shadows: parfait.isDark
-              ? ParfaitElevation.floatingDark
-              : ParfaitElevation.floatingLight,
-          clipContent: true,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(
-              horizontal: ParfaitSpacing.md,
-              vertical: ParfaitSpacing.xs,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  l10n.selectedCount(controller.selectedCount),
-                  style: parfait.typography.labelLarge.copyWith(
-                    color: pColors.accentText,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: ParfaitSpacing.xs),
-                ...actions,
-              ],
-            ),
-          ),
+  Widget build(BuildContext context, WidgetRef ref) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) {
+      final bar = controller.hasSelection
+          ? _buildBar(context, ref, controller.selectedCount)
+          : null;
+      if (inlineTop) {
+        return SpringSize(
+          alignment: Alignment.topCenter,
+          child:
+              bar ?? const SizedBox.shrink(key: ValueKey('feed-batch-empty')),
         );
-      },
-    );
-    if (inlineTop) {
-      return SpringSize(alignment: Alignment.topCenter, child: content);
-    }
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) => AnimatedSwitcher(
+      }
+      return AnimatedSwitcher(
         duration: MotionTokens.resolve(context, MotionTokens.chrome),
         switchInCurve: MotionTokens.chromeCurve,
         switchOutCurve: MotionTokens.chromeCurve,
-        child: controller.hasSelection
-            ? content
-            : const SizedBox.shrink(key: ValueKey('feed-batch-hidden')),
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          alwaysIncludeSemantics: true,
+          child: child,
+        ),
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          alignment: Alignment.center,
+          children: [
+            for (final child in previousChildren) IgnorePointer(child: child),
+            ?currentChild,
+          ],
+        ),
+        child: bar ?? const SizedBox.shrink(key: ValueKey('feed-batch-hidden')),
+      );
+    },
+  );
+
+  Widget _buildBar(BuildContext context, WidgetRef ref, int count) {
+    final l10n = context.l10n;
+    final parfait = ParfaitTheme.of(context);
+    final pColors = parfait.colors;
+    Widget quietBtn(IconData icon, String label, VoidCallback onPressed) =>
+        ParfaitButton.quiet(
+          compact: true,
+          onPressed: onPressed,
+          icon: icon,
+          child: Text(label),
+        );
+    void bookmark(BookmarkRestrict restrict) =>
+        unawaited(_bookmarkSelected(context, ref, controller, restrict));
+    final actions = <Widget>[
+      quietBtn(UiIcons.selectAll, l10n.selectAll, controller.selectAll),
+      quietBtn(
+        AppIcons.download,
+        l10n.batchDownloadOriginal,
+        () => unawaited(_downloadSelected(context, ref, controller)),
+      ),
+      quietBtn(
+        AppIcons.heart,
+        l10n.batchBookmarkPublic,
+        () => bookmark(BookmarkRestrict.public),
+      ),
+      quietBtn(
+        AppIcons.lock,
+        l10n.batchBookmarkPrivate,
+        () => bookmark(BookmarkRestrict.private),
+      ),
+      ParfaitButton.iconCircle(
+        onPressed: controller.clearSelection,
+        icon: UiIcons.close,
+        iconSize: 18,
+        tooltip: l10n.batchClearSelection,
+      ),
+    ];
+
+    if (inlineTop) {
+      return Container(
+        key: const Key('feed-batch-action-bar'),
+        padding: const EdgeInsets.symmetric(
+          horizontal: ParfaitSpacing.lg - ParfaitSpacing.xxs,
+          vertical: ParfaitSpacing.xxs,
+        ),
+        decoration: BoxDecoration(
+          color: pColors.surfaces.pageGrouped,
+          border: Border(bottom: BorderSide(color: pColors.divider)),
+        ),
+        child: Row(
+          children: [
+            Icon(UiIcons.checkCircle, size: 18, color: pColors.accentGraphic),
+            const SizedBox(width: ParfaitSpacing.sm),
+            Text(
+              l10n.selectedCount(count),
+              style: parfait.typography.labelLarge.copyWith(
+                color: pColors.accentText,
+              ),
+            ),
+            const SizedBox(width: ParfaitSpacing.md),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ParfaitSurface(
+      key: const Key('feed-batch-action-bar'),
+      color: pColors.surfaces.floating,
+      borderRadius: ParfaitShape.pill,
+      borderSide: BorderSide(color: pColors.specularBorder),
+      shadows: parfait.isDark
+          ? ParfaitElevation.floatingDark
+          : ParfaitElevation.floatingLight,
+      clipContent: true,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(
+          horizontal: ParfaitSpacing.md,
+          vertical: ParfaitSpacing.xs,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.selectedCount(count),
+              style: parfait.typography.labelLarge.copyWith(
+                color: pColors.accentText,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: ParfaitSpacing.xs),
+            ...actions,
+          ],
+        ),
       ),
     );
   }
@@ -784,9 +792,7 @@ class _FeedSelectableCardDecoratorState
     );
     if (!isPointer && !controller.enabled) return content;
     return ScrollAwareHoverRegion(
-      onHover: (hovered) {
-        if (_hovered != hovered) setState(() => _hovered = hovered);
-      },
+      onHover: (h) => _hovered == h ? null : setState(() => _hovered = h),
       child: content,
     );
   }

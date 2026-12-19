@@ -24,6 +24,7 @@ import '../widgets/feed/illust_pager_source.dart';
 import '../widgets/tag_chips.dart';
 import '../window/desktop_command_bar_scope.dart';
 import '../window/desktop_workspace_tabs.dart';
+import 'desktop_rail_route.dart' show overlayRootPaths;
 import 'route_extras.dart';
 import 'route_query_codecs.dart';
 import 'viewer_session.dart';
@@ -42,9 +43,7 @@ const _branchRoots = <String>[
   '/settings',
 ];
 
-const _overlayRoots = <String>['/me', '/reverse-image', '/downloads'];
-
-const _stackRoots = <String>[..._branchRoots, ..._overlayRoots];
+const _stackRoots = <String>[..._branchRoots, ...overlayRootPaths];
 
 String livePathOf(GoRouter router) {
   try {
@@ -423,7 +422,15 @@ Future<void> openBookmarkTagFeed(
 Future<void> openReverseImageSearch(
   BuildContext context, {
   ReverseImageInputReference? initialReference,
-}) => pushRoute(context, '/reverse-image', extra: initialReference);
+}) => pushRoute(
+  context,
+  appPageLocation(
+    GoRouter.of(context),
+    'reverse-image',
+    rail: hasShellRail(context),
+  ),
+  extra: initialReference,
+);
 
 /// Pre-hides `DesktopCommandBar` synchronously before pushing a viewer route so
 /// Frame 0 / Hero measurement sees the full dark-stage viewport, releasing the

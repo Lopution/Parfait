@@ -320,6 +320,15 @@ List<RouteBase> _commonBranchRoutes(
     routes.addAll([
       _route('me', branchObserver, (_, state) => _mePage(state)),
       _constRoute('downloads', branchObserver, const DownloadTasksPage()),
+      _route(
+        'reverse-image',
+        branchObserver,
+        (_, state) => ReverseImageSearchPage(
+          initialReference: state.extra is ReverseImageInputReference
+              ? state.extra! as ReverseImageInputReference
+              : null,
+        ),
+      ),
     ]);
   }
   return routes;

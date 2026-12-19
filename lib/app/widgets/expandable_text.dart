@@ -13,11 +13,11 @@ import '../motion/spring_size.dart';
 /// still open: their recognizers enter the gesture arena before the
 /// block's, so they win. Expanded, "Show less" sits under the text.
 ///
-/// The fade needs no background colour, so it works on any surface: the
-/// text is painted twice, clipped once to all lines but the last and once
-/// to the last line alone, and only the second is masked. Nothing is cut
-/// out of the text itself, which would be fragile for rich text in every
-/// language.
+/// The fade needs no background colour, so it works on any surface: when
+/// collapsed and overflowing, the text is painted twice — clipped once to all
+/// lines above the last, and once shifted to just the last line band under a
+/// `BlendMode.dstIn` alpha mask. Nothing is cut out of the text itself, which
+/// would be fragile for rich text in every language.
 class ExpandableText extends StatefulWidget {
   const ExpandableText(this.text, {super.key, this.maxLines = 4, this.style});
 
@@ -166,9 +166,10 @@ class _ExpandableTextState extends State<ExpandableText> {
     final labelStyle = textStyle.copyWith(
       color: ParfaitTheme.colorsOf(context).accentText,
     );
+    final direction = Directionality.of(context);
     final labelPainter = TextPainter(
       text: TextSpan(text: label, style: labelStyle),
-      textDirection: Directionality.of(context),
+      textDirection: direction,
       textScaler: MediaQuery.textScalerOf(context),
       locale: Localizations.maybeLocaleOf(context),
     )..layout();
@@ -180,26 +181,25 @@ class _ExpandableTextState extends State<ExpandableText> {
     // than it (a caption's own line breaks) would shrink the block under a
     // loose constraint, landing the label on the text and ending the
     // fade's mask at the text's own end.
-    final text = Text.rich(
-      widget.text,
-      style: widget.style,
-      maxLines: widget.maxLines,
-    );
-    final lines = width.isFinite ? SizedBox(width: width, child: text) : text;
+    Widget lines() {
+      final text = Text.rich(
+        widget.text,
+        style: widget.style,
+        maxLines: widget.maxLines,
+      );
+      return width.isFinite ? SizedBox(width: width, child: text) : text;
+    }
 
-    final surface = SurfaceScope.resolveSurface(
-      context,
-      level: SurfaceScope.levelOf(context),
-    );
-    final clear = surface.withValues(alpha: 0.0);
-    final overlayWidth = labelWidth + _labelGap + _fadeWidth;
-    final fadeStop = overlayWidth > 0
-        ? (_fadeWidth / overlayWidth).clamp(0.0, 1.0)
-        : 0.5;
-    final lastLineHeight = (fold.height - fold.lastLineTop).clamp(
-      0.0,
-      fold.height,
-    );
+    final lastLineTop = fold.lastLineTop.clamp(0.0, fold.height);
+    final fadeEnd = width.isFinite && width > 0
+        ? (1 - (labelWidth + _labelGap) / width).clamp(0.0, 1.0)
+        : 1.0;
+    final fadeStart = width.isFinite && width > 0
+        ? (1 - (labelWidth + _labelGap + _fadeWidth) / width).clamp(
+            0.0,
+            fadeEnd,
+          )
+        : 0.0;
 
     return Semantics(
       container: true,
@@ -213,20 +213,42 @@ class _ExpandableTextState extends State<ExpandableText> {
           // smaller last line's.
           clipBehavior: Clip.none,
           children: [
-            lines,
+            ClipRect(
+              clipper: _BandClipper(bottom: lastLineTop),
+              child: lines(),
+            ),
             PositionedDirectional(
-              top: fold.lastLineTop,
+              top: lastLineTop,
+              start: 0,
               end: 0,
-              width: overlayWidth,
-              height: lastLineHeight,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
+              bottom: 0,
+              child: SelectionContainer.disabled(
+                child: ExcludeSemantics(
+                  child: ShaderMask(
+                    blendMode: BlendMode.dstIn,
+                    shaderCallback: (bounds) => LinearGradient(
                       begin: AlignmentDirectional.centerStart,
                       end: AlignmentDirectional.centerEnd,
-                      colors: [clear, surface, surface],
-                      stops: [0.0, fadeStop, 1.0],
+                      // dstIn keeps the text where the mask is opaque; only
+                      // alpha counts, so the fade stays surface-independent.
+                      colors: const [
+                        Color(0xFFFFFFFF),
+                        Color(0xFFFFFFFF),
+                        Color(0x00FFFFFF),
+                        Color(0x00FFFFFF),
+                      ],
+                      stops: [0.0, fadeStart, fadeEnd, 1.0],
+                    ).createShader(bounds, textDirection: direction),
+                    child: ClipRect(
+                      child: OverflowBox(
+                        alignment: AlignmentDirectional.topStart,
+                        minHeight: 0,
+                        maxHeight: double.infinity,
+                        child: Transform.translate(
+                          offset: Offset(0, -lastLineTop),
+                          child: lines(),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -250,4 +272,17 @@ class _ExpandableTextState extends State<ExpandableText> {
 
   /// How far the last line fades out before it clears.
   static const _fadeWidth = ParfaitSpacing.xxxl;
+}
+
+/// Clips painted and hit-tested output to `[0, bottom)` across the full width.
+class _BandClipper extends CustomClipper<Rect> {
+  const _BandClipper({required this.bottom});
+
+  final double bottom;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, 0, size.width, bottom);
+
+  @override
+  bool shouldReclip(_BandClipper oldClipper) => oldClipper.bottom != bottom;
 }

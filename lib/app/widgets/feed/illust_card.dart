@@ -492,48 +492,48 @@ class _IllustCardBody extends ConsumerWidget {
     required Size size,
     required DesktopInspectorScope? inspector,
   }) {
-    final Widget inner;
-    if (mutedLabel != null) {
-      inner = MutedCover(reasonLabel: mutedLabel, child: image);
-    } else {
-      final badges = _buildBadges(context);
-      inner = badges.isEmpty && inspector == null
-          ? image
-          : Stack(
-              fit: StackFit.expand,
-              children: [
-                image,
-                if (badges.isNotEmpty)
-                  ExcludeSemantics(
-                    child: HeroChrome(
-                      child: Stack(fit: StackFit.expand, children: badges),
-                    ),
+    final badges = mutedLabel == null ? _buildBadges(context) : <Widget>[];
+    final revealed = badges.isEmpty && inspector == null
+        ? image
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              image,
+              if (badges.isNotEmpty)
+                ExcludeSemantics(
+                  child: HeroChrome(
+                    child: Stack(fit: StackFit.expand, children: badges),
                   ),
-                if (inspector != null)
-                  ValueListenableBuilder<int?>(
-                    valueListenable: inspector.selectedId,
-                    builder: (context, selectedId, _) => selectedId != entity.id
-                        ? const SizedBox.shrink()
-                        : Positioned.fill(
-                            child: IgnorePointer(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: ParfaitShape.artwork,
-                                  border: Border.all(
-                                    color: ParfaitTheme.colorsOf(
-                                      context,
-                                    ).accentGraphic,
-                                    width: 2,
-                                  ),
+                ),
+              if (inspector != null)
+                ValueListenableBuilder<int?>(
+                  valueListenable: inspector.selectedId,
+                  builder: (ctx, id, _) => id != entity.id
+                      ? const SizedBox.shrink()
+                      : Positioned.fill(
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: ParfaitShape.artwork,
+                                border: Border.all(
+                                  color: ParfaitTheme.colorsOf(
+                                    ctx,
+                                  ).accentGraphic,
+                                  width: 2,
                                 ),
                               ),
                             ),
                           ),
-                  ),
-              ],
-            );
-    }
-    final box = SizedBox(width: size.width, height: size.height, child: inner);
+                        ),
+                ),
+            ],
+          );
+    final host = MutedCoverHost(
+      mutedLabel: mutedLabel,
+      image: image,
+      child: revealed,
+    );
+    final box = SizedBox.fromSize(size: size, child: host);
     return isPointer ? _HoverLayer(muted: mutedLabel != null, child: box) : box;
   }
 

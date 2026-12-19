@@ -109,7 +109,7 @@ reviewed: 2026-12-13
   `neutralHairline`-separated nested detail `Navigator` (`SettingsDetailScope`,
   `EmbeddedHeaderScope` flat aligned `52dp` headers,
   `MotionTokens.stateFadeCurve` with leaving `IgnorePointer`, and
-  `settingsNarrowBody` left-aligned up to 780dp wrapped in vertical
+  `settingsNarrowBody` left-aligned up to 600dp (`ContentWidths.settings`) wrapped in vertical
   `ScrollEdgeFade(axis: Axis.vertical, fadeExtent: ParfaitSpacing.lg)`); secondary leaf paths
   (`/settings/about/licenses`, `/settings/network/advanced`,
   `/settings/navigation/bottom-bar`, `/settings/translate/credentials`) map to

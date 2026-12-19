@@ -60,11 +60,14 @@ class FeedTail extends StatelessWidget {
       child: Center(child: child),
     );
     const defaultPad = EdgeInsets.all(ParfaitSpacing.lg);
+    final Object kind;
+    final Widget child;
     if (feed.showLoadMoreSpinner) {
-      return centered(const ParfaitSpinner(size: 20), defaultPad);
-    }
-    final loadMoreError = feed.loadMoreError;
-    if (feed.showLoadMoreError) {
+      kind = 'spinner';
+      child = centered(const ParfaitSpinner(size: 20), defaultPad);
+    } else if (feed.showLoadMoreError) {
+      kind = 'error';
+      final loadMoreError = feed.loadMoreError;
       final retry = onRetry;
       final category = loadMoreError == null
           ? null
@@ -100,16 +103,16 @@ class FeedTail extends StatelessWidget {
         ),
         defaultPad,
       );
-      return retry == null
+      child = retry == null
           ? tail
           : RetryOnNetworkRestore(
               error: loadMoreError,
               onRetry: retry,
               child: tail,
             );
-    }
-    if (feed.loadMorePaused && onRetry != null) {
-      return centered(
+    } else if (feed.loadMorePaused && onRetry != null) {
+      kind = 'paused';
+      child = centered(
         ParfaitButton.quiet(
           key: const Key('feed-continue-loading'),
           onPressed: onRetry,
@@ -117,11 +120,14 @@ class FeedTail extends StatelessWidget {
           child: Text(context.l10n.feedContinueLoading),
         ),
       );
+    } else if (feed.exhausted && endMessage != null) {
+      kind = 'exhausted';
+      child = centered(_secondaryText(context, endMessage!));
+    } else {
+      kind = 'idle';
+      child = const SizedBox(height: ParfaitSpacing.lg);
     }
-    if (feed.exhausted && endMessage != null) {
-      return centered(_secondaryText(context, endMessage!));
-    }
-    return const SizedBox(height: ParfaitSpacing.lg);
+    return StateFade(kind: kind, child: child);
   }
 }
 

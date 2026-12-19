@@ -596,6 +596,75 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
   });
+
+  testWidgets('counted filter tabs display live totals and filter task list', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final (container, manager, _) = await makeDownloadWorld(
+      maxConcurrent: 3,
+      responses: [
+        ScriptedResponse(
+          contentLength: 1,
+          chunks: const [
+            [1],
+          ],
+        ),
+        ScriptedResponse(
+          contentLength: 1,
+          chunks: const [
+            [2],
+          ],
+          error: StateError('boom'),
+        ),
+        gatedResponse(gate, byte: 3),
+      ],
+    );
+    final doneTask = manager.submit(downloadRequest(1));
+    final failedTask = manager.submit(downloadRequest(2));
+    final runningTask = manager.submit(downloadRequest(3));
+    await _pumpPage(tester, container);
+    await pumpUntil(
+      tester,
+      () =>
+          manager.taskById(doneTask.id)!.status == DownloadStatus.succeeded &&
+          manager.taskById(failedTask.id)!.status == DownloadStatus.failed &&
+          manager.taskById(runningTask.id)!.status == DownloadStatus.running,
+    );
+    await tester.pump();
+
+    Finder tab(String name) => find.byKey(ValueKey('download-filter-$name'));
+    expect(_in(tab('all'), find.text('3')), findsOneWidget);
+    expect(_in(tab('active'), find.text('1')), findsOneWidget);
+    expect(_in(tab('failed'), find.text('1')), findsOneWidget);
+    expect(_in(tab('completed'), find.text('1')), findsOneWidget);
+
+    await tester.tap(tab('failed'));
+    await tester.pump();
+    expect(_taskRow(failedTask.id), findsOneWidget);
+    expect(_taskRow(doneTask.id), findsNothing);
+    expect(_taskRow(runningTask.id), findsNothing);
+
+    await tester.tap(tab('active'));
+    await tester.pump();
+    expect(_taskRow(runningTask.id), findsOneWidget);
+    expect(_taskRow(failedTask.id), findsNothing);
+
+    await tester.tap(tab('completed'));
+    await tester.pump();
+    expect(_taskRow(doneTask.id), findsOneWidget);
+    expect(_taskRow(runningTask.id), findsNothing);
+
+    gate.complete();
+    await pumpUntil(
+      tester,
+      () =>
+          manager.taskById(runningTask.id)!.status == DownloadStatus.succeeded,
+    );
+    await tester.pump();
+    expect(_in(tab('completed'), find.text('2')), findsOneWidget);
+    expect(_in(tab('active'), find.text('0')), findsOneWidget);
+  });
 }
 
 class _RecordingDesktopFileActions implements DesktopFileActions {

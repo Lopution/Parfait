@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/layout/window_layout_spec.dart';
+import 'package:parfait/app/pixiv_image.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/card_actions/illust_card_actions.dart';
 import 'package:parfait/app/widgets/card_actions/ios_card_context_menu.dart';
@@ -302,6 +303,10 @@ void main() {
 
     expect(find.byType(MutedCover), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('已屏蔽.*illust 51')), findsOneWidget);
+    expect(
+      tester.state(find.byType(MutedCoverHost)),
+      isNot(isA<TickerProvider>()),
+    );
 
     await tester.tap(find.byType(MutedCover));
     await tester.pump();
@@ -313,6 +318,31 @@ void main() {
       container.read(muteStoreProvider.select((s) => s.isWorkMuted(51))),
       isTrue,
     );
+    await tester.pump(const Duration(milliseconds: 50));
+    final hostFade = find.descendant(
+      of: find.byType(MutedCoverHost),
+      matching: find.byType(FadeTransition),
+    );
+    expect(hostFade, findsOneWidget);
+    final transition = tester.widget<FadeTransition>(hostFade);
+    expect(transition.alwaysIncludeSemantics, isTrue);
+    expect(transition.opacity.value, greaterThan(0));
+    expect(transition.opacity.value, lessThan(1));
+    final childBeforeSettle = tester.element(
+      find.descendant(
+        of: find.byType(MutedCoverHost),
+        matching: find.byType(PixivImage),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(hostFade, findsNothing);
+    final childAfterSettle = tester.element(
+      find.descendant(
+        of: find.byType(MutedCoverHost),
+        matching: find.byType(PixivImage),
+      ),
+    );
+    expect(identical(childBeforeSettle, childAfterSettle), isTrue);
   });
 
   testWidgets('failed tag add keeps the input for a retry', (tester) async {

@@ -25,6 +25,9 @@ export '../../app/navigation/docked_search_contract.dart'
 /// A docked panel is at least this wide, however narrow its trigger is.
 const double dockedSearchMinWidth = 360;
 
+/// Maximum panel height so tall desktops keep a compact floating surface.
+const double _maxHeight = 560;
+
 /// The panel's outer margin from the content area's edges.
 const double _edge = 12;
 
@@ -35,7 +38,8 @@ const double _gap = 8;
 /// rectangle — over the whole shell and its scrim (R10).
 ///
 /// The panel is as wide as the trigger, at least [dockedSearchMinWidth], and
-/// runs to the bottom of the content area. [anchorOf] answers where the
+/// sizes adaptively up to [_maxHeight] (`560dp`), clamped clear of safe-area
+/// cutouts and soft-keyboard insets. [anchorOf] answers where the
 /// trigger is *now*, so a window that resizes while the panel is open keeps
 /// the panel under it; without it the panel keeps the rectangle it opened
 /// with. It closes with an outcome: the user searched, opened what a draft
@@ -130,7 +134,19 @@ class _DockedSearchLayerState extends State<_DockedSearchLayer> {
       child: widget.child,
     );
     return Stack(
-      children: [Positioned.fromRect(rect: rect, child: child)],
+      children: [
+        Positioned(
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: math.min(rect.height, _maxHeight),
+            ),
+            child: child,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -209,6 +225,7 @@ class _DockedSearchPanelState extends State<DockedSearchPanel> {
           initialType: widget.initialType,
           initialIllustFilters: widget.initialIllustFilters,
           initialNovelFilters: widget.initialNovelFilters,
+          shrinkWrapBody: true,
           onSubmit: (query) =>
               Navigator.of(context).pop(DockedSearchSubmitted(query)),
           // An id or a link leaves the panel before the page it names opens,
@@ -221,6 +238,7 @@ class _DockedSearchPanelState extends State<DockedSearchPanel> {
               _ => true,
             };
             return Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(
@@ -237,7 +255,7 @@ class _DockedSearchPanelState extends State<DockedSearchPanel> {
                   ),
                 ),
                 parts.tabs,
-                Expanded(child: parts.body),
+                Flexible(child: parts.body),
               ],
             );
           },

@@ -80,7 +80,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/app/navigation/func_page.dart': 1443,
   'lib/app/pixiv_image.dart': 1281,
   'lib/app/widgets/bookmark_switch_button.dart': 888,
-  'lib/app/widgets/comment_composer.dart': 871,
+  'lib/app/widgets/comment_composer.dart': 870,
   'lib/app/widgets/feed/illust_card.dart': 845,
   'lib/app/widgets/ranking_category_sheet.dart': 906,
   'lib/core/paging/paged_feed_controller.dart': 911,
@@ -94,7 +94,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/features/novel/novel_reader_stage.dart': 1094,
   'lib/features/profile/profile_header_delegate.dart': 1117,
   'lib/features/profile/user_page.dart': 1082,
-  'lib/features/search/search_filter_sheet.dart': 884,
+  'lib/features/search/search_filter_sheet.dart': 833,
   'lib/features/settings/settings_page.dart': 930,
 };
 

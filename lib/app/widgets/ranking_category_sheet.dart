@@ -472,7 +472,7 @@ class _RankingCategorySheetState<M extends RankingCategory>
           ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
+              padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
               child: Text(
                 label,
                 textAlign: TextAlign.center,

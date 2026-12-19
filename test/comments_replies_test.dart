@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -783,6 +784,26 @@ void main() {
         tester.getBottomLeft(find.byIcon(AppIcons.send)).dy,
         lessThanOrEqualTo(844 - 300),
       );
+    },
+  );
+
+  testWidgets(
+    'typing the first character keeps the composer field width and stamp button stable',
+    (tester) async {
+      await tester.pumpWidget(composerApp(bareComposer()));
+      await tester.pumpAndSettle();
+
+      final field = find.byType(TextField);
+      final stampButton = find.byTooltip('贴图');
+      final widthBefore = tester.getSize(field).width;
+      final stampBefore = tester.getTopLeft(stampButton);
+
+      await tester.enterText(field, 'a');
+      await tester.pump();
+
+      expect(stampButton, findsOneWidget);
+      expect(tester.getSize(field).width, widthBefore);
+      expect(tester.getTopLeft(stampButton), stampBefore);
     },
   );
 }

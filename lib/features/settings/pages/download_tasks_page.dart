@@ -265,9 +265,12 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
   @override
   Widget build(BuildContext context) {
     final tasks = _manager.tasks;
-    final failedCount = tasks
-        .where((task) => task.status == DownloadStatus.failed)
-        .length;
+    final counts = <DownloadTaskFilter, int>{
+      for (final option in DownloadTaskFilter.values)
+        option: tasks
+            .where((task) => matchesDownloadTaskFilter(task.status, option))
+            .length,
+    };
     final entries = _entries(tasks);
     final orderedTaskIds = [
       for (final entry in entries)
@@ -292,12 +295,9 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
         ? EdgeInsets.zero
         : EdgeInsets.fromLTRB(
             ParfaitSpacing.lg,
-            entries.first is _GroupedEntry
-                ? groupedPad - _groupGap
-                : ParfaitSpacing.sm,
+            groupedPad - _groupGap,
             ParfaitSpacing.lg,
-            (entries.last is _GroupedEntry ? groupedPad : ParfaitSpacing.sm) +
-                bottomSafe,
+            groupedPad + bottomSafe,
           );
     Widget selBtn(String tip, IconData icon, VoidCallback? onPressed) =>
         ParfaitButton.iconCircle(
@@ -355,8 +355,8 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
             ? FeedEmpty(title: context.l10n.downloadTasksEmpty)
             : DownloadTasksFilterFrame(
                 filter: _filter,
+                counts: counts,
                 onFilterChanged: (value) => setState(() => _filter = value),
-                failedCount: failedCount,
                 onRetryAllFailed: () => retryAllFailedDownloads(_manager),
                 isEmpty: entries.isEmpty,
                 child: RemovalScope(
@@ -370,7 +370,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
                           sliver: SliverSurfaceList.builder(
                             groups: [
                               for (final e in entries)
-                                e is _GroupedEntry ? e.groupId : null,
+                                e is _GroupedEntry ? e.groupId : e.key,
                             ],
                             color: cardSurface,
                             borderRadius: ParfaitShape.group,
@@ -380,9 +380,6 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
                             itemBuilder: (context, index) => _row(
                               entries[index],
                               orderedTaskIds: orderedTaskIds,
-                              afterSurface:
-                                  index > 0 &&
-                                  entries[index - 1] is _GroupedEntry,
                             ),
                           ),
                         ),
@@ -401,41 +398,43 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
     );
   }
 
-  /// [afterSurface]: a plain row right under a group's surface keeps a
-  /// little off it.
-  Widget _row(
-    _DownloadEntry entry, {
-    required List<String> orderedTaskIds,
-    required bool afterSurface,
-  }) => Removable(
-    key: ValueKey(entry.key),
-    id: entry.key,
-    animateIn: _growingRows.contains(entry.key),
-    child: switch (entry) {
-      _GroupHeaderEntry(:final group, :final children, :final expanded) =>
-        Padding(
-          // The gap leaves with the header when the group is removed.
-          padding: const EdgeInsets.only(top: _groupGap),
-          child: _DownloadGroupHeader(
-            group: group,
-            children: children,
-            manager: _manager,
-            expanded: expanded,
-            onToggleExpanded: () => _toggleGroupExpanded(group.id),
-            onRemove: _removeTasks,
+  Widget _row(_DownloadEntry entry, {required List<String> orderedTaskIds}) =>
+      Removable(
+        key: ValueKey(entry.key),
+        id: entry.key,
+        animateIn: _growingRows.contains(entry.key),
+        child: switch (entry) {
+          _GroupHeaderEntry(:final group, :final children, :final expanded) =>
+            Padding(
+              // The gap leaves with the header when the group is removed.
+              padding: const EdgeInsets.only(top: _groupGap),
+              child: _DownloadGroupHeader(
+                group: group,
+                children: children,
+                manager: _manager,
+                expanded: expanded,
+                onToggleExpanded: () => _toggleGroupExpanded(group.id),
+                onRemove: _removeTasks,
+              ),
+            ),
+          _GroupChildEntry(:final task) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ParfaitDivider(
+                thickness: 1,
+                indent: ParfaitSpacing.lg,
+                endIndent: ParfaitSpacing.lg,
+                color: ParfaitTheme.colorsOf(context).divider,
+              ),
+              _taskRow(task, orderedTaskIds: orderedTaskIds, dense: true),
+            ],
           ),
-        ),
-      _GroupChildEntry(:final task) => _taskRow(
-        task,
-        orderedTaskIds: orderedTaskIds,
-        dense: true,
-      ),
-      _TaskEntry(:final task) => Padding(
-        padding: EdgeInsets.only(top: afterSurface ? ParfaitSpacing.xs : 0),
-        child: _taskRow(task, orderedTaskIds: orderedTaskIds),
-      ),
-    },
-  );
+          _TaskEntry(:final task) => Padding(
+            padding: const EdgeInsets.only(top: _groupGap),
+            child: _taskRow(task, orderedTaskIds: orderedTaskIds),
+          ),
+        },
+      );
 
   Widget _taskRow(
     DownloadTaskSnapshot task, {

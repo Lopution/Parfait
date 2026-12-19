@@ -66,6 +66,8 @@ class ParfaitEdgeFadeOverlay extends StatelessWidget {
     this.axis = Axis.horizontal,
     this.fadeStart = false,
     this.fadeEnd = false,
+    this.startStrength,
+    this.endStrength,
     this.fadeExtent = 24.0,
     this.color,
   });
@@ -74,12 +76,23 @@ class ParfaitEdgeFadeOverlay extends StatelessWidget {
   final Axis axis;
   final bool fadeStart;
   final bool fadeEnd;
+
+  /// Continuous `[0.0, 1.0]` strength for the leading edge; overrides
+  /// [fadeStart] when provided.
+  final double? startStrength;
+
+  /// Continuous `[0.0, 1.0]` strength for the trailing edge; overrides
+  /// [fadeEnd] when provided.
+  final double? endStrength;
+
   final double fadeExtent;
   final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final active = (fadeStart || fadeEnd) && fadeExtent > 0;
+    final start = (startStrength ?? (fadeStart ? 1.0 : 0.0)).clamp(0.0, 1.0);
+    final end = (endStrength ?? (fadeEnd ? 1.0 : 0.0)).clamp(0.0, 1.0);
+    final active = (start > 0 || end > 0) && fadeExtent > 0;
     final base = active
         ? (color ??
               SurfaceScope.resolveSurface(context, level: SurfaceLevel.page))
@@ -87,110 +100,97 @@ class ParfaitEdgeFadeOverlay extends StatelessWidget {
     final effectiveBase = active && base.a == 0
         ? ParfaitTheme.colorsOf(context).surfaces.pageGallery
         : base;
-    final clear = effectiveBase.withValues(alpha: 0.0);
     final horizontal = axis == Axis.horizontal;
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final leftFade = active && horizontal && (rtl ? fadeEnd : fadeStart);
-    final rightFade = active && horizontal && (rtl ? fadeStart : fadeEnd);
-    final topFade = active && !horizontal && fadeStart;
-    final bottomFade = active && !horizontal && fadeEnd;
+    final leftStrength = active && horizontal ? (rtl ? end : start) : 0.0;
+    final rightStrength = active && horizontal ? (rtl ? start : end) : 0.0;
+    final topStrength = active && !horizontal ? start : 0.0;
+    final bottomStrength = active && !horizontal ? end : 0.0;
     // Always keep Stack mounted around [child] so toggling edge fades never
     // reparents the scrollable or drops TextField focus.
-    return _buildStack(
-      effectiveBase,
-      clear,
-      leftFade: leftFade,
-      rightFade: rightFade,
-      topFade: topFade,
-      bottomFade: bottomFade,
-    );
-  }
-
-  Widget _buildStack(
-    Color base,
-    Color clear, {
-    required bool leftFade,
-    required bool rightFade,
-    required bool topFade,
-    required bool bottomFade,
-  }) {
     return Stack(
       fit: StackFit.passthrough,
       children: [
         child,
-        if (leftFade)
-          Positioned(
+        if (leftStrength > 0)
+          _edgeScrim(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            base: effectiveBase,
+            strength: leftStrength,
             left: 0,
             top: 0,
             bottom: 0,
             width: fadeExtent,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [base, clear],
-                  ),
-                ),
-              ),
-            ),
           ),
-        if (rightFade)
-          Positioned(
+        if (rightStrength > 0)
+          _edgeScrim(
+            begin: Alignment.centerRight,
+            end: Alignment.centerLeft,
+            base: effectiveBase,
+            strength: rightStrength,
             right: 0,
             top: 0,
             bottom: 0,
             width: fadeExtent,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerRight,
-                    end: Alignment.centerLeft,
-                    colors: [base, clear],
-                  ),
-                ),
-              ),
-            ),
           ),
-        if (topFade)
-          Positioned(
+        if (topStrength > 0)
+          _edgeScrim(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            base: effectiveBase,
+            strength: topStrength,
             left: 0,
             right: 0,
             top: 0,
             height: fadeExtent,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [base, clear],
-                  ),
-                ),
-              ),
-            ),
           ),
-        if (bottomFade)
-          Positioned(
+        if (bottomStrength > 0)
+          _edgeScrim(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            base: effectiveBase,
+            strength: bottomStrength,
             left: 0,
             right: 0,
             bottom: 0,
             height: fadeExtent,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.bottomCenter,
-                    end: Alignment.topCenter,
-                    colors: [base, clear],
-                  ),
-                ),
-              ),
-            ),
           ),
       ],
     );
   }
+
+  static Widget _edgeScrim({
+    required AlignmentGeometry begin,
+    required AlignmentGeometry end,
+    required Color base,
+    required double strength,
+    double? left,
+    double? right,
+    double? top,
+    double? bottom,
+    double? width,
+    double? height,
+  }) => Positioned(
+    left: left,
+    right: right,
+    top: top,
+    bottom: bottom,
+    width: width,
+    height: height,
+    child: IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: begin,
+            end: end,
+            colors: [
+              base.withValues(alpha: base.a * strength),
+              base.withValues(alpha: 0.0),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
