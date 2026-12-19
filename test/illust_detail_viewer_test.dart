@@ -395,7 +395,7 @@ void main() {
       addTearDown(() => removeViewerPageListener(listener));
 
       await pumpWorldViewer(tester);
-      await tester.drag(find.byType(PageView), const Offset(-500, 0));
+      await tester.fling(find.byType(PageView), const Offset(-500, 0), 1200);
       await tester.pumpAndSettle();
 
       expect(lastViewerPageFor(42), 1);
@@ -412,7 +412,7 @@ void main() {
 
       final pager = tester.widget<PageView>(find.byType(PageView));
       expect(pager.physics, isNot(isA<NeverScrollableScrollPhysics>()));
-      await tester.drag(find.byType(PageView), const Offset(-500, 0));
+      await tester.fling(find.byType(PageView), const Offset(-500, 0), 1200);
       await tester.pumpAndSettle();
       expect(find.text('2 / 2'), findsOneWidget);
     });
@@ -430,6 +430,7 @@ void main() {
         final gesture = await tester.startGesture(
           tester.getCenter(find.byType(PageView)),
         );
+        await gesture.moveBy(const Offset(0, -24));
         await gesture.moveBy(const Offset(0, -68));
         await tester.pump();
 

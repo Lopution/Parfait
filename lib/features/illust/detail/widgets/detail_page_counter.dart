@@ -367,7 +367,7 @@ Future<void> showDetailPageJumpSheet(
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: ParfaitSpacing.xs,
-                                  vertical: 1,
+                                  vertical: ParfaitSpacing.xxs,
                                 ),
                                 child: Text(
                                   '${index + 1}',

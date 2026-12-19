@@ -7,7 +7,9 @@ import '../../../app/clipboard.dart';
 import '../../../app/format/app_format.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
+import '../../../app/motion/motion_tokens.dart';
 import '../../../app/ui/ui.dart';
+import '../../../app/widgets/artwork_controls.dart';
 import '../../../app/widgets/bookmark_switch_button.dart';
 import '../../../app/widgets/display_actions.dart';
 import '../../../core/bookmark/bookmark_models.dart';
@@ -284,4 +286,152 @@ Widget buildImageViewerInfoSheet(
       ),
     ),
   );
+}
+
+enum ViewerChromeEdge { top, bottom }
+
+/// One chrome bar (top or bottom). Hidden chrome stays mounted so the tree
+/// never races semantics flushes mid-hide.
+class ViewerChromeEdgeBar extends StatefulWidget {
+  const ViewerChromeEdgeBar({
+    super.key,
+    required this.visible,
+    required this.edge,
+    required this.child,
+  });
+
+  final bool visible;
+  final ViewerChromeEdge edge;
+  final Widget child;
+
+  @override
+  State<ViewerChromeEdgeBar> createState() => _ViewerChromeEdgeBarState();
+}
+
+class _ViewerChromeEdgeBarState extends State<ViewerChromeEdgeBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      value: widget.visible ? 1 : 0,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.duration = MotionTokens.resolve(context, MotionTokens.chrome);
+  }
+
+  @override
+  void didUpdateWidget(covariant ViewerChromeEdgeBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.visible != widget.visible) {
+      if (widget.visible) {
+        _controller.forward();
+      } else {
+        _controller.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: widget.edge == ViewerChromeEdge.top ? 0 : null,
+      bottom: widget.edge == ViewerChromeEdge.bottom ? 0 : null,
+      left: 0,
+      right: 0,
+      child: ExcludeFocus(
+        excluding: !widget.visible,
+        child: ExcludeSemantics(
+          excluding: !widget.visible,
+          child: IgnorePointer(
+            ignoring: !widget.visible,
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, child) => Opacity(
+                opacity: _controller.value,
+                alwaysIncludeSemantics: true,
+                child: child,
+              ),
+              child: ArtworkControls(
+                glyph: ParfaitTheme.colorsOf(context).onImageControl,
+                halo: const Color(0xFF000000),
+                child: widget.child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ViewerPageNavButton extends StatelessWidget {
+  const ViewerPageNavButton({
+    super.key,
+    required this.visible,
+    required this.alignment,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final bool visible;
+  final AlignmentGeometry alignment;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final isStart = alignment == AlignmentDirectional.centerStart;
+    return Positioned.directional(
+      textDirection: Directionality.of(context),
+      start: isStart ? ParfaitSpacing.md : null,
+      end: isStart ? null : ParfaitSpacing.md,
+      top: 0,
+      bottom: 0,
+      child: Center(
+        child: ExcludeFocus(
+          excluding: !visible,
+          child: ExcludeSemantics(
+            excluding: !visible,
+            child: IgnorePointer(
+              ignoring: !visible,
+              child: AnimatedOpacity(
+                opacity: visible ? 1 : 0,
+                alwaysIncludeSemantics: true,
+                duration: MotionTokens.resolve(context, MotionTokens.chrome),
+                child: ParfaitSurface(
+                  color: const Color(0x8A000000),
+                  borderRadius: ParfaitShape.pill,
+                  clipContent: true,
+                  child: ParfaitButton.iconCircle(
+                    foregroundColor: ParfaitTheme.colorsOf(
+                      context,
+                    ).onImageControl,
+                    tooltip: tooltip,
+                    onPressed: onPressed,
+                    icon: icon,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

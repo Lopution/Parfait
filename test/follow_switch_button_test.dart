@@ -155,26 +155,31 @@ void main() {
       const FollowSwitchButton(userId: 7, userName: 'u'),
     );
 
-    final store = container.read(followStoreProvider.notifier);
-    store.observeRemote(7, followed: true, restrict: FollowRestrict.private);
-    await tester.pumpAndSettle();
-    expect(find.text('私密关注中'), findsOneWidget);
-    expect(find.byIcon(AppIcons.lock), findsOneWidget);
-    expect(
-      tester.getSemantics(find.byType(FollowSwitchButton)),
-      isSemantics(
-        label: '私密关注中',
-        isButton: true,
-        hasToggledState: true,
-        isToggled: true,
-        hasTapAction: true,
-      ),
-    );
+    final semantics = tester.ensureSemantics();
+    try {
+      final store = container.read(followStoreProvider.notifier);
+      store.observeRemote(7, followed: true, restrict: FollowRestrict.private);
+      await tester.pumpAndSettle();
+      expect(find.text('私密关注中'), findsOneWidget);
+      expect(find.byIcon(AppIcons.lock), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('私密关注中')),
+        isSemantics(
+          label: '私密关注中',
+          isButton: true,
+          hasToggledState: true,
+          isToggled: true,
+          hasTapAction: true,
+        ),
+      );
 
-    store.observeRemote(7, followed: true, restrict: FollowRestrict.public);
-    await tester.pumpAndSettle();
-    expect(find.text('已关注'), findsOneWidget);
-    expect(find.text('私密关注中'), findsNothing);
-    expect(find.byIcon(AppIcons.lock), findsNothing);
+      store.observeRemote(7, followed: true, restrict: FollowRestrict.public);
+      await tester.pumpAndSettle();
+      expect(find.text('已关注'), findsOneWidget);
+      expect(find.text('私密关注中'), findsNothing);
+      expect(find.byIcon(AppIcons.lock), findsNothing);
+    } finally {
+      semantics.dispose();
+    }
   });
 }

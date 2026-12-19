@@ -69,7 +69,10 @@ class UgoiraBadge extends StatelessWidget {
         color: colors.imageControl,
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        padding: const EdgeInsets.symmetric(
+          horizontal: ParfaitSpacing.xs + ParfaitSpacing.xxs,
+          vertical: ParfaitSpacing.xxs,
+        ),
         child: Icon(AppIcons.ugoira, color: colors.onImageControl, size: 17),
       ),
     );
@@ -152,7 +155,7 @@ class _UgoiraProgressScrubberState extends State<UgoiraProgressScrubber> {
                     ParfaitSpacing.xs,
                     0,
                     ParfaitSpacing.xs,
-                    1,
+                    ParfaitSpacing.xxs,
                   ),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -160,7 +163,7 @@ class _UgoiraProgressScrubberState extends State<UgoiraProgressScrubber> {
                       borderRadius: ParfaitShape.pill,
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.all(1),
+                      padding: const EdgeInsets.all(ParfaitSpacing.xxs),
                       child: SizedBox(
                         height: barHeight,
                         width: double.infinity,

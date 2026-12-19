@@ -907,58 +907,59 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
                                   ),
                                 ),
                                 Positioned.fill(child: content),
-                                if (showPointerNav) ...[
-                                  Opacity(
+                                Positioned.fill(
+                                  child: Opacity(
                                     opacity: hudOpacity,
                                     alwaysIncludeSemantics: true,
-                                    child: _ViewerPageNavButton(
-                                      key: const Key('viewer-prev-page'),
-                                      visible:
-                                          _chromeVisible && _activePage > 0,
-                                      alignment:
-                                          AlignmentDirectional.centerStart,
-                                      icon: UiIcons.chevronLeft,
-                                      tooltip: context.l10n.viewerPreviousPage,
-                                      onPressed: _pageBackward,
+                                    child: Stack(
+                                      children: [
+                                        if (showPointerNav) ...[
+                                          ViewerPageNavButton(
+                                            key: const Key('viewer-prev-page'),
+                                            visible:
+                                                _chromeVisible &&
+                                                _activePage > 0,
+                                            alignment: AlignmentDirectional
+                                                .centerStart,
+                                            icon: UiIcons.chevronLeft,
+                                            tooltip:
+                                                context.l10n.viewerPreviousPage,
+                                            onPressed: _pageBackward,
+                                          ),
+                                          ViewerPageNavButton(
+                                            key: const Key('viewer-next-page'),
+                                            visible:
+                                                _chromeVisible &&
+                                                _activePage + 1 < _pageCount,
+                                            alignment:
+                                                AlignmentDirectional.centerEnd,
+                                            icon: UiIcons.chevronRight,
+                                            tooltip:
+                                                context.l10n.viewerNextPage,
+                                            onPressed: _pageForward,
+                                          ),
+                                        ],
+                                        ViewerChromeEdgeBar(
+                                          visible: _chromeVisible,
+                                          edge: ViewerChromeEdge.top,
+                                          child: _buildViewerTopBar(
+                                            context,
+                                            pageCount: _pageCount,
+                                            activePage: _activePage,
+                                            onBack: _imperativePop,
+                                            onOpenPageSheet: _openPageSheet,
+                                          ),
+                                        ),
+                                        ViewerChromeEdgeBar(
+                                          visible: _chromeVisible,
+                                          edge: ViewerChromeEdge.bottom,
+                                          child: _buildBottomBar(
+                                            context,
+                                            saveState,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                  Opacity(
-                                    opacity: hudOpacity,
-                                    alwaysIncludeSemantics: true,
-                                    child: _ViewerPageNavButton(
-                                      key: const Key('viewer-next-page'),
-                                      visible:
-                                          _chromeVisible &&
-                                          _activePage + 1 < _pageCount,
-                                      alignment: AlignmentDirectional.centerEnd,
-                                      icon: UiIcons.chevronRight,
-                                      tooltip: context.l10n.viewerNextPage,
-                                      onPressed: _pageForward,
-                                    ),
-                                  ),
-                                ],
-                                Opacity(
-                                  opacity: hudOpacity,
-                                  alwaysIncludeSemantics: true,
-                                  child: _ChromeEdgeBar(
-                                    visible: _chromeVisible,
-                                    edge: _ChromeEdge.top,
-                                    child: _buildViewerTopBar(
-                                      context,
-                                      pageCount: _pageCount,
-                                      activePage: _activePage,
-                                      onBack: _imperativePop,
-                                      onOpenPageSheet: _openPageSheet,
-                                    ),
-                                  ),
-                                ),
-                                Opacity(
-                                  opacity: hudOpacity,
-                                  alwaysIncludeSemantics: true,
-                                  child: _ChromeEdgeBar(
-                                    visible: _chromeVisible,
-                                    edge: _ChromeEdge.bottom,
-                                    child: _buildBottomBar(context, saveState),
                                   ),
                                 ),
                               ],
