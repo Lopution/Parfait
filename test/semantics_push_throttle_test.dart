@@ -241,28 +241,35 @@ void main() {
       await tester.pumpWidget(harness('content'));
       await tester.pump();
       expect(backdropLayers(), 1);
-      expect(fadeOpacity('content'), inExclusiveRange(0, 1));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(fadeOpacity('content'), inExclusiveRange(0, 1));
+      final before = fadeOpacity('content');
+      expect(before, inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(fadeOpacity('content'), greaterThan(before));
 
       hold();
       await tester.binding.delayed(kSemanticsPushInterval * 2);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(backdropLayers(), 1);
+      expect(fadeOpacity('content'), 1.0);
 
       // Starting motion mid-fade keeps StateFade animating instead of snapping to 1.
       await tester.pumpWidget(harness('loaded'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
-      expect(fadeOpacity('loaded'), inExclusiveRange(0, 1));
+      final midBefore = fadeOpacity('loaded');
+      expect(midBefore, inExclusiveRange(0, 1));
       final midHold = AppRootPipelineOwner.holdSemantics();
       addTearDown(midHold);
       expect(AppRootPipelineOwner.isMotionActive, isTrue);
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
       expect(backdropLayers(), 1);
-      expect(fadeOpacity('loaded'), inExclusiveRange(0, 1));
+      final midAfter = fadeOpacity('loaded');
+      expect(midAfter, greaterThan(midBefore));
+      expect(midAfter, lessThan(1.0));
       midHold();
       await tester.binding.delayed(kSemanticsPushInterval * 2);
+      await tester.pumpAndSettle();
+      expect(fadeOpacity('loaded'), 1.0);
     },
   );
 

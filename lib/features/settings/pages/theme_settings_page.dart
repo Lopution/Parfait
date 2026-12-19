@@ -434,7 +434,8 @@ class _PaletteSwatch extends StatelessWidget {
     final fill = seed ?? colors.surfaces.inset;
     final iconColor = seed == null
         ? colors.textPrimary
-        : fill.computeLuminance() > 0.45
+        : ParfaitColorEngine.contrastRatio(const Color(0xFF14161A), fill) >=
+              ParfaitColorEngine.contrastRatio(const Color(0xFFFFFFFF), fill)
         ? const Color(0xFF14161A)
         : const Color(0xFFFFFFFF);
     final icon = selected
@@ -448,7 +449,6 @@ class _PaletteSwatch extends StatelessWidget {
       scaleOnPress: true,
       semanticLabel: label,
       minHitSize: const Size.square(ParfaitSpacing.touchMin),
-      highlightColor: colors.pressOverlay,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: ParfaitSpacing.sm,

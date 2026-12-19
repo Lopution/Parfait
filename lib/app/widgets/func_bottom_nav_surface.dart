@@ -2,8 +2,6 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/physics.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/settings/theme_appearance_settings.dart';
@@ -15,108 +13,11 @@ import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
 import '../ui/tokens/parfait_spacing.dart';
+import 'func_bottom_nav.dart' show BottomBarStyleScope;
 import 'func_bottom_nav_item.dart' show DockDirectTintScope;
 import 'func_bottom_nav_lens.dart';
 
 export 'func_bottom_nav_item.dart';
-
-/// Persistent-ticker spring driver: retargeting on every 60–120Hz pointer
-/// event re-anchors the simulation without restarting the ticker (avoiding
-/// `AnimationController.animateWith`'s `t = 0` freeze during continuous drags)
-/// while computing frame-rate-independent analytical acceleration.
-class _SpringDriver extends ChangeNotifier {
-  _SpringDriver(TickerProvider vsync, this._value) : _target = _value {
-    _ticker = vsync.createTicker(_onTick);
-  }
-
-  static const _rest = 1e-3;
-  late final Ticker _ticker;
-  double _value;
-  double _target;
-  SpringSimulation? _simulation;
-  SpringDescription? _spring;
-  double _nowSec = 0;
-  double _startSec = 0;
-
-  double get value => _value;
-  double get target => _simulation == null ? _value : _target;
-  double get velocity => _simulation?.dx(_nowSec - _startSec) ?? 0;
-
-  double get acceleration {
-    final s = _spring;
-    if (_simulation == null || s == null) return 0;
-    return (s.stiffness * (_target - _value) - s.damping * velocity) / s.mass;
-  }
-
-  void jumpTo(double next) {
-    _simulation = null;
-    _spring = null;
-    _ticker.stop();
-    _value = next;
-    _target = next;
-    notifyListeners();
-  }
-
-  void springTo(double next, SpringDescription? spring) {
-    if (spring == null) {
-      jumpTo(next);
-      return;
-    }
-    final v = velocity;
-    _simulation = SpringSimulation(
-      spring,
-      _value,
-      next,
-      v,
-      tolerance: Tolerance(
-        distance: _rest,
-        velocity: _rest * math.sqrt(spring.stiffness / spring.mass),
-      ),
-    );
-    _spring = spring;
-    _target = next;
-    if (_ticker.isActive) {
-      _startSec = _nowSec;
-      return;
-    }
-    _nowSec = _startSec = 0;
-    _ticker.start();
-  }
-
-  void _onTick(Duration elapsed) {
-    _nowSec = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
-    final sim = _simulation;
-    if (sim == null) {
-      _ticker.stop();
-      return;
-    }
-    final dt = _nowSec - _startSec;
-    if (sim.isDone(dt)) {
-      _value = _target;
-      _simulation = null;
-      _spring = null;
-      _ticker.stop();
-    } else {
-      _value = sim.x(dt);
-    }
-    notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _ticker.dispose();
-    super.dispose();
-  }
-}
-
-/// Smooth asymptotic rubber-band curve (never hard-clips on overdrag).
-double _asymptoticRubberBand(double overshoot, double limit) {
-  if (overshoot == 0 || limit <= 0) return 0;
-  final pull = 1 - 1 / (overshoot.abs() * 0.55 / limit + 1);
-  return limit * pull * overshoot.sign;
-}
-
-double _saturate(double value) => 1 - 2 / (math.exp(2 * value) + 1);
 
 /// Neutral elevated surface for [FuncBottomNav] across Android and iOS:
 /// renders either a floating stadium capsule (`floating: true`, routed through
@@ -171,9 +72,13 @@ ShapeDecoration navLensDecoration(
   BuildContext context, {
   double lift = 0,
   double opacity = 1,
+  bool? glass,
 }) {
   final dark = ParfaitTheme.of(context).isDark;
-  final isGlass = GlassScope.of(context) != GlassMaterialMode.none;
+  final isGlass =
+      glass ??
+      (BottomBarStyleScope.floatingOf(context) &&
+          GlassScope.of(context) != GlassMaterialMode.none);
   final t = lift.clamp(0.0, 1.0);
   final alpha = opacity.clamp(0.0, 1.0);
   Color scaleAlpha(Color c) =>
@@ -300,14 +205,14 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   static const double _verticalCancelSlop = 12.0;
   static const double _flingLeadSeconds = 0.10;
 
-  late final _SpringDriver _lens = _SpringDriver(
+  late final DockSpringDriver _lens = DockSpringDriver(
     this,
     (widget.selectedIndex ?? 0).toDouble(),
   );
-  late final _SpringDriver _lift = _SpringDriver(this, 0);
-  late final _SpringDriver _stretch = _SpringDriver(this, 0);
-  late final _SpringDriver _jelly = _SpringDriver(this, 0);
-  late final _SpringDriver _glow = _SpringDriver(this, 0);
+  late final DockSpringDriver _lift = DockSpringDriver(this, 0);
+  late final DockSpringDriver _stretch = DockSpringDriver(this, 0);
+  late final DockSpringDriver _jelly = DockSpringDriver(this, 0);
+  late final DockSpringDriver _glow = DockSpringDriver(this, 0);
   final ValueNotifier<Offset> _glowCenter = ValueNotifier<Offset>(Offset.zero);
   final ValueNotifier<int> _touchSignal = ValueNotifier<int>(0);
   late final ValueNotifier<int?> _activeSlot = ValueNotifier<int?>(
@@ -324,6 +229,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
 
   int? _pointer;
   int? _pressedIndex;
+  int? _committedIndex;
   double _pressX = 0;
   double _pressY = 0;
   bool _dragging = false;
@@ -332,9 +238,17 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   VelocityTracker? _velocityTracker;
 
   int get _lastIndex => math.max(0, widget.count - 1);
+  double get _trackWidth => math.max(1.0, _dockWidth - 2 * ParfaitSpacing.xs);
+
+  void _springLens(double target) => _lens.springTo(
+    target,
+    MotionTokens.spring(context, MotionSpring.expressiveSpatialFast),
+  );
 
   void _syncActiveSlot() {
-    final next = _pointer != null ? _pressedIndex : widget.selectedIndex;
+    final next = _pointer != null
+        ? _pressedIndex
+        : (_committedIndex ?? widget.selectedIndex);
     if (_activeSlot.value != next) _activeSlot.value = next;
   }
 
@@ -359,6 +273,10 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   void didUpdateWidget(covariant FuncBottomNavDock oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_pointer != null) return;
+    if (widget.selectedIndex != oldWidget.selectedIndex ||
+        widget.selectedIndex == _committedIndex) {
+      _committedIndex = null;
+    }
     _syncActiveSlot();
     final next = widget.selectedIndex;
     if (next == null) return;
@@ -368,10 +286,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     if (prev == null) {
       _lens.jumpTo(target);
     } else {
-      _lens.springTo(
-        target,
-        MotionTokens.spring(context, MotionSpring.expressiveSpatialFast),
-      );
+      _springLens(target);
     }
   }
 
@@ -403,8 +318,8 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     final v = _lens.velocity;
     final braking = math.max(0.0, -_lens.acceleration * v.sign);
     final next =
-        _jellyStretch * _saturate(v.abs() / _jellySpeed) -
-        _jellySquash * _saturate(braking / _jellyBrake);
+        _jellyStretch * dockSaturate(v.abs() / _jellySpeed) -
+        _jellySquash * dockSaturate(braking / _jellyBrake);
     if ((next == 0 && _jelly.target != 0) ||
         (next - _jelly.target).abs() > 0.004) {
       _jelly.springTo(
@@ -414,29 +329,54 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     }
   }
 
+  bool get _atRest =>
+      _pointer == null &&
+      !_dropping &&
+      _lift.value <= 0.001 &&
+      (_lens.target - _lens.value).abs() <= 0.001;
+
+  void _clearStaleCommit() {
+    _committedIndex = null;
+    _syncActiveSlot();
+    final fallback = widget.selectedIndex;
+    if (fallback == null) return;
+    final target = fallback.clamp(0, _lastIndex).toDouble();
+    if ((_lens.target - target).abs() > 0.001) _springLens(target);
+  }
+
   void _maybeDropLift() {
-    if (!_dropping || _pointer != null) return;
-    if (_lift.value < _liftSnapThreshold && MotionTokens.enabled(context)) {
+    if (_pointer != null) return;
+    if (_dropping) {
+      if (_lift.value < _liftSnapThreshold && MotionTokens.enabled(context)) {
+        return;
+      }
+      if ((_lens.target - _lens.value).abs() > _liftReleaseGap) return;
+      _dropping = false;
+      _lift.springTo(
+        0,
+        MotionTokens.spring(context, MotionSpring.spatialDefault),
+      );
       return;
     }
-    if ((_lens.target - _lens.value).abs() > _liftReleaseGap) return;
-    _dropping = false;
-    _lift.springTo(
-      0,
-      MotionTokens.spring(context, MotionSpring.spatialDefault),
-    );
+    if (_committedIndex == null || !_atRest) return;
+    if (!MotionTokens.enabled(context)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _committedIndex != null && _atRest) _clearStaleCommit();
+      });
+      return;
+    }
+    _clearStaleCommit();
   }
 
   double _slotPositionForDx(double dx, TextDirection direction) {
-    final trackWidth = math.max(1.0, _dockWidth - 2 * ParfaitSpacing.xs);
-    final slotWidth = trackWidth / math.max(1, widget.count);
+    final slotWidth = _trackWidth / math.max(1, widget.count);
     final rawDx = direction == TextDirection.rtl ? _dockWidth - dx : dx;
     final localDx = rawDx - ParfaitSpacing.xs;
     final raw = (localDx / slotWidth) - 0.5;
-    if (raw < 0) return _asymptoticRubberBand(raw, _overdragSlots);
+    if (raw < 0) return dockAsymptoticRubberBand(raw, _overdragSlots);
     if (raw > _lastIndex) {
       return _lastIndex +
-          _asymptoticRubberBand(raw - _lastIndex, _overdragSlots);
+          dockAsymptoticRubberBand(raw - _lastIndex, _overdragSlots);
     }
     return raw;
   }
@@ -460,20 +400,16 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       Directionality.of(context),
     );
     final index = _indexAt(pos);
+    _committedIndex = null;
     _pressedIndex = index;
     _syncActiveSlot();
 
-    final travelSpring = MotionTokens.spring(
-      context,
-      MotionSpring.expressiveSpatialFast,
+    _lift.springTo(
+      1,
+      MotionTokens.spring(context, MotionSpring.spatialDefault),
     );
-    final liftSpring = MotionTokens.spring(
-      context,
-      MotionSpring.spatialDefault,
-    );
-    _lift.springTo(1, liftSpring);
     _glow.springTo(1, MotionTokens.spring(context, MotionSpring.effectsFast));
-    _lens.springTo(index.toDouble(), travelSpring);
+    _springLens(index.toDouble());
     _touchSignal.value++;
   }
 
@@ -482,13 +418,14 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _velocityTracker?.addPosition(event.timeStamp, event.localPosition);
     _glowCenter.value = event.localPosition;
     if (!_dragging) {
-      final dx = event.localPosition.dx - _pressX;
-      final dy = event.localPosition.dy - _pressY;
-      if (dy.abs() > _verticalCancelSlop && dy.abs() > dx.abs() * 1.5) {
+      final dx = (event.localPosition.dx - _pressX).abs();
+      final dy = (event.localPosition.dy - _pressY).abs();
+      if (dy > _verticalCancelSlop && dy > dx * 1.5) {
         _finishPointer(commit: false);
         return;
       }
-      if (dx.abs() < _dragStartSlop) return;
+      if (dy > dx) return;
+      if (dx < _dragStartSlop) return;
       _dragging = true;
     }
 
@@ -503,7 +440,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
           event.localPosition.dx.clamp(0.0, _dockWidth);
       final pullLimit = widget.height * _pullLimitShare;
       _stretch.springTo(
-        _asymptoticRubberBand(overshoot, pullLimit),
+        dockAsymptoticRubberBand(overshoot, pullLimit),
         MotionTokens.spring(context, MotionSpring.spatialFast),
       );
     }
@@ -529,8 +466,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
 
     if (commit && _dragging && tracker != null && widget.count > 1) {
       final vx = tracker.getVelocity().pixelsPerSecond.dx;
-      final trackWidth = math.max(1.0, _dockWidth - 2 * ParfaitSpacing.xs);
-      final slotWidth = trackWidth / widget.count;
+      final slotWidth = _trackWidth / widget.count;
       final dir = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
       final lead = (vx / slotWidth) * dir * _flingLeadSeconds;
       final projected = (_lens.target + lead)
@@ -548,21 +484,17 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
         : (widget.selectedIndex ?? targetIndex);
     final wasDragging = _dragging;
     _pressedIndex = null;
+    _committedIndex = commit ? finalIndex : null;
     _dragging = false;
     _dropping = true;
     _syncActiveSlot();
 
-    final pressSpring = MotionTokens.spring(context, MotionSpring.dockPress);
-    final travelSpring = MotionTokens.spring(
-      context,
-      MotionSpring.expressiveSpatialFast,
-    );
-    _stretch.springTo(0, pressSpring);
+    _stretch.springTo(0, MotionTokens.spring(context, MotionSpring.dockPress));
     _glow.springTo(
       0,
       MotionTokens.spring(context, MotionSpring.spatialDefault),
     );
-    _lens.springTo(finalIndex.toDouble(), travelSpring);
+    _springLens(finalIndex.toDouble());
     _maybeDropLift();
     _touchSignal.value++;
     final scrubHandled =
@@ -609,7 +541,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                             final g = _glow.value.clamp(0.0, 1.0);
                             if (g <= 0.005) return const SizedBox.shrink();
                             return CustomPaint(
-                              painter: _TouchGlowPainter(
+                              painter: DockTouchGlowPainter(
                                 center: _glowCenter.value,
                                 strength: g,
                                 dark: dark,
@@ -682,6 +614,10 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                                     decoration: navLensDecoration(
                                       context,
                                       lift: lift,
+                                      glass:
+                                          widget.floating &&
+                                          GlassScope.of(context) !=
+                                              GlassMaterialMode.none,
                                     ),
                                   ),
                                 ),
@@ -754,36 +690,4 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
 
     return dockCore;
   }
-}
-
-class _TouchGlowPainter extends CustomPainter {
-  const _TouchGlowPainter({
-    required this.center,
-    required this.strength,
-    required this.dark,
-  });
-
-  final Offset center;
-  final double strength;
-  final bool dark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final radius = math.max(size.height * 1.15, 64.0);
-    final peakAlpha = (dark ? 0.15 : 0.10) * strength;
-    final paint = Paint()
-      ..shader = ui.Gradient.radial(center, radius, [
-        dark
-            ? Color.from(alpha: peakAlpha, red: 1, green: 1, blue: 1)
-            : Color.from(alpha: peakAlpha, red: 0, green: 0, blue: 0),
-        const Color(0x00000000),
-      ]);
-    canvas.drawRect(Offset.zero & size, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _TouchGlowPainter oldDelegate) =>
-      oldDelegate.center != center ||
-      oldDelegate.strength != strength ||
-      oldDelegate.dark != dark;
 }
