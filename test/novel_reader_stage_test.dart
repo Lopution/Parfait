@@ -532,8 +532,11 @@ void main() {
       final events = <String>[];
       var sheetStillOpen = false;
       setViewSize(tester, const Size(390, 844));
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
       await tester.pumpWidget(
         localizedApp(
+          container: container,
           home: Scaffold(
             body: NovelReaderStage(
               spec: NovelReaderStageSpec(

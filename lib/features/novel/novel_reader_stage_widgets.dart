@@ -17,37 +17,40 @@ class NovelReaderOverflowAction {
 extension _NovelReaderStageSheets on _NovelReaderStageState {
   void _showTopActionsSheet(
     BuildContext context,
-    List<NovelReaderOverflowAction> Function(BuildContext sheetContext) builder,
+    List<NovelReaderOverflowAction> Function(BuildContext) builder,
   ) => unawaited(
     _showReaderSideSheet(
-      builder: (ctx) {
-        final iconColor = ParfaitTheme.colorsOf(ctx).textPrimary;
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: ParfaitSpacing.sm),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final action in builder(ctx))
-                  ParfaitRow(
-                    enabled: action.enabled,
-                    leading: Icon(action.icon, color: iconColor),
-                    title: Text(action.label),
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      action.onSelected();
-                    },
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: ParfaitSpacing.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final a in builder(ctx))
+                ParfaitRow(
+                  enabled: a.enabled,
+                  leading: Icon(
+                    a.icon,
+                    color: ParfaitTheme.colorsOf(ctx).textPrimary,
                   ),
-              ],
-            ),
+                  title: Text(a.label),
+                  onTap: () => _popAndRun(ctx, a.onSelected),
+                ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     ),
   );
 
-  /// Page-jump sheet with live scrub preview and one-tap restore; cancelling
-  /// or dismissing without confirming restores [initialPage] without saving.
+  void _popAndRun(BuildContext ctx, VoidCallback run) {
+    final done = ModalRoute.of(ctx)?.completed;
+    Navigator.of(ctx).pop();
+    unawaited(
+      (done ?? Future<void>.value()).then((_) => mounted ? run() : null),
+    );
+  }
+
   void _showProgressSheet(BuildContext context) {
     final l10n = context.l10n;
     final pageCount = _pageCount;
@@ -69,13 +72,12 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
             void jumpTo(int page) {
               confirmed = true;
               Navigator.of(sheetCtx).pop();
-              final moved = page != _displayPage;
               _scrubbingProgress = false;
-              if (moved) previewPage(page);
-              if (_anchor != null && _anchor != initialAnchor) {
-                _persistAnchor(_anchor!);
+              if (page != _displayPage) previewPage(page);
+              if (_anchor != initialAnchor) {
+                if (_anchor != null) _persistAnchor(_anchor!);
+                bilingualPageSettled();
               }
-              if (_anchor != initialAnchor) bilingualPageSettled();
             }
 
             final desktop = useWideOverlay(ctx);
