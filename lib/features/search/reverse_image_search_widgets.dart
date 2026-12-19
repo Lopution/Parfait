@@ -377,13 +377,13 @@ class _UploadInAppWebViewState extends State<_UploadInAppWebView> {
   @override
   void didUpdateWidget(covariant _UploadInAppWebView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final prev = oldWidget.upload, next = widget.upload;
     if (oldWidget.caps != widget.caps ||
-        (oldWidget.upload.armedUri != null) !=
-            (widget.upload.armedUri != null)) {
+        (prev.armedUri != null) != (next.armedUri != null)) {
       _guard = _buildGuard();
     }
-    if (oldWidget.upload.uploadPageUrl != widget.upload.uploadPageUrl ||
-        oldWidget.upload.imagePath != widget.upload.imagePath) {
+    if (prev.uploadPageUrl != next.uploadPageUrl ||
+        prev.imagePath != next.imagePath) {
       _showUploadHint = true;
     }
   }
@@ -427,12 +427,10 @@ class _UploadInAppWebViewState extends State<_UploadInAppWebView> {
               context: context,
               guard: _guard,
               progress: _progress,
+              back: _back,
               initialUrlRequest: URLRequest(
                 url: WebUri.uri(widget.upload.uploadPageUrl),
               ),
-              onWebViewCreated: _back.attach,
-              onLoadStop: () => unawaited(_back.sync()),
-              onHistoryChanged: () => unawaited(_back.sync()),
               onProgress: (p) {
                 if (mounted) setState(() => _progress = p);
               },
@@ -451,11 +449,9 @@ Widget _guardedWebView({
   required BuildContext context,
   required WebNavigationGuard guard,
   required double? progress,
+  WebViewBackController? back,
   URLRequest? initialUrlRequest,
   InAppWebViewInitialData? initialData,
-  ValueChanged<InAppWebViewController>? onWebViewCreated,
-  VoidCallback? onLoadStop,
-  VoidCallback? onHistoryChanged,
   required ValueChanged<double> onProgress,
   required ValueChanged<String> onError,
 }) {
@@ -472,13 +468,13 @@ Widget _guardedWebView({
         initialUrlRequest: initialUrlRequest,
         initialData: initialData,
         initialSettings: guard.settings,
-        onWebViewCreated: onWebViewCreated,
+        onWebViewCreated: back?.attach,
         shouldOverrideUrlLoading: guard.shouldOverrideUrlLoading,
         onLoadStart: guard.onLoadStart,
-        onLoadStop: onLoadStop == null ? null : (_, _) => onLoadStop(),
+        onLoadStop: back == null ? null : (_, _) => unawaited(back.sync()),
         onUpdateVisitedHistory: (controller, url, _) {
           if (!guard.beforeLoad) guard.stopAsStarted(controller, url);
-          onHistoryChanged?.call();
+          if (back != null) unawaited(back.sync());
         },
         onProgressChanged: (_, p) => onProgress(p / 100.0),
         onReceivedError: (_, request, error) {
@@ -507,31 +503,29 @@ class _ExternalWebFallback extends StatelessWidget {
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(ParfaitSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              AppIcons.externalLink,
-              size: 48,
-              color: ParfaitTheme.of(context).colors.textSecondary,
-            ),
-            const SizedBox(height: ParfaitSpacing.md),
-            Text(message, textAlign: TextAlign.center),
-            const SizedBox(height: ParfaitSpacing.lg),
-            ParfaitButton.primary(
-              onPressed: onOpen,
-              icon: AppIcons.externalLink,
-              child: Text(buttonLabel),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(ParfaitSpacing.xl),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            AppIcons.externalLink,
+            size: 48,
+            color: ParfaitTheme.of(context).colors.textSecondary,
+          ),
+          const SizedBox(height: ParfaitSpacing.md),
+          Text(message, textAlign: TextAlign.center),
+          const SizedBox(height: ParfaitSpacing.lg),
+          ParfaitButton.primary(
+            onPressed: onOpen,
+            icon: AppIcons.externalLink,
+            child: Text(buttonLabel),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// The three embedded WebViews share one failure surface: a localized
