@@ -8,7 +8,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../app/ui/ui.dart';
 
 import '../../app/widgets/app_snack_bar.dart';
-import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/settings/settings_group.dart';
+import '../../app/widgets/settings/settings_group_content.dart';
 import '../../core/network/compat/network_contracts.dart' hide NetworkMode;
 import '../../core/network/compat/network_policy.dart';
 import '../../core/network/compat/network_probe.dart';
@@ -22,8 +23,8 @@ import '../../core/log.dart';
 import '../../l10n/context.dart';
 import '../../l10n/lookup.dart';
 import 'settings_helpers.dart';
+import 'settings_page_scaffold.dart';
 import '../../app/clipboard.dart';
-import '../../app/layout/content_widths.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 
@@ -304,58 +305,80 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
 
   @override
   Widget build(BuildContext context) {
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: ContentWidths.settings,
-        title: Text(context.l10n.networkProbeTitle),
-      ),
-      body: settingsNarrowBody(
-        ListView(
-          padding: const EdgeInsets.all(ParfaitSpacing.lg),
+    final targets = _targets;
+    return SettingsPageScaffold(
+      title: context.l10n.networkProbeTitle,
+      children: [
+        SettingsGroup(
           children: [
-            ParfaitButton.primary(
-              onPressed: _running ? null : _runAll,
-              icon: _running ? null : UiIcons.play,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_running) ...[
-                    const ParfaitSpinner(size: 18, strokeWidth: 2),
-                    const SizedBox(width: ParfaitSpacing.sm),
+            SettingsGroupContent(
+              child: ParfaitButton.primary(
+                expand: true,
+                onPressed: _running ? null : _runAll,
+                icon: _running ? null : UiIcons.play,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_running) ...[
+                      const ParfaitSpinner(size: 18, strokeWidth: 2),
+                      const SizedBox(width: ParfaitSpacing.sm),
+                    ],
+                    Text(
+                      _running
+                          ? context.l10n.networkProbeRunning
+                          : context.l10n.networkProbeRun,
+                    ),
                   ],
-                  Text(
-                    _running
-                        ? context.l10n.networkProbeRunning
-                        : context.l10n.networkProbeRun,
-                  ),
-                ],
+                ),
               ),
             ),
-            const SizedBox(height: ParfaitSpacing.lg),
             if (_finished.isNotEmpty || _errors.isNotEmpty)
-              NetworkProbeOverview(reports: _finished, errors: _errors),
-            for (final target in _targets)
-              NetworkProbeHostPanel(
-                host: target.host,
-                report: _finished[target.host],
-                error: _errors[target.host],
-                running: _running,
+              SettingsGroupContent(
+                child: _NetworkProbeOverviewContent(
+                  reports: _finished,
+                  errors: _errors,
+                ),
+              ),
+            for (final target in targets)
+              SettingsGroupContent(
+                child: _NetworkProbeHostContent(
+                  host: target.host,
+                  report: _finished[target.host],
+                  error: _errors[target.host],
+                  running: _running,
+                ),
               ),
           ],
         ),
-      ),
+      ],
     );
   }
 }
 
 /// Summary-first overview (design §9): conclusion counts, the worst host and
-/// one actionable suggestion sit above the per-host detail cards.
-class NetworkProbeOverview extends ConsumerWidget {
+/// one actionable suggestion sit inside a grouped settings card.
+class NetworkProbeOverview extends StatelessWidget {
   const NetworkProbeOverview({
     super.key,
+    required this.reports,
+    required this.errors,
+  });
+
+  final Map<String, NetworkProbeReport?> reports;
+  final Map<String, Object> errors;
+
+  @override
+  Widget build(BuildContext context) => SettingsGroup(
+    children: [
+      SettingsGroupContent(
+        child: _NetworkProbeOverviewContent(reports: reports, errors: errors),
+      ),
+    ],
+  );
+}
+
+class _NetworkProbeOverviewContent extends ConsumerWidget {
+  const _NetworkProbeOverviewContent({
     required this.reports,
     required this.errors,
   });
@@ -413,100 +436,90 @@ class NetworkProbeOverview extends ConsumerWidget {
         worst != null &&
         worst.conclusion == NetworkProbeConclusion.dnsPolluted &&
         !dohEnabled;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: ParfaitSpacing.md),
-      child: ParfaitSurface(
-        color: SurfaceScope.resolveSurface(context, level: SurfaceLevel.group),
-        borderRadius: ParfaitShape.card,
-        padding: const EdgeInsets.all(ParfaitSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          context.l10n.networkProbeOverview,
+          style: theme.typography.titleSmall,
+        ),
+        const SizedBox(height: ParfaitSpacing.sm),
+        Wrap(
+          spacing: ParfaitSpacing.sm,
+          runSpacing: ParfaitSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(
-              context.l10n.networkProbeOverview,
-              style: theme.typography.titleSmall,
-            ),
-            const SizedBox(height: ParfaitSpacing.sm),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final conclusion in ranked)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _ConclusionBadge(conclusion: conclusion),
-                      Text(
-                        ' ×${counts[conclusion]}',
-                        style: theme.typography.bodySmall,
-                      ),
-                    ],
-                  ),
-                if (errors.isNotEmpty)
-                  Text(
-                    '${context.l10n.networkProbeHostFailed} '
-                    '×${errors.length}',
-                    style: theme.typography.bodySmall.copyWith(
-                      color: theme.colors.danger,
-                    ),
-                  ),
-              ],
-            ),
-            if (worst != null) ...[
-              const SizedBox(height: ParfaitSpacing.sm),
+            for (final conclusion in ranked)
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Flexible(
-                    child: Text(
-                      context.l10n.labelValue(
-                        context.l10n.networkProbeWorst,
-                        worst.host,
-                      ),
-                      style: theme.typography.bodySmall,
-                    ),
+                  _ConclusionBadge(conclusion: conclusion),
+                  Text(
+                    ' ×${counts[conclusion]}',
+                    style: theme.typography.bodySmall,
                   ),
-                  const SizedBox(width: ParfaitSpacing.sm),
-                  _ConclusionBadge(conclusion: worst.conclusion),
                 ],
               ),
-              const SizedBox(height: ParfaitSpacing.xs),
+            if (errors.isNotEmpty)
               Text(
-                _probeText(context, _adviceKey(worst.conclusion)),
-                style: theme.typography.bodySmall,
-              ),
-              if (suggestCompat || suggestDoh) ...[
-                const SizedBox(height: ParfaitSpacing.sm),
-                ParfaitButton.tonal(
-                  icon: AppIcons.network,
-                  onPressed: () async {
-                    final saved = await persistSettings(
-                      context,
-                      () => ref
-                          .read(settingsProvider.notifier)
-                          .patch(
-                            (s) => suggestCompat
-                                ? s.copyWith(
-                                    networkMode: NetworkMode.compatPrefer,
-                                  )
-                                : s.copyWith(enableDoh: true),
-                          ),
-                    );
-                    if (saved && context.mounted) {
-                      showAppSnackBar(context, context.l10n.saved);
-                    }
-                  },
-                  child: Text(
-                    suggestCompat
-                        ? context.l10n.networkProbeApplyCompat
-                        : context.l10n.networkProbeEnableDoh,
-                  ),
+                '${context.l10n.networkProbeHostFailed} '
+                '×${errors.length}',
+                style: theme.typography.bodySmall.copyWith(
+                  color: theme.colors.danger,
                 ),
-              ],
-            ],
+              ),
           ],
         ),
-      ),
+        if (worst != null) ...[
+          const SizedBox(height: ParfaitSpacing.sm),
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  context.l10n.labelValue(
+                    context.l10n.networkProbeWorst,
+                    worst.host,
+                  ),
+                  style: theme.typography.bodySmall,
+                ),
+              ),
+              const SizedBox(width: ParfaitSpacing.sm),
+              _ConclusionBadge(conclusion: worst.conclusion),
+            ],
+          ),
+          const SizedBox(height: ParfaitSpacing.xs),
+          Text(
+            _probeText(context, _adviceKey(worst.conclusion)),
+            style: theme.typography.bodySmall,
+          ),
+          if (suggestCompat || suggestDoh) ...[
+            const SizedBox(height: ParfaitSpacing.sm),
+            ParfaitButton.tonal(
+              icon: AppIcons.network,
+              onPressed: () async {
+                final saved = await persistSettings(
+                  context,
+                  () => ref
+                      .read(settingsProvider.notifier)
+                      .patch(
+                        (s) => suggestCompat
+                            ? s.copyWith(networkMode: NetworkMode.compatPrefer)
+                            : s.copyWith(enableDoh: true),
+                      ),
+                );
+                if (saved && context.mounted) {
+                  showAppSnackBar(context, context.l10n.saved);
+                }
+              },
+              child: Text(
+                suggestCompat
+                    ? context.l10n.networkProbeApplyCompat
+                    : context.l10n.networkProbeEnableDoh,
+              ),
+            ),
+          ],
+        ],
+      ],
     );
   }
 }
@@ -526,118 +539,136 @@ class NetworkProbeHostPanel extends StatelessWidget {
   final bool running;
 
   @override
+  Widget build(BuildContext context) => SettingsGroup(
+    children: [
+      SettingsGroupContent(
+        child: _NetworkProbeHostContent(
+          host: host,
+          report: report,
+          error: error,
+          running: running,
+        ),
+      ),
+    ],
+  );
+}
+
+class _NetworkProbeHostContent extends StatelessWidget {
+  const _NetworkProbeHostContent({
+    required this.host,
+    required this.report,
+    required this.error,
+    required this.running,
+  });
+
+  final String host;
+  final NetworkProbeReport? report;
+  final Object? error;
+  final bool running;
+
+  @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final body = report;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: ParfaitSpacing.md),
-      child: ParfaitSurface(
-        color: SurfaceScope.resolveSurface(context, level: SurfaceLevel.group),
-        borderRadius: ParfaitShape.card,
-        padding: const EdgeInsets.all(ParfaitSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    host,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-                if (body != null) _ConclusionBadge(conclusion: body.conclusion),
-                if (body == null && running)
-                  const ParfaitSpinner(size: 14, strokeWidth: 2),
-              ],
+            Expanded(
+              child: Text(
+                host,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
-            const SizedBox(height: ParfaitSpacing.sm),
-            if (error != null)
-              Text(
-                context.l10n.labelValue(
-                  context.l10n.networkProbeHostFailed,
-                  '$error',
-                ),
+            if (body != null) _ConclusionBadge(conclusion: body.conclusion),
+            if (body == null && running)
+              const ParfaitSpinner(size: 14, strokeWidth: 2),
+          ],
+        ),
+        const SizedBox(height: ParfaitSpacing.sm),
+        if (error != null)
+          Text(
+            context.l10n.labelValue(
+              context.l10n.networkProbeHostFailed,
+              '$error',
+            ),
+            style: theme.typography.bodySmall.copyWith(
+              color: theme.colors.danger,
+            ),
+          )
+        else if (body == null)
+          Text(
+            running
+                ? context.l10n.networkProbeRunning
+                : context.l10n.networkProbeNotRun,
+            style: theme.typography.bodySmall,
+          )
+        else ...[
+          if (body.firstError != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: ParfaitSpacing.xs),
+              child: Text(
+                body.firstError!,
                 style: theme.typography.bodySmall.copyWith(
                   color: theme.colors.danger,
                 ),
-              )
-            else if (body == null)
-              Text(
-                running
-                    ? context.l10n.networkProbeRunning
-                    : context.l10n.networkProbeNotRun,
-                style: theme.typography.bodySmall,
-              )
-            else ...[
-              if (body.firstError != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: ParfaitSpacing.xs),
-                  child: Text(
-                    body.firstError!,
-                    style: theme.typography.bodySmall.copyWith(
-                      color: theme.colors.danger,
-                    ),
-                  ),
-                ),
-              ParfaitAccordion(
-                items: [
-                  ParfaitAccordionItem(
-                    title: Text(context.l10n.networkProbeDetails),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (body.dnsDisagrees)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: ParfaitSpacing.sm,
-                            ),
-                            child: Text(
-                              context.l10n.networkProbeDnsDiff,
-                              style: theme.typography.bodySmall.copyWith(
-                                color: theme.colors.networkProbeDnsWarning,
-                              ),
-                            ),
-                          ),
-                        for (final step in body.steps)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              top: ParfaitSpacing.xxs,
-                            ),
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: Text(
-                                _probeStepLine(context, step),
-                                style: theme.typography.bodySmall.copyWith(
-                                  color: step.ok ? null : theme.colors.danger,
-                                ),
-                              ),
-                            ),
-                          ),
-                        const SizedBox(height: ParfaitSpacing.sm),
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: ParfaitButton.quiet(
-                            compact: true,
-                            onPressed: () => copyToClipboard(
-                              context,
-                              body.toCopyableText(),
-                              message: context.l10n.networkProbeCopied,
-                            ),
-                            icon: AppIcons.copy,
-                            child: Text(context.l10n.copy),
+              ),
+            ),
+          ParfaitAccordion(
+            items: [
+              ParfaitAccordionItem(
+                title: Text(context.l10n.networkProbeDetails),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (body.dnsDisagrees)
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: ParfaitSpacing.sm,
+                        ),
+                        child: Text(
+                          context.l10n.networkProbeDnsDiff,
+                          style: theme.typography.bodySmall.copyWith(
+                            color: theme.colors.networkProbeDnsWarning,
                           ),
                         ),
-                      ],
+                      ),
+                    for (final step in body.steps)
+                      Padding(
+                        padding: const EdgeInsets.only(top: ParfaitSpacing.xxs),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            _probeStepLine(context, step),
+                            style: theme.typography.bodySmall.copyWith(
+                              color: step.ok ? null : theme.colors.danger,
+                            ),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: ParfaitSpacing.sm),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: ParfaitButton.quiet(
+                        compact: true,
+                        onPressed: () => copyToClipboard(
+                          context,
+                          body.toCopyableText(),
+                          message: context.l10n.networkProbeCopied,
+                        ),
+                        icon: AppIcons.copy,
+                        child: Text(context.l10n.copy),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
-          ],
-        ),
-      ),
+          ),
+        ],
+      ],
     );
   }
 }

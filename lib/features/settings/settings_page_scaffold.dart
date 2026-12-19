@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -44,6 +46,9 @@ class SettingsPageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final paperSurface = settingsPageSurface(context);
+    final effectiveContentWidth = wrapNarrowBody
+        ? ContentWidths.settings
+        : contentWidth;
     Widget resolvedBody = body ?? settingsScrollList(children: children!);
     if (wrapNarrowBody) resolvedBody = settingsNarrowBody(resolvedBody);
     if (removals case final controller?) {
@@ -53,7 +58,7 @@ class SettingsPageScaffold extends StatelessWidget {
       backgroundColor: paperSurface,
       appBar: AppTopBar(
         backgroundColor: paperSurface,
-        contentWidth: contentWidth,
+        contentWidth: effectiveContentWidth,
         largeTitle: largeTitle,
         title: Text(title),
         actions: actions,
@@ -138,4 +143,59 @@ class SettingsRowSpinner extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Zero-`saveLayer` bottom-to-top paper-fade scrim behind the mobile floating
+/// settings search pill so scrolling cards dissolve cleanly underneath it.
+Widget settingsBottomSearchScrimBody(
+  BuildContext context, {
+  required Widget child,
+}) => _SettingsBottomSearchScrimBody(child: child);
+
+class _SettingsBottomSearchScrimBody extends StatelessWidget {
+  const _SettingsBottomSearchScrimBody({required this.child});
+
+  final Widget child;
+
+  static const double _scrimHeightAboveInset = 64.0 + ParfaitSpacing.xxl;
+
+  @override
+  Widget build(BuildContext context) {
+    final base =
+        settingsPageSurface(context) ??
+        SurfaceScope.resolveSurface(context, level: SurfaceLevel.page);
+    final bottomInset = math.max(
+      MediaQuery.paddingOf(context).bottom,
+      MediaQuery.viewInsetsOf(context).bottom,
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: bottomInset + _scrimHeightAboveInset,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  stops: const [0.0, 0.55, 0.80, 1.0],
+                  colors: [
+                    base,
+                    base.withValues(alpha: base.a * 0.90),
+                    base.withValues(alpha: base.a * 0.50),
+                    base.withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

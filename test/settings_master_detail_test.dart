@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:parfait/app/layout/content_widths.dart';
 import 'package:parfait/app/widgets/master_detail_workspace.dart'
     show MasterDetailIndexScope;
 import 'package:parfait/app/widgets/settings/settings_anchor.dart'
@@ -21,6 +23,7 @@ import 'package:parfait/core/translation/translation_service.dart'
 import 'package:parfait/core/user/user_entity.dart';
 import 'package:parfait/core/watchlater/watch_later_repository.dart';
 import 'package:parfait/core/watchlater/watch_later_store.dart';
+import 'package:parfait/features/settings/network_probe_page.dart';
 import 'package:parfait/features/settings/network_settings_page.dart';
 import 'package:parfait/features/settings/settings_catalog.dart';
 import 'package:parfait/features/settings/settings_page.dart';
@@ -365,6 +368,32 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tapButton('放弃修改');
       expect(find.byType(AboutSettingsPage), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    '600dp desktop settings header keeps trailing + action inside 600dp column and NetworkProbePage uses a single grouped card',
+    (tester) async {
+      final router = await _pumpDesktopRouter(tester, settingsIndexPath);
+
+      final pageRect = tester.getRect(find.byType(AccountSettingsPage));
+      final addRect = tester.getRect(find.byTooltip(zh.addAccount));
+      expect(
+        addRect.right,
+        lessThanOrEqualTo(pageRect.left + ContentWidths.settings + 0.5),
+      );
+      expect(addRect.left, greaterThan(pageRect.left + 400));
+
+      router.go('/settings/network/probe');
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(NetworkProbePage),
+          matching: find.byType(SettingsCard),
+        ),
+        findsOneWidget,
+      );
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );

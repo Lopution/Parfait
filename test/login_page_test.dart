@@ -28,6 +28,7 @@ import 'helpers/prompt_host.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/settings_world.dart';
 import 'helpers/view_size.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 
 /// Clipboard import stub whose result future the test controls, so the
@@ -432,6 +433,46 @@ void main() {
       expect(helpSize.width, greaterThanOrEqualTo(48));
       expect(helpSize.height, greaterThanOrEqualTo(48));
     });
+
+    testWidgets(
+      'untitled desktop login anchors back button near top-left edge and keeps help hint beside network card',
+      (tester) async {
+        setViewSize(tester, const Size(1280, 800));
+        await _seedZhSettings();
+        final router = GoRouter(
+          initialLocation: '/welcome',
+          routes: [
+            GoRoute(
+              path: '/welcome',
+              builder: (_, _) => const Scaffold(body: Text('welcome')),
+            ),
+            GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
+          ],
+        );
+        addTearDown(router.dispose);
+        await pumpRouter(
+          tester,
+          router,
+          overrides: [
+            ...accountProviderOverrides(),
+            networkAccessPolicyProvider.overrideWithValue(stubNetworkPolicy()),
+          ],
+        );
+        unawaited(router.push<void>('/login'));
+        await tester.pumpAndSettle();
+
+        final backRect = tester.getRect(find.byType(ParfaitBackButton));
+        expect(backRect.left, lessThan(80));
+
+        await tester.tap(find.byIcon(AppIcons.info));
+        await tester.pumpAndSettle();
+        final hintRect = tester.getRect(find.text(zh.networkCompatibilityHint));
+        final loginRect = tester.getRect(
+          find.widgetWithText(ParfaitButton, '登录'),
+        );
+        expect(hintRect.bottom, lessThanOrEqualTo(loginRect.top));
+      },
+    );
   });
 }
 
