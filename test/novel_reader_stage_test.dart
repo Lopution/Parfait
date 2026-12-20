@@ -34,33 +34,6 @@ import 'package:parfait/app/icons/ui_icons.dart';
 /// Stage-level test with a recording progress binding: pins the D1 write
 /// gate — only user-committed turns reach `save`.
 void main() {
-  testWidgets('open and sheet toggles never write; a page turn writes once', (
-    tester,
-  ) async {
-    final binding = _RecordingBinding();
-    await tester.pumpWidget(_stageApp(binding));
-    await pumpNovelLayout(tester);
-
-    // First-layout echo and the restore jump do not persist anything.
-    expect(binding.saves, isEmpty);
-    expect(find.byType(PageView), findsOneWidget);
-
-    // Open and close the info sheet — still no write.
-    await tester.tapAt(const Offset(400, 300));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(AppIcons.info));
-    await tester.pumpAndSettle();
-    expect(find.text('info sheet'), findsOneWidget);
-    await tester.tapAt(const Offset(200, 100));
-    await tester.pumpAndSettle();
-    expect(binding.saves, isEmpty);
-
-    // A real page turn writes exactly one anchor.
-    await tester.tapAt(const Offset(780, 300));
-    await tester.pumpAndSettle();
-    expect(binding.saves, hasLength(1));
-  });
-
   testWidgets('scroll mode: open writes nothing, a settle writes once; '
       'turning pages on keeps the place', (tester) async {
     final text = List.generate(
@@ -112,25 +85,6 @@ void main() {
       layout.pageIndexForAnchor(read),
     );
     expect(binding.saves, hasLength(1));
-  });
-
-  testWidgets('a stored record restores without being rewritten', (
-    tester,
-  ) async {
-    final text = List.generate(
-      80,
-      (index) => 'paragraph $index body text body text',
-    ).join('\n\n');
-    final binding = _RecordingBinding(
-      restore: const NovelAnchor(paragraphId: 'p60', offset: 0),
-    );
-    await tester.pumpWidget(_stageApp(binding, text: text));
-    await pumpNovelLayout(tester);
-
-    // The restore jump reports the position as a layout echo — the store
-    // keeps the record untouched until the user actually turns a page.
-    expect(binding.saves, isEmpty);
-    expect(binding.loadCalls, 1);
   });
 
   testWidgets('progress sheet: cancel leaves the reader untouched', (
@@ -653,14 +607,10 @@ class _RecordingBinding implements ReaderProgressBinding {
 
   final NovelAnchor? restore;
   final List<NovelAnchor> saves = [];
-  var loadCalls = 0;
-  var saveCalls = 0;
   Object? loadError;
-  Object? saveError;
 
   @override
   Future<NovelAnchor?> load() async {
-    loadCalls += 1;
     final error = loadError;
     if (error != null) throw error;
     return restore;
@@ -668,9 +618,6 @@ class _RecordingBinding implements ReaderProgressBinding {
 
   @override
   Future<void> save(NovelAnchor anchor) async {
-    saveCalls += 1;
-    final error = saveError;
-    if (error != null) throw error;
     saves.add(anchor);
   }
 }

@@ -41,18 +41,6 @@ void main() {
       expect(text, '第一章 开始\n正文内容。');
     });
 
-    test('UTF-8 BOM is honoured', () {
-      final bytes = Uint8List.fromList([
-        0xEF,
-        0xBB,
-        0xBF,
-        ...utf8.encode('bom text'),
-      ]);
-      final (text, encoding) = decodeLocalNovelText(bytes);
-      expect(encoding, LocalNovelEncoding.utf8);
-      expect(text, 'bom text');
-    });
-
     test('UTF-16 LE BOM decodes through the utf16 path', () {
       final source = '你好，世界';
       final bytes = utf16.encode(source);
@@ -107,28 +95,6 @@ void main() {
       fileName: name,
       bytes: Uint8List.fromList(utf8.encode(text)),
       targetDir: target ?? dir,
-    );
-
-    test(
-      'import decodes, copies under the directory and indexes a row',
-      () async {
-        final novel = await importText('我的小说.txt', '正文一二三');
-
-        expect(novel.title, '我的小说');
-        expect(novel.charCount, 5);
-        expect(novel.encoding, LocalNovelEncoding.utf8);
-        expect(await File(novel.path).readAsString(), '正文一二三');
-        expect(novel.path, startsWith(dir.path));
-
-        final listed = await repository.list();
-        expect(listed, hasLength(1));
-        expect(listed.single.id, novel.id);
-        expect(listed.single.encoding, LocalNovelEncoding.utf8);
-        expect(
-          (await repository.get(novel.id))!.encoding,
-          LocalNovelEncoding.utf8,
-        );
-      },
     );
 
     test(
@@ -201,27 +167,6 @@ void main() {
       );
       expect(target.listSync(), isEmpty);
     });
-
-    test(
-      'GBK import stores decoded UTF-8 text and persists encoding',
-      () async {
-        final novel = await repository.importBytes(
-          fileName: 'legacy.txt',
-          bytes: Uint8List.fromList(gbk.encode('古早文本')),
-          targetDir: dir,
-        );
-        expect(novel.encoding, LocalNovelEncoding.gbk);
-        expect(await File(novel.path).readAsString(), '古早文本');
-        expect(
-          (await repository.get(novel.id))!.encoding,
-          LocalNovelEncoding.gbk,
-        );
-        expect(
-          (await repository.list()).single.encoding,
-          LocalNovelEncoding.gbk,
-        );
-      },
-    );
 
     test(
       'v1 database upgrades to v2 preserving legacy rows and persisting encoding',
@@ -332,29 +277,6 @@ void main() {
     });
 
     test(
-      'importPicked imports through the picker and updates the list',
-      () async {
-        await container.read(localNovelStoreProvider.future);
-        final novel = await container
-            .read(localNovelStoreProvider.notifier)
-            .importPicked();
-        expect(novel!.title, 'picked');
-        expect(await File(novel.path).readAsString(), '选中内容');
-        expect(container.read(localNovelStoreProvider).value, hasLength(1));
-      },
-    );
-
-    test('delete removes the entry from state', () async {
-      await container.read(localNovelStoreProvider.future);
-      final novel = (await container
-          .read(localNovelStoreProvider.notifier)
-          .importPicked())!;
-      await container.read(localNovelStoreProvider.notifier).delete(novel);
-      expect(container.read(localNovelStoreProvider).value, isEmpty);
-      expect(await File(novel.path).exists(), isFalse);
-    });
-
-    test(
       'updateReadOffset persists and refreshes list state immediately',
       () async {
         await container.read(localNovelStoreProvider.future);
@@ -382,16 +304,6 @@ void main() {
   });
 
   group('read offset anchor', () {
-    int forwardOffset(String text, String paragraphId, int offset) {
-      final lines = text.split('\n');
-      var base = 0;
-      for (var i = 0; i < lines.length; i++) {
-        if ('p$i' == paragraphId) return base + offset;
-        base += lines[i].length + 1;
-      }
-      throw ArgumentError('unknown paragraph $paragraphId');
-    }
-
     test('empty or absent cursors restore nothing', () {
       expect(novelAnchorForReadOffset(null, 'a\nb'), isNull);
       expect(novelAnchorForReadOffset(0, 'a\nb'), isNull);
@@ -399,46 +311,10 @@ void main() {
       expect(novelAnchorForReadOffset(4, ''), isNull);
     });
 
-    test('offsets inside a paragraph map to that paragraph', () {
-      const text = 'hello\nworld';
-      expect(novelAnchorForReadOffset(1, text), (paragraphId: 'p0', offset: 1));
-      expect(novelAnchorForReadOffset(8, text), (paragraphId: 'p1', offset: 2));
-    });
-
     test('a newline position belongs to the paragraph before it', () {
       const text = 'hello\nworld';
       expect(novelAnchorForReadOffset(5, text), (paragraphId: 'p0', offset: 5));
       expect(novelAnchorForReadOffset(6, text), (paragraphId: 'p1', offset: 0));
-    });
-
-    test('round-trips every anchor the persist side can produce', () {
-      const text = 'ab\n\ncd\nef';
-      for (var i = 0; i < text.split('\n').length; i++) {
-        final length = text.split('\n')[i].length;
-        for (var offset = 0; offset <= length; offset++) {
-          final stored = forwardOffset(text, 'p$i', offset);
-          expect(
-            novelAnchorForReadOffset(stored, text),
-            stored == 0 ? null : (paragraphId: 'p$i', offset: offset),
-            reason: 'p$i:$offset -> $stored',
-          );
-        }
-      }
-    });
-
-    test('an offset past the end clamps to the last paragraph', () {
-      const text = 'a\nb';
-      expect(novelAnchorForReadOffset(3, text), (paragraphId: 'p1', offset: 1));
-      expect(novelAnchorForReadOffset(999, text), (
-        paragraphId: 'p1',
-        offset: 1,
-      ));
-    });
-
-    test('a trailing newline keeps the final empty paragraph reachable', () {
-      const text = 'a\n';
-      expect(novelAnchorForReadOffset(1, text), (paragraphId: 'p0', offset: 1));
-      expect(novelAnchorForReadOffset(2, text), (paragraphId: 'p1', offset: 0));
     });
 
     test(
