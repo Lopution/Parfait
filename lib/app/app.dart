@@ -592,7 +592,6 @@ class _AppChromeState extends ConsumerState<AppChrome> {
     return DesktopWorkspaceTabsScope(
       controller: _workspaceTabs,
       child: DesktopMenuBar(
-        settings: widget.settings,
         router: widget.router,
         destinations: shownDestinations,
         child: ValueListenableBuilder<bool>(

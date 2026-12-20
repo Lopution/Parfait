@@ -146,7 +146,6 @@ class ReverseImageSearchSession {
   ReverseImageProvider providerFor(ReverseImageEngine engine) =>
       providers[engine] ??
       UnavailableReverseImageProvider(
-        name: '${engine.name}-provider',
         reason: 'reverse image engine is not configured',
       );
 }
@@ -171,8 +170,6 @@ class ReverseImageSearchController extends Notifier<ReverseImageFlowState> {
   CancelToken? _cancelToken;
   int _generation = 0;
   bool _closed = false;
-
-  ReverseImageProviderCapability get capability => provider.capability;
 
   @override
   ReverseImageFlowState build() {
@@ -649,9 +646,6 @@ class ReverseImageSearchController extends Notifier<ReverseImageFlowState> {
       return ReverseImageFlowFailure(code: error.code, message: error.message);
     }
     if (error is ReverseImagePlatformException) {
-      return ReverseImageFlowFailure(code: error.code, message: error.message);
-    }
-    if (error is ReverseImageProviderException) {
       return ReverseImageFlowFailure(code: error.code, message: error.message);
     }
     return const ReverseImageFlowFailure(

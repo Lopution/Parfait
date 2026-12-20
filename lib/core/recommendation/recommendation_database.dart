@@ -17,11 +17,5 @@ class RecommendationDatabase extends SqliteDatabase {
       );
 
   static const databaseName = 'recommendation.db';
-  static const signalsTable = 'rec_signal_events';
-  static const softDislikesTable = 'rec_soft_dislikes';
-  static const suppressionsTable = 'rec_profile_suppressions';
-  static const impressionsTable = 'rec_impressions';
-  static const seedCacheTable = 'rec_seed_cache';
-  static const accountMetaTable = 'rec_account_meta';
   static const schemaVersion = 2;
 }

@@ -592,7 +592,6 @@ class _UserPageState extends ConsumerState<UserPage>
 
   Widget _buildLoaded(UserDetailState state) {
     return switch (state) {
-      UserDetailLoading() => const ProfileSkeleton(),
       UserDetailNotFound() => _ProfileStatusPage(
         icon: AppIcons.userOff,
         title: context.l10n.profileNotFound,

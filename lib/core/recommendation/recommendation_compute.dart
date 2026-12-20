@@ -1,7 +1,7 @@
 /// Recommendation computation tasks kept off the UI isolate (`PAGING-08`):
-/// native Rust taste profiling, skip-evidence aggregation, and candidate
-/// ranking run on Rust's blocking thread pool under [IsolateDataWorker] and
-/// inline via `DataWorker` in tests.
+/// native Rust skip-evidence aggregation and candidate ranking run on Rust's
+/// blocking thread pool under [IsolateDataWorker] and inline via `DataWorker`
+/// in tests.
 library;
 
 import 'package:parfait_native/parfait_native.dart' as native;
@@ -9,7 +9,6 @@ import 'package:parfait_native/parfait_native.dart' as native;
 import '../mute/mute_models.dart';
 import '../network/data_worker.dart';
 import '../network/native_runtime_gate.dart';
-import 'action_probability_model.dart';
 import 'recommendation_models.dart';
 import 'recommendation_native_codec.dart';
 import 'recommendation_scorer.dart';
@@ -17,110 +16,6 @@ import 'taste_profile_engine.dart';
 
 Future<void> _ensureNativeReady() =>
     NativeRuntimeGate.ready ?? native.ParfaitNative.init();
-
-/// Sendable input for [buildTasteProfileTask].
-typedef BuildTasteProfileInput = ({
-  List<RecommendationSignal> signals,
-  List<SoftDislikeEntry> softDislikes,
-  List<ProfileSuppression> suppressions,
-  DateTime now,
-  TagFoldTable tagFold,
-  MuteFilterSnapshot mutes,
-});
-
-/// Top-level worker entry point for [TasteProfileEngine.buildProfile].
-TasteProfile buildTasteProfileTask(BuildTasteProfileInput input) =>
-    TasteProfileEngine.buildProfile(
-      signals: input.signals,
-      softDislikes: input.softDislikes,
-      suppressions: input.suppressions,
-      now: input.now,
-      tagFold: input.tagFold,
-      mutes: input.mutes,
-    );
-
-/// Runs taste profile synthesis off the UI thread (Rust blocking pool under
-/// [IsolateDataWorker], or via [worker] in tests).
-Future<TasteProfile> runBuildTasteProfile(
-  DataWorker worker,
-  BuildTasteProfileInput input, {
-  String label = 'rec.profile.build',
-}) async {
-  if (worker is IsolateDataWorker) {
-    await _ensureNativeReady();
-    final dto = await native.recommendBuildTasteProfileAsync(
-      input: recBuildProfileInputToDto(
-        signals: input.signals,
-        softDislikes: input.softDislikes,
-        suppressions: input.suppressions,
-        now: input.now,
-        tagFold: input.tagFold,
-        mutes: input.mutes,
-      ),
-    );
-    return recTasteProfileFromDto(dto);
-  }
-  return worker.run(buildTasteProfileTask, input, label: label);
-}
-
-/// Sendable input for [buildProfileAndSkipEvidenceTask].
-typedef BuildProfileAndSkipInput = ({
-  List<RecommendationSignal> signals,
-  List<SoftDislikeEntry> softDislikes,
-  List<ProfileSuppression> suppressions,
-  List<ImpressionRecord> impressions,
-  Set<int> recentViewedIds,
-  DateTime now,
-  TagFoldTable tagFold,
-  MuteFilterSnapshot mutes,
-});
-
-native.RecBuildProfileAndSkipInputDto _profileAndSkipToDto(
-  BuildProfileAndSkipInput input,
-) => native.RecBuildProfileAndSkipInputDto(
-  signals: [for (final s in input.signals) recSignalToDto(s)],
-  softDislikes: [for (final d in input.softDislikes) recSoftDislikeToDto(d)],
-  suppressions: [for (final s in input.suppressions) recSuppressionToDto(s)],
-  impressions: [for (final r in input.impressions) recImpressionToDto(r)],
-  recentViewedIds: native.Int64List.fromList(
-    input.recentViewedIds.toList(growable: false),
-  ),
-  nowMicros: input.now.microsecondsSinceEpoch,
-  tagFold: input.tagFold.toNativeDto(),
-  mutes: recMuteFilterToDto(input.mutes),
-);
-
-/// Builds both [TasteProfile] and [NegativeSkipEvidence] in one native call.
-({TasteProfile profile, NegativeSkipEvidence skipEvidence})
-buildProfileAndSkipEvidenceTask(BuildProfileAndSkipInput input) {
-  final out = native.recommendBuildProfileAndSkip(
-    input: _profileAndSkipToDto(input),
-  );
-  return (
-    profile: recTasteProfileFromDto(out.profile),
-    skipEvidence: recSkipFromDto(out.skipEvidence),
-  );
-}
-
-/// Runs combined profile + skip synthesis off the UI thread.
-Future<({TasteProfile profile, NegativeSkipEvidence skipEvidence})>
-runBuildProfileAndSkipEvidence(
-  DataWorker worker,
-  BuildProfileAndSkipInput input, {
-  String label = 'rec.profile_and_skip',
-}) async {
-  if (worker is IsolateDataWorker) {
-    await _ensureNativeReady();
-    final out = await native.recommendBuildProfileAndSkipAsync(
-      input: _profileAndSkipToDto(input),
-    );
-    return (
-      profile: recTasteProfileFromDto(out.profile),
-      skipEvidence: recSkipFromDto(out.skipEvidence),
-    );
-  }
-  return worker.run(buildProfileAndSkipEvidenceTask, input, label: label);
-}
 
 /// Sendable input for [buildSkipEvidenceTask].
 typedef BuildSkipEvidenceInput = ({
@@ -130,9 +25,32 @@ typedef BuildSkipEvidenceInput = ({
   TagFoldTable tagFold,
 });
 
-/// Top-level worker entry point for [NegativeSkipEvidence.fromImpressions].
+/// Aggregates implicit negative skip evidence from shown-and-ignored
+/// impressions (`rec_impressions`) via `parfait-core::recommend`.
+NegativeSkipEvidence buildSkipEvidence({
+  required List<ImpressionRecord> impressions,
+  required Set<int> engagedWorkIds,
+  required TasteProfile profile,
+  TagFoldTable? tagFold,
+}) {
+  if (impressions.isEmpty) return NegativeSkipEvidence.empty;
+  return recSkipFromDto(
+    native.recommendBuildSkipEvidence(
+      input: native.RecBuildSkipInputDto(
+        impressions: [for (final r in impressions) recImpressionToDto(r)],
+        engagedWorkIds: native.Int64List.fromList(
+          engagedWorkIds.toList(growable: false),
+        ),
+        profile: recTasteProfileToDto(profile),
+        tagFold: tagFold?.toNativeDto(),
+      ),
+    ),
+  );
+}
+
+/// Top-level worker entry point for [buildSkipEvidence].
 NegativeSkipEvidence buildSkipEvidenceTask(BuildSkipEvidenceInput input) =>
-    NegativeSkipEvidence.fromImpressions(
+    buildSkipEvidence(
       impressions: input.impressions,
       engagedWorkIds: {
         ...input.profile.positiveWorkIds,

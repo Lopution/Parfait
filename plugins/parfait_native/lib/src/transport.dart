@@ -11,7 +11,8 @@ import 'rust/api/transport.dart';
 ///
 /// Kept separate from [ParfaitNative.isInitialized] so unit/widget tests can
 /// load synchronous `parfait-core` FFI codecs without accidentally enabling
-/// live outbound sockets (`RhttpClientFactory.create` checks [isLiveEnabled]).
+/// live outbound sockets (live policy, DoH, and image-pipeline entry points
+/// check [isLiveEnabled]).
 abstract final class ParfaitTransport {
   static bool _liveEnabled = false;
 
@@ -292,8 +293,6 @@ abstract interface class ParfaitTransportClient {
     TransportClientConfig config = const TransportClientConfig(),
   }) => _FfiTransportClient.createSync(config);
 
-  bool get isDisposed;
-
   /// Sends a request and buffers the decoded response body in one FFI call.
   Future<TransportResponse> requestBytes({
     required String method,
@@ -333,9 +332,6 @@ final class _FfiTransportClient implements ParfaitTransportClient {
 
   final NativeTransportClient _native;
   bool _disposed = false;
-
-  @override
-  bool get isDisposed => _disposed;
 
   @override
   Future<TransportResponse> requestBytes({

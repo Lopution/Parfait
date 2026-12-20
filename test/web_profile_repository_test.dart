@@ -378,18 +378,8 @@ void main() {
       );
     });
 
-    test('current values from inputs and textarea', () {
-      final values = extractWebCurrentValues(
-        '<input name="nickname" value="OldName">'
-        '<textarea name="comment">Hello &amp; bye</textarea>',
-      );
-      expect(values['nickname'], 'OldName');
-      expect(values['comment'], 'Hello & bye');
-    });
-
     test('malformed html does not throw', () {
       expect(extractWebCsrfToken('<html no form'), isNull);
-      expect(extractWebCurrentValues('<html no form'), isEmpty);
     });
   });
 }

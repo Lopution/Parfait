@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/widgets.dart';
 
 import '../ui/theme/parfait_theme_data.dart';
@@ -216,28 +215,6 @@ class WindowLayoutSpec {
       }
     }
     return (FoldPosture.flat, null);
-  }
-
-  /// Computes a [WindowLayoutSpec] from an explicit [MediaQueryData].
-  factory WindowLayoutSpec.fromMediaQuery(
-    MediaQueryData data, {
-    InputModality? inputModality,
-    TargetPlatform? targetPlatform,
-    PlatformCaps? platformCaps,
-  }) {
-    final resolvedPlatform = targetPlatform ?? defaultTargetPlatform;
-    final (posture, hingeBounds) = resolveFold(data.size, data.displayFeatures);
-    return WindowLayoutSpec(
-      windowSize: data.size,
-      widthClass: widthClassFor(data.size.width),
-      posture: posture,
-      hingeBounds: hingeBounds,
-      safePadding: data.padding,
-      devicePixelRatio: data.devicePixelRatio,
-      inputModality: inputModality ?? defaultInputModalityFor(resolvedPlatform),
-      targetPlatform: resolvedPlatform,
-      platformCaps: platformCaps ?? PlatformCaps.system(),
-    );
   }
 
   /// Resolves only the ambient [FoldPosture] without subscribing to theme or modality.

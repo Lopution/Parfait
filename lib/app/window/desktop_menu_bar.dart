@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/navigation/home_destination.dart';
-import '../../core/settings/app_settings.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/context.dart';
 import '../layout/input_modality.dart';
@@ -364,14 +363,12 @@ List<PlatformMenuItem> buildDesktopPlatformMenus({
 class DesktopMenuBar extends StatefulWidget {
   const DesktopMenuBar({
     super.key,
-    required this.settings,
     required this.router,
     this.destinations = HomeDestination.values,
     required this.child,
     this.forcePlatformMenuBar = false,
   });
 
-  final AppSettings settings;
   final GoRouter router;
   final List<HomeDestination> destinations;
   final Widget child;

@@ -1,27 +1,6 @@
-import 'package:meta/meta.dart';
-
 import '../network/pixiv_http_client.dart';
 import 'image_input.dart';
 import 'reverse_image_engine.dart';
-
-enum ReverseImageProviderKind { structuredApi, interactiveWebView, unavailable }
-
-@immutable
-class ReverseImageProviderCapability {
-  const ReverseImageProviderCapability({
-    required this.name,
-    required this.kind,
-    required this.enabled,
-    required this.observedAt,
-    required this.reason,
-  });
-
-  final String name;
-  final ReverseImageProviderKind kind;
-  final bool enabled;
-  final String observedAt;
-  final String reason;
-}
 
 enum ReverseImageProviderFailureCode {
   providerUnavailable,
@@ -35,16 +14,6 @@ enum ReverseImageProviderFailureCode {
   /// The prepared input violates the selected engine's own constraints
   /// (format, size or dimensions). Fail fast — no request is sent.
   unsupportedInput,
-}
-
-class ReverseImageProviderException implements Exception {
-  const ReverseImageProviderException(this.code, this.message);
-
-  final ReverseImageProviderFailureCode code;
-  final String message;
-
-  @override
-  String toString() => 'ReverseImageProviderException($code, $message)';
 }
 
 sealed class ReverseImageSearchOutcome {
@@ -118,8 +87,6 @@ class ReverseImageSearchFailure extends ReverseImageSearchOutcome {
 }
 
 abstract interface class ReverseImageProvider {
-  ReverseImageProviderCapability get capability;
-
   Future<ReverseImageSearchOutcome> search(
     OwnedReverseImageInput input, {
     CancelToken? cancelToken,
@@ -130,25 +97,9 @@ abstract interface class ReverseImageProvider {
 /// result provider: callers receive a terminal, visible failure and must not
 /// render an empty success state.
 class UnavailableReverseImageProvider implements ReverseImageProvider {
-  UnavailableReverseImageProvider({
-    required this.reason,
-    this.name = 'reverse-image-provider',
-    this.observedAt = '2026-08-28',
-  });
+  UnavailableReverseImageProvider({required this.reason});
 
-  final String name;
   final String reason;
-  final String observedAt;
-
-  @override
-  ReverseImageProviderCapability get capability =>
-      ReverseImageProviderCapability(
-        name: name,
-        kind: ReverseImageProviderKind.unavailable,
-        enabled: false,
-        observedAt: observedAt,
-        reason: reason,
-      );
 
   @override
   Future<ReverseImageSearchOutcome> search(

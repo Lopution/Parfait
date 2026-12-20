@@ -404,12 +404,6 @@ enum StorageOp {
         content_type: String,
         now_micros: i64,
     },
-    RecRecordImpressions {
-        account_id: String,
-        work_ids: Vec<i64>,
-        content_type: String,
-        now_micros: i64,
-    },
     RecLoadRecentImpressionDetails {
         account_id: String,
         content_type: String,
@@ -1719,19 +1713,6 @@ pub(crate) fn dispatch_call(handle: &StorageHandle, request_json: &str) -> Stora
                 })
                 .collect();
             store.record_entity_impressions(&account_id, &mapped, ct, now_micros)?;
-            Ok("null".to_owned())
-        }
-        StorageOp::RecRecordImpressions {
-            account_id,
-            work_ids,
-            content_type,
-            now_micros,
-        } => {
-            let StorageHandle::Recommendation(store) = handle else {
-                return Err(wrong_handle("recommendation"));
-            };
-            let ct = parse_rec_content_type(&content_type)?;
-            store.record_impressions(&account_id, &work_ids, ct, now_micros)?;
             Ok("null".to_owned())
         }
         StorageOp::RecLoadRecentImpressionDetails {

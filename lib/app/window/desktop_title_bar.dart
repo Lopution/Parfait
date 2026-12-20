@@ -66,21 +66,6 @@ class DesktopChromeMetrics extends InheritedWidget {
     required super.child,
   });
 
-  const DesktopChromeMetrics._empty({required super.child})
-    : titleBarHeight = 0,
-      leadingInset = 0,
-      trailingInset = 0,
-      trafficLightSize = Size.zero,
-      isFullScreen = false,
-      isMaximized = false,
-      isActive = true,
-      usesSystemTitleBar = true,
-      showCustomButtons = false,
-      hostMetrics = null,
-      actions = null,
-      showSimulatedTrafficLights = false,
-      brightnessListenable = null;
-
   final double titleBarHeight;
   final double leadingInset;
   final double trailingInset;
@@ -137,9 +122,6 @@ class DesktopChromeMetrics extends InheritedWidget {
 
   static DesktopChromeMetrics? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<DesktopChromeMetrics>();
-
-  static DesktopChromeMetrics of(BuildContext context) =>
-      maybeOf(context) ?? const DesktopChromeMetrics._empty(child: SizedBox());
 
   static DesktopChromeMetrics resolveData({
     required TargetPlatform platform,

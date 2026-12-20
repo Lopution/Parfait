@@ -29,14 +29,6 @@ class _RenderHeroRectClip extends RenderProxyBox {
   _RenderHeroRectClip(this._globalRect);
 
   Rect _globalRect;
-  Rect? _lastPaintClipRect;
-
-  Rect get globalRect => _globalRect;
-
-  /// Actual global clip used by the last paint pass. Tests use this to catch
-  /// render-time changes that are invisible if they only inspect the widget's
-  /// input rectangle.
-  Rect? get debugLastPaintClipRect => _lastPaintClipRect;
 
   set globalRect(Rect value) {
     if (value == _globalRect) return;
@@ -48,7 +40,6 @@ class _RenderHeroRectClip extends RenderProxyBox {
   void paint(PaintingContext context, Offset offset) {
     if (child == null || size.isEmpty) {
       layer = null;
-      _lastPaintClipRect = Rect.zero;
       return;
     }
     final globalOrigin = localToGlobal(Offset.zero);
@@ -57,7 +48,6 @@ class _RenderHeroRectClip extends RenderProxyBox {
     // shuttle bounds. The latter changes every frame by design; the former
     // is the UI occlusion contract we need to keep stable in both directions.
     // The shuttle cuts its own image to its bounds.
-    _lastPaintClipRect = clipRect;
     final localClip = clipRect.shift(-globalOrigin);
     if (localClip.isEmpty) {
       layer = null;

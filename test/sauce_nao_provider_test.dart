@@ -206,17 +206,6 @@ void main() {
     expect(outcome, isA<ReverseImageSearchSuccess>());
   });
 
-  test('provider belongs to interactiveWebView and is enabled', () {
-    final provider = SauceNaoWebViewProvider(
-      client: MockClient((_) async => http.Response('', 503)),
-    );
-    expect(
-      provider.capability.kind,
-      ReverseImageProviderKind.interactiveWebView,
-    );
-    expect(provider.capability.enabled, isTrue);
-  });
-
   test('a cancelled search reports cancellation', () async {
     final outcome = await answer(
       _html('<html>late</html>'),

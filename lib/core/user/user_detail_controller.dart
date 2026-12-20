@@ -10,10 +10,6 @@ sealed class UserDetailState {
   const UserDetailState();
 }
 
-class UserDetailLoading extends UserDetailState {
-  const UserDetailLoading();
-}
-
 class UserDetailReady extends UserDetailState {
   const UserDetailReady(this.user);
 

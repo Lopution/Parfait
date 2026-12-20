@@ -459,28 +459,6 @@ String? extractWebCsrfToken(String html) {
   return stateToken == null ? null : _htmlDecode(stateToken.group(1)!);
 }
 
-/// Retained for compatibility with the original adapter's parser tests and
-/// for diagnosing older Pixiv HTML responses. Current saves use
-/// `/ajax/my_profile` instead of these guessed form names.
-Map<String, String> extractWebCurrentValues(String html) {
-  final values = <String, String>{};
-  final inputPattern = RegExp(
-    r'''<input[^>]+name=["']([^"']+)["'][^>]*value=["']([^"']*)''',
-    caseSensitive: false,
-  );
-  for (final match in inputPattern.allMatches(html)) {
-    values[match.group(1)!] = _htmlDecode(match.group(2)!);
-  }
-  final textareaPattern = RegExp(
-    r'''<textarea[^>]+name=["']([^"']+)["'][^>]*>([\s\S]*?)</textarea>''',
-    caseSensitive: false,
-  );
-  for (final match in textareaPattern.allMatches(html)) {
-    values[match.group(1)!] = _htmlDecode(match.group(2)!);
-  }
-  return values;
-}
-
 String _htmlDecode(String value) {
   return value
       .replaceAll('&amp;', '&')

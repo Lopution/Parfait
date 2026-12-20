@@ -20,6 +20,5 @@ class ActionDatabase extends SqliteDatabase {
       );
 
   static const databaseName = 'actions.db';
-  static const actionTable = 'action_queue';
   static const schemaVersion = 1;
 }

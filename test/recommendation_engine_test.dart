@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/core/entity/illust_entity.dart';
 import 'package:parfait/core/mute/mute_models.dart';
-import 'package:parfait/core/recommendation/action_probability_model.dart';
+import 'package:parfait/core/recommendation/recommendation_compute.dart';
 import 'package:parfait/core/recommendation/recommendation_models.dart';
 import 'package:parfait/core/recommendation/recommendation_scorer.dart';
 import 'package:parfait/core/recommendation/taste_profile_engine.dart';
@@ -28,7 +28,7 @@ IllustEntity _work(
     'id': authorId,
     'name': authorName,
     'account': 'u$authorId',
-    'profile_image_urls': {'medium': 'https://i.pximg.net/u$authorId.jpg'},
+    'profile_image_urls': {'medium': 'https://i.pximg.net/u/$authorId.jpg'},
   };
   json['tags'] = [
     for (final (name, translated) in tags)
@@ -44,28 +44,6 @@ typedef _Ranked = ({
 });
 
 final _now = DateTime.utc(2026, 12, 3, 12);
-
-RecommendationSignal _signal(
-  int workId,
-  int authorId,
-  List<String> tags, {
-  String authorName = 'author',
-  RecommendationSignalKind kind = RecommendationSignalKind.bookmark,
-  double weight = 3.0,
-  WorkSubtype subtype = WorkSubtype.illust,
-  Duration age = const Duration(days: 1),
-}) => RecommendationSignal(
-  accountId: 'a1',
-  contentType: RecommendationContentType.illust,
-  workSubtype: subtype,
-  workId: workId,
-  authorId: authorId,
-  authorName: authorName,
-  signalKind: kind,
-  weight: weight,
-  tags: tags,
-  occurredAt: _now.subtract(age),
-);
 
 RecommendationCandidate _cand(
   int id, {
@@ -90,185 +68,16 @@ RecommendationCandidate _cand(
 void main() {
   final now = _now;
 
-  group('TasteProfileEngine', () {
-    test(
-      'tiers dwell weights, dampens stop-tags and folds translated tags',
-      () {
-        expect(dwellWeightForDuration(const Duration(milliseconds: 1999)), 0.0);
-        expect(dwellWeightForDuration(const Duration(seconds: 5)), 0.4);
-        expect(dwellWeightForDuration(const Duration(seconds: 15)), 1.0);
-        expect(
-          dwellWeightForDuration(const Duration(seconds: 60)),
-          greaterThan(1.0),
-        );
-
-        for (final stop in const ['10000users入り', 'オリジナル', '原创', 'девушка']) {
-          expect(isGenericStopTag(stop), isTrue, reason: stop);
-        }
-        expect(isGenericStopTag('初音ミク'), isFalse);
-
-        final fold = TagFoldTable()
-          ..observeEntities([
-            _work(1, tags: const [('初音ミク', '初音未来'), ('オリジナル', '原创')]),
-          ]);
-        final profile = TasteProfileEngine.buildProfile(
-          signals: [
-            // Legacy history-style mixed raw + translated tags.
-            _signal(1, 10, const [
-              '初音ミク',
-              '初音未来',
-              '10000users入り',
-              'オリジナル',
-            ], authorName: 'Alice'),
-            _signal(
-              2,
-              0, // Legacy null author_id fallback
-              const ['サイバーパンク'],
-              authorName: '',
-              subtype: WorkSubtype.manga,
-              kind: RecommendationSignalKind.dwell,
-              weight: 1.0,
-              age: const Duration(days: 22),
-            ),
-          ],
-          softDislikes: const [],
-          suppressions: const [],
-          now: now,
-          tagFold: fold,
-        );
-
-        // Translated '初音未来' folds into '初音ミク' without creating a second tag.
-        final keys = [for (final t in profile.topTags) t.canonicalKey];
-        expect(keys, contains('初音ミク'));
-        expect(keys, isNot(contains('初音未来')));
-        expect(
-          profile.tagWeights['初音ミク']!,
-          greaterThan(profile.tagWeights['オリジナル']! * 5),
-        );
-        // Author id 0 is excluded; Alice is kept.
-        expect(profile.authorWeights.keys, [10]);
-        // Subtype seeds separate illust vs manga.
-        expect(
-          profile.seedsBySubtype[WorkSubtype.illust]!.map((s) => s.workId),
-          [1],
-        );
-        expect(
-          profile.seedsBySubtype[WorkSubtype.manga]!.map((s) => s.workId),
-          [2],
-        );
-      },
-    );
-
-    test('respects suppressions and decays older signals', () {
-      final profile = TasteProfileEngine.buildProfile(
-        signals: [
-          _signal(1, 11, const [
-            'recent_tag',
-            'suppressed_tag',
-          ], authorName: 'Recent'),
-          _signal(
-            2,
-            12,
-            const ['stale_tag'],
-            authorName: 'Stale',
-            age: const Duration(days: 42),
-          ),
-        ],
-        softDislikes: const [],
-        suppressions: [
-          ProfileSuppression(
-            contentType: RecommendationContentType.illust,
-            targetKind: ProfileSuppressionKind.tag,
-            targetKey: 'suppressed_tag',
-            displayLabel: 'suppressed_tag',
-            createdAt: now,
-          ),
-          ProfileSuppression(
-            contentType: RecommendationContentType.illust,
-            targetKind: ProfileSuppressionKind.author,
-            targetKey: '11',
-            displayLabel: 'Recent',
-            createdAt: now,
-          ),
-        ],
-        now: now,
-      );
-
-      expect(profile.tagWeights.containsKey('suppressed_tag'), isFalse);
-      expect(profile.authorWeights.containsKey(11), isFalse);
+  group('dwellWeightForDuration', () {
+    test('tiers foreground dwell weights and ignores taps under 2 seconds', () {
+      expect(dwellWeightForDuration(const Duration(milliseconds: 1999)), 0.0);
+      expect(dwellWeightForDuration(const Duration(seconds: 5)), 0.4);
+      expect(dwellWeightForDuration(const Duration(seconds: 15)), 1.0);
       expect(
-        profile.tagWeights['recent_tag']!,
-        greaterThan(profile.tagWeights['stale_tag']! * 3),
+        dwellWeightForDuration(const Duration(seconds: 60)),
+        greaterThan(1.0),
       );
     });
-
-    test(
-      'folds co-occurring aliases, excludes stop-tags from topTags, separates action heads and diversifies author seeds',
-      () {
-        final profile = TasteProfileEngine.buildProfile(
-          signals: [
-            // Same author 11 has two top bookmark signals -> seed picker must
-            // spread distinct authors before repeating author 11.
-            for (var i = 1; i <= 2; i++)
-              _signal(
-                i,
-                11,
-                const ['ブルーアーカイブ', 'ブルアカ', 'BlueArchive', 'イラスト', '女の子'],
-                authorName: 'BA11',
-                age: Duration(hours: i),
-              ),
-            _signal(
-              3,
-              12,
-              const ['ブルーアーカイブ', 'ブルアカ', 'BlueArchive'],
-              authorName: 'BA12',
-              weight: 2.5,
-              age: const Duration(hours: 3),
-            ),
-            _signal(
-              4,
-              21,
-              const ['夕焼け', '風景画'],
-              authorName: 'DLArtist',
-              kind: RecommendationSignalKind.download,
-              weight: 2.5,
-              age: const Duration(hours: 4),
-            ),
-          ],
-          softDislikes: const [],
-          suppressions: const [],
-          now: now,
-        );
-
-        final topKeys = [for (final t in profile.topTags) t.canonicalKey];
-        // Boilerplate stop-tags never clutter user-facing topTags.
-        expect(topKeys, isNot(contains('イラスト')));
-        expect(topKeys, isNot(contains('女の子')));
-        // Bilingual/abbreviated synonyms collapse into one canonical root.
-        final baMatches = topKeys.where(
-          (k) => k == 'ブルーアーカイブ' || k == 'ブルアカ' || k == 'bluearchive',
-        );
-        expect(baMatches.length, 1);
-
-        // Per-action heads track bookmark vs download evidence separately.
-        final baRoot = baMatches.single;
-        expect(
-          profile.bookmarkEvidence.tagWeights[baRoot] ?? 0,
-          greaterThan(profile.bookmarkEvidence.tagWeights['夕焼け'] ?? 0),
-        );
-        expect(
-          profile.downloadEvidence.tagWeights['夕焼け'] ?? 0,
-          greaterThan(profile.downloadEvidence.tagWeights[baRoot] ?? 0),
-        );
-        expect(profile.downloadEvidence.authorWeights[21], 1.0);
-        expect(profile.bookmarkEvidence.authorWeights[11], 1.0);
-
-        // First three seeds cover all three distinct authors before repeating 11.
-        final topSeeds = profile.seedsBySubtype[WorkSubtype.illust]!;
-        expect(topSeeds.length, 4);
-        expect(topSeeds.take(3).map((s) => s.authorId).toSet(), {11, 12, 21});
-      },
-    );
   });
 
   group('RecommendationScorer', () {
@@ -373,7 +182,7 @@ void main() {
     );
 
     test(
-      'ActionProbabilityModel, OonScorer, AuthorDiversityScorer and implicit skip evidence follow X pipeline',
+      'skip evidence, multi-head predictions, CF co-occurrence and OON tilt follow X pipeline',
       () {
         final profile = TasteProfile(
           positiveSignalCount: 12,
@@ -400,7 +209,7 @@ void main() {
         );
 
         // Implicit CTR skip evidence feeds P(negative) for tags skipped >= 4 times.
-        final skipEvidence = NegativeSkipEvidence.fromImpressions(
+        final skipEvidence = buildSkipEvidence(
           impressions: [
             for (var i = 100; i < 105; i++)
               ImpressionRecord(
@@ -416,24 +225,29 @@ void main() {
         expect(skipEvidence.tagSkipRates['ignored_theme'] ?? 0, greaterThan(0));
         expect(skipEvidence.authorSkipRates[700] ?? 0, greaterThan(0));
 
-        // Multi-head predictions: bounded in (0, 1) and head-specific.
-        ActionPredictions predict(int id, int authorId, List<String> tags) =>
-            ActionProbabilityModel.predict(
-              candidate: _cand(id, authorId: authorId, tags: tags),
-              canonicalTags: tags,
-              profile: profile,
-              skipEvidence: skipEvidence,
-              followedAuthorIds: const {},
-              dfMap: const {},
-              corpusSize: 10,
-              now: now,
-            ).predictions;
-        final bmPred = predict(1, 10, const ['bookmarked_tag']);
-        final dlPred = predict(2, 20, const ['downloaded_tag']);
-        final negPred = predict(3, 700, const [
-          'disliked_tag',
-          'ignored_theme',
-        ]);
+        // Multi-head predictions surfaced through RecommendationScorer.rank.
+        final rankedHeads = RecommendationScorer.rank(
+          [
+            _cand(1, authorId: 10, tags: const ['bookmarked_tag']),
+            _cand(2, authorId: 20, tags: const ['downloaded_tag']),
+            _cand(
+              3,
+              authorId: 700,
+              tags: const ['disliked_tag', 'ignored_theme'],
+            ),
+          ],
+          profile: profile,
+          tilt: ExplorationTilt.focused,
+          now: now,
+          pageSize: 3,
+          skipEvidence: skipEvidence,
+        );
+        final byId = {
+          for (final s in rankedHeads.selected) s.candidate.entity.id: s,
+        };
+        final bmPred = byId[1]!.predictions!;
+        final dlPred = byId[2]!.predictions!;
+        final negPred = byId[3]!.predictions!;
 
         expect(bmPred.pBookmark, inExclusiveRange(0.0, 1.0));
         expect(dlPred.pDownload, inExclusiveRange(0.0, 1.0));
@@ -493,24 +307,6 @@ void main() {
           RecommendationReasonKind.inNetworkFollow,
         );
         expect(exploreOon.selected.first.candidate.entity.id, 21);
-
-        // AuthorDiversityScorer follows `(1 - floor) * decay^k + floor`.
-        const base = 2.0;
-        final k1 = RecommendationScorer.applyAuthorDiversity(
-          base,
-          priorCount: 1,
-        );
-        final k2 = RecommendationScorer.applyAuthorDiversity(
-          base,
-          priorCount: 2,
-        );
-        final k20 = RecommendationScorer.applyAuthorDiversity(
-          base,
-          priorCount: 20,
-        );
-        expect(k1, closeTo(base * (0.75 * 0.45 + 0.25), 1e-9));
-        expect(k2, lessThan(k1));
-        expect(k20, greaterThanOrEqualTo(base * 0.25));
       },
     );
   });

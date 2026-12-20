@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/core/entity/illust_entity.dart';
-import 'package:parfait/core/mute/mute_models.dart';
 import 'package:parfait/core/network/data_worker.dart';
-import 'package:parfait/core/recommendation/action_probability_model.dart';
 import 'package:parfait/core/recommendation/recommendation_compute.dart';
 import 'package:parfait/core/recommendation/recommendation_models.dart';
 import 'package:parfait/core/recommendation/recommendation_scorer.dart';
@@ -40,21 +38,12 @@ void main() {
         1700000000000000,
         isUtc: true,
       );
-      final signals = [
-        for (var i = 1; i <= 6; i++)
-          RecommendationSignal(
-            accountId: 'acc',
-            contentType: RecommendationContentType.illust,
-            workSubtype: WorkSubtype.illust,
-            workId: 100 + i,
-            authorId: 10 + i,
-            authorName: 'artist-$i',
-            signalKind: RecommendationSignalKind.bookmark,
-            weight: 3.0,
-            tags: const ['cyberpunk', 'original'],
-            occurredAt: now.subtract(Duration(seconds: i)),
-          ),
-      ];
+      final profile = TasteProfile(
+        positiveSignalCount: 6,
+        tagWeights: const {'cyberpunk': 1.0, 'original': 0.2},
+        authorWeights: const {11: 1.0},
+        positiveWorkIds: const {101, 102, 103, 104, 105, 106},
+      );
       final impressions = [
         for (var i = 1; i <= 4; i++)
           ImpressionRecord(
@@ -65,49 +54,17 @@ void main() {
           ),
       ];
       final fold = TagFoldTable();
-      const mutes = MuteFilterSnapshot();
 
-      final syncProfile = TasteProfileEngine.buildProfile(
-        signals: signals,
-        softDislikes: const [],
-        suppressions: const [],
-        now: now,
-        tagFold: fold,
-        mutes: mutes,
-      );
-      final asyncProfile = await runBuildTasteProfile(worker, (
-        signals: signals,
-        softDislikes: const [],
-        suppressions: const [],
-        now: now,
-        tagFold: fold,
-        mutes: mutes,
-      ));
-      expect(asyncProfile.positiveSignalCount, syncProfile.positiveSignalCount);
-      expect(asyncProfile.tagWeights, syncProfile.tagWeights);
-
-      final both = await runBuildProfileAndSkipEvidence(worker, (
-        signals: signals,
-        softDislikes: const [],
-        suppressions: const [],
+      final syncSkip = buildSkipEvidence(
         impressions: impressions,
-        recentViewedIds: const {},
-        now: now,
-        tagFold: fold,
-        mutes: mutes,
-      ));
-      final syncSkip = NegativeSkipEvidence.fromImpressions(
-        impressions: impressions,
-        engagedWorkIds: syncProfile.positiveWorkIds,
-        profile: syncProfile,
+        engagedWorkIds: profile.positiveWorkIds,
+        profile: profile,
         tagFold: fold,
       );
-      expect(both.skipEvidence.authorSkipRates, syncSkip.authorSkipRates);
-
       final asyncSkip = await runBuildSkipEvidence(worker, (
         impressions: impressions,
         recentViewedIds: const {},
-        profile: asyncProfile,
+        profile: profile,
         tagFold: fold,
       ));
       expect(asyncSkip.authorSkipRates[99], greaterThan(0.0));
@@ -125,7 +82,7 @@ void main() {
       ];
       final syncRank = RecommendationScorer.rank(
         candidates,
-        profile: syncProfile,
+        profile: profile,
         tilt: ExplorationTilt.balanced,
         now: now,
         pageSize: 2,
@@ -134,7 +91,7 @@ void main() {
       );
       final asyncRank = await runRankRecommendationCandidates(worker, (
         candidates: candidates,
-        profile: asyncProfile,
+        profile: profile,
         tilt: ExplorationTilt.balanced,
         now: now,
         pageSize: 2,

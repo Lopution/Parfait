@@ -234,7 +234,6 @@ class ParfaitTopBar extends StatefulWidget
     this.contentWidth,
     this.notificationPredicate = defaultScrollNotificationPredicate,
     this.immersion,
-    this.overArtwork = true,
     this.entrance,
     this.largeTitle = false,
     this.floatingActions = false,
@@ -253,7 +252,6 @@ class ParfaitTopBar extends StatefulWidget
   final double? contentWidth;
   final ScrollNotificationPredicate notificationPredicate;
   final ValueListenable<double>? immersion;
-  final bool overArtwork;
   final Animation<double>? entrance;
 
   /// When true on non-desktop, non-immersed pages, expands a display title

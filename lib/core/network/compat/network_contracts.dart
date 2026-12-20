@@ -288,13 +288,6 @@ class NetworkRoute {
     _ => NetworkIpFamily.unknown,
   };
 
-  /// Whether this tier presents a real SNI in the ClientHello.
-  bool get presentsRealSni => switch (kind) {
-    NetworkRouteKind.direct || NetworkRouteKind.dohRealSni => true,
-    NetworkRouteKind.ech => true, // encrypted by ECH, outer is the front
-    NetworkRouteKind.noSni || NetworkRouteKind.bootstrapNoSni => false,
-  };
-
   late final String key = [
     revision.value,
     revision.networkIdentity,
@@ -314,33 +307,6 @@ class NetworkRoute {
   ].join('|');
 }
 
-/// Keeps the ranges of one transfer of a pixiv image on one route: another
-/// route may serve another copy, whose bytes do not stitch. The first
-/// request goes where the ladder sends it and sets [route]; every later one
-/// goes there only, and a failure there is its own. A range started again
-/// may go [ImageRoutePin.awayFrom] it, and is checked like any range.
-class ImageRoutePin {
-  ImageRoutePin({this.resuming = false}) : away = null;
-
-  /// A range of [pin]'s transfer started again after a stall or a failure:
-  /// it goes to the best other candidate that serves ranges, then to
-  /// [pin]'s route.
-  ImageRoutePin.awayFrom(ImageRoutePin pin)
-    : resuming = false,
-      away = pin.route;
-
-  /// The first range continues bytes an earlier transfer kept: it avoids
-  /// the route candidates that answered a `Range` with the whole file.
-  final bool resuming;
-
-  /// The route a restarted range tries last.
-  final String? away;
-
-  /// The route candidate, or the fallback tier's kind, that answered the
-  /// first request.
-  String? route;
-}
-
 /// When a transfer from pixiv's image hosts has stalled, and what is done
 /// about it. A healthy route sends its headers within about 2 s (p90) and
 /// leaves at most 1.3 s between body chunks (p99); a bad one stalls for
@@ -351,29 +317,6 @@ abstract final class ImageStall {
 
   /// No body bytes for this long.
   static const body = Duration(seconds: 2);
-
-  /// Hedges, a stalled visible image sent once more over another route,
-  /// running at once in one image worker.
-  static const hedges = 3;
-
-  /// The largest body a hedge holds in memory; only originals are larger,
-  /// and they continue from their received byte instead.
-  static const hedgeBytes = 8 << 20;
-}
-
-/// Follows one pixiv image request that may be sent twice
-/// ([ImageStall]): the route candidates it went out on, and those it keeps
-/// off. A request that [avoid]s some tries only the other candidates, never
-/// a fallback tier, and fails with [NoOtherImageRoute] when none is left.
-/// Mirrors have no candidates: their requests leave [sent] empty.
-class ImageRouteTrack {
-  ImageRouteTrack({this.avoid = const {}});
-
-  final Set<String> avoid;
-
-  /// The candidates, or fallback tiers by kind name, the request was sent
-  /// on, in order.
-  final sent = <String>{};
 }
 
 /// No ECH route can be built to probe a Cloudflare front: direct-only
@@ -385,7 +328,7 @@ class NoImageFront implements Exception {
   String toString() => 'NoImageFront';
 }
 
-/// A request that [ImageRouteTrack.avoid]s candidates found no other.
+/// A hedged image request avoiding prior route candidates found no other.
 class NoOtherImageRoute implements Exception {
   const NoOtherImageRoute();
 
@@ -434,20 +377,6 @@ class NetworkRedirectException implements Exception {
   String toString() => 'NetworkRedirectException(HTTP $statusCode)';
 }
 
-/// A connectivity probe reached a server but the route cannot be used for
-/// this host (currently HTTP 421 is the important case).  It is deliberately
-/// distinct from a business HTTP response: route selection may try another
-/// transport, while the same status returned by a real API request remains a
-/// normal application-layer response.
-class NetworkRouteProbeException implements Exception {
-  const NetworkRouteProbeException(this.statusCode);
-
-  final int statusCode;
-
-  @override
-  String toString() => 'NetworkRouteProbeException(HTTP $statusCode)';
-}
-
 /// Secure (DoH/static/system-validated) name resolution produced no usable
 /// address. Raised by `secure_resolver.dart`; declared beside the other
 /// contract-level exceptions so [TransportFailureClassifier] can see it
@@ -486,7 +415,7 @@ abstract final class TransportFailureClassifier {
       ApiUnauthorized() => NetworkFailureKind.auth,
       ApiRateLimited() => NetworkFailureKind.rateLimit,
       ApiParseError() => NetworkFailureKind.parse,
-      ApiHttpError() || NetworkRouteProbeException() => NetworkFailureKind.http,
+      ApiHttpError() => NetworkFailureKind.http,
       NetworkRedirectException() => NetworkFailureKind.redirect,
       // dart:io has no reliable certificate-specific subtype. A textual
       // "certificate"/"handshake" guess was unsafe: injected TLS resets
@@ -509,7 +438,6 @@ abstract final class TransportFailureClassifier {
   }
 
   static bool isFallbackEligible(Object error) {
-    if (error is NetworkRouteProbeException) return true;
     return const {
       NetworkFailureKind.dns,
       NetworkFailureKind.connect,

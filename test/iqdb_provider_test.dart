@@ -147,17 +147,6 @@ void main() {
     );
   });
 
-  test('provider capability is interactiveWebView and enabled', () {
-    final provider = IqdbWebViewProvider(
-      client: MockClient((_) async => http.Response('', 503)),
-    );
-    expect(
-      provider.capability.kind,
-      ReverseImageProviderKind.interactiveWebView,
-    );
-    expect(provider.capability.enabled, isTrue);
-  });
-
   test('a cancelled search reports cancellation', () async {
     final client = MockClient(
       (request) async => http.Response('<html>late</html>', 200),

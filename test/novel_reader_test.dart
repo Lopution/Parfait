@@ -252,7 +252,7 @@ void main() {
     expect(titled.pages.last.endCharacter, plain.pages.last.endCharacter);
   });
 
-  test('layout cache is keyed by content, viewport and typography', () {
+  test('layout cache is keyed by content, viewport and typography', () async {
     final cache = NovelLayoutCache(maxEntries: 2);
     final engine = NovelLayoutEngine(cache: cache);
     final paragraphs = [
@@ -260,7 +260,7 @@ void main() {
         NovelParagraph(id: 'p$index', text: 'paragraph $index ' * 8),
     ];
     const style = NovelLayoutStyle(fontSize: 14, lineHeight: 1.4);
-    NovelLayout run(Size viewport) => engine.layout(
+    Future<NovelLayout> run(Size viewport) => engine.layoutCancellable(
       paragraphs: paragraphs,
       contentVersion: 'v1',
       viewport: viewport,
@@ -269,9 +269,9 @@ void main() {
       brightness: Brightness.light,
     );
 
-    final first = run(const Size(180, 160));
-    final cached = run(const Size(180, 160));
-    final changedViewport = run(const Size(240, 160));
+    final first = await run(const Size(180, 160));
+    final cached = await run(const Size(180, 160));
+    final changedViewport = await run(const Size(240, 160));
 
     expect(first.pages.length, greaterThan(1));
     expect(identical(first, cached), isTrue);

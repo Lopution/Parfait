@@ -2,23 +2,19 @@
 //!
 //! Exposes both synchronous helpers (`#[frb(sync)]`, used by pure Dart entry
 //! points and `InlineDataWorker` tests) and blocking-pool async entry points
-//! (`tokio::task::spawn_blocking`) so large profile/ranking batches stay off
-//! the Flutter UI thread without spawning uninitialized Dart worker isolates.
+//! (`tokio::task::spawn_blocking`) so large ranking batches stay off the
+//! Flutter UI thread without spawning uninitialized Dart worker isolates.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use flutter_rust_bridge::frb;
 use parfait_core::recommend::{
-    apply_author_diversity, apply_oon_multiplier, build_negative_skip_evidence,
-    build_tag_alias_map, build_taste_profile, dwell_weight_for_duration_ms, extract_rare_work_tags,
-    is_generic_stop_tag, predict_action_probabilities, rank_candidates, recency_decay_micros,
-    select_diverse_author_seeds, tag_specificity_multiplier, ActionHeadEvidence, ActionPredictions,
-    CandidateSource, CandidateWork, ExplorationTilt, ImpressionRecord, MuteFilter,
-    NegativeSkipEvidence, ProfileSuppression, ProfileSuppressionKind, RankResult, RankedAuthor,
-    RankedTag, RecommendationContentType, RecommendationReasonKind, RecommendationSignal,
-    RecommendationSignalKind, ScoredCandidateRef, SeedCandidate, SoftDislikeEntry,
-    SoftDislikeTargetKind, TagFoldTable, TasteProfile, WorkSubtype,
+    build_negative_skip_evidence, dwell_weight_for_duration_ms, rank_candidates,
+    ActionHeadEvidence, ActionPredictions, CandidateSource, CandidateWork, ExplorationTilt,
+    ImpressionRecord, MuteFilter, NegativeSkipEvidence, RankResult, RankedAuthor, RankedTag,
+    RecommendationContentType, RecommendationReasonKind, ScoredCandidateRef, SeedCandidate,
+    TagFoldTable, TasteProfile, WorkSubtype,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,59 +74,6 @@ impl From<WorkSubtype> for RecWorkSubtypeDto {
             WorkSubtype::Illust => Self::Illust,
             WorkSubtype::Manga => Self::Manga,
             WorkSubtype::Unknown => Self::Unknown,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecSignalKindDto {
-    Dwell,
-    Bookmark,
-    WatchLater,
-    Download,
-    BookmarkWarmup,
-}
-
-impl From<RecSignalKindDto> for RecommendationSignalKind {
-    fn from(v: RecSignalKindDto) -> Self {
-        match v {
-            RecSignalKindDto::Dwell => Self::Dwell,
-            RecSignalKindDto::Bookmark => Self::Bookmark,
-            RecSignalKindDto::WatchLater => Self::WatchLater,
-            RecSignalKindDto::Download => Self::Download,
-            RecSignalKindDto::BookmarkWarmup => Self::BookmarkWarmup,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecSoftDislikeKindDto {
-    Work,
-    Tag,
-    Author,
-}
-
-impl From<RecSoftDislikeKindDto> for SoftDislikeTargetKind {
-    fn from(v: RecSoftDislikeKindDto) -> Self {
-        match v {
-            RecSoftDislikeKindDto::Work => Self::Work,
-            RecSoftDislikeKindDto::Tag => Self::Tag,
-            RecSoftDislikeKindDto::Author => Self::Author,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecSuppressionKindDto {
-    Tag,
-    Author,
-}
-
-impl From<RecSuppressionKindDto> for ProfileSuppressionKind {
-    fn from(v: RecSuppressionKindDto) -> Self {
-        match v {
-            RecSuppressionKindDto::Tag => Self::Tag,
-            RecSuppressionKindDto::Author => Self::Author,
         }
     }
 }
@@ -220,87 +163,6 @@ impl From<RecMuteFilterDto> for MuteFilter {
             tags: dto.tags.into_iter().collect(),
             user_ids: dto.user_ids.into_iter().collect(),
             work_ids: dto.work_ids.into_iter().collect(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RecTagDisplayDto {
-    pub canonical_key: String,
-    pub display_label: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RecSignalDto {
-    pub account_id: String,
-    pub content_type: RecContentTypeDto,
-    pub work_subtype: RecWorkSubtypeDto,
-    pub work_id: i64,
-    pub author_id: i64,
-    pub author_name: String,
-    pub signal_kind: RecSignalKindDto,
-    pub weight: f64,
-    pub tags: Vec<String>,
-    pub occurred_at_micros: i64,
-}
-
-impl From<RecSignalDto> for RecommendationSignal {
-    fn from(dto: RecSignalDto) -> Self {
-        Self {
-            account_id: dto.account_id,
-            content_type: dto.content_type.into(),
-            work_subtype: dto.work_subtype.into(),
-            work_id: dto.work_id,
-            author_id: dto.author_id,
-            author_name: dto.author_name,
-            signal_kind: dto.signal_kind.into(),
-            weight: dto.weight,
-            tags: dto.tags,
-            occurred_at_micros: dto.occurred_at_micros,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RecSoftDislikeDto {
-    pub content_type: RecContentTypeDto,
-    pub target_kind: RecSoftDislikeKindDto,
-    pub target_key: String,
-    pub display_label: String,
-    pub penalty: f64,
-    pub created_at_micros: i64,
-}
-
-impl From<RecSoftDislikeDto> for SoftDislikeEntry {
-    fn from(dto: RecSoftDislikeDto) -> Self {
-        Self {
-            content_type: dto.content_type.into(),
-            target_kind: dto.target_kind.into(),
-            target_key: dto.target_key,
-            display_label: dto.display_label,
-            penalty: dto.penalty,
-            created_at_micros: dto.created_at_micros,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RecSuppressionDto {
-    pub content_type: RecContentTypeDto,
-    pub target_kind: RecSuppressionKindDto,
-    pub target_key: String,
-    pub display_label: String,
-    pub created_at_micros: i64,
-}
-
-impl From<RecSuppressionDto> for ProfileSuppression {
-    fn from(dto: RecSuppressionDto) -> Self {
-        Self {
-            content_type: dto.content_type.into(),
-            target_kind: dto.target_kind.into(),
-            target_key: dto.target_key,
-            display_label: dto.display_label,
-            created_at_micros: dto.created_at_micros,
         }
     }
 }
@@ -591,59 +453,11 @@ impl From<RecCandidateWorkDto> for CandidateWork {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct RecBuildProfileInputDto {
-    pub signals: Vec<RecSignalDto>,
-    pub soft_dislikes: Vec<RecSoftDislikeDto>,
-    pub suppressions: Vec<RecSuppressionDto>,
-    pub now_micros: i64,
-    pub tag_fold: Option<RecTagFoldDto>,
-    pub mutes: Option<RecMuteFilterDto>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RecBuildProfileAndSkipInputDto {
-    pub signals: Vec<RecSignalDto>,
-    pub soft_dislikes: Vec<RecSoftDislikeDto>,
-    pub suppressions: Vec<RecSuppressionDto>,
-    pub impressions: Vec<RecImpressionDto>,
-    pub recent_viewed_ids: Vec<i64>,
-    pub now_micros: i64,
-    pub tag_fold: Option<RecTagFoldDto>,
-    pub mutes: Option<RecMuteFilterDto>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RecProfileAndSkipOutputDto {
-    pub profile: RecTasteProfileDto,
-    pub skip_evidence: RecNegativeSkipEvidenceDto,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct RecBuildSkipInputDto {
     pub impressions: Vec<RecImpressionDto>,
     pub engaged_work_ids: Vec<i64>,
     pub profile: RecTasteProfileDto,
     pub tag_fold: Option<RecTagFoldDto>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RecPredictInputDto {
-    pub candidate: RecCandidateWorkDto,
-    pub canonical_tags: Vec<String>,
-    pub profile: RecTasteProfileDto,
-    pub skip_evidence: RecNegativeSkipEvidenceDto,
-    pub followed_author_ids: Vec<i64>,
-    pub df_map: HashMap<String, i64>,
-    pub corpus_size: i64,
-    pub now_micros: i64,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RecPredictOutputDto {
-    pub predictions: RecActionPredictionsDto,
-    pub matched_tags: Vec<String>,
-    pub tag_evidence: f64,
-    pub author_evidence: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -705,140 +519,6 @@ pub fn recommend_dwell_weight_for_duration_ms(duration_ms: i64) -> f64 {
 }
 
 #[frb(sync)]
-pub fn recommend_recency_decay_micros(age_micros: i64, half_life_days: f64) -> f64 {
-    recency_decay_micros(age_micros, half_life_days)
-}
-
-#[frb(sync)]
-pub fn recommend_is_generic_stop_tag(normalized_key: String) -> bool {
-    is_generic_stop_tag(&normalized_key)
-}
-
-#[frb(sync)]
-pub fn recommend_tag_specificity_multiplier(
-    normalized_key: String,
-    df: i64,
-    corpus_size: i64,
-) -> f64 {
-    tag_specificity_multiplier(
-        &normalized_key,
-        non_negative_usize(df),
-        non_negative_usize(corpus_size),
-    )
-}
-
-#[frb(sync)]
-pub fn recommend_extract_rare_work_tags(
-    raw_tags: Vec<String>,
-    tag_fold: Option<RecTagFoldDto>,
-    max_count: i64,
-) -> Vec<RecTagDisplayDto> {
-    let fold = tag_fold.map(TagFoldTable::from);
-    extract_rare_work_tags(&raw_tags, fold.as_ref(), non_negative_usize(max_count))
-        .into_iter()
-        .map(|(canonical_key, display_label)| RecTagDisplayDto {
-            canonical_key,
-            display_label,
-        })
-        .collect()
-}
-
-#[frb(sync)]
-pub fn recommend_build_tag_alias_map(
-    work_tags: HashMap<i64, Vec<String>>,
-    df_map: HashMap<String, i64>,
-    raw_tag_scores: HashMap<String, f64>,
-) -> HashMap<String, String> {
-    let work_tag_sets: HashMap<i64, HashSet<String>> = work_tags
-        .into_iter()
-        .map(|(k, v)| (k, v.into_iter().collect()))
-        .collect();
-    let df_usize: HashMap<String, usize> = df_map
-        .into_iter()
-        .map(|(k, v)| (k, non_negative_usize(v)))
-        .collect();
-    build_tag_alias_map(&work_tag_sets, &df_usize, &raw_tag_scores)
-}
-
-#[frb(sync)]
-pub fn recommend_select_diverse_author_seeds(
-    seeds: Vec<RecSeedCandidateDto>,
-    max_seeds: i64,
-) -> Vec<RecSeedCandidateDto> {
-    let core_seeds: Vec<SeedCandidate> = seeds.into_iter().map(Into::into).collect();
-    select_diverse_author_seeds(&core_seeds, non_negative_usize(max_seeds))
-        .into_iter()
-        .map(Into::into)
-        .collect()
-}
-
-#[frb(sync)]
-pub fn recommend_build_taste_profile(input: RecBuildProfileInputDto) -> RecTasteProfileDto {
-    let signals: Vec<RecommendationSignal> = input.signals.into_iter().map(Into::into).collect();
-    let dislikes: Vec<SoftDislikeEntry> = input.soft_dislikes.into_iter().map(Into::into).collect();
-    let suppressions: Vec<ProfileSuppression> =
-        input.suppressions.into_iter().map(Into::into).collect();
-    let fold = input.tag_fold.map(TagFoldTable::from);
-    let mutes = input.mutes.map(MuteFilter::from);
-    build_taste_profile(
-        &signals,
-        &dislikes,
-        &suppressions,
-        input.now_micros,
-        fold.as_ref(),
-        mutes.as_ref(),
-    )
-    .into()
-}
-
-pub async fn recommend_build_taste_profile_async(
-    input: RecBuildProfileInputDto,
-) -> Result<RecTasteProfileDto, RecommendFfiError> {
-    tokio::task::spawn_blocking(move || recommend_build_taste_profile(input))
-        .await
-        .map_err(|err| join_error("recommend_build_taste_profile_async", err))
-}
-
-#[frb(sync)]
-pub fn recommend_build_profile_and_skip(
-    input: RecBuildProfileAndSkipInputDto,
-) -> RecProfileAndSkipOutputDto {
-    let signals: Vec<RecommendationSignal> = input.signals.into_iter().map(Into::into).collect();
-    let dislikes: Vec<SoftDislikeEntry> = input.soft_dislikes.into_iter().map(Into::into).collect();
-    let suppressions: Vec<ProfileSuppression> =
-        input.suppressions.into_iter().map(Into::into).collect();
-    let impressions: Vec<ImpressionRecord> =
-        input.impressions.into_iter().map(Into::into).collect();
-    let fold = input.tag_fold.map(TagFoldTable::from);
-    let mutes = input.mutes.map(MuteFilter::from);
-
-    let profile = build_taste_profile(
-        &signals,
-        &dislikes,
-        &suppressions,
-        input.now_micros,
-        fold.as_ref(),
-        mutes.as_ref(),
-    );
-    let mut engaged: HashSet<i64> = profile.positive_work_ids.clone();
-    engaged.extend(input.recent_viewed_ids);
-    let skip = build_negative_skip_evidence(&impressions, &engaged, &profile, fold.as_ref());
-
-    RecProfileAndSkipOutputDto {
-        profile: profile.into(),
-        skip_evidence: skip.into(),
-    }
-}
-
-pub async fn recommend_build_profile_and_skip_async(
-    input: RecBuildProfileAndSkipInputDto,
-) -> Result<RecProfileAndSkipOutputDto, RecommendFfiError> {
-    tokio::task::spawn_blocking(move || recommend_build_profile_and_skip(input))
-        .await
-        .map_err(|err| join_error("recommend_build_profile_and_skip_async", err))
-}
-
-#[frb(sync)]
 pub fn recommend_build_skip_evidence(input: RecBuildSkipInputDto) -> RecNegativeSkipEvidenceDto {
     let impressions: Vec<ImpressionRecord> =
         input.impressions.into_iter().map(Into::into).collect();
@@ -854,49 +534,6 @@ pub async fn recommend_build_skip_evidence_async(
     tokio::task::spawn_blocking(move || recommend_build_skip_evidence(input))
         .await
         .map_err(|err| join_error("recommend_build_skip_evidence_async", err))
-}
-
-#[frb(sync)]
-pub fn recommend_predict_action_probabilities(input: RecPredictInputDto) -> RecPredictOutputDto {
-    let candidate: CandidateWork = input.candidate.into();
-    let profile: TasteProfile = input.profile.into();
-    let skip: NegativeSkipEvidence = input.skip_evidence.into();
-    let followed: HashSet<i64> = input.followed_author_ids.into_iter().collect();
-    let df_map: HashMap<String, usize> = input
-        .df_map
-        .into_iter()
-        .map(|(k, v)| (k, non_negative_usize(v)))
-        .collect();
-    let out = predict_action_probabilities(
-        &candidate,
-        &input.canonical_tags,
-        &profile,
-        &skip,
-        &followed,
-        &df_map,
-        non_negative_usize(input.corpus_size),
-        input.now_micros,
-    );
-    RecPredictOutputDto {
-        predictions: out.predictions.into(),
-        matched_tags: out.matched_tags,
-        tag_evidence: out.tag_evidence,
-        author_evidence: out.author_evidence,
-    }
-}
-
-#[frb(sync)]
-pub fn recommend_apply_oon_multiplier(
-    score: f64,
-    is_in_network: bool,
-    tilt: RecExplorationTiltDto,
-) -> f64 {
-    apply_oon_multiplier(score, is_in_network, tilt.into())
-}
-
-#[frb(sync)]
-pub fn recommend_apply_author_diversity(score: f64, prior_count: i64) -> f64 {
-    apply_author_diversity(score, non_negative_usize(prior_count))
 }
 
 #[frb(sync)]

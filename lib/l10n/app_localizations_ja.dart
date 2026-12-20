@@ -269,9 +269,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get networkSettings => 'ネットワーク';
 
   @override
-  String get networkMode => 'Pixiv公式ネットワーク互換';
-
-  @override
   String get networkModeListTitle => 'ネットワークモード';
 
   @override
@@ -373,9 +370,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get networkEchHostInvalid => 'フロントホスト名が無効です';
-
-  @override
-  String get networkProbe => '階層接続プローブ';
 
   @override
   String get networkProbeTitle => '階層接続プローブ';
@@ -607,9 +601,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get accountId => 'アカウント ID';
-
-  @override
-  String get reauthRequired => '再ログインが必要です';
 
   @override
   String get accountReadFailed => 'アカウント状態を読み込めませんでした';
@@ -1129,9 +1120,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get namingSampleSeries => 'シリーズ名';
-
-  @override
-  String get notConfigured => '未設定';
 
   @override
   String get translateGoogle => 'Google Translate';

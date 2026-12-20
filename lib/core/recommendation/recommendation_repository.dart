@@ -14,7 +14,6 @@ import '../history/history_repository.dart';
 import '../mute/mute_models.dart';
 import '../network/data_worker.dart';
 import '../watchlater/watch_later_repository.dart';
-import 'action_probability_model.dart';
 import 'recommendation_cache_store.dart';
 import 'recommendation_database.dart';
 import 'recommendation_maintenance.dart';
@@ -43,9 +42,6 @@ class RecommendationRepository {
 
   static DateTime _defaultNow() => clock.now();
   static const int maxSignalsPerAccount = 2000;
-  static const double maxSoftPenalty = 3.0;
-  static const double workTagSoftPenalty = 0.8;
-  static const double workAuthorSoftPenalty = 1.2;
 
   final RecommendationDatabase _database;
   final DateTime Function() _now;
@@ -504,26 +500,6 @@ class RecommendationRepository {
     accountId: accountId,
     entities: entities,
     contentType: contentType,
-  );
-
-  Future<void> recordImpressions({
-    required String accountId,
-    required Iterable<int> workIds,
-    RecommendationContentType contentType = RecommendationContentType.illust,
-  }) => _cache.recordImpressions(
-    accountId: accountId,
-    workIds: workIds,
-    contentType: contentType,
-  );
-
-  Future<Map<int, int>> loadRecentImpressions({
-    required String accountId,
-    RecommendationContentType contentType = RecommendationContentType.illust,
-    Duration window = const Duration(days: 7),
-  }) => _cache.loadRecentImpressions(
-    accountId: accountId,
-    contentType: contentType,
-    window: window,
   );
 
   Future<List<ImpressionRecord>> loadRecentImpressionDetails({

@@ -201,15 +201,10 @@ class ProfileEditController extends Notifier<ProfileEditState> {
     };
     final errors = Map<ProfileField, String>.of(state.fieldErrors)
       ..remove(field);
-    final serverErrors = Map<ProfileField, String>.of(draft.serverFieldErrors)
-      ..remove(field);
     _setState(
       ProfileEditState(
         status: ProfileEditStatus.ready,
-        draft: draft.copyWith(
-          values: nextValues,
-          serverFieldErrors: serverErrors,
-        ),
+        draft: draft.copyWith(values: nextValues),
         fieldErrors: errors,
       ),
     );
@@ -393,15 +388,6 @@ class ProfileEditController extends Notifier<ProfileEditState> {
           ProfileEditState(
             status: ProfileEditStatus.confirmed,
             draft: confirmedDraft,
-          ),
-        );
-      case ProfileEditFieldErrors(:final errors):
-        final erroredDraft = draft.copyWith(serverFieldErrors: errors);
-        _setState(
-          ProfileEditState(
-            status: ProfileEditStatus.ready,
-            draft: erroredDraft,
-            fieldErrors: errors,
           ),
         );
       case ProfileEditSubmitFailure(

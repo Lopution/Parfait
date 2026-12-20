@@ -439,7 +439,6 @@ class _ParfaitSliderState extends State<ParfaitSlider>
                               ? _ScrubberSliderPainter(
                                   value: normalized,
                                   rtl: rtl,
-                                  enabled: enabled,
                                   active: _active.value.clamp(0.0, 1.0),
                                   focused: _focused && enabled,
                                   horizontalPad: pad,
@@ -480,7 +479,6 @@ class _ScrubberSliderPainter extends CustomPainter {
   const _ScrubberSliderPainter({
     required this.value,
     required this.rtl,
-    required this.enabled,
     required this.active,
     required this.focused,
     required this.horizontalPad,
@@ -490,7 +488,6 @@ class _ScrubberSliderPainter extends CustomPainter {
 
   final double value;
   final bool rtl;
-  final bool enabled;
   final double active;
   final bool focused;
   final double horizontalPad;

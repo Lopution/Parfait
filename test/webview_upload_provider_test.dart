@@ -93,15 +93,4 @@ void main() {
       ReverseImageProviderFailureCode.cancelled,
     );
   });
-
-  test('capability is interactiveWebView and enabled', () {
-    final provider = WebViewUploadProvider(
-      spec: ReverseImageEngineSpecs.tinEye,
-    );
-    expect(
-      provider.capability.kind,
-      ReverseImageProviderKind.interactiveWebView,
-    );
-    expect(provider.capability.enabled, isTrue);
-  });
 }

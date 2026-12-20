@@ -60,19 +60,9 @@ class ParfaitSelectableText extends StatelessWidget {
     this.textAlign,
     this.maxLines,
     this.semanticsLabel,
-  }) : textSpan = null;
+  });
 
-  const ParfaitSelectableText.rich(
-    TextSpan this.textSpan, {
-    super.key,
-    this.style,
-    this.textAlign,
-    this.maxLines,
-    this.semanticsLabel,
-  }) : data = null;
-
-  final String? data;
-  final TextSpan? textSpan;
+  final String data;
   final TextStyle? style;
   final TextAlign? textAlign;
   final int? maxLines;
@@ -80,21 +70,14 @@ class ParfaitSelectableText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final child = textSpan != null
-        ? Text.rich(
-            textSpan!,
-            style: style,
-            textAlign: textAlign,
-            maxLines: maxLines,
-            semanticsLabel: semanticsLabel,
-          )
-        : Text(
-            data ?? '',
-            style: style,
-            textAlign: textAlign,
-            maxLines: maxLines,
-            semanticsLabel: semanticsLabel,
-          );
-    return ParfaitSelectionArea(child: child);
+    return ParfaitSelectionArea(
+      child: Text(
+        data,
+        style: style,
+        textAlign: textAlign,
+        maxLines: maxLines,
+        semanticsLabel: semanticsLabel,
+      ),
+    );
   }
 }

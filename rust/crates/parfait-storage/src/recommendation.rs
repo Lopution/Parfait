@@ -768,36 +768,6 @@ impl RecommendationStore {
         })
     }
 
-    pub fn record_impressions(
-        &self,
-        account_id: &str,
-        work_ids: &[i64],
-        content_type: RecommendationContentType,
-        now_micros: i64,
-    ) -> StorageResult<()> {
-        validate_account_id(account_id)?;
-        let ids: Vec<i64> = work_ids.iter().copied().filter(|&id| id > 0).collect();
-        if ids.is_empty() {
-            return Ok(());
-        }
-        self.db.with_tx(|tx| {
-            let mut stmt = tx.prepare(
-                "INSERT INTO rec_impressions
-                   (account_id, content_type, work_id, last_shown_at, show_count)
-                 VALUES (?1, ?2, ?3, ?4, 1)
-                 ON CONFLICT(account_id, content_type, work_id) DO UPDATE SET
-                   last_shown_at = excluded.last_shown_at,
-                   show_count = show_count + 1",
-            )?;
-            for id in ids {
-                stmt.execute(params![account_id, content_type.as_str(), id, now_micros])?;
-            }
-            drop(stmt);
-            prune_impressions(tx, account_id, content_type, MAX_IMPRESSIONS_PER_ACCOUNT)?;
-            Ok(())
-        })
-    }
-
     pub fn load_recent_impression_details(
         &self,
         account_id: &str,

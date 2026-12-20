@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 
 bool netIsLocalNetworkIp({required List<int> rawBytes}) =>
     RustLib.instance.api.crateApiNetNetIsLocalNetworkIp(rawBytes: rawBytes);
@@ -16,9 +16,6 @@ bool netIsPublicNetworkIp({required List<int> rawBytes}) =>
 
 String? netCanonicalHttpsHost({required String url}) =>
     RustLib.instance.api.crateApiNetNetCanonicalHttpsHost(url: url);
-
-ContentRangeDto? netParseContentRange({required String value}) =>
-    RustLib.instance.api.crateApiNetNetParseContentRange(value: value);
 
 Uint8List netDnsEncodeQuery({
   required int id,
@@ -128,30 +125,6 @@ void netImageRouteScoresSeed({
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeImageRouteScores>>
 abstract class NativeImageRouteScores implements RustOpaqueInterface {}
-
-class ContentRangeDto {
-  final PlatformInt64 start;
-  final PlatformInt64 end;
-  final PlatformInt64? total;
-
-  const ContentRangeDto({
-    required this.start,
-    required this.end,
-    this.total,
-  });
-
-  @override
-  int get hashCode => start.hashCode ^ end.hashCode ^ total.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ContentRangeDto &&
-          runtimeType == other.runtimeType &&
-          start == other.start &&
-          end == other.end &&
-          total == other.total;
-}
 
 class DnsAnswerDto {
   final String name;

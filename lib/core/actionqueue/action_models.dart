@@ -136,7 +136,6 @@ bool isConnectivityError(Object error) {
     // 4xx/3xx stay visible business failures.
     NetworkFailureKind.http => switch (failure.cause) {
       ApiHttpError(:final statusCode) => statusCode >= 500,
-      NetworkRouteProbeException(:final statusCode) => statusCode >= 500,
       _ => false,
     },
     // ApiNetworkError is the transport layer's own declaration of a

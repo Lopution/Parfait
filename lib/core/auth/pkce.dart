@@ -1,17 +1,5 @@
 import 'package:parfait_native/parfait_native.dart' as native;
 
-/// RFC 7636 PKCE helpers and Pixiv callback parsing.
-///
-/// Challenge hashing and `pixiv://account` redirect parsing delegate to
-/// `parfait-core::auth::pkce` via `parfait_native`.
-abstract final class Pkce {
-  static const int verifierLength = 64;
-
-  /// S256 challenge: base64url(SHA-256(ascii(verifier))) without padding.
-  static String computeChallenge(String verifier) =>
-      native.authPkceComputeChallenge(verifier: verifier);
-}
-
 /// Result of validating a `pixiv://account?code=...` redirect.
 sealed class PixivCallback {
   const PixivCallback();

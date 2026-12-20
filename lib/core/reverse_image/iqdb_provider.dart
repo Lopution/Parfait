@@ -15,37 +15,15 @@ import 'reverse_image_provider.dart';
 /// The provider never parses HTML, never keeps image bytes in long-lived
 /// memory and never sends Pixiv credentials or identifiers.
 class IqdbWebViewProvider extends MultipartHtmlReverseImageProvider {
-  IqdbWebViewProvider({
-    super.client,
-    super.now,
-    super.observedAt = '2026-09-16',
-  });
+  IqdbWebViewProvider({super.client, super.now});
 
   static const _spec = ReverseImageEngineSpecs.iqdb;
-
-  static const int maxResultPageBytes =
-      MultipartHtmlReverseImageProvider.defaultMaxResultPageBytes;
-
-  static const int maxRedirectUrlLength =
-      MultipartHtmlReverseImageProvider.defaultMaxRedirectUrlLength;
 
   @override
   String get engineLabel => 'IQDB';
 
   @override
   Uri get endpointUri => Uri.parse(_spec.uploadEndpoint!);
-
-  @override
-  ReverseImageProviderCapability get capability =>
-      ReverseImageProviderCapability(
-        name: 'IQDB (anonymous WebView search)',
-        kind: ReverseImageProviderKind.interactiveWebView,
-        enabled: true,
-        observedAt: observedAt,
-        reason:
-            'IQDB accepts anonymous uploads; the result page is '
-            'service-rendered and shown in a controlled WebView',
-      );
 
   @override
   ReverseImageSearchFailure? validateInput(OwnedReverseImageInput input) =>

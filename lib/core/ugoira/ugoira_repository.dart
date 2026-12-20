@@ -43,11 +43,6 @@ class UgoiraAsset {
     return this.index.readFrameBytes(index);
   }
 
-  Future<UgoiraFrameHeader> inspectFrame(int index) {
-    _ensureOpen();
-    return this.index.inspectFrame(index);
-  }
-
   Future<ui.Image> decodeFrame(int index, {int? targetWidth}) async {
     _ensureOpen();
     final bytes = await readFrameBytes(index);

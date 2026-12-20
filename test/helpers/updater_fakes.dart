@@ -56,9 +56,6 @@ class FakeUpdatePlatform implements UpdatePlatform {
     if (error != null) throw error;
     return const UpdateInstallResult.started();
   }
-
-  @override
-  Future<bool> deleteApk(String path) async => true;
 }
 
 /// Answers every manifest signature check with [valid], counting calls.

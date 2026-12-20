@@ -8,10 +8,7 @@ use crate::connection::{DatabaseTarget, DowngradePolicy, SchemaSpec, StorageData
 use crate::error::{StorageError, StorageResult};
 
 pub const DATABASE_NAME: &str = "feeds.db";
-pub const SNAPSHOT_TABLE: &str = "feed_snapshots";
 pub const SCHEMA_VERSION: i32 = 4;
-pub const DEFAULT_MAX_ENTRIES_PER_ACCOUNT: usize = 64;
-pub const DEFAULT_MAX_AGE_MS: i64 = 24 * 60 * 60 * 1000;
 
 pub const FEED_SCHEMA: SchemaSpec = SchemaSpec {
     db_name: DATABASE_NAME,

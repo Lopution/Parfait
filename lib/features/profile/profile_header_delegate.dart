@@ -84,9 +84,6 @@ class ReplicaProfileHeaderGeometry {
 
   double get collapseRange => math.max(0, maxExtent - minExtent);
 
-  double get progress =>
-      collapseRange == 0 ? 1 : (shrinkOffset / collapseRange).clamp(0.0, 1.0);
-
   bool get isFullyCollapsed => shrinkOffset >= collapseRange - 0.5;
 
   /// Vertical translation applied to the banner and the identity block —

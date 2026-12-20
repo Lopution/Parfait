@@ -131,222 +131,208 @@ abstract final class AppIcons {
   static const localNovel = IconData(0xe934, fontFamily: _fontFamily);
   // lock
   static const lock = IconData(0xe935, fontFamily: _fontFamily);
-  // login
-  static const login = IconData(0xe936, fontFamily: _fontFamily);
   // moon
-  static const moon = IconData(0xe937, fontFamily: _fontFamily);
+  static const moon = IconData(0xe936, fontFamily: _fontFamily);
   // motion
-  static const motion = IconData(0xe938, fontFamily: _fontFamily);
+  static const motion = IconData(0xe937, fontFamily: _fontFamily);
   // multi_page
-  static const multiPage = IconData(0xe939, fontFamily: _fontFamily);
+  static const multiPage = IconData(0xe938, fontFamily: _fontFamily);
   // network
-  static const network = IconData(0xe93a, fontFamily: _fontFamily);
+  static const network = IconData(0xe939, fontFamily: _fontFamily);
   // new_works
-  static const newWorks = IconData(0xe93b, fontFamily: _fontFamily);
+  static const newWorks = IconData(0xe93a, fontFamily: _fontFamily);
   // new_works_filled
-  static const newWorksFilled = IconData(0xe93c, fontFamily: _fontFamily);
+  static const newWorksFilled = IconData(0xe93b, fontFamily: _fontFamily);
   // novel
-  static const novel = IconData(0xe93d, fontFamily: _fontFamily);
+  static const novel = IconData(0xe93c, fontFamily: _fontFamily);
   // novel_markers
-  static const novelMarkers = IconData(0xe93e, fontFamily: _fontFamily);
+  static const novelMarkers = IconData(0xe93d, fontFamily: _fontFamily);
   // palette
-  static const palette = IconData(0xe93f, fontFamily: _fontFamily);
+  static const palette = IconData(0xe93e, fontFamily: _fontFamily);
   // paste
-  static const paste = IconData(0xe940, fontFamily: _fontFamily);
+  static const paste = IconData(0xe93f, fontFamily: _fontFamily);
   // play_circle
-  static const playCircle = IconData(0xe941, fontFamily: _fontFamily);
+  static const playCircle = IconData(0xe940, fontFamily: _fontFamily);
   // ranking
-  static const ranking = IconData(0xe942, fontFamily: _fontFamily);
+  static const ranking = IconData(0xe941, fontFamily: _fontFamily);
   // ranking_filled
-  static const rankingFilled = IconData(0xe943, fontFamily: _fontFamily);
+  static const rankingFilled = IconData(0xe942, fontFamily: _fontFamily);
   // save
-  static const save = IconData(0xe944, fontFamily: _fontFamily);
+  static const save = IconData(0xe943, fontFamily: _fontFamily);
   // search
-  static const search = IconData(0xe945, fontFamily: _fontFamily);
+  static const search = IconData(0xe944, fontFamily: _fontFamily);
   // search_filled
-  static const searchFilled = IconData(0xe946, fontFamily: _fontFamily);
+  static const searchFilled = IconData(0xe945, fontFamily: _fontFamily);
   // search_off
-  static const searchOff = IconData(0xe947, fontFamily: _fontFamily);
+  static const searchOff = IconData(0xe946, fontFamily: _fontFamily);
   // send
   static const send = IconData(
-    0xe948,
+    0xe947,
     fontFamily: _fontFamily,
     matchTextDirection: true,
   );
   // series
-  static const series = IconData(0xe949, fontFamily: _fontFamily);
+  static const series = IconData(0xe948, fontFamily: _fontFamily);
   // settings
-  static const settings = IconData(0xe94a, fontFamily: _fontFamily);
+  static const settings = IconData(0xe949, fontFamily: _fontFamily);
   // settings_filled
-  static const settingsFilled = IconData(0xe94b, fontFamily: _fontFamily);
+  static const settingsFilled = IconData(0xe94a, fontFamily: _fontFamily);
   // share
-  static const share = IconData(0xe94c, fontFamily: _fontFamily);
+  static const share = IconData(0xe94b, fontFamily: _fontFamily);
   // shield
-  static const shield = IconData(0xe94d, fontFamily: _fontFamily);
+  static const shield = IconData(0xe94c, fontFamily: _fontFamily);
   // sidebar_collapse
   static const sidebarCollapse = IconData(
-    0xe94e,
+    0xe94d,
     fontFamily: _fontFamily,
     matchTextDirection: true,
   );
   // sidebar_expand
   static const sidebarExpand = IconData(
-    0xe94f,
+    0xe94e,
     fontFamily: _fontFamily,
     matchTextDirection: true,
   );
   // spotlight
-  static const spotlight = IconData(0xe950, fontFamily: _fontFamily);
+  static const spotlight = IconData(0xe94f, fontFamily: _fontFamily);
   // stamp
-  static const stamp = IconData(0xe951, fontFamily: _fontFamily);
+  static const stamp = IconData(0xe950, fontFamily: _fontFamily);
   // store
-  static const store = IconData(0xe952, fontFamily: _fontFamily);
+  static const store = IconData(0xe951, fontFamily: _fontFamily);
   // sun
-  static const sun = IconData(0xe953, fontFamily: _fontFamily);
+  static const sun = IconData(0xe952, fontFamily: _fontFamily);
   // tag
-  static const tag = IconData(0xe954, fontFamily: _fontFamily);
-  // text_decrease
-  static const textDecrease = IconData(0xe955, fontFamily: _fontFamily);
-  // text_increase
-  static const textIncrease = IconData(0xe956, fontFamily: _fontFamily);
+  static const tag = IconData(0xe953, fontFamily: _fontFamily);
   // toc
-  static const toc = IconData(0xe957, fontFamily: _fontFamily);
+  static const toc = IconData(0xe954, fontFamily: _fontFamily);
   // translate
-  static const translate = IconData(0xe958, fontFamily: _fontFamily);
+  static const translate = IconData(0xe955, fontFamily: _fontFamily);
   // trash
-  static const trash = IconData(0xe959, fontFamily: _fontFamily);
+  static const trash = IconData(0xe956, fontFamily: _fontFamily);
   // ugoira
-  static const ugoira = IconData(0xe95a, fontFamily: _fontFamily);
+  static const ugoira = IconData(0xe957, fontFamily: _fontFamily);
   // ui_add
-  static const uiAdd = IconData(0xe95b, fontFamily: _fontFamily);
+  static const uiAdd = IconData(0xe958, fontFamily: _fontFamily);
   // ui_arrow_back
   static const uiArrowBack = IconData(
-    0xe95c,
+    0xe959,
     fontFamily: _fontFamily,
     matchTextDirection: true,
   );
   // ui_arrow_forward
   static const uiArrowForward = IconData(
-    0xe95d,
+    0xe95a,
     fontFamily: _fontFamily,
     matchTextDirection: true,
   );
   // ui_cancel_circle
-  static const uiCancelCircle = IconData(0xe95e, fontFamily: _fontFamily);
+  static const uiCancelCircle = IconData(0xe95b, fontFamily: _fontFamily);
   // ui_check
-  static const uiCheck = IconData(0xe95f, fontFamily: _fontFamily);
+  static const uiCheck = IconData(0xe95c, fontFamily: _fontFamily);
   // ui_check_circle
-  static const uiCheckCircle = IconData(0xe960, fontFamily: _fontFamily);
+  static const uiCheckCircle = IconData(0xe95d, fontFamily: _fontFamily);
   // ui_checklist
-  static const uiChecklist = IconData(0xe961, fontFamily: _fontFamily);
+  static const uiChecklist = IconData(0xe95e, fontFamily: _fontFamily);
   // ui_chevron_left
   static const uiChevronLeft = IconData(
-    0xe962,
+    0xe95f,
     fontFamily: _fontFamily,
     matchTextDirection: true,
   );
   // ui_chevron_right
   static const uiChevronRight = IconData(
-    0xe963,
+    0xe960,
     fontFamily: _fontFamily,
     matchTextDirection: true,
   );
   // ui_circle_unchecked
-  static const uiCircleUnchecked = IconData(0xe964, fontFamily: _fontFamily);
+  static const uiCircleUnchecked = IconData(0xe961, fontFamily: _fontFamily);
   // ui_clock
-  static const uiClock = IconData(0xe965, fontFamily: _fontFamily);
+  static const uiClock = IconData(0xe962, fontFamily: _fontFamily);
   // ui_close
-  static const uiClose = IconData(0xe966, fontFamily: _fontFamily);
-  // ui_columns
-  static const uiColumns = IconData(0xe967, fontFamily: _fontFamily);
+  static const uiClose = IconData(0xe963, fontFamily: _fontFamily);
   // ui_devices
-  static const uiDevices = IconData(0xe968, fontFamily: _fontFamily);
+  static const uiDevices = IconData(0xe964, fontFamily: _fontFamily);
   // ui_display_settings
-  static const uiDisplaySettings = IconData(0xe969, fontFamily: _fontFamily);
+  static const uiDisplaySettings = IconData(0xe965, fontFamily: _fontFamily);
   // ui_drag_handle
-  static const uiDragHandle = IconData(0xe96a, fontFamily: _fontFamily);
+  static const uiDragHandle = IconData(0xe966, fontFamily: _fontFamily);
   // ui_dropdown
-  static const uiDropdown = IconData(0xe96b, fontFamily: _fontFamily);
+  static const uiDropdown = IconData(0xe967, fontFamily: _fontFamily);
   // ui_error_fatal
-  static const uiErrorFatal = IconData(0xe96c, fontFamily: _fontFamily);
+  static const uiErrorFatal = IconData(0xe968, fontFamily: _fontFamily);
   // ui_error_outline
-  static const uiErrorOutline = IconData(0xe96d, fontFamily: _fontFamily);
+  static const uiErrorOutline = IconData(0xe969, fontFamily: _fontFamily);
   // ui_expand_less
-  static const uiExpandLess = IconData(0xe96e, fontFamily: _fontFamily);
+  static const uiExpandLess = IconData(0xe96a, fontFamily: _fontFamily);
   // ui_expand_more
-  static const uiExpandMore = IconData(0xe96f, fontFamily: _fontFamily);
+  static const uiExpandMore = IconData(0xe96b, fontFamily: _fontFamily);
   // ui_fill_suggestion
   static const uiFillSuggestion = IconData(
-    0xe970,
+    0xe96c,
     fontFamily: _fontFamily,
     matchTextDirection: true,
   );
   // ui_first_page
   static const uiFirstPage = IconData(
-    0xe971,
+    0xe96d,
     fontFamily: _fontFamily,
     matchTextDirection: true,
   );
   // ui_hourglass
-  static const uiHourglass = IconData(0xe972, fontFamily: _fontFamily);
+  static const uiHourglass = IconData(0xe96e, fontFamily: _fontFamily);
   // ui_inbox
-  static const uiInbox = IconData(0xe973, fontFamily: _fontFamily);
+  static const uiInbox = IconData(0xe96f, fontFamily: _fontFamily);
   // ui_more
-  static const uiMore = IconData(0xe974, fontFamily: _fontFamily);
+  static const uiMore = IconData(0xe970, fontFamily: _fontFamily);
   // ui_pause
-  static const uiPause = IconData(0xe975, fontFamily: _fontFamily);
+  static const uiPause = IconData(0xe971, fontFamily: _fontFamily);
   // ui_pause_circle
-  static const uiPauseCircle = IconData(0xe976, fontFamily: _fontFamily);
+  static const uiPauseCircle = IconData(0xe972, fontFamily: _fontFamily);
   // ui_pin
-  static const uiPin = IconData(0xe977, fontFamily: _fontFamily);
+  static const uiPin = IconData(0xe973, fontFamily: _fontFamily);
   // ui_pin_off
-  static const uiPinOff = IconData(0xe978, fontFamily: _fontFamily);
+  static const uiPinOff = IconData(0xe974, fontFamily: _fontFamily);
   // ui_play
-  static const uiPlay = IconData(0xe979, fontFamily: _fontFamily);
-  // ui_pointer
-  static const uiPointer = IconData(0xe97a, fontFamily: _fontFamily);
-  // ui_record_dot
-  static const uiRecordDot = IconData(0xe97b, fontFamily: _fontFamily);
+  static const uiPlay = IconData(0xe975, fontFamily: _fontFamily);
   // ui_refresh
-  static const uiRefresh = IconData(0xe97c, fontFamily: _fontFamily);
+  static const uiRefresh = IconData(0xe976, fontFamily: _fontFamily);
   // ui_remove_circle
-  static const uiRemoveCircle = IconData(0xe97d, fontFamily: _fontFamily);
+  static const uiRemoveCircle = IconData(0xe977, fontFamily: _fontFamily);
   // ui_reset
-  static const uiReset = IconData(0xe97e, fontFamily: _fontFamily);
+  static const uiReset = IconData(0xe978, fontFamily: _fontFamily);
   // ui_select_all
-  static const uiSelectAll = IconData(0xe97f, fontFamily: _fontFamily);
-  // ui_touch
-  static const uiTouch = IconData(0xe980, fontFamily: _fontFamily);
+  static const uiSelectAll = IconData(0xe979, fontFamily: _fontFamily);
   // ui_warning
-  static const uiWarning = IconData(0xe981, fontFamily: _fontFamily);
+  static const uiWarning = IconData(0xe97a, fontFamily: _fontFamily);
   // update
-  static const update = IconData(0xe982, fontFamily: _fontFamily);
+  static const update = IconData(0xe97b, fontFamily: _fontFamily);
   // user
-  static const user = IconData(0xe983, fontFamily: _fontFamily);
+  static const user = IconData(0xe97c, fontFamily: _fontFamily);
   // user_filled
-  static const userFilled = IconData(0xe984, fontFamily: _fontFamily);
+  static const userFilled = IconData(0xe97d, fontFamily: _fontFamily);
   // user_off
-  static const userOff = IconData(0xe985, fontFamily: _fontFamily);
+  static const userOff = IconData(0xe97e, fontFamily: _fontFamily);
   // user_off_filled
-  static const userOffFilled = IconData(0xe986, fontFamily: _fontFamily);
+  static const userOffFilled = IconData(0xe97f, fontFamily: _fontFamily);
   // users
-  static const users = IconData(0xe987, fontFamily: _fontFamily);
+  static const users = IconData(0xe980, fontFamily: _fontFamily);
   // watch_later
-  static const watchLater = IconData(0xe988, fontFamily: _fontFamily);
+  static const watchLater = IconData(0xe981, fontFamily: _fontFamily);
   // watch_later_add
-  static const watchLaterAdd = IconData(0xe989, fontFamily: _fontFamily);
+  static const watchLaterAdd = IconData(0xe982, fontFamily: _fontFamily);
   // watch_later_filled
-  static const watchLaterFilled = IconData(0xe98a, fontFamily: _fontFamily);
+  static const watchLaterFilled = IconData(0xe983, fontFamily: _fontFamily);
   // watch_later_remove
-  static const watchLaterRemove = IconData(0xe98b, fontFamily: _fontFamily);
+  static const watchLaterRemove = IconData(0xe984, fontFamily: _fontFamily);
   // watchlist
-  static const watchlist = IconData(0xe98c, fontFamily: _fontFamily);
+  static const watchlist = IconData(0xe985, fontFamily: _fontFamily);
   // watchlist_add
-  static const watchlistAdd = IconData(0xe98d, fontFamily: _fontFamily);
+  static const watchlistAdd = IconData(0xe986, fontFamily: _fontFamily);
   // watchlist_added
-  static const watchlistAdded = IconData(0xe98e, fontFamily: _fontFamily);
+  static const watchlistAdded = IconData(0xe987, fontFamily: _fontFamily);
   // zoom_in
-  static const zoomIn = IconData(0xe98f, fontFamily: _fontFamily);
+  static const zoomIn = IconData(0xe988, fontFamily: _fontFamily);
 
   /// Legacy alias for [newWorks].
   static const IconData n = newWorks;

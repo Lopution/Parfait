@@ -10,7 +10,6 @@ import '../download/download_request.dart';
 import '../download/download_task.dart';
 import '../entity/illust_store.dart';
 import '../settings/settings_controller.dart';
-import 'ugoira_export.dart';
 
 export 'ugoira_repository_providers.dart' show ugoiraGifEncoderFactoryProvider;
 
@@ -29,13 +28,13 @@ enum UgoiraExportPhase {
 class UgoiraExportTaskState {
   const UgoiraExportTaskState({
     required this.phase,
-    this.snapshot,
+    this.progress,
     this.failureKind,
     this.error,
   });
 
   final UgoiraExportPhase phase;
-  final UgoiraExportSnapshot? snapshot;
+  final double? progress;
   final DownloadFailureKind? failureKind;
   final Object? error;
 
@@ -43,8 +42,6 @@ class UgoiraExportTaskState {
       phase == UgoiraExportPhase.preparing ||
       phase == UgoiraExportPhase.running ||
       phase == UgoiraExportPhase.finalizing;
-
-  double? get progress => snapshot?.progress;
 }
 
 /// Live facade over [DownloadManager] for `DownloadTarget.ugoiraGif` jobs.
@@ -215,44 +212,21 @@ class UgoiraExportController extends Notifier<Map<int, UgoiraExportTaskState>> {
   static UgoiraExportTaskState _stateFromTask(DownloadTaskSnapshot task) {
     final total = task.totalBytes ?? 0;
     final processed = task.receivedBytes;
-    final (phase, exportStatus) = switch (task.status) {
-      DownloadStatus.queued => (
-        UgoiraExportPhase.preparing,
-        UgoiraExportStatus.queued,
-      ),
-      DownloadStatus.running => (
+    final phase = switch (task.status) {
+      DownloadStatus.queued => UgoiraExportPhase.preparing,
+      DownloadStatus.running =>
         total == 0 ? UgoiraExportPhase.preparing : UgoiraExportPhase.running,
-        UgoiraExportStatus.running,
-      ),
-      DownloadStatus.finalizing => (
-        UgoiraExportPhase.finalizing,
-        UgoiraExportStatus.finalizing,
-      ),
-      DownloadStatus.succeeded => (
-        UgoiraExportPhase.succeeded,
-        UgoiraExportStatus.succeeded,
-      ),
-      DownloadStatus.canceling || DownloadStatus.canceled => (
-        UgoiraExportPhase.canceled,
-        UgoiraExportStatus.canceled,
-      ),
+      DownloadStatus.finalizing => UgoiraExportPhase.finalizing,
+      DownloadStatus.succeeded => UgoiraExportPhase.succeeded,
+      DownloadStatus.canceling ||
+      DownloadStatus.canceled => UgoiraExportPhase.canceled,
       DownloadStatus.failed ||
       DownloadStatus.retryable ||
-      DownloadStatus.orphaned => (
-        UgoiraExportPhase.failed,
-        UgoiraExportStatus.failed,
-      ),
+      DownloadStatus.orphaned => UgoiraExportPhase.failed,
     };
     return UgoiraExportTaskState(
       phase: phase,
-      snapshot: UgoiraExportSnapshot(
-        status: exportStatus,
-        processedFrames: processed,
-        totalFrames: total,
-        uri: task.finalUri,
-        error: task.error,
-        failureKind: task.failureKind,
-      ),
+      progress: total == 0 ? 0 : processed / total,
       failureKind: task.failureKind,
       error: task.error,
     );

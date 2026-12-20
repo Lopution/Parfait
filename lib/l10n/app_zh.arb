@@ -86,7 +86,6 @@
   "settingsGroupData": "数据",
   "accountSettings": "账号",
   "networkSettings": "网络",
-  "networkMode": "Pixiv 官方网络兼容",
   "networkModeListTitle": "网络模式",
   "networkModeAutomatic": "自动",
   "networkModeAutomaticHint": "自动选择能用的连接方式。",
@@ -145,7 +144,6 @@
   "networkEchFrontHost": "ECH 前置主机",
   "networkEchFrontHostHint": "查询 HTTPS RR 获取 ECH config 的域名（默认 cloudflare-ech.com）",
   "networkEchHostInvalid": "前置主机名无效",
-  "networkProbe": "分层连通性探测",
   "networkProbeTitle": "分层连通性探测",
   "networkProbeRun": "开始探测",
   "networkProbeRunning": "探测中…",
@@ -243,7 +241,6 @@
   "aboutSettings": "关于",
   "signedOut": "未登录",
   "accountId": "账号 ID",
-  "reauthRequired": "需要重新登录",
   "accountReadFailed": "读取账号状态失败",
   "dismiss": "知道了",
   "profileEditTitle": "编辑个人资料",
@@ -569,7 +566,6 @@
   "@namingSampleSeries": {
     "description": "Sample value in the naming template preview."
   },
-  "notConfigured": "未配置",
   "translateGoogle": "Google Translate",
   "translateDisabled": "关闭",
   "translateBaidu": "百度翻译",

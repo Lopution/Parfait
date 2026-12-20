@@ -702,9 +702,6 @@ void main() {
             destination: dest,
             request: http.Request('GET', dest.uri),
             cancelSignal: null,
-            background: false,
-            pin: null,
-            track: null,
           ),
           throwsA(isA<LocalNetworkBlocked>()),
         );
@@ -739,9 +736,6 @@ void main() {
             destination: dest,
             request: http.Request('GET', dest.uri),
             cancelSignal: null,
-            background: false,
-            pin: null,
-            track: null,
           ),
           throwsA(isA<StateError>()),
         );

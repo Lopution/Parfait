@@ -16,14 +16,6 @@ extension ProfileFieldContract on ProfileField {
   };
 
   bool get isImage => !isText;
-
-  String get wireName => switch (this) {
-    ProfileField.displayName => 'name',
-    ProfileField.comment => 'comment',
-    ProfileField.webpage => 'webpage',
-    ProfileField.avatar => 'profile_image',
-    ProfileField.background => 'background_image',
-  };
 }
 
 enum ProfileEditChannel { appApi, web, unavailable }
@@ -117,16 +109,6 @@ class ProfileValues {
     ProfileField.background => backgroundUrl ?? '',
   };
 
-  UserEntity applyTo(UserEntity user) {
-    return user.copyWith(
-      name: displayName,
-      comment: comment.isEmpty ? null : comment,
-      webpage: webpage.isEmpty ? null : webpage,
-      profileImageUrl: avatarUrl,
-      backgroundImageUrl: backgroundUrl,
-    );
-  }
-
   @override
   String toString() => 'ProfileValues(displayName:$displayName)';
 }
@@ -167,7 +149,7 @@ class ProfileImageSelection {
 
 @immutable
 class ProfileDraft {
-  ProfileDraft({
+  const ProfileDraft({
     required this.accountId,
     required this.userId,
     required this.base,
@@ -175,8 +157,7 @@ class ProfileDraft {
     required this.capabilities,
     this.avatar,
     this.background,
-    Map<ProfileField, String> serverFieldErrors = const {},
-  }) : serverFieldErrors = Map.unmodifiable(serverFieldErrors);
+  });
 
   factory ProfileDraft.fromUser({
     required String accountId,
@@ -200,7 +181,6 @@ class ProfileDraft {
   final ProfileCapabilities capabilities;
   final ProfileImageSelection? avatar;
   final ProfileImageSelection? background;
-  final Map<ProfileField, String> serverFieldErrors;
 
   Set<ProfileField> get dirtyFields {
     final fields = <ProfileField>{};
@@ -238,7 +218,6 @@ class ProfileDraft {
     ProfileValues? values,
     Object? avatar = _unset,
     Object? background = _unset,
-    Map<ProfileField, String>? serverFieldErrors,
   }) {
     return ProfileDraft(
       accountId: accountId,
@@ -252,7 +231,6 @@ class ProfileDraft {
       background: identical(background, _unset)
           ? this.background
           : background as ProfileImageSelection?,
-      serverFieldErrors: serverFieldErrors ?? this.serverFieldErrors,
     );
   }
 
@@ -282,15 +260,6 @@ class ProfilePatch {
 
   bool get isEmpty => textFields.isEmpty && images.isEmpty;
 
-  /// Only text fields have a form encoding. Image streams are deliberately
-  /// kept out of ordinary maps and must be consumed by an approved adapter.
-  Map<String, String> toWireFields() {
-    return {
-      for (final entry in textFields.entries)
-        entry.key.wireName: entry.value ?? '',
-    };
-  }
-
   @override
   String toString() =>
       'ProfilePatch(account:$accountId, user:$userId, '
@@ -315,13 +284,6 @@ class ProfileEditConfirmed extends ProfileEditOutcome {
   const ProfileEditConfirmed(this.user);
 
   final UserEntity user;
-}
-
-class ProfileEditFieldErrors extends ProfileEditOutcome {
-  ProfileEditFieldErrors(Map<ProfileField, String> errors)
-    : errors = Map.unmodifiable(errors);
-
-  final Map<ProfileField, String> errors;
 }
 
 class ProfileEditSubmitFailure extends ProfileEditOutcome {
