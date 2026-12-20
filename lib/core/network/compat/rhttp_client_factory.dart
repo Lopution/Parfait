@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 
-import 'package:http/http.dart' as http;
 import 'package:parfait_native/parfait_native.dart' as native;
 
 import 'network_contracts.dart';
@@ -62,32 +61,6 @@ abstract final class RhttpClientFactory {
   /// outer timeout stays the backstop it was meant to be rather than the
   /// thing that fires first.
   static const fallbackRequestTimeout = Duration(seconds: 7);
-
-  /// Builds one pooled client for [route]. [canonicalHost] is the canonical
-  /// Pixiv host from the registry; it is what the request URL carries (and
-  /// therefore what SNI / Host / certificate hostname verification use).
-  ///
-  /// [purpose] selects the time budget shape and the HTTP version: image and
-  /// download exits stream their body, so they get a connect budget only,
-  /// and they run over HTTP/1.1 ([httpVersionFor]).
-  static http.Client create(
-    NetworkRoute route,
-    String canonicalHost,
-    PixivDestinationPurpose purpose,
-  ) {
-    if (!native.ParfaitTransport.isLiveEnabled) {
-      throw StateError('ParfaitTransport.init() has not been called');
-    }
-    final config = settingsFor(
-      route,
-      destinationHost: canonicalHost,
-      purpose: purpose,
-    );
-    return native.ParfaitHttpClient.createSync(
-      config: config,
-      buffered: !_isStreaming(purpose),
-    );
-  }
 
   /// The native [native.TransportClientConfig] for [route]. Pure mapping;
   /// unit-tested offline without touching native FFI.

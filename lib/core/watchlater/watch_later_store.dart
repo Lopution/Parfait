@@ -135,18 +135,6 @@ class WatchLaterStore extends AsyncNotifier<List<WatchLaterEntry>> {
     return true;
   }
 
-  Future<void> clear() async {
-    final accountId = _accountId;
-    if (accountId == null) return;
-    await ref.read(watchLaterRepositoryProvider).clear(accountId);
-    ref
-        .read(recommendationSignalBridgeProvider)
-        .recordWatchLaterCleared(accountId);
-    if (_accountId == accountId) {
-      state = const AsyncData(<WatchLaterEntry>[]);
-    }
-  }
-
   bool contains(int illustId) {
     return (state.value ?? const <WatchLaterEntry>[]).any(
       (entry) => entry.entity.id == illustId,

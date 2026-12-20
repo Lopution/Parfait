@@ -8,11 +8,6 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
-String authPkceComputeChallenge({required String verifier}) => RustLib
-    .instance
-    .api
-    .crateApiAuthAuthPkceComputeChallenge(verifier: verifier);
-
 PixivCallbackDto authParsePixivAccountCallback({required String rawUri}) =>
     RustLib.instance.api.crateApiAuthAuthParsePixivAccountCallback(
       rawUri: rawUri,
@@ -50,9 +45,6 @@ TransferEnvelopeDto authTransferParseEnvelope({required String encoded}) =>
     RustLib.instance.api.crateApiAuthAuthTransferParseEnvelope(
       encoded: encoded,
     );
-
-bool authTransferIsBareRefreshToken({required String raw}) =>
-    RustLib.instance.api.crateApiAuthAuthTransferIsBareRefreshToken(raw: raw);
 
 ParsedTransferInputDto authTransferParseInput({required String raw}) =>
     RustLib.instance.api.crateApiAuthAuthTransferParseInput(raw: raw);

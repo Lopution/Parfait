@@ -31,11 +31,6 @@ void transportClientDisposeSync({
   cancelRunning: cancelRunning,
 );
 
-bool transportClientIsDisposed({required NativeTransportClient client}) =>
-    RustLib.instance.api.crateApiTransportTransportClientIsDisposed(
-      client: client,
-    );
-
 Future<TransportResponseDto> transportRequestBytes({
   required NativeTransportClient client,
   required TransportRequestDto request,

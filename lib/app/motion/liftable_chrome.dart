@@ -145,11 +145,6 @@ class _LiftableShadowState extends State<LiftableShadow>
   Expando<Set<_LiftableShadowState>> get routeRegistry =>
       LiftableShadow._byRoute;
 
-  @visibleForTesting
-  bool get debugCasting =>
-      widget.visible &&
-      !(context.findRenderObject()! as _RenderLiftableShadow)._paintedHeldOff;
-
   @override
   Widget build(BuildContext context) => _LiftableShadowBox(
     shadows: widget.shadows,
@@ -511,10 +506,6 @@ class _RenderLiftableBar extends RenderProxyBox with _LiftedRenderMixin {
   @override
   bool get floatingLift => _floating;
 
-  /// Whether the last paint left the bar out, for tests.
-  @visibleForTesting
-  bool get debugLiftedOut => _paintedHeldOff;
-
   @override
   void paint(PaintingContext context, Offset offset) {
     _paintedHeldOff = LiftableShadow.heldOff(_route, floating: _floating);
@@ -572,10 +563,6 @@ class _RenderHeroBarsCover extends RenderBox {
     markNeedsPaint();
   }
 
-  @visibleForTesting
-  List<Rect> get debugLastPaintedRects => _lastPainted;
-  List<Rect> _lastPainted = const [];
-
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
@@ -598,7 +585,6 @@ class _RenderHeroBarsCover extends RenderBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final rects = HeroBarsCover._covered.value[_route] ?? const <Rect>[];
-    _lastPainted = rects;
     if (rects.isEmpty) return;
     final toLocal = offset - localToGlobal(Offset.zero);
     final paint = Paint()..color = _color;

@@ -100,9 +100,6 @@ class PlatformCaps {
   /// Whether the platform exposes Android high-refresh-rate display mode info.
   bool get supportsHighRefreshToggle => isAndroid && !isWeb;
 
-  /// Whether the platform supports explicit desktop app exit / close-to-tray.
-  bool get supportsAppExit => isDesktop && !isWeb;
-
   /// Whether the Android store / APK update channel UI applies.
   bool get supportsAndroidUpdateChannel => isAndroid && !isWeb;
 
@@ -118,18 +115,6 @@ class PlatformCaps {
   /// iOS PHPhotoLibrary image/video saving semantics.
   bool get supportsPhotoLibrary => isIOS && !isWeb;
 
-  /// Native tactile haptics feedback (Android and iOS).
-  bool get supportsHaptics => isMobile && !isWeb;
-
-  /// Desktop window geometry & frame management (`window_manager`).
-  bool get supportsWindowManager => isDesktop && !isWeb;
-
-  /// Desktop system tray integration.
-  bool get supportsSystemTray => isDesktop && !isWeb;
-
-  /// Desktop single-instance wakeup IPC.
-  bool get supportsSingleInstance => isDesktop && !isWeb;
-
   /// macOS sandbox security-scoped file/directory bookmarks.
   bool get supportsSecurityScopedBookmarks => isMacOS && !isWeb;
 
@@ -137,30 +122,9 @@ class PlatformCaps {
   bool get supportsInAppWebView =>
       !isWeb && (isAndroid || isIOS || isWindows || isMacOS);
 
-  /// Custom URL scheme (`pixiv://`) OAuth / deep-link callback support.
-  bool get supportsCustomSchemeCallback =>
-      !isWeb && (isAndroid || isIOS || isMacOS);
-
   /// APK side-load self-update (github flavor). Other platforms are
   /// store/asset managed — the updater reports storeManaged instead.
   bool get supportsSelfUpdater => isAndroid && !isWeb;
-
-  /// Primary command modifier symbol (`⌘` on Apple platforms, `Ctrl` elsewhere).
-  String get primaryModifierSymbol => usesAppleShortcuts ? '⌘' : 'Ctrl';
-
-  /// Formats a primary-modifier keyboard shortcut for display (for example,
-  /// `⌘K` / `⇧⌘K` on Apple platforms and `Ctrl+K` / `Ctrl+Shift+K` elsewhere).
-  String formatShortcut(String key, {bool shift = false, bool alt = false}) {
-    if (usesAppleShortcuts) {
-      return '${alt ? '⌥' : ''}${shift ? '⇧' : ''}$primaryModifierSymbol$key';
-    }
-    return [
-      primaryModifierSymbol,
-      if (alt) 'Alt',
-      if (shift) 'Shift',
-      key,
-    ].join('+');
-  }
 
   /// Maps detected host capabilities to Flutter's [TargetPlatform].
   TargetPlatform get targetPlatform {

@@ -221,11 +221,7 @@ void main() {
                   onRestoreEditMenu: () => restoredEditMenu += 1,
                 ),
                 child: DesktopWindowFrame(
-                  child: DesktopMenuBar(
-                    settings: AppSettings.defaults(),
-                    router: router,
-                    child: child!,
-                  ),
+                  child: DesktopMenuBar(router: router, child: child!),
                 ),
               ),
             ),

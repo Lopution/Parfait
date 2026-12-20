@@ -32,30 +32,6 @@ typedef DownloadTargetExecutor =
 bool isCustomDownloadTarget(DownloadTarget target) =>
     target == DownloadTarget.ugoiraGif || target == DownloadTarget.novelTxt;
 
-class DownloadStorageException implements Exception {
-  const DownloadStorageException(this.message);
-
-  final String message;
-}
-
-class DownloadPermissionException implements Exception {
-  const DownloadPermissionException(this.message);
-
-  final String message;
-}
-
-class DownloadDecodeException implements Exception {
-  const DownloadDecodeException(this.message);
-
-  final String message;
-}
-
-class DownloadResourceLimitException implements Exception {
-  const DownloadResourceLimitException(this.message);
-
-  final String message;
-}
-
 /// POSIX errno for a full disk (Linux, Android, macOS).
 const int _enospc = 28;
 
@@ -83,18 +59,16 @@ DownloadFailureKind classifyDownloadFailure(
   if (error is FileSystemException && error.osError?.errorCode == _enospc) {
     return DownloadFailureKind.noSpace;
   }
-  if (error is DownloadStorageException || error is FileSystemException) {
+  if (error is FileSystemException) {
     return DownloadFailureKind.storage;
   }
-  if (error is DownloadPermissionException ||
-      error.toString().toLowerCase().contains('permission')) {
+  if (error.toString().toLowerCase().contains('permission')) {
     return DownloadFailureKind.permission;
   }
-  if (error is DownloadDecodeException || error is FormatException) {
+  if (error is FormatException) {
     return DownloadFailureKind.decode;
   }
-  if (error is DownloadResourceLimitException ||
-      error.toString().toLowerCase().contains('out of memory') ||
+  if (error.toString().toLowerCase().contains('out of memory') ||
       error.toString().toLowerCase().contains('limit exceeded')) {
     return DownloadFailureKind.resource;
   }

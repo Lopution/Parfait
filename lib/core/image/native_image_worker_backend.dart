@@ -89,9 +89,6 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
   @visibleForTesting
   int get pendingCount => _pending.length;
 
-  @visibleForTesting
-  ImageWorkerConfig get currentConfig => _config;
-
   bool get _liveBlocked =>
       _requireLiveTransport &&
       _config.devLoopbackOrigin == null &&
@@ -389,12 +386,6 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     unawaited(oldSub?.cancel());
   }
 
-  /// Explicitly drains any accumulated Rust side-effects into the registered
-  /// main-isolate persistence callbacks (`NET-12`).
-  void drainSideEffects() {
-    if (_dead == null) _drainSideEffects(_pipeline);
-  }
-
   /// Advances or synchronizes the active network identity on the pipeline.
   void notifyNetworkChanged(
     String networkIdentity, {
@@ -408,17 +399,6 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     if ((res?['revisionValue'] as num?)?.toInt() case final rev?) {
       _lastPolicyRevision = rev;
     }
-    _drainSideEffects(_pipeline);
-  }
-
-  /// Nudges Rust idle front-discovery and origin-refresh work when live
-  /// transport is active.
-  void notifyIdle() {
-    if (_dead != null) return;
-    if (_liveBlocked) {
-      throw StateError('ParfaitTransport.init() has not been called');
-    }
-    _sync('on_idle');
     _drainSideEffects(_pipeline);
   }
 

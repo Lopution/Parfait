@@ -18,16 +18,9 @@ class SauceNaoWebViewProvider extends MultipartHtmlReverseImageProvider {
     super.client,
     this.endpoint = defaultEndpoint,
     super.now,
-    super.observedAt = '2026-09-03',
   });
 
   static const String defaultEndpoint = 'https://saucenao.com/search.php';
-
-  static const int maxResultPageBytes =
-      MultipartHtmlReverseImageProvider.defaultMaxResultPageBytes;
-
-  static const int maxRedirectUrlLength =
-      MultipartHtmlReverseImageProvider.defaultMaxRedirectUrlLength;
 
   final String endpoint;
 
@@ -39,18 +32,6 @@ class SauceNaoWebViewProvider extends MultipartHtmlReverseImageProvider {
 
   @override
   String get rateLimitMessage => 'SauceNAO anonymous rate limit reached';
-
-  @override
-  ReverseImageProviderCapability get capability =>
-      ReverseImageProviderCapability(
-        name: 'SauceNAO (anonymous WebView search)',
-        kind: ReverseImageProviderKind.interactiveWebView,
-        enabled: true,
-        observedAt: observedAt,
-        reason:
-            'SauceNAO allows anonymous searches; the result page is '
-            'service-rendered and shown in a controlled WebView',
-      );
 
   @override
   ReverseImageSearchFailure? validateFileSize(int size) =>

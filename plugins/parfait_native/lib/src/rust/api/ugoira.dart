@@ -19,14 +19,6 @@ void ugoiraValidateFrameHeader({
   limits: limits,
 );
 
-Uint8List ugoiraInflateCapped({
-  required List<int> compressed,
-  required BigInt declaredSize,
-}) => RustLib.instance.api.crateApiUgoiraUgoiraInflateCapped(
-  compressed: compressed,
-  declaredSize: declaredSize,
-);
-
 NativeUgoiraArchive ugoiraOpenBytesSync({
   required List<int> bytes,
   required List<String> expectedFrames,
@@ -55,14 +47,6 @@ Future<Uint8List> ugoiraReadFrameBytes({
   required NativeUgoiraArchive archive,
   required int index,
 }) => RustLib.instance.api.crateApiUgoiraUgoiraReadFrameBytes(
-  archive: archive,
-  index: index,
-);
-
-Future<UgoiraFrameHeaderDto> ugoiraInspectFrame({
-  required NativeUgoiraArchive archive,
-  required int index,
-}) => RustLib.instance.api.crateApiUgoiraUgoiraInspectFrame(
   archive: archive,
   index: index,
 );

@@ -206,7 +206,6 @@ void main() {
     );
     final input = await openInput(writeImage(pngHeader(1, 1)));
 
-    expect(provider.capability.kind, ReverseImageProviderKind.unavailable);
     final outcome = await provider.search(input);
     expect(outcome, isA<ReverseImageSearchFailure>());
     expect(
@@ -766,59 +765,42 @@ void main() {
   );
 
   group('SharedImageValidator', () {
-    late Directory tempDir;
-
-    setUp(() {
-      tempDir = Directory.systemTemp.createTempSync('shared_image_test');
-    });
-
-    tearDown(() {
-      tempDir.deleteSync(recursive: true);
-    });
-
-    File write(String name, {int size = 10}) {
-      final file = File('${tempDir.path}/$name');
-      file.writeAsBytesSync(Uint8List(size));
-      return file;
-    }
-
     test('accepts a readable image within the size limit', () {
-      final file = write('cat.png', size: 128);
-      final image = SharedImageValidator.validate(
-        path: file.path,
-        mimeType: 'image/png',
+      expect(
+        () => SharedImageValidator.validateMetadata(
+          mimeType: 'image/png',
+          sizeBytes: 128,
+        ),
+        returnsNormally,
       );
-      expect(image.sizeBytes, 128);
-      expect(image.path, file.path);
     });
 
-    test('rejects non-images, missing, empty and oversized files', () {
-      for (final (path, mimeType) in [
-        (write('note.txt').path, 'text/plain'),
-        (write('note.zip').path, 'application/zip'),
-        ('${tempDir.path}/missing.png', 'image/png'),
-        (write('empty.png', size: 0).path, 'image/jpeg'),
-        (
-          write('huge.png', size: SharedImageValidator.maxBytes + 1).path,
-          'image/png',
-        ),
+    test('rejects non-images, empty and oversized metadata', () {
+      for (final (mimeType, sizeBytes) in [
+        ('text/plain', 16),
+        ('application/zip', 16),
+        ('image/*', 16),
+        ('image/jpeg', 0),
+        ('image/png', SharedImageValidator.maxBytes + 1),
       ]) {
         expect(
-          () => SharedImageValidator.validate(path: path, mimeType: mimeType),
+          () => SharedImageValidator.validateMetadata(
+            mimeType: mimeType,
+            sizeBytes: sizeBytes,
+          ),
           throwsA(isA<SharedImageRejected>()),
-          reason: path,
+          reason: '$mimeType ($sizeBytes)',
         );
       }
     });
 
     test('accepts an image exactly at the size limit', () {
-      final file = write('edge.png', size: SharedImageValidator.maxBytes);
       expect(
-        SharedImageValidator.validate(
-          path: file.path,
+        () => SharedImageValidator.validateMetadata(
           mimeType: 'image/webp',
-        ).sizeBytes,
-        SharedImageValidator.maxBytes,
+          sizeBytes: SharedImageValidator.maxBytes,
+        ),
+        returnsNormally,
       );
     });
   });

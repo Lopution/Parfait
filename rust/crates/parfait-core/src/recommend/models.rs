@@ -73,16 +73,6 @@ impl RecommendationSignalKind {
         }
     }
 
-    pub fn base_weight(self) -> f64 {
-        match self {
-            Self::Dwell => 1.0,
-            Self::Bookmark => 3.0,
-            Self::WatchLater => 2.0,
-            Self::Download => 2.5,
-            Self::BookmarkWarmup => 2.2,
-        }
-    }
-
     pub fn from_storage(raw: &str) -> Option<Self> {
         match raw {
             "dwell" => Some(Self::Dwell),
@@ -169,14 +159,6 @@ pub enum ExplorationTilt {
 }
 
 impl ExplorationTilt {
-    pub fn related_share(self) -> f64 {
-        match self {
-            Self::Focused => 0.50,
-            Self::Balanced => 0.35,
-            Self::Explore => 0.15,
-        }
-    }
-
     pub fn explore_ratio(self) -> f64 {
         match self {
             Self::Focused => 0.10,

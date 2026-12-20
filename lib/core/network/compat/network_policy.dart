@@ -195,9 +195,6 @@ class NetworkAccessPolicy {
     required PixivDestination destination,
     required http.BaseRequest request,
     NetworkCancelSignal? cancelSignal,
-    bool background = false,
-    ImageRoutePin? pin,
-    ImageRouteTrack? track,
   }) async {
     _checkUsable();
     if (localNetworkBlockedHosts.contains(destination.canonicalHost)) {
@@ -211,7 +208,7 @@ class NetworkAccessPolicy {
         cancelSignal: cancelSignal,
       );
     }
-    final isPixivImg = await _prepareNativeExecution(destination);
+    await _prepareNativeExecution(destination);
     final bodyBytes = request is http.Request
         ? request.bodyBytes
         : await request.finalize().toBytes();
@@ -224,13 +221,11 @@ class NetworkAccessPolicy {
           native.TransportHeaderDto(name: entry.key, value: entry.value),
       ],
       body: bodyBytes,
-      background: background,
-      pinResuming: isPixivImg && pin != null ? pin.resuming : null,
-      pinAway: isPixivImg ? pin?.away : null,
-      pinRoute: isPixivImg ? pin?.route : null,
-      avoidCandidates: isPixivImg && track != null
-          ? track.avoid.toList(growable: false)
-          : const [],
+      background: false,
+      pinResuming: null,
+      pinAway: null,
+      pinRoute: null,
+      avoidCandidates: const [],
     );
     Object mapError(native.PolicyFfiError err) =>
         mapPolicyFfiError(err, purpose: destination.purpose);
@@ -255,12 +250,6 @@ class NetworkAccessPolicy {
       whenCancel: whenCancel,
       onSideEffectsJson: _flushSideEffectsJson,
       mapError: mapError,
-      onPinnedRoute: (route) {
-        if (isPixivImg && pin != null && pin.route == null) pin.route = route;
-      },
-      onSentCandidates: (sent) {
-        if (isPixivImg && track != null) track.sent.addAll(sent);
-      },
     );
   }
 
@@ -425,19 +414,16 @@ class NetworkAccessPolicy {
     }
   }
 
-  Future<bool> _prepareNativeExecution(PixivDestination destination) async {
+  Future<void> _prepareNativeExecution(PixivDestination destination) async {
     await prepareNativeExit();
     if (!native.ParfaitTransport.isLiveEnabled) {
       throw StateError('ParfaitTransport.init() has not been called');
     }
-    final isPixivImg = _isPixivImageHost(
-      destination.purpose,
-      destination.canonicalHost,
-    );
-    if (isPixivImg && bootstrapNoSniEnabled && fastRouteStore != null) {
+    if (_isPixivImageHost(destination.purpose, destination.canonicalHost) &&
+        bootstrapNoSniEnabled &&
+        fastRouteStore != null) {
       await _ensureNativeOriginsSeeded(destination.canonicalHost);
     }
-    return isPixivImg;
   }
 
   Future<void> _ensureNativeOriginsSeeded(String host) async {
@@ -465,15 +451,6 @@ class NetworkAccessPolicy {
     return {
       for (final e in raw.entries)
         e.key: NetworkRouteKind.values.byName(e.value! as String),
-    };
-  }
-
-  Map<String, ImageRouteScore> currentImageRouteScores() {
-    final raw = (_ctl('image_scores_snapshot', {'nowMs': _ms()})! as List)
-        .cast<Map<String, Object?>>();
-    return {
-      for (final e in raw)
-        e['candidate']! as String: ImageRouteScore.fromJson(e)!,
     };
   }
 

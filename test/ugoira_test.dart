@@ -160,7 +160,7 @@ void main() {
     test('parses dimensions before a decoder can allocate pixels', () {
       final header = UgoiraFrameHeader.parse(_onePixelPng());
       expect(header.format, UgoiraImageFormat.png);
-      expect((header.width, header.height, header.pixelCount), (1, 1, 1));
+      expect((header.width, header.height), (1, 1));
     });
 
     test(
@@ -352,7 +352,7 @@ void main() {
     );
   });
 
-  group('UgoiraExportJob', () {
+  group('Ugoira export', () {
     test(
       'GIF quantization runs through the bounded worker and is decodable',
       () async {
@@ -376,115 +376,44 @@ void main() {
     );
 
     test('cancellation aborts only the owned pending output', () async {
-      final asset = _oneFrameAsset(43);
+      final tempDir = testTempDir('ugoira-cancel-');
+      final zipBytes = _zip({'000000.png': onePixelPng});
       final sinks = MemorySinkFactory();
-      final job = UgoiraExportJob(
-        asset: asset,
-        sinkFactory: sinks,
-        encoderFactory: (_) => FakeUgoiraGifEncoder(gate: Completer<void>()),
+      final transport = FakeTransport()
+        ..responses.add(ScriptedResponse(chunks: [zipBytes]));
+      final encodingStarted = Completer<void>();
+      final container = await signedInApiContainer(
+        PixivApi({
+          '/v1/ugoira/metadata': answer(_metadataJson([('000000.png', 80)])),
+        }).client,
+        overrides: [
+          downloadSinkFactoryProvider.overrideWithValue(sinks),
+          ugoiraGifEncoderFactoryProvider.overrideWithValue(
+            (_) => FakeUgoiraGifEncoder(
+              gate: Completer<void>(),
+              started: encodingStarted,
+            ),
+          ),
+          ugoiraRepositoryProvider.overrideWith(
+            (ref) => UgoiraRepository(
+              client: ref.watch(pixivHttpClientProvider),
+              transport: transport,
+              temporaryDirectory: () async => tempDir,
+            ),
+          ),
+        ],
       );
-      addTearDown(job.dispose);
-      final resultFuture = job.start();
-      await Future<void>.delayed(Duration.zero);
-      job.cancel();
 
-      final result = await resultFuture;
-      expect(result.status, UgoiraExportStatus.canceled);
+      final ctrl = container.read(ugoiraExportControllerProvider.notifier);
+      final future = ctrl.export(43);
+      await encodingStarted.future;
+      ctrl.cancel(43);
+
+      final result = await future;
+      expect(result.phase, UgoiraExportPhase.canceled);
       expect(sinks.sinks.single.aborted, isTrue);
       expect(sinks.sinks.single.finalized, isFalse);
     });
-
-    test('logout provider invalidates the captured export owner', () async {
-      final asset = _oneFrameAsset(44);
-      final sinks = MemorySinkFactory();
-      final job = UgoiraExportJob(
-        asset: asset,
-        sinkFactory: sinks,
-        submissionContext: const DownloadSubmissionContext(
-          accountId: 'account-a',
-        ),
-        submissionContextProvider: () => null,
-        encoderFactory: (_) => FakeUgoiraGifEncoder(),
-      );
-      addTearDown(job.dispose);
-
-      final result = await job.start();
-
-      expect(result.status, UgoiraExportStatus.failed);
-      expect(result.error, contains('UgoiraExportOwnershipException'));
-      expect(result.failureKind, DownloadFailureKind.ownership);
-      expect(sinks.sinks, isEmpty);
-    });
-
-    test('a failed export keeps why, as a download does', () async {
-      final asset = _oneFrameAsset(45);
-      const full = FileSystemException(
-        'write failed',
-        '45.gif',
-        OSError('No space left on device', 28),
-      );
-      final job = UgoiraExportJob(
-        asset: asset,
-        sinkFactory: ThrowAfterWriteSinkFactory(full),
-        encoderFactory: (_) => FakeUgoiraGifEncoder(),
-      );
-      addTearDown(job.dispose);
-
-      final result = await job.start();
-
-      expect(result.status, UgoiraExportStatus.failed);
-      expect(result.failureKind, DownloadFailureKind.noSpace);
-    });
-
-    test(
-      'writes a post-process output and emits one terminal success',
-      () async {
-        final metadata = _meta([('000000.png', 80), ('000001.png', 120)]);
-        final asset = UgoiraAsset(
-          illustId: 42,
-          metadata: metadata,
-          index: SafeZipIndex.fromBytes(
-            _zip({'000000.png': onePixelPng, '000001.png': onePixelPng}),
-            metadata: metadata,
-            limits: const UgoiraLimitsForTest(),
-          ),
-          file: File('/tmp/parfait-test-ugoira.zip'),
-        );
-        addTearDown(asset.dispose);
-        final sinks = MemorySinkFactory();
-        final recoveryStore = MemoryDownloadRecoveryStore();
-        final job = UgoiraExportJob(
-          asset: asset,
-          sinkFactory: sinks,
-          encoderFactory: (_) => FakeUgoiraGifEncoder(),
-          recoveryStore: recoveryStore,
-        );
-        addTearDown(job.dispose);
-        final events = <UgoiraExportSnapshot>[];
-        final subscription = job.events.listen(events.add);
-        addTearDown(subscription.cancel);
-
-        final result = await job.start();
-        await Future<void>.delayed(Duration.zero);
-
-        expect(result.status, UgoiraExportStatus.succeeded);
-        expect(sinks.sinks, hasLength(1));
-        expect(sinks.sinks.single.finalized, isTrue);
-        expect(sinks.sinks.single.aborted, isFalse);
-        expect(
-          events.where((event) => event.status == UgoiraExportStatus.succeeded),
-          hasLength(1),
-        );
-        expect(
-          events.any((event) => event.status == UgoiraExportStatus.finalizing),
-          isTrue,
-        );
-        final recoveryRecord = (await recoveryStore.load()).single;
-        expect(recoveryRecord.status, DownloadStatus.succeeded);
-        expect(recoveryRecord.pendingMediaStoreId, isNull);
-        expect(recoveryRecord.snapshot.illustId, 42);
-      },
-    );
 
     test(
       'UgoiraExportController owns its temp ZIP independently, deduplicates, cancels, and cleans up on every terminal state',
@@ -657,22 +586,6 @@ List<int> _onePixelPng() => Uint8List.fromList([
 
 class UgoiraLimitsForTest extends UgoiraLimits {
   const UgoiraLimitsForTest({super.maxCompressionRatio = 200});
-}
-
-/// A one-frame work, as the export cases need it.
-UgoiraAsset _oneFrameAsset(int illustId) {
-  final metadata = _meta([('000000.png', 80)]);
-  final asset = UgoiraAsset(
-    illustId: illustId,
-    metadata: metadata,
-    index: SafeZipIndex.fromBytes(
-      _zip({'000000.png': onePixelPng}),
-      metadata: metadata,
-    ),
-    file: File('/tmp/parfait-test-ugoira-$illustId.zip'),
-  );
-  addTearDown(asset.dispose);
-  return asset;
 }
 
 class _FakeFrame {

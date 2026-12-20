@@ -171,7 +171,6 @@ void main() {
       ProfileField.comment: 'New bio',
     });
     expect(patch.images.keys, {ProfileField.avatar});
-    expect(patch.toWireFields(), {'name': 'New name', 'comment': 'New bio'});
     expect(patch.toString(), isNot(contains('/private/profile-avatar.png')));
   });
 

@@ -125,27 +125,6 @@ class DownloadSubmissionSnapshot {
   DownloadTarget get target => request.target;
   String get format => request.mimeType;
   bool get isOwned => accountId != null && accountId!.isNotEmpty;
-
-  DownloadSubmissionSnapshot copyWith({
-    String? jobId,
-    Object? groupId = _sentinel,
-  }) {
-    return DownloadSubmissionSnapshot(
-      snapshotId: snapshotId,
-      jobId: jobId ?? this.jobId,
-      groupId: identical(groupId, _sentinel)
-          ? this.groupId
-          : groupId as String?,
-      request: request,
-      accountId: accountId,
-      submittedAt: submittedAt,
-      destination: destination,
-      displayName: displayName,
-      subdirectories: subdirectories,
-    );
-  }
-
-  static const _sentinel = Object();
 }
 
 /// Opaque ownership marker for temporary files and pending MediaStore rows.

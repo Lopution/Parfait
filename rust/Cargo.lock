@@ -777,7 +777,6 @@ dependencies = [
  "flate2",
  "futures-util",
  "http",
- "http-body",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -786,7 +785,6 @@ dependencies = [
  "parfait-net",
  "rcgen",
  "rustls",
- "rustls-pki-types",
  "serde_json",
  "tokio",
  "tokio-rustls",
@@ -801,7 +799,6 @@ version = "0.1.0"
 dependencies = [
  "parfait-core",
  "rusqlite",
- "serde",
  "serde_json",
 ]
 

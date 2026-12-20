@@ -18,8 +18,6 @@ abstract interface class UpdatePlatform {
   });
 
   Future<UpdateInstallResult> installApk(String path);
-
-  Future<bool> deleteApk(String path);
 }
 
 class MethodChannelUpdatePlatform implements UpdatePlatform {
@@ -144,16 +142,6 @@ class MethodChannelUpdatePlatform implements UpdatePlatform {
     };
   }
 
-  @override
-  Future<bool> deleteApk(String path) async {
-    final raw = await _invokeMap('deleteApk', <String, Object?>{'path': path});
-    final deleted = raw['deleted'];
-    if (deleted is! bool) {
-      throw const UpdatePlatformException('delete_result_malformed');
-    }
-    return deleted;
-  }
-
   Future<Map<String, dynamic>> _invokeMap(
     String method, [
     Map<String, Object?>? arguments,
@@ -204,9 +192,6 @@ class UnsupportedUpdatePlatform implements UpdatePlatform {
 
   @override
   Future<UpdateInstallResult> installApk(String path) => throw _unavailable;
-
-  @override
-  Future<bool> deleteApk(String path) => throw _unavailable;
 }
 
 class UpdatePlatformException implements Exception {

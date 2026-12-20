@@ -275,9 +275,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get networkSettings => 'Network';
 
   @override
-  String get networkMode => 'Pixiv official network compatibility';
-
-  @override
   String get networkModeListTitle => 'Network mode';
 
   @override
@@ -381,9 +378,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get networkEchHostInvalid => 'Invalid front host name';
-
-  @override
-  String get networkProbe => 'Layered connectivity probe';
 
   @override
   String get networkProbeTitle => 'Network probe';
@@ -621,9 +615,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountId => 'Account ID';
-
-  @override
-  String get reauthRequired => 'Re-authentication required';
 
   @override
   String get accountReadFailed => 'Failed to read account state';
@@ -1155,9 +1146,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get namingSampleSeries => 'Series';
-
-  @override
-  String get notConfigured => 'Not configured';
 
   @override
   String get translateGoogle => 'Google Translate';

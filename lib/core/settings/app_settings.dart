@@ -574,13 +574,6 @@ class AppSettings {
       TranslationProvider.fromCode(translateIndex) ??
       TranslationProvider.disabled;
 
-  // Descriptive aliases used by consumers; beta56-compatible field names
-  // remain the canonical public storage contract above.
-  bool get localHistoryEnabled => enableHistory;
-  bool get pixivHistoryEnabled => enablePixivHistory;
-  bool get blockR18 => enableLocalBlockR18;
-  bool get blockAI => enableLocalBlockAI;
-
   static const _unset = Object();
 
   AppSettings copyWith({

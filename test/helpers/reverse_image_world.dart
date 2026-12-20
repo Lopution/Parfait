@@ -71,16 +71,6 @@ class OutcomeReverseImageProvider implements ReverseImageProvider {
   Completer<ReverseImageSearchOutcome>? blocker;
 
   @override
-  ReverseImageProviderCapability get capability =>
-      const ReverseImageProviderCapability(
-        name: 'test-provider',
-        kind: ReverseImageProviderKind.structuredApi,
-        enabled: true,
-        observedAt: 'test',
-        reason: 'test-only provider',
-      );
-
-  @override
   Future<ReverseImageSearchOutcome> search(
     OwnedReverseImageInput input, {
     CancelToken? cancelToken,

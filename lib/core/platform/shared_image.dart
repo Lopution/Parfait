@@ -1,19 +1,4 @@
-import 'dart:io';
-
 import '../reverse_image/image_input.dart';
-
-/// Validated image payload received through `ACTION_SEND image/*`.
-class SharedImage {
-  const SharedImage({
-    required this.path,
-    required this.mimeType,
-    required this.sizeBytes,
-  });
-
-  final String path;
-  final String mimeType;
-  final int sizeBytes;
-}
 
 class SharedImageRejected implements Exception {
   SharedImageRejected(this.reason);
@@ -62,31 +47,5 @@ abstract final class SharedImageValidator {
         normalized.substring(0, separator) == 'image' &&
         separator + 1 < normalized.length &&
         normalized.substring(separator + 1) != '*';
-  }
-
-  /// Validates and stat's the shared payload.
-  ///
-  /// Throws [SharedImageRejected] for a non-image MIME type, an unreadable
-  /// path or an oversized file.
-  static SharedImage validate({
-    required String path,
-    required String mimeType,
-    File? statSource,
-  }) {
-    final file = statSource ?? File(path);
-    FileStat stat;
-    try {
-      stat = file.statSync();
-    } on FileSystemException catch (error) {
-      throw SharedImageRejected(
-        'shared image is not readable: ${error.message}',
-      );
-    }
-    if (stat.type == FileSystemEntityType.notFound) {
-      throw SharedImageRejected('shared image does not exist');
-    }
-    final size = stat.size;
-    validateMetadata(mimeType: mimeType, sizeBytes: size);
-    return SharedImage(path: path, mimeType: mimeType, sizeBytes: size);
   }
 }

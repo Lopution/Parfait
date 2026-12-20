@@ -188,9 +188,6 @@ enum NetworkMode {
 
   static NetworkMode? tryFromCode(Object? value) =>
       _byCode(values, (v) => v.code, value);
-
-  static NetworkMode fromCode(Object? value) =>
-      tryFromCode(value) ?? NetworkMode.automatic;
 }
 
 /// A non-secret pointer to a credential stored by [CredentialStore].
@@ -249,58 +246,21 @@ enum RecommendationMode {
   const RecommendationMode(this.storageValue);
 
   final String storageValue;
-
-  static RecommendationMode fromStorage(Object? value) =>
-      _byName(values, value) ?? RecommendationMode.official;
 }
 
 /// Balances In-Network / close taste against Out-of-Network discovery (`OonScorer`).
 enum ExplorationTilt {
   /// Favors In-Network followed artists & close taste (~10% explore slots).
-  focused(
-    'focused',
-    relatedShare: 0.50,
-    exploreRatio: 0.10,
-    inNetworkMultiplier: 1.15,
-    oonMultiplier: 0.88,
-  ),
+  focused('focused', relatedShare: 0.50),
 
   /// Default balance between In-Network and Out-of-Network (~20% explore slots).
-  balanced(
-    'balanced',
-    relatedShare: 0.35,
-    exploreRatio: 0.20,
-    inNetworkMultiplier: 1.00,
-    oonMultiplier: 1.00,
-  ),
+  balanced('balanced', relatedShare: 0.35),
 
   /// Elevates Out-of-Network discovery (~35% explore slots).
-  explore(
-    'explore',
-    relatedShare: 0.15,
-    exploreRatio: 0.35,
-    inNetworkMultiplier: 0.82,
-    oonMultiplier: 1.18,
-  );
+  explore('explore', relatedShare: 0.15);
 
-  const ExplorationTilt(
-    this.storageValue, {
-    required this.relatedShare,
-    required this.exploreRatio,
-    required this.inNetworkMultiplier,
-    required this.oonMultiplier,
-  });
+  const ExplorationTilt(this.storageValue, {required this.relatedShare});
 
   final String storageValue;
   final double relatedShare;
-  final double exploreRatio;
-
-  /// `OonScorer` multiplier applied to In-Network (`Thunder`) candidates.
-  final double inNetworkMultiplier;
-
-  /// `OonScorer` multiplier applied to Out-of-Network (`Phoenix`) candidates.
-  final double oonMultiplier;
-
-  static ExplorationTilt fromStorage(Object? value) =>
-      _byName(values, value) ?? ExplorationTilt.balanced;
 }

@@ -105,8 +105,6 @@ class NovelTxtPayloadStore {
   }
 
   String? get(Uri url) => _payloads[url.toString()];
-
-  void remove(Uri url) => _payloads.remove(url.toString());
 }
 
 /// Paginates all chapters of [seriesId], skipping restricted or unavailable

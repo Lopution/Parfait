@@ -29,8 +29,6 @@ class UgoiraFrameCache<T> {
   /// discarding while other evictable entries exist.
   int? pinnedKey;
 
-  int get length => _entries.length;
-
   int get residentBytes => _residentBytes;
 
   /// Returns the cached value for [index] without mutating LRU recency.
@@ -104,13 +102,6 @@ class UgoiraFrameCache<T> {
       if (key != protectedKey) victim = key;
     }
     return victim ?? fallback ?? _entries.keys.first;
-  }
-
-  void remove(int index) {
-    final entry = _entries.remove(index);
-    if (entry == null) return;
-    _residentBytes -= entry.bytes;
-    _dispose(entry.value);
   }
 
   void clear() {

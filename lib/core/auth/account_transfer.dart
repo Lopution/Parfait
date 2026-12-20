@@ -86,7 +86,6 @@ class TransferEnvelope {
       );
 
   static const int currentVersion = 2;
-  static const String currentPayloadType = 'pixiv-account-transfer';
   static const int maxEncodedLength = 32 * 1024;
 
   final int version;
@@ -156,11 +155,6 @@ final class TransferRefreshTokenInput extends ParsedTransferInput {
   const TransferRefreshTokenInput(this.refreshToken);
   final String refreshToken;
 }
-
-/// Whether [raw] matches a bare Pixiv OAuth `refresh_token` shape (40–64
-/// URL-safe base64 characters without URL delimiters or whitespace).
-bool isBarePixivRefreshToken(String raw) =>
-    native.authTransferIsBareRefreshToken(raw: raw);
 
 /// Parses Parfait v2 [TransferEnvelope] strings, peer JSON credential exports
 /// (`refresh_token` / `refreshToken`), or bare Pixiv `refresh_token` strings.

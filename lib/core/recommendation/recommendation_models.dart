@@ -349,12 +349,21 @@ class TasteProfile {
   /// Distinct work IDs that produced positive signals (used to exclude engaged
   /// works from implicit negative skip signals).
   final Set<int> positiveWorkIds;
+}
 
-  bool get isWarm => positiveSignalCount >= 5;
+/// Implicit negative evidence aggregated from shown-and-ignored impressions
+/// (`rec_impressions`) to feed the `P(negative)` head alongside explicit soft
+/// dislikes.
+class NegativeSkipEvidence {
+  const NegativeSkipEvidence({
+    this.tagSkipRates = const {},
+    this.authorSkipRates = const {},
+  });
 
-  /// Resolves a normalized tag key through co-occurrence synonym aliases.
-  String canonicalAlias(String normalizedKey) =>
-      aliasToCanonical[normalizedKey] ?? normalizedKey;
+  static const empty = NegativeSkipEvidence();
+
+  final Map<String, double> tagSkipRates;
+  final Map<int, double> authorSkipRates;
 }
 
 /// Candidate work entering the local scorer.

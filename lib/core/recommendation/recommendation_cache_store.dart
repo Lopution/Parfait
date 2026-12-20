@@ -44,8 +44,6 @@ class RecommendationCacheStore {
        _now = now,
        _worker = worker;
 
-  static const int maxImpressionsPerAccount = 1500;
-  static const int maxSeedCacheEntriesPerAccount = 24;
   static const int maxItemsPerCachedSeed = 30;
   static const Duration seedCacheTtl = Duration(hours: 6);
 
@@ -80,42 +78,6 @@ class RecommendationCacheStore {
       'content_type': contentType.storageValue,
       'now_micros': _now().toUtc().microsecondsSinceEpoch,
     });
-  }
-
-  /// Records shown work IDs in a bounded LRU table (`rec_impressions`).
-  Future<void> recordImpressions({
-    required String accountId,
-    required Iterable<int> workIds,
-    RecommendationContentType contentType = RecommendationContentType.illust,
-  }) async {
-    _validateAccount(accountId);
-    final ids = [
-      for (final id in workIds)
-        if (id > 0) id,
-    ];
-    if (ids.isEmpty) return;
-    final db = await _database.database;
-    await db.call({
-      'op': 'rec_record_impressions',
-      'account_id': accountId,
-      'work_ids': ids,
-      'content_type': contentType.storageValue,
-      'now_micros': _now().toUtc().microsecondsSinceEpoch,
-    });
-  }
-
-  /// Returns `workId -> showCount` for works shown within [window].
-  Future<Map<int, int>> loadRecentImpressions({
-    required String accountId,
-    RecommendationContentType contentType = RecommendationContentType.illust,
-    Duration window = const Duration(days: 7),
-  }) async {
-    final details = await loadRecentImpressionDetails(
-      accountId: accountId,
-      contentType: contentType,
-      window: window,
-    );
-    return {for (final item in details) item.workId: item.showCount};
   }
 
   /// Returns full impression records (including author & tags) within [window].

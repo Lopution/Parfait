@@ -270,11 +270,6 @@ class _RenderLiftedBars extends RenderBox {
     markNeedsPaint();
   }
 
-  @visibleForTesting
-  List<({Rect rect, double opacity, int shadows})> get debugLastPaintedBars =>
-      _lastPainted;
-  List<({Rect rect, double opacity, int shadows})> _lastPainted = const [];
-
   @override
   bool get sizedByParent => true;
 
@@ -290,13 +285,11 @@ class _RenderLiftedBars extends RenderBox {
     final content = Paint()
       ..filterQuality = FilterQuality.low
       ..color = Color.fromRGBO(0, 0, 0, shown);
-    final painted = <({Rect rect, double opacity, int shadows})>[];
     for (final bar in _bars.bars) {
       final alpha = bar.transparent ? shown * shown : shown;
       final distance = bar.slideDistance ?? bar.rect.height;
       final away = (1 - shown) * distance * (bar.up ? -1 : 1);
       final rect = bar.rect.translate(0, away);
-      painted.add((rect: rect, opacity: alpha, shadows: bar.shadows.length));
       final local = rect.shift(toLocal);
       if (!bar.transparent) {
         for (final shadow in bar.shadows) {
@@ -333,7 +326,6 @@ class _RenderLiftedBars extends RenderBox {
         paint,
       );
     }
-    _lastPainted = painted;
   }
 }
 

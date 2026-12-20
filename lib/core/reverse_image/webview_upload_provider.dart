@@ -13,24 +13,10 @@ class WebViewUploadProvider implements ReverseImageProvider {
   WebViewUploadProvider({
     required this.spec,
     DateTime Function() now = DateTime.now,
-    this.observedAt = '2026-09-16',
   }) : _now = now;
 
   final ReverseImageEngineSpec spec;
   final DateTime Function() _now;
-  final String observedAt;
-
-  @override
-  ReverseImageProviderCapability get capability =>
-      ReverseImageProviderCapability(
-        name: '${spec.displayName} (WebView upload)',
-        kind: ReverseImageProviderKind.interactiveWebView,
-        enabled: true,
-        observedAt: observedAt,
-        reason:
-            '${spec.displayName} is Cloudflare-fronted; the browser submits '
-            'the upload form so challenges can be solved interactively',
-      );
 
   @override
   Future<ReverseImageSearchOutcome> search(

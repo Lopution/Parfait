@@ -100,7 +100,6 @@ class PixivHttpClient {
   static const Duration defaultRequestTimeout = Duration(seconds: 20);
   static const int maxRetries = 1;
   static const rateLimitCooldown = Duration(seconds: 10);
-  static const maxRateLimitCooldown = Duration(minutes: 2);
 
   final http.Client _client;
   final bool _ownsClient;
@@ -537,8 +536,7 @@ class PixivHttpClient {
     NetworkFailureKind.rateLimit => const ApiRateLimited(null),
     NetworkFailureKind.http || NetworkFailureKind.redirect => switch (error) {
       ApiHttpError(:final statusCode) ||
-      NetworkRedirectException(:final statusCode) ||
-      NetworkRouteProbeException(:final statusCode) => ApiHttpError(statusCode),
+      NetworkRedirectException(:final statusCode) => ApiHttpError(statusCode),
       _ => ApiNetworkError(error),
     },
     NetworkFailureKind.parse => ApiParseError(error),

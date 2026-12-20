@@ -274,9 +274,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get networkSettings => 'Сеть';
 
   @override
-  String get networkMode => 'Совместимость с официальной сетью Pixiv';
-
-  @override
   String get networkModeListTitle => 'Режим сети';
 
   @override
@@ -380,9 +377,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get networkEchHostInvalid => 'Неверное имя фронт-хоста';
-
-  @override
-  String get networkProbe => 'Многоуровневый зонд связи';
 
   @override
   String get networkProbeTitle => 'Многоуровневый зонд связи';
@@ -620,9 +614,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get accountId => 'ID аккаунта';
-
-  @override
-  String get reauthRequired => 'Требуется повторный вход';
 
   @override
   String get accountReadFailed => 'Не удалось прочитать состояние аккаунта';
@@ -1154,9 +1145,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get namingSampleSeries => 'Серия';
-
-  @override
-  String get notConfigured => 'Не настроено';
 
   @override
   String get translateGoogle => 'Google Translate';

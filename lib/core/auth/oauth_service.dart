@@ -107,10 +107,6 @@ class OAuthService {
     }
   }
 
-  static final Uri defaultAuthorizeEndpoint =
-      PixivClientIdentity.webLoginEndpoint;
-  static final Uri defaultTokenEndpoint =
-      PixivClientIdentity.oauthTokenEndpoint;
   static const String defaultRedirectUri = PixivClientIdentity.oauthRedirectUri;
   static const String clientId = PixivClientIdentity.clientId;
   static const String clientSecret = PixivClientIdentity.clientSecret;

@@ -4,7 +4,6 @@ library;
 import 'package:parfait_native/parfait_native.dart' as native;
 
 import '../mute/mute_models.dart';
-import 'action_probability_model.dart';
 import 'recommendation_models.dart';
 import 'taste_profile_engine.dart';
 
@@ -24,30 +23,6 @@ WorkSubtype recWorkSubtypeFromDto(native.RecWorkSubtypeDto v) => switch (v) {
   native.RecWorkSubtypeDto.illust => WorkSubtype.illust,
   native.RecWorkSubtypeDto.manga => WorkSubtype.manga,
   native.RecWorkSubtypeDto.unknown => WorkSubtype.unknown,
-};
-
-native.RecSignalKindDto recSignalKindToDto(RecommendationSignalKind v) =>
-    switch (v) {
-      RecommendationSignalKind.dwell => native.RecSignalKindDto.dwell,
-      RecommendationSignalKind.bookmark => native.RecSignalKindDto.bookmark,
-      RecommendationSignalKind.watchLater => native.RecSignalKindDto.watchLater,
-      RecommendationSignalKind.download => native.RecSignalKindDto.download,
-      RecommendationSignalKind.bookmarkWarmup =>
-        native.RecSignalKindDto.bookmarkWarmup,
-    };
-
-native.RecSoftDislikeKindDto recSoftDislikeKindToDto(SoftDislikeTargetKind v) =>
-    switch (v) {
-      SoftDislikeTargetKind.work => native.RecSoftDislikeKindDto.work,
-      SoftDislikeTargetKind.tag => native.RecSoftDislikeKindDto.tag,
-      SoftDislikeTargetKind.author => native.RecSoftDislikeKindDto.author,
-    };
-
-native.RecSuppressionKindDto recSuppressionKindToDto(
-  ProfileSuppressionKind v,
-) => switch (v) {
-  ProfileSuppressionKind.tag => native.RecSuppressionKindDto.tag,
-  ProfileSuppressionKind.author => native.RecSuppressionKindDto.author,
 };
 
 native.RecCandidateSourceDto recCandidateSourceToDto(CandidateSource v) =>
@@ -90,39 +65,6 @@ native.RecMuteFilterDto? recMuteFilterToDto(MuteFilterSnapshot? mutes) =>
           mutes.workIds.toList(growable: false),
         ),
       );
-
-native.RecSignalDto recSignalToDto(RecommendationSignal s) =>
-    native.RecSignalDto(
-      accountId: s.accountId,
-      contentType: recContentTypeToDto(s.contentType),
-      workSubtype: recWorkSubtypeToDto(s.workSubtype),
-      workId: s.workId,
-      authorId: s.authorId,
-      authorName: s.authorName,
-      signalKind: recSignalKindToDto(s.signalKind),
-      weight: s.weight,
-      tags: s.tags,
-      occurredAtMicros: s.occurredAt.microsecondsSinceEpoch,
-    );
-
-native.RecSoftDislikeDto recSoftDislikeToDto(SoftDislikeEntry d) =>
-    native.RecSoftDislikeDto(
-      contentType: recContentTypeToDto(d.contentType),
-      targetKind: recSoftDislikeKindToDto(d.targetKind),
-      targetKey: d.targetKey,
-      displayLabel: d.displayLabel,
-      penalty: d.penalty,
-      createdAtMicros: d.createdAt.microsecondsSinceEpoch,
-    );
-
-native.RecSuppressionDto recSuppressionToDto(ProfileSuppression s) =>
-    native.RecSuppressionDto(
-      contentType: recContentTypeToDto(s.contentType),
-      targetKind: recSuppressionKindToDto(s.targetKind),
-      targetKey: s.targetKey,
-      displayLabel: s.displayLabel,
-      createdAtMicros: s.createdAt.microsecondsSinceEpoch,
-    );
 
 native.RecImpressionDto recImpressionToDto(ImpressionRecord r) =>
     native.RecImpressionDto(
@@ -281,22 +223,6 @@ native.RecCandidateWorkDto recCandidateToDto(RecommendationCandidate c) =>
       source: recCandidateSourceToDto(c.source),
       relatedHitCount: c.relatedHitCount,
     );
-
-native.RecBuildProfileInputDto recBuildProfileInputToDto({
-  required List<RecommendationSignal> signals,
-  required List<SoftDislikeEntry> softDislikes,
-  required List<ProfileSuppression> suppressions,
-  required DateTime now,
-  TagFoldTable? tagFold,
-  MuteFilterSnapshot? mutes,
-}) => native.RecBuildProfileInputDto(
-  signals: [for (final s in signals) recSignalToDto(s)],
-  softDislikes: [for (final d in softDislikes) recSoftDislikeToDto(d)],
-  suppressions: [for (final s in suppressions) recSuppressionToDto(s)],
-  nowMicros: now.microsecondsSinceEpoch,
-  tagFold: tagFold?.toNativeDto(),
-  mutes: recMuteFilterToDto(mutes),
-);
 
 native.RecRankInputDto recRankInputToDto({
   required List<RecommendationCandidate> pool,

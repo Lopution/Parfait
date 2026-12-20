@@ -213,8 +213,6 @@ abstract interface class _NovelRepository {
     CancelToken? cancelToken,
   });
 
-  bool validateRecommendedCursor({required String cursor});
-
   Future<NovelSeriesPage> fetchSeries(
     int seriesId, {
     String? cursor,
@@ -466,10 +464,6 @@ class _PixivNovelRepository implements _NovelRepository {
     cursor: cursor,
     cancelToken: cancelToken,
   );
-
-  @override
-  bool validateRecommendedCursor({required String cursor}) =>
-      NextPageParser.isValidCursor(path: _recommendedPath, cursor: cursor);
 
   @override
   Future<NovelPage> fetchRanking(

@@ -576,12 +576,6 @@ abstract class AppLocalizations {
   /// **'网络'**
   String get networkSettings;
 
-  /// No description provided for @networkMode.
-  ///
-  /// In zh, this message translates to:
-  /// **'Pixiv 官方网络兼容'**
-  String get networkMode;
-
   /// No description provided for @networkModeListTitle.
   ///
   /// In zh, this message translates to:
@@ -767,12 +761,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'前置主机名无效'**
   String get networkEchHostInvalid;
-
-  /// No description provided for @networkProbe.
-  ///
-  /// In zh, this message translates to:
-  /// **'分层连通性探测'**
-  String get networkProbe;
 
   /// No description provided for @networkProbeTitle.
   ///
@@ -1217,12 +1205,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'账号 ID'**
   String get accountId;
-
-  /// No description provided for @reauthRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'需要重新登录'**
-  String get reauthRequired;
 
   /// No description provided for @accountReadFailed.
   ///
@@ -2200,12 +2182,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'系列名'**
   String get namingSampleSeries;
-
-  /// No description provided for @notConfigured.
-  ///
-  /// In zh, this message translates to:
-  /// **'未配置'**
-  String get notConfigured;
 
   /// No description provided for @translateGoogle.
   ///

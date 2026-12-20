@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use flutter_rust_bridge::frb;
 use parfait_core::ugoira::{
-    inflate_capped, UgoiraArchiveError, UgoiraArchiveHandle, UgoiraFrameHeader, UgoiraImageFormat,
-    UgoiraLimits, UgoiraZipEntry,
+    UgoiraArchiveError, UgoiraArchiveHandle, UgoiraFrameHeader, UgoiraImageFormat, UgoiraLimits,
+    UgoiraZipEntry,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,18 +193,6 @@ pub fn ugoira_validate_frame_header(
 }
 
 #[frb(sync)]
-pub fn ugoira_inflate_capped(
-    compressed: Vec<u8>,
-    declared_size: u64,
-) -> Result<Vec<u8>, UgoiraFfiError> {
-    let limit = usize::try_from(declared_size).map_err(|_| UgoiraFfiError {
-        kind: UgoiraFfiErrorKind::Archive,
-        message: "entry size does not match metadata".to_owned(),
-    })?;
-    inflate_capped(&compressed, limit).map_err(Into::into)
-}
-
-#[frb(sync)]
 pub fn ugoira_open_bytes_sync(
     bytes: Vec<u8>,
     expected_frames: Vec<String>,
@@ -251,21 +239,6 @@ pub async fn ugoira_read_frame_bytes(
             kind: UgoiraFfiErrorKind::Archive,
             message: format!("archive worker failed: {e}"),
         })?
-        .map_err(Into::into)
-}
-
-pub async fn ugoira_inspect_frame(
-    archive: &NativeUgoiraArchive,
-    index: u32,
-) -> Result<UgoiraFrameHeaderDto, UgoiraFfiError> {
-    let handle = Arc::clone(&archive.inner);
-    tokio::task::spawn_blocking(move || handle.inspect_frame(index as usize))
-        .await
-        .map_err(|e| UgoiraFfiError {
-            kind: UgoiraFfiErrorKind::Archive,
-            message: format!("archive worker failed: {e}"),
-        })?
-        .map(Into::into)
         .map_err(Into::into)
 }
 

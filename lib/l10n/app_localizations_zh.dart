@@ -264,9 +264,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get networkSettings => '网络';
 
   @override
-  String get networkMode => 'Pixiv 官方网络兼容';
-
-  @override
   String get networkModeListTitle => '网络模式';
 
   @override
@@ -366,9 +363,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get networkEchHostInvalid => '前置主机名无效';
-
-  @override
-  String get networkProbe => '分层连通性探测';
 
   @override
   String get networkProbeTitle => '分层连通性探测';
@@ -593,9 +587,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountId => '账号 ID';
-
-  @override
-  String get reauthRequired => '需要重新登录';
 
   @override
   String get accountReadFailed => '读取账号状态失败';
@@ -1113,9 +1104,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get namingSampleSeries => '系列名';
-
-  @override
-  String get notConfigured => '未配置';
 
   @override
   String get translateGoogle => 'Google Translate';

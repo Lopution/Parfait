@@ -905,7 +905,6 @@ class _IosEdgeBackDetectorState<T> extends State<_IosEdgeBackDetector<T>>
     canvasController = _IosCanvasDismissController<T>(
       route: route,
       navigator: navigator,
-      controller: controller,
       returnController: _returnController,
       returnDuration: returnDuration,
       returnCurve: returnCurve,
@@ -1204,11 +1203,10 @@ class _IosCanvasDismissController<T> extends _IosRouteGestureController {
   _IosCanvasDismissController({
     required this.route,
     required super.navigator,
-    required this.controller,
     required this.returnController,
     required this.returnDuration,
     required this.returnCurve,
-    required this.viewport,
+    required Size viewport,
     required this.isVertical,
     required this.isRtl,
     required this.getIsCurrent,
@@ -1219,11 +1217,9 @@ class _IosCanvasDismissController<T> extends _IosRouteGestureController {
        );
 
   final _FuncPageRoute<T> route;
-  final AnimationController controller;
   final AnimationController returnController;
   final Duration returnDuration;
   final Curve returnCurve;
-  final Size viewport;
   final bool isVertical;
   final bool isRtl;
   final ValueGetter<bool> getIsCurrent;
