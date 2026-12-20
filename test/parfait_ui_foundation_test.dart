@@ -816,11 +816,11 @@ void main() {
             ),
           )
           .map((box) => box.decoration)
-          .whereType<ShapeDecoration>()
-          .where((d) => d.shadows != null && d.shadows!.isNotEmpty)
+          .whereType<BoxDecoration>()
+          .where((d) => d.boxShadow != null && d.boxShadow!.isNotEmpty)
           .toList();
       expect(shadowDecorations, hasLength(1));
-      expect(shadowDecorations.single.shape, isA<RoundedSuperellipseBorder>());
+      expect(shadowDecorations.single.borderRadius, ParfaitShape.pill);
       await tester.pumpWidget(mountedHarness(GlassMaterialMode.ultra));
       await tester.pump();
       expect(_offscreen(tester)['backdrop'] ?? 0, 1);

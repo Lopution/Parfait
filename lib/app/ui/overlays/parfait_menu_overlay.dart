@@ -507,24 +507,31 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
                     }
                     return false;
                   },
-                  child: SingleChildScrollView(
-                    controller: _scrollController,
-                    primary: false,
-                    padding: const EdgeInsets.all(ParfaitSpacing.xs),
-                    child: IntrinsicWidth(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < widget.items.length; i++)
-                            _buildRow(
-                              context,
-                              index: i,
-                              item: widget.items[i],
-                              rowMinHeight: rowMinHeight,
-                              theme: theme,
-                            ),
-                        ],
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context).copyWith(
+                      physics: const ClampingScrollPhysics(
+                        parent: RangeMaintainingScrollPhysics(),
+                      ),
+                    ),
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      primary: false,
+                      padding: const EdgeInsets.all(ParfaitSpacing.xs),
+                      child: IntrinsicWidth(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < widget.items.length; i++)
+                              _buildRow(
+                                context,
+                                index: i,
+                                item: widget.items[i],
+                                rowMinHeight: rowMinHeight,
+                                theme: theme,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

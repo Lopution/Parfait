@@ -21,6 +21,7 @@ import 'package:parfait/app/widgets/home_branch_stack.dart';
 import 'package:parfait/app/widgets/prompt_host.dart';
 import 'package:parfait/app/widgets/shell_rail.dart';
 import 'package:parfait/app/ui/chrome/parfait_tab_bar.dart';
+import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/ui/glass/liquid_glass_surface.dart';
 import 'package:parfait/app/ui/theme/glass_scope.dart';
 import 'package:parfait/app/widgets/tab_swipe_switcher.dart';
@@ -975,40 +976,51 @@ void main() {
       int? pendingTarget;
       StateSetter? setDockState;
 
-      Widget buildDock() => localizedApp(
-        home: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) {
-              setDockState = setState;
-              return Center(
-                child: SizedBox(
-                  width: 350,
-                  child: FuncBottomNavDock(
-                    floating: true,
-                    height: 60,
-                    count: 5,
-                    selectedIndex: selected,
-                    onSelected: (_) => calls++,
-                    onLensScrub: (v) {
-                      if (v != null) scrubbed = true;
-                    },
-                    onLensScrubEnd: (target) {
-                      pendingTarget = target;
-                      return target != null;
-                    },
-                    itemBuilder: (i, highlighted, _) => FuncBottomNavItem(
-                      icon: AppIcons.home,
-                      selectedIcon: AppIcons.homeFilled,
-                      label: 'T$i',
-                      selected: highlighted,
-                      ambientStyle: const TextStyle(),
-                      labelFit: LabelFit.none,
-                      onTap: () {},
-                    ),
-                  ),
+      Widget buildDock({
+        GlassMaterialMode glassMode = GlassMaterialMode.none,
+        bool reduceMotion = false,
+      }) => localizedApp(
+        home: MotionScope(
+          reduce: reduceMotion,
+          child: GlassScope(
+            mode: glassMode,
+            child: LiquidGlassHost(
+              child: Scaffold(
+                body: StatefulBuilder(
+                  builder: (context, setState) {
+                    setDockState = setState;
+                    return Center(
+                      child: SizedBox(
+                        width: 350,
+                        child: FuncBottomNavDock(
+                          floating: true,
+                          height: 60,
+                          count: 5,
+                          selectedIndex: selected,
+                          onSelected: (_) => calls++,
+                          onLensScrub: (v) {
+                            if (v != null) scrubbed = true;
+                          },
+                          onLensScrubEnd: (target) {
+                            pendingTarget = target;
+                            return target != null;
+                          },
+                          itemBuilder: (i, highlighted, _) => FuncBottomNavItem(
+                            icon: AppIcons.home,
+                            selectedIcon: AppIcons.homeFilled,
+                            label: 'T$i',
+                            selected: highlighted,
+                            ambientStyle: const TextStyle(),
+                            labelFit: LabelFit.none,
+                            onTap: () {},
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
+              ),
+            ),
           ),
         ),
       );
@@ -1027,6 +1039,7 @@ void main() {
         await scrub.moveBy(const Offset(13, 0));
         await tester.pump(const Duration(milliseconds: 8));
       }
+      expect(find.byType(RaisedDockGlassLens), findsNothing);
       await scrub.up();
       await tester.pump(const Duration(milliseconds: 8));
       final target = pendingTarget!;
@@ -1043,10 +1056,29 @@ void main() {
       expect(lensFinder, findsOneWidget);
       setDockState!(() => selected = target);
       await tester.pumpAndSettle();
+      expect(find.byType(RaisedDockGlassLens), findsNothing);
       expect(
         tester.widget<Icon>(find.byType(Icon).at(target)).icon,
         AppIcons.homeFilled,
       );
+
+      // (a2) Standard glass and reduceMotion keep RaisedDockGlassLens off icons
+      // and avoid dock swell jumps (MOTION-02).
+      await tester.pumpWidget(
+        buildDock(glassMode: GlassMaterialMode.standard, reduceMotion: true),
+      );
+      final rmPress = await tester.startGesture(
+        Offset(dockRect.left + 35, dockRect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byType(RaisedDockGlassLens), findsNothing);
+      final surface = tester.widget<FuncBottomNavSurface>(
+        find.byType(FuncBottomNavSurface),
+      );
+      expect(surface.swell?.value, 0.0);
+      await rmPress.up();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(buildDock());
 
       // (b) selectedIndex == null press+release keeps lens visible without flashing off.
       setDockState!(() => selected = null);

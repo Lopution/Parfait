@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
@@ -699,5 +700,112 @@ void main() {
       await tester.pumpAndSettle();
       expect(sheet.expandProgress, 1.0);
     },
+  );
+
+  testWidgets(
+    'non-overflowing ParfaitMenu never bounces under Android FuncScrollBehavior while touch-sliding',
+    (tester) async {
+      String? picked;
+      await tester.pumpWidget(
+        MaterialApp(
+          scrollBehavior: const FuncScrollBehavior(),
+          home: ParfaitTheme(
+            data: ParfaitThemeData.resolve(brightness: Brightness.light),
+            child: Scaffold(
+              body: Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: ParfaitMenuAnchor<String>(
+                    enableDragOpen: false,
+                    items: const [
+                      ParfaitMenuItem(value: 'a', label: 'OptA', checked: true),
+                      ParfaitMenuItem(
+                        value: 'b',
+                        label: 'OptB',
+                        checked: false,
+                      ),
+                      ParfaitMenuItem(
+                        value: 'c',
+                        label: 'OptC',
+                        checked: false,
+                      ),
+                    ],
+                    onSelected: (_, v) => picked = v,
+                    builder: (_, open, _) => GestureDetector(
+                      onTap: open,
+                      child: const Text('MenuTrigger'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('MenuTrigger'));
+      await tester.pumpAndSettle();
+      expect(find.text('OptC'), findsOneWidget);
+
+      final scrollPos = Scrollable.of(
+        tester.element(find.text('OptA')),
+      ).position;
+      expect(scrollPos.maxScrollExtent, 0.0);
+
+      final drag = await tester.startGesture(
+        tester.getCenter(find.text('OptA')),
+        kind: PointerDeviceKind.touch,
+      );
+      await drag.moveTo(tester.getCenter(find.text('OptC')));
+      await tester.pump();
+      expect(scrollPos.pixels, 0.0);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(picked, 'c');
+
+      // Overflowing menu still scrolls under ClampingScrollPhysics without
+      // picking a row when scrolling.
+      picked = null;
+      await tester.pumpWidget(
+        MaterialApp(
+          scrollBehavior: const FuncScrollBehavior(),
+          home: ParfaitTheme(
+            data: ParfaitThemeData.resolve(brightness: Brightness.light),
+            child: Scaffold(
+              body: Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: ParfaitMenuAnchor<String>(
+                    enableDragOpen: false,
+                    items: [
+                      for (var i = 0; i < 20; i++)
+                        ParfaitMenuItem(value: 'v$i', label: 'LongOpt$i'),
+                    ],
+                    onSelected: (_, v) => picked = v,
+                    builder: (_, open, _) => GestureDetector(
+                      onTap: open,
+                      child: const Text('LongTrigger'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('LongTrigger'));
+      await tester.pumpAndSettle();
+      final longPos = Scrollable.of(
+        tester.element(find.text('LongOpt0')),
+      ).position;
+      expect(longPos.maxScrollExtent, greaterThan(0));
+      await tester.drag(find.text('LongOpt2'), const Offset(0, -140));
+      await tester.pumpAndSettle();
+      expect(longPos.pixels, greaterThan(0));
+      expect(picked, isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 }
