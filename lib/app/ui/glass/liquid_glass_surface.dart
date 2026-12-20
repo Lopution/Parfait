@@ -110,7 +110,7 @@ typedef _BackdropSpec = (
   double,
   bool,
   BackdropKey?,
-  (Size, EdgeInsets)?,
+  (Size, Size?, EdgeInsets)?,
   LiquidGlassOpticalStyle,
 );
 
@@ -341,7 +341,11 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
         : null;
     final dpr = shaderActive ? MediaQuery.devicePixelRatioOf(context) : 1.0;
     final viewportKey = shaderActive
-        ? (MediaQuery.sizeOf(context), MediaQuery.viewInsetsOf(context))
+        ? (
+            MediaQuery.sizeOf(context),
+            View.maybeOf(context)?.physicalSize,
+            MediaQuery.viewInsetsOf(context),
+          )
         : null;
     final backdropKey = isGlass && !shaderActive
         ? BackdropGroup.of(context)?.backdropKey
@@ -565,9 +569,19 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
     final r = math
         .min(_spec.$3 * math.min(sx, sy) * dpr, math.min(w, h) * 0.5)
         .roundToDouble();
-    final vp = _spec.$7?.$1 ?? Size.zero;
-    final vw = math.max(1.0, (vp.width * dpr).roundToDouble());
-    final vh = math.max(1.0, (vp.height * dpr).roundToDouble());
+    final physicalView = _spec.$7?.$2;
+    final logicalView = _spec.$7?.$1 ?? Size.zero;
+    final hasPhysical = physicalView != null && !physicalView.isEmpty;
+    final vw = math.max(
+      1.0,
+      (hasPhysical ? physicalView.width : logicalView.width * dpr)
+          .roundToDouble(),
+    );
+    final vh = math.max(
+      1.0,
+      (hasPhysical ? physicalView.height : logicalView.height * dpr)
+          .roundToDouble(),
+    );
     final style = _spec.$8._p;
     final glow = _glowListenable?.value ?? kNoGlassGlow;
     final gx = (glow.center.dx * sx * dpr).roundToDouble();
