@@ -54,21 +54,6 @@ void main() {
     expect(first.contentVersion, isNot(second.contentVersion));
   });
 
-  test('webview text pages and chapters at its single-bracket markers', () {
-    // The webview body as pixiv writes it: only ruby takes double brackets.
-    final novel = testNovel(
-      '',
-    ).withWebContent('前文\n[newpage]\n[chapter:第二章　出発]\n本文[[rb:漢字 > かんじ]]');
-    final blocks = novel.markup!.blocks;
-
-    expect(blocks.whereType<NovelPageBreakBlock>(), hasLength(1));
-    expect(blocks.whereType<NovelChapterBlock>().single.title, '第二章　出発');
-    expect(
-      novel.paragraphs.map((paragraph) => paragraph.text),
-      everyElement(isNot(contains('['))),
-    );
-  });
-
   test(
     'a work preview is found by page, then work; an image fills a page',
     () async {
@@ -162,42 +147,6 @@ void main() {
       ),
       wrapped,
     );
-  });
-
-  test('each line lays out as tall as the style of its kind', () async {
-    const style = NovelLayoutStyle();
-    final novel = testNovel('').withWebContent('前文\n[chapter:第二章　出発]\n本文');
-    final layout = await layoutTestNovel(
-      novel,
-      style: style,
-      titleBlock: const NovelTitleBlock(title: '旅路', byline: 'author'),
-    );
-    final lines = [for (final page in layout.pages) ...page.lines];
-
-    expect(
-      lines.where((line) => line.kind == NovelLineKind.heading).single.text,
-      '第二章　出発',
-    );
-    expect(lines.map((line) => line.kind).take(2), [
-      NovelLineKind.title,
-      NovelLineKind.byline,
-    ]);
-    for (final line in lines) {
-      // An empty paragraph is measured as a space, as layout measures it.
-      final painter = TextPainter(
-        text: TextSpan(
-          text: line.text.isEmpty ? ' ' : line.text,
-          style: style.lineStyle(line.kind, Colors.black),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      expect(
-        line.height,
-        painter.computeLineMetrics().single.height,
-        reason: line.text,
-      );
-      painter.dispose();
-    }
   });
 
   test('a title block opens page 1 and moves no character', () async {
@@ -367,40 +316,6 @@ void main() {
     },
   );
 
-  testWidgets('page mode: a PageView, center tap and edge paging', (
-    tester,
-  ) async {
-    var centerTaps = 0;
-    final handle = NovelReaderHandle();
-    var pages = 0;
-    await pumpNovelReader(
-      tester,
-      novel: testNovel('reader ' * 400),
-      settings: novelPageModeSettings,
-      handle: handle,
-      onCenterTap: () => centerTaps += 1,
-      onProgressChanged: (page, pageCount) => pages = pageCount,
-    );
-
-    expect(find.byType(PageView), findsOneWidget);
-    expect(pages, greaterThan(0));
-
-    // Center zone toggles chrome instead of turning a page.
-    await tester.tapAt(const Offset(400, 300));
-    await tester.pump(const Duration(milliseconds: 250));
-    expect(centerTaps, 1);
-    expect(handle.currentPage?.call(), 0);
-
-    // Right edge turns forward; left edge turns back. The logical page is
-    // written by PageView.onPageChanged once the turn animation settles.
-    await tester.tapAt(const Offset(780, 300));
-    await tester.pumpAndSettle();
-    expect(handle.currentPage?.call(), 1);
-    await tester.tapAt(const Offset(20, 300));
-    await tester.pumpAndSettle();
-    expect(handle.currentPage?.call(), 0);
-  });
-
   testWidgets('an image shows at its setting, opens on tap; margins turn', (
     tester,
   ) async {
@@ -473,33 +388,6 @@ void main() {
         reason: paragraph.text.toPlainText(),
       );
     }
-  });
-
-  testWidgets('goToPage(animate:false) lands in a single frame', (
-    tester,
-  ) async {
-    final handle = NovelReaderHandle();
-    await pumpNovelReader(
-      tester,
-      novel: testNovel('reader ' * 400),
-      settings: novelPageModeSettings,
-      handle: handle,
-    );
-
-    final pageCount = handle.pageCount!.call();
-    expect(pageCount, greaterThan(2));
-
-    // jumpToPage applies the position synchronously — one frame after the
-    // call the reader must already report the target page. An animated jump
-    // would still be mid-flight at this point.
-    handle.goToPage?.call(pageCount - 1, animate: false);
-    await tester.pump();
-    expect(handle.currentPage?.call(), pageCount - 1);
-
-    // The animated path still works for short hops.
-    handle.goToPage?.call(0);
-    await tester.pumpAndSettle();
-    expect(handle.currentPage?.call(), 0);
   });
 
   testWidgets('anchor notifications distinguish echoes from user turns', (

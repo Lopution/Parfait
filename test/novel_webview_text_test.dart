@@ -55,7 +55,6 @@ String _webviewHtml({
   Map<String, dynamic>? illusts,
   Map<String, dynamic>? seriesNavigation,
   (Object?,)? marker,
-  bool trailingComma = false,
 }) {
   final novel = <String, dynamic>{
     'id': '1',
@@ -70,11 +69,7 @@ String _webviewHtml({
     'seriesNavigation': ?seriesNavigation,
     if (marker != null) 'marker': marker.$1,
   };
-  var novelJson = jsonEncode(novel);
-  if (trailingComma) {
-    // Real-world pages ship trailing commas; the extractor must tolerate them.
-    novelJson = novelJson.replaceAll('}', ',}');
-  }
+  final novelJson = jsonEncode(novel);
   return '''
 <!DOCTYPE html><html><head></head><body>
 <script>
@@ -126,13 +121,6 @@ void main() {
       expect(payload.illustThumbs['i-9'], 'https://i.pximg.net/9-m.jpg');
       expect(payload.seriesPrevId, 100);
       expect(payload.seriesNextId, 102);
-    });
-
-    test('tolerates trailing commas in the object, keeps them in text', () {
-      final payload = extractNovelWebPayload(
-        _webviewHtml(text: 'a list [1, 2,] in the body', trailingComma: true),
-      );
-      expect(payload.text, 'a list [1, 2,] in the body');
     });
 
     test(

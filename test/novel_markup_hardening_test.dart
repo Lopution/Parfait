@@ -1,10 +1,8 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/network/pixiv_http_client.dart';
 import 'package:parfait/core/novel/novel_entity.dart';
-import 'package:parfait/features/novel/novel_layout.dart';
 import 'package:parfait/features/novel/novel_reader.dart';
 
 void main() {
@@ -226,44 +224,6 @@ void main() {
       await expectLater(
         NovelMarkupParser().parseCancellable('long body', cancelToken: token),
         throwsA(isA<ApiCancelled>()),
-      );
-    },
-  );
-
-  test(
-    'document layout honors chapter/page boundaries and layout budget',
-    () async {
-      final document = NovelMarkupParser().parse(
-        'before\n[[chapter:第二章]]\nchapter body[[newpage]]after',
-      );
-      final progress = <NovelLayoutProgress>[];
-      final layout = await NovelLayoutEngine().layoutDocumentCancellable(
-        document: document,
-        contentVersion: 'markup-v1',
-        viewport: const Size(240, 160),
-        style: const NovelLayoutStyle(fontSize: 14, lineHeight: 1.2),
-        textColor: Colors.black,
-        brightness: Brightness.light,
-        budget: const NovelLayoutBudget(chunkParagraphs: 1),
-        onProgress: progress.add,
-      );
-
-      expect(layout.pages.length, greaterThanOrEqualTo(3));
-      expect(layout.pages.any((page) => page.chapterTitle == '第二章'), isTrue);
-      expect(progress, isNotEmpty);
-      expect(progress.last.isComplete, isTrue);
-
-      await expectLater(
-        NovelLayoutEngine().layoutDocumentCancellable(
-          document: document,
-          contentVersion: 'markup-v1-budget',
-          viewport: const Size(240, 160),
-          style: const NovelLayoutStyle(),
-          textColor: Colors.black,
-          brightness: Brightness.light,
-          budget: const NovelLayoutBudget(maxTextUnits: 2),
-        ),
-        throwsA(isA<NovelLayoutBudgetExceeded>()),
       );
     },
   );

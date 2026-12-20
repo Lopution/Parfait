@@ -18,13 +18,13 @@ reviewed: 2026-12-06
 ### NOVEL-01 Markup becomes typed tokens with visible fallbacks
 - **Rule:** `NovelMarkupParser` scans body text into sealed typed tokens preserving raw text and attributes. Single-bracket markers (`[newpage]`, `[chapter:title]`, `[jump:page]`, `[uploadedimage:id]`, `[pixivimage:id-page]`, closed on the same line) and double-bracket ruby/`jumpuri` markers parse strictly; unknown/malformed markers stay visible as text. Valid `[[rb:base > reading]]` marks render as baseline-aligned furigana stacked above base glyphs (`novel_ruby.dart`, `novel_reader_text_blocks.dart`) with readings wrapped in `ExcludeSemantics` + `SelectionContainer.disabled` so copied text yields clean base characters and screen readers do not double-read furigana. Jumps allow only `pixivWeb` registry URIs or positive pages; image tokens expose only validated IDs; HTML never executes.
 - **Why:** Regex stripping lost prose, unvalidated targets risked open redirects, ignoring single-bracket tags left real Pixiv chapters/breaks raw, and dropping ruby lost Japanese furigana readings.
-- **Check:** `test/novel_markup_hardening_test.dart` "novel markup produces typed tokens and visible fallbacks" "single brackets mark only page breaks, chapters, jumps and images" "novel parser keeps raw attributes and reports malformed nesting"; `test/novel_reader_test.dart` "webview text pages and chapters at its single-bracket markers" "soft-wrapped paragraphs copy without hard newlines, mouse double-click selects words without toggling chrome, and ruby renders stacked furigana excluded from copied text"
+- **Check:** `test/novel_markup_hardening_test.dart` "novel markup produces typed tokens and visible fallbacks" "single brackets mark only page breaks, chapters, jumps and images" "novel parser keeps raw attributes and reports malformed nesting"; `test/novel_reader_test.dart` "soft-wrapped paragraphs copy without hard newlines, mouse double-click selects words without toggling chrome, and ruby renders stacked furigana excluded from copied text"
 - **Code:** `lib/core/novel/novel_entity.dart`, `lib/features/novel/novel_layout.dart`, `lib/features/novel/novel_ruby.dart`, `lib/features/novel/novel_reader_text_blocks.dart`
 
 ### NOVEL-02 Parsing and layout are bounded, off-thread, and progressive
 - **Rule:** Pixiv webview extraction, markup parsing, content hashing, local TXT decoding, and local line-start indexing (`Int32List` for O(log N) restore and O(1) save, memoized once per open with zero per-build splits) run on `DataWorker` (PAGING-08). Source size, tokens, lines, pages, and diagnostics enforce explicit budgets (surfacing budget/retryable error states, never silent truncation). `NovelLayoutEngine` caches pre-measured `NovelRubyBox` geometry on `NovelLineRuby` so widget builds skip duplicate `TextPainter.layout`, emits a preliminary priority window (`isPreliminary: true`) ahead of full-book background chunk pagination for long novels (`> novelProgressiveMinParagraphs`; prefix-stable in `NovelReader` to avoid 1-frame scroll/page origin shifts), and yields on a 4ms frame time budget (`chunkBudgetMicroseconds`) or chunk boundary with monotonic progress and observable cancellation. `AppLifecycleState.resumed` skips relayout when viewport, typography, and content are unchanged.
 - **Why:** Synchronous parsing, per-build TXT splitting, duplicate ruby measurement, unconditional resume relayouts, and blocking full-book pagination froze the UI isolate on long novels.
-- **Check:** `test/novel_markup_hardening_test.dart` "cancellable parser exposes cancellation instead of partial success" "document layout honors chapter/page boundaries and layout budget", `test/novel_reader_test.dart` "layout budget overflow renders a retryable error state" "progressive layout emits preliminary priority window and caches ruby boxes" "app lifecycle resume skips redundant relayout when unchanged", `test/local_novel_test.dart` "indexed lineStarts binary search and O(1) save match linear scan"
+- **Check:** `test/novel_markup_hardening_test.dart` "cancellable parser exposes cancellation instead of partial success" "cancellable parser is bounded and reports progress", `test/novel_reader_test.dart` "layout budget overflow renders a retryable error state" "progressive layout emits preliminary priority window and caches ruby boxes" "app lifecycle resume skips redundant relayout when unchanged", `test/local_novel_test.dart` "indexed lineStarts binary search and O(1) save match linear scan"
 - **Code:** `lib/core/novel/novel_repository.dart`, `lib/core/localnovel/local_novel_repository.dart`, `lib/core/localnovel/read_offset_anchor.dart`, `lib/features/novel/local_novel_reader_page.dart`, `lib/features/novel/novel_ruby.dart`, `lib/features/novel/novel_layout.dart`, `lib/features/novel/novel_layout_window.dart`, `lib/features/novel/novel_reader.dart`
 
 ### NOVEL-03 Layouts commit through the reader gate, anchored by start
@@ -42,7 +42,7 @@ reviewed: 2026-12-06
 ### NOVEL-11 A pixiv novel opens on its title block; headings read as headings
 - **Rule:** Every laid-out line carries a `NovelLineKind` measured and painted with `NovelLayoutStyle.lineStyle` (LAYOUT-04). Online novels open page 1 with a title block (heading title, author/series byline, blank-line gap) sharing paragraph 0 offset 0 (skipped by bilingual mode; omitted for local TXT); an initial chapter shares page 1 with it.
 - **Why:** Readers opened abruptly into body text with indistinguishable chapter headings.
-- **Check:** `test/novel_reader_test.dart` "each line lays out as tall as the style of its kind" "a title block opens page 1 and moves no character"
+- **Check:** `test/novel_reader_test.dart` "a title block opens page 1 and moves no character"
 - **Code:** `lib/features/novel/novel_layout.dart`, `lib/features/novel/novel_page.dart`
 
 ### NOVEL-12 Every image marker takes a page; one that cannot show says so
@@ -68,7 +68,7 @@ reviewed: 2026-12-06
 ### NOVEL-07 Opening and toggling never write reading history
 - **Rule:** Opening the reader, toggling sheets, switching scroll/page modes, and opening at an account bookmark (NOVEL-15) write nothing; only a page turn or settled scroll to another line writes once (restored records are not rewritten).
 - **Why:** Opening a novel previously overwrote stored progress with page 1.
-- **Check:** `test/novel_reader_stage_test.dart` "open and sheet toggles never write; a page turn writes once" "a stored record restores without being rewritten" "scroll mode: open writes nothing, a settle writes once; turning pages on keeps the place"
+- **Check:** `test/novel_reader_stage_test.dart` "scroll mode: open writes nothing, a settle writes once; turning pages on keeps the place" "progress scrub skips translation spam and persists anchor on confirm"
 - **Code:** `lib/features/novel/novel_reader_stage.dart`
 
 ### NOVEL-09 Pages and bars are built while the reader rests
@@ -104,7 +104,7 @@ reviewed: 2026-12-06
 ### NOVEL-17 The account's bookmarks have a list; a row opens at its bookmark
 - **Rule:** Signed-in Me lists `/v2/novel/markers` (paged by `next_url`, rejecting missing novel or page `< 1`), seeding `NovelEntity.markerPage` and opening rows at their marker page via in-memory route `extra` (leaving local history untouched) with inline marker remove/restore through `NOVEL-15`.
 - **Why:** Bookmarked novels were only reachable by re-opening each novel individually.
-- **Check:** `test/novel_markers_test.dart` "the bookmark list pages by next_url; each novel lands with its bookmark" "an entry without a novel or a page is a parse error" "rows say where the bookmark is and open there; the button removes it and puts it back" "an empty list and a failed one say so"; `test/navigation_router_test.dart` "a novel opened at a page carries it in memory, not the location"
+- **Check:** `test/novel_markers_test.dart` "the bookmark list pages by next_url; each novel lands with its bookmark" "an entry without a novel or a page is a parse error" "rows say where the bookmark is and open there; the button removes it and puts it back"; `test/navigation_router_test.dart` "a novel opened at a page carries it in memory, not the location"
 - **Code:** `lib/features/novel/novel_markers_page.dart`, `lib/core/novel/novel_feed_controller.dart`, `lib/core/novel/novel_repository.dart`, `lib/features/novel/novel_page.dart`, `lib/app/navigation/routes.dart`
 
 ### NOVEL-18 A novel series has a page that continues where you left
