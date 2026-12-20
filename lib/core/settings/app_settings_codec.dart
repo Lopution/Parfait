@@ -201,6 +201,7 @@ Map<String, dynamic> encodeAppSettingsToJson(AppSettings s) => {
   'followSystemColors': s.followSystemColors,
   'pureBlackDarkMode': s.pureBlackDarkMode,
   'floatingBottomBar': s.floatingBottomBar,
+  'autoHideFloatingChrome': s.autoHideFloatingChrome,
   'imageSource': s.imageSource,
   'customImageSource': s.customImageSource,
   'updateSource': s.updateSource,

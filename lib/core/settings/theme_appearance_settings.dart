@@ -48,11 +48,13 @@ enum ThemeColorStyle {
 /// Floating chrome translucency tier (`M4`, defaults to [none]).
 enum GlassMaterialMode {
   none,
-  standard,
-  ultra;
+  standard;
 
   static GlassMaterialMode tryFromName(Object? value) {
     if (value is! String) return GlassMaterialMode.none;
+    // Legacy backups/prefs that stored the retired 'ultra' tier fall back to
+    // standard frosted glass rather than disabling glass outright (PREF-01).
+    if (value == 'ultra') return GlassMaterialMode.standard;
     for (final mode in values) {
       if (mode.name == value) return mode;
     }

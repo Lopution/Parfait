@@ -214,7 +214,7 @@ void main() {
         body: ParfaitTheme(
           data: ParfaitThemeData.resolve(brightness: Brightness.light),
           child: GlassScope(
-            mode: GlassMaterialMode.ultra,
+            mode: GlassMaterialMode.standard,
             child: LiquidGlassHost(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -357,7 +357,7 @@ void main() {
           child: RouteAnimationScope(
             animation: routeAnim,
             child: GlassScope(
-              mode: GlassMaterialMode.ultra,
+              mode: GlassMaterialMode.standard,
               child: LiquidGlassHost(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

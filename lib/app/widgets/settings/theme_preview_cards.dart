@@ -385,22 +385,18 @@ class _MiniGalleryPainter extends CustomPainter {
         : switch (glassMode) {
             GlassMaterialMode.none => 1.0,
             GlassMaterialMode.standard => dark ? 0.78 : 0.84,
-            GlassMaterialMode.ultra => dark ? 0.60 : 0.66,
           };
     canvas.drawRRect(
       dockRRect,
       Paint()..color = t.surfaces.floating.withValues(alpha: dockAlpha),
     );
-    final borderColor =
-        floatingBottomBar && glassMode == GlassMaterialMode.ultra
-        ? (dark ? const Color(0x55FFFFFF) : const Color(0xAAFFFFFF))
-        : (floatingBottomBar ? t.specularBorder : t.divider);
+    final borderColor = floatingBottomBar ? t.specularBorder : t.divider;
     if (floatingBottomBar) {
       canvas.drawRRect(
         dockRRect.deflate(0.4),
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = glassMode == GlassMaterialMode.ultra ? 1.1 : 0.8
+          ..strokeWidth = 0.8
           ..color = borderColor,
       );
     } else {

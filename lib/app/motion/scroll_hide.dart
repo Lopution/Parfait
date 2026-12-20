@@ -214,27 +214,6 @@ void slideChrome(
   });
 }
 
-/// Ambient scope exposing the active [ScrollHiddenChrome] slide animation so
-/// descendant [LiquidGlassSurface] layers repaint their screen bounds while
-/// sliding across a `RepaintBoundary`.
-class ScrollChromeMotionScope extends InheritedWidget {
-  const ScrollChromeMotionScope({
-    super.key,
-    required this.visibility,
-    required super.child,
-  });
-
-  final Animation<double> visibility;
-
-  static Listenable? maybeOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<ScrollChromeMotionScope>()
-      ?.visibility;
-
-  @override
-  bool updateShouldNotify(ScrollChromeMotionScope oldWidget) =>
-      !identical(visibility, oldWidget.visibility);
-}
-
 /// Chrome at the screen bottom that [ScrollHideTracker] and [slideChrome]
 /// move: it slides cleanly offscreen with zero `OpacityLayer` (`saveLayer`),
 /// and hides completely (skipping paint, shadow, hit-testing, semantics, and
@@ -258,20 +237,17 @@ class ScrollHiddenChrome extends StatelessWidget {
   static final _slides = Expando<Animation<Offset>>();
 
   @override
-  Widget build(BuildContext context) => ScrollChromeMotionScope(
-    visibility: visibility,
-    child: SlideTransition(
-      position: _slides[visibility] ??= visibility.drive(_slide),
-      child: AnimatedBuilder(
-        animation: visibility,
-        child: child,
-        builder: (_, bar) => Visibility(
-          visible: visibility.value > 0.001,
-          maintainState: true,
-          maintainAnimation: true,
-          maintainSize: true,
-          child: bar!,
-        ),
+  Widget build(BuildContext context) => SlideTransition(
+    position: _slides[visibility] ??= visibility.drive(_slide),
+    child: AnimatedBuilder(
+      animation: visibility,
+      child: child,
+      builder: (_, bar) => Visibility(
+        visible: visibility.value > 0.001,
+        maintainState: true,
+        maintainAnimation: true,
+        maintainSize: true,
+        child: bar!,
       ),
     ),
   );

@@ -1056,6 +1056,18 @@ abstract class AppLocalizations {
   /// **'移动端底栏以悬浮胶囊呈现'**
   String get floatingBottomBarHint;
 
+  /// No description provided for @autoHideFloatingChrome.
+  ///
+  /// In zh, this message translates to:
+  /// **'滑动时自动收起悬浮栏'**
+  String get autoHideFloatingChrome;
+
+  /// No description provided for @autoHideFloatingChromeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'向下滚动时收起底栏与详情页底部操作胶囊，关闭后常驻显示'**
+  String get autoHideFloatingChromeHint;
+
   /// No description provided for @languageSettings.
   ///
   /// In zh, this message translates to:
@@ -7114,12 +7126,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'标准'**
   String get themeGlassStandard;
-
-  /// No description provided for @themeGlassUltra.
-  ///
-  /// In zh, this message translates to:
-  /// **'折射'**
-  String get themeGlassUltra;
 
   /// No description provided for @themeTabTransition.
   ///

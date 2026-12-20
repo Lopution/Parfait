@@ -512,6 +512,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get floatingBottomBarHint => '移动端底栏以悬浮胶囊呈现';
 
   @override
+  String get autoHideFloatingChrome => '滑动时自动收起悬浮栏';
+
+  @override
+  String get autoHideFloatingChromeHint => '向下滚动时收起底栏与详情页底部操作胶囊，关闭后常驻显示';
+
+  @override
   String get languageSettings => '语言';
 
   @override
@@ -3746,9 +3752,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get themeGlassStandard => '标准';
-
-  @override
-  String get themeGlassUltra => '折射';
 
   @override
   String get themeTabTransition => '标签切换动效';

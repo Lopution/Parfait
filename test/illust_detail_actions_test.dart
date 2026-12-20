@@ -30,6 +30,7 @@ import 'package:parfait/core/share/share_service.dart';
 import 'package:parfait/core/translation/translation_service.dart';
 import 'package:parfait/features/home/recommended/recommended_home_page.dart';
 import 'package:parfait/features/illust/detail/illust_detail_menu.dart';
+import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/features/illust/detail/illust_detail_page.dart';
 import 'package:parfait/features/illust/detail/illust_detail_shells.dart';
 import 'package:parfait/features/illust/detail/widgets/detail_action_bar.dart';
@@ -82,6 +83,24 @@ void main() {
       await tester.drag(scroll, const Offset(0, 100));
       await tester.pumpAndSettle();
       expect(toolbarRect(tester), rest);
+
+      // Disabling autoHideFloatingChrome reveals a hidden bar immediately and
+      // keeps it pinned during subsequent downward drags.
+      await tester.drag(scroll, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(toolbarRect(tester).top, greaterThanOrEqualTo(screen.height));
+      await container
+          .read(settingsProvider.notifier)
+          .patch((s) => s.copyWith(autoHideFloatingChrome: false));
+      await tester.pumpAndSettle();
+      expect(toolbarRect(tester), rest);
+      await tester.drag(scroll, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(toolbarRect(tester), rest);
+      await container
+          .read(settingsProvider.notifier)
+          .patch((s) => s.copyWith(autoHideFloatingChrome: true));
+      await tester.pumpAndSettle();
 
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(accessibleNavigation: true);

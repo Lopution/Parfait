@@ -477,7 +477,9 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       mounted ? slideChrome(context, _navVisibility, hidden: false) : null;
 
   bool _onBranchRootScroll(ScrollNotification notification) {
-    if (_touchExploration) return false;
+    if (_touchExploration || !ref.read(autoHideFloatingChromeProvider)) {
+      return false;
+    }
     final hide = _scrollHide.update(
       notification,
       _navVisibility,
@@ -629,6 +631,10 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(autoHideFloatingChromeProvider, (_, hide) {
+      if (!hide) _scrollHide.reset();
+      if (!hide) _revealBottomBar();
+    });
     final arrangement = ref.watch(homeArrangementProvider);
     final order = [...arrangement.shown, ...arrangement.hidden];
     _barBranches = [for (final d in arrangement.shown) d.branchIndex];
@@ -787,10 +793,7 @@ const _still = AlwaysStoppedAnimation<Offset>(Offset.zero);
 
 class _HomeBranchScope extends InheritedWidget {
   const _HomeBranchScope({required this.channel, required super.child});
-
   final ReTapChannel channel;
-
   @override
-  bool updateShouldNotify(_HomeBranchScope oldWidget) =>
-      channel != oldWidget.channel;
+  bool updateShouldNotify(_HomeBranchScope old) => channel != old.channel;
 }

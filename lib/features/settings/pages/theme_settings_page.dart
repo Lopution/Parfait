@@ -209,7 +209,6 @@ class ThemeSettingsPage extends ConsumerWidget {
                 options: [
                   (GlassMaterialMode.none, l10n.themeGlassNone),
                   (GlassMaterialMode.standard, l10n.themeGlassStandard),
-                  (GlassMaterialMode.ultra, l10n.themeGlassUltra),
                 ],
                 onSelected: persistSetting(
                   context,
@@ -256,6 +255,16 @@ class ThemeSettingsPage extends ConsumerWidget {
                       context,
                       ref,
                       (s, v) => s.copyWith(floatingBottomBar: v),
+                    ),
+                  ),
+                  SettingsControl(
+                    setting: Setting.autoHideFloatingChrome,
+                    subtitle: Text(l10n.autoHideFloatingChromeHint),
+                    value: settings.autoHideFloatingChrome,
+                    onChanged: persistSettingUpdate(
+                      context,
+                      ref,
+                      (s, v) => s.copyWith(autoHideFloatingChrome: v),
                     ),
                   ),
                 ],

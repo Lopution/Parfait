@@ -22,6 +22,14 @@ final tabTransitionStyleProvider = Provider<TabTransitionStyle>((ref) {
   );
 });
 
+final autoHideFloatingChromeProvider = Provider<bool>((ref) {
+  return ref.watch(
+    settingsProvider.select(
+      (async) => async.value?.autoHideFloatingChrome ?? true,
+    ),
+  );
+});
+
 extension AppearanceSettingsMutations on SettingsController {
   Future<void> setAccentPalette(AccentPalette palette) =>
       updateAppearance((current) => current.copyWith(accentPalette: palette));

@@ -860,6 +860,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         await _scrollTap(tester, find.text('标准'));
+        expect(find.text('折射'), findsNothing);
+        await _scrollTap(tester, find.text('滑动时自动收起悬浮栏'));
         await _scrollTap(
           tester,
           find.byKey(const ValueKey('theme-palette-custom-button')),
@@ -878,6 +880,7 @@ void main() {
           tester.element(find.byType(ThemeSettingsPage)),
         ).read(settingsProvider).value!;
         expect(saved.appearance.glassMode, GlassMaterialMode.standard);
+        expect(saved.autoHideFloatingChrome, isFalse);
         expect(saved.appearance.accentPalette, AccentPalette.custom);
         expect(saved.appearance.customAccentArgb, 0xFF2563EB);
       },
