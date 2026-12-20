@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
@@ -13,32 +12,27 @@ import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
 import '../ui/tokens/parfait_spacing.dart';
-import 'func_bottom_nav_item.dart' show DockDirectTintScope;
 import 'func_bottom_nav_lens.dart';
 
 export 'func_bottom_nav_item.dart';
-export 'func_bottom_nav_lens.dart' show RaisedDockGlassLens, navLensDecoration;
+export 'func_bottom_nav_lens.dart' show navLensDecoration;
 
 /// Neutral elevated surface for [FuncBottomNav] across Android and iOS:
 /// renders either a floating stadium capsule (`floating: true`, routed through
 /// [LiquidGlassSurface] so `GlassMaterialMode.none` stays opaque with zero
-/// `BackdropFilter` overhead and `standard`/`ultra` render continuous frosted
-/// glass) or a full-width opaque docked bar (`floating: false`).
+/// `BackdropFilter` overhead and `standard` renders continuous frosted glass)
+/// or a full-width opaque docked bar (`floating: false`).
 class FuncBottomNavSurface extends StatelessWidget {
   const FuncBottomNavSurface({
     super.key,
     required this.floating,
     required this.child,
-    this.glow,
     this.swell,
-    this.repaint,
   });
 
   final bool floating;
   final Widget child;
-  final ValueListenable<LiquidGlassGlow>? glow;
   final ValueListenable<double>? swell;
-  final Listenable? repaint;
 
   @override
   Widget build(BuildContext context) {
@@ -62,9 +56,6 @@ class FuncBottomNavSurface extends StatelessWidget {
     final glassBg = LiquidGlassSurface(
       borderRadius: ParfaitShape.pill,
       opaqueColor: fill,
-      opticalStyle: LiquidGlassOpticalStyle.dock(dark: dark),
-      glow: glow,
-      repaint: repaint,
       shadows: dark
           ? ParfaitElevation.floatingDark
           : ParfaitElevation.floatingLight,
@@ -167,7 +158,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   static const double _liftSnapThreshold = 0.92;
   static const double _liftReleaseGap = 0.06;
   static const double _dragStartSlop = 4.0;
-  static const double _verticalCancelSlop = 12.0;
   static const double _flingLeadSeconds = 0.10;
 
   late final DockSpringDriver _lens = DockSpringDriver(
@@ -180,8 +170,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   late final DockSpringDriver _jelly = DockSpringDriver(this, 0);
   late final DockSpringDriver _glow = DockSpringDriver(this, 0);
   final ValueNotifier<Offset> _glowCenter = ValueNotifier<Offset>(Offset.zero);
-  final ValueNotifier<LiquidGlassGlow> _shaderGlow =
-      ValueNotifier<LiquidGlassGlow>(kNoGlassGlow);
   final ValueNotifier<int> _touchSignal = ValueNotifier<int>(0);
   late final ValueNotifier<int?> _activeSlot = ValueNotifier<int?>(
     widget.selectedIndex,
@@ -194,7 +182,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _touchSignal,
   ]);
   late final Listenable _glowMotion = Listenable.merge([_glow, _glowCenter]);
-  late final Listenable _glassRepaint = Listenable.merge([_swell, _stretch]);
 
   int? _pointer;
   int? _pressedIndex;
@@ -221,14 +208,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     if (_activeSlot.value != next) _activeSlot.value = next;
   }
 
-  void _syncShaderGlow() {
-    final s = _glow.value.clamp(0.0, 1.0);
-    final next = s <= 0.005
-        ? kNoGlassGlow
-        : (center: _glowCenter.value, strength: s);
-    if (_shaderGlow.value != next) _shaderGlow.value = next;
-  }
-
   @override
   void initState() {
     super.initState();
@@ -237,8 +216,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       ..addListener(_driveJelly)
       ..addListener(_maybeDropLift);
     _lift.addListener(_maybeDropLift);
-    _glow.addListener(_syncShaderGlow);
-    _glowCenter.addListener(_syncShaderGlow);
   }
 
   @override
@@ -279,15 +256,12 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _lift
       ..removeListener(_maybeDropLift)
       ..dispose();
-    _glow.removeListener(_syncShaderGlow);
-    _glowCenter.removeListener(_syncShaderGlow);
     for (final c in <ChangeNotifier>[
       _swell,
       _stretch,
       _jelly,
       _glow,
       _glowCenter,
-      _shaderGlow,
       _touchSignal,
       _activeSlot,
     ]) {
@@ -366,6 +340,11 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
 
   int _indexAt(double position) => position.round().clamp(0, _lastIndex);
 
+  Offset _clampGlow(Offset pos) => Offset(
+    _dockWidth > 0 ? pos.dx.clamp(0.0, _dockWidth) : pos.dx,
+    pos.dy.clamp(0.0, widget.height),
+  );
+
   void _handlePointerDown(PointerDownEvent event) {
     if (_pointer != null || widget.count <= 0) return;
     if (event.buttons != 0 && (event.buttons & kPrimaryButton) == 0) return;
@@ -376,7 +355,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _pressY = event.localPosition.dy;
     _dragging = false;
     _dropping = false;
-    _glowCenter.value = event.localPosition;
+    _glowCenter.value = _clampGlow(event.localPosition);
 
     final pos = _slotPositionForDx(
       event.localPosition.dx,
@@ -402,14 +381,12 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   void _handlePointerMove(PointerMoveEvent event) {
     if (event.pointer != _pointer || widget.count <= 1) return;
     _velocityTracker?.addPosition(event.timeStamp, event.localPosition);
-    _glowCenter.value = event.localPosition;
+    _glowCenter.value = _clampGlow(event.localPosition);
     if (!_dragging) {
       final dx = (event.localPosition.dx - _pressX).abs();
       final dy = (event.localPosition.dy - _pressY).abs();
-      if (dy > _verticalCancelSlop && dy > dx * 1.5) {
-        _finishPointer(commit: false);
-        return;
-      }
+      // Vertical movement off the non-scrolling dock never cancels the pressed
+      // tab; only a dominant horizontal drag starts continuous lens scrubbing.
       if (dy > dx) return;
       if (dx < _dragStartSlop) return;
       _dragging = true;
@@ -507,10 +484,31 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
             ? LiquidGlassSurface.resolveEffectiveMode(context)
             : GlassMaterialMode.none;
         final isGlass = effectiveGlass != GlassMaterialMode.none;
-        final ultraGlass =
-            effectiveGlass == GlassMaterialMode.ultra &&
-            ui.ImageFilter.isShaderFilterSupported;
         final motionEnabled = MotionTokens.enabled(context);
+        final activeColor = theme.colors.accentText;
+        final contentVersion = Object.hash(
+          dark,
+          activeColor,
+          widget.count,
+          MediaQuery.textScalerOf(context),
+        );
+
+        Widget buildRow(int? highlightedSlot, {bool allHighlighted = false}) =>
+            Row(
+              children: [
+                for (var i = 0; i < widget.count; i++)
+                  Expanded(
+                    child: widget.itemBuilder(
+                      i,
+                      allHighlighted || i == highlightedSlot,
+                      () => widget.onSelected(i),
+                    ),
+                  ),
+              ],
+            );
+
+        final restingUnselectedRow = buildRow(null);
+        final activeLensRow = buildRow(null, allHighlighted: true);
 
         final track = SizedBox(
           height: widget.height,
@@ -523,144 +521,114 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                // Finger-origin radial glow fallback when ultra shader glow is inactive.
-                if (!ultraGlass)
-                  Positioned.fill(
-                    child: ExcludeSemantics(
-                      child: IgnorePointer(
-                        child: ClipRSuperellipse(
-                          borderRadius: widget.floating
-                              ? ParfaitShape.pill
-                              : BorderRadius.zero,
-                          child: AnimatedBuilder(
-                            animation: _glowMotion,
-                            builder: (context, _) {
-                              final g = _glow.value.clamp(0.0, 1.0);
-                              if (g <= 0.005) return const SizedBox.shrink();
-                              return CustomPaint(
-                                painter: DockTouchGlowPainter(
-                                  center: _glowCenter.value,
-                                  strength: g,
-                                  dark: dark,
-                                ),
-                              );
-                            },
-                          ),
+                Positioned.fill(
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: ClipRSuperellipse(
+                        borderRadius: widget.floating
+                            ? ParfaitShape.pill
+                            : BorderRadius.zero,
+                        child: AnimatedBuilder(
+                          animation: _glowMotion,
+                          builder: (context, _) {
+                            final g = _glow.value.clamp(0.0, 1.0);
+                            if (g <= 0.005) return const SizedBox.shrink();
+                            return CustomPaint(
+                              painter: DockTouchGlowPainter(
+                                center: _glowCenter.value,
+                                strength: g,
+                                dark: dark,
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ),
                   ),
+                ),
                 Padding(
                   padding: const EdgeInsets.all(ParfaitSpacing.xs),
-                  child: AnimatedBuilder(
-                    animation: _lensMotion,
-                    builder: (context, itemsChild) {
-                      final showLens =
-                          _activeSlot.value != null && widget.count > 0;
-                      final maxSlot = _lastIndex.toDouble();
-                      final lensPos = _lens.value.clamp(
-                        -_overdragSlots,
-                        maxSlot + _overdragSlots,
-                      );
-                      final lift = _lift.value.clamp(0.0, 1.0);
-                      final jelly = _jelly.value.clamp(-0.22, 0.22);
-                      final baseLeft = direction == TextDirection.rtl
-                          ? (widget.count - 1 - lensPos) * slotWidth
-                          : lensPos * slotWidth;
-                      final trackHeight = math.max(
-                        1.0,
-                        widget.height - 2 * ParfaitSpacing.xs,
-                      );
-                      final scaleX = 1.0 + _lensLiftScale * lift + jelly;
-                      final scaleY = 1.0 + _lensLiftScale * lift - jelly * 0.65;
-                      final lensRect = Rect.fromCenter(
-                        center: Offset(
-                          baseLeft + slotWidth / 2,
-                          trackHeight / 2,
-                        ),
-                        width: slotWidth * scaleX,
-                        height: trackHeight * scaleY,
-                      );
-                      final activeColor = theme.colors.accentText;
-                      final lensSettled =
-                          showLens &&
-                          _pointer == null &&
-                          lift <= 0.001 &&
-                          jelly.abs() <= 0.001 &&
-                          widget.selectedIndex != null &&
-                          (lensPos - widget.selectedIndex!).abs() <= 0.001;
-                      final useLensComposite = showLens && !lensSettled;
-                      final showRaisedGlass =
-                          showLens && ultraGlass && lift > 0.01;
-                      final contentVersion = Object.hash(
-                        _activeSlot.value,
-                        dark,
-                        widget.count,
-                        MediaQuery.textScalerOf(context),
-                      );
+                  child: ValueListenableBuilder<int?>(
+                    valueListenable: _activeSlot,
+                    builder: (context, activeSlot, _) {
+                      final settledRow = buildRow(activeSlot);
+                      return AnimatedBuilder(
+                        animation: _lensMotion,
+                        builder: (context, _) {
+                          final showLens =
+                              activeSlot != null && widget.count > 0;
+                          final maxSlot = _lastIndex.toDouble();
+                          final lensPos = _lens.value.clamp(
+                            -_overdragSlots,
+                            maxSlot + _overdragSlots,
+                          );
+                          final lift = _lift.value.clamp(0.0, 1.0);
+                          final jelly = _jelly.value.clamp(-0.22, 0.22);
+                          final baseLeft = direction == TextDirection.rtl
+                              ? (widget.count - 1 - lensPos) * slotWidth
+                              : lensPos * slotWidth;
+                          final trackHeight = math.max(
+                            1.0,
+                            widget.height - 2 * ParfaitSpacing.xs,
+                          );
+                          final scaleX = 1.0 + _lensLiftScale * lift + jelly;
+                          final scaleY =
+                              1.0 + _lensLiftScale * lift - jelly * 0.65;
+                          final lensRect = Rect.fromCenter(
+                            center: Offset(
+                              baseLeft + slotWidth / 2,
+                              trackHeight / 2,
+                            ),
+                            width: slotWidth * scaleX,
+                            height: trackHeight * scaleY,
+                          );
+                          final lensSettled =
+                              showLens &&
+                              _pointer == null &&
+                              lift <= 0.001 &&
+                              jelly.abs() <= 0.001 &&
+                              widget.selectedIndex != null &&
+                              (lensPos - widget.selectedIndex!).abs() <= 0.001;
+                          final useLensComposite = showLens && !lensSettled;
 
-                      return Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          if (showLens)
-                            Positioned.fromRect(
-                              rect: lensRect,
-                              child: ExcludeSemantics(
-                                child: IgnorePointer(
-                                  child: DecoratedBox(
-                                    key: const ValueKey('nav-sliding-lens'),
-                                    decoration: navLensDecoration(
-                                      context,
-                                      lift: lift,
-                                      glass: isGlass,
-                                      ultraGlass: ultraGlass,
+                          return Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              if (showLens)
+                                Positioned.fromRect(
+                                  rect: lensRect,
+                                  child: ExcludeSemantics(
+                                    child: IgnorePointer(
+                                      child: DecoratedBox(
+                                        key: const ValueKey('nav-sliding-lens'),
+                                        decoration: navLensDecoration(
+                                          context,
+                                          lift: lift,
+                                          glass: isGlass,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
+                              DockLensComposite(
+                                showLens: useLensComposite,
+                                lensRect: lensRect,
+                                magnify: motionEnabled
+                                    ? 1.0 + 0.14 * lift
+                                    : 1.0,
+                                contentVersion: contentVersion,
+                                activeChild: useLensComposite
+                                    ? activeLensRow
+                                    : null,
+                                child: useLensComposite
+                                    ? restingUnselectedRow
+                                    : settledRow,
                               ),
-                            ),
-                          DockLensComposite(
-                            showLens: useLensComposite,
-                            lensRect: lensRect,
-                            activeColor: activeColor,
-                            magnify: motionEnabled ? 1.0 + 0.14 * lift : 1.0,
-                            contentVersion: contentVersion,
-                            child: DockDirectTintScope(
-                              directTint: !useLensComposite,
-                              child: itemsChild!,
-                            ),
-                          ),
-                          if (showRaisedGlass)
-                            Positioned.fromRect(
-                              rect: lensRect,
-                              child: ExcludeSemantics(
-                                child: IgnorePointer(
-                                  child: RaisedDockGlassLens(
-                                    dark: dark,
-                                    lift: lift,
-                                    repaint: _glassRepaint,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+                            ],
+                          );
+                        },
                       );
                     },
-                    child: ValueListenableBuilder<int?>(
-                      valueListenable: _activeSlot,
-                      builder: (context, activeSlot, _) => Row(
-                        children: [
-                          for (var i = 0; i < widget.count; i++)
-                            Expanded(
-                              child: widget.itemBuilder(
-                                i,
-                                i == activeSlot,
-                                () => widget.onSelected(i),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
                   ),
                 ),
               ],
@@ -670,9 +638,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
 
         final surface = FuncBottomNavSurface(
           floating: widget.floating,
-          glow: ultraGlass ? _shaderGlow : null,
           swell: widget.floating ? _swell : null,
-          repaint: widget.floating ? _glassRepaint : null,
           child: widget.floating ? track : SafeArea(top: false, child: track),
         );
 

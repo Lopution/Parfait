@@ -538,6 +538,13 @@ class AppLocalizationsRu extends AppLocalizations {
       'Отображать нижнюю панель в виде парящей капсулы';
 
   @override
+  String get autoHideFloatingChrome => 'Скрывать панели при прокрутке';
+
+  @override
+  String get autoHideFloatingChromeHint =>
+      'Скрывать нижнюю панель и капсулу действий в деталях при прокрутке';
+
+  @override
   String get languageSettings => 'Язык';
 
   @override
@@ -3867,9 +3874,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get themeGlassStandard => 'Станд.';
-
-  @override
-  String get themeGlassUltra => 'Ультра';
 
   @override
   String get themeTabTransition => 'Переход вкладок';

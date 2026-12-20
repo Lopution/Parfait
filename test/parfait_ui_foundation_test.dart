@@ -665,7 +665,7 @@ void main() {
   );
 
   testWidgets(
-    'LiquidGlassSurface honors none/standard/ultra tiers, LayerCensus budgets, reduceMotion, suppression, and compiles shader',
+    'LiquidGlassSurface honors none/standard tiers, LayerCensus budgets, reduceMotion, suppression, and legacy ultra fallback',
     (tester) async {
       Widget harness({
         required GlassMaterialMode mode,
@@ -716,21 +716,7 @@ void main() {
               true,
             ),
             (
-              GlassMaterialMode.ultra,
-              false,
-              false,
-              inInclusiveRange(1, 3),
-              true,
-            ),
-            (
               GlassMaterialMode.standard,
-              true,
-              false,
-              inInclusiveRange(1, 3),
-              true,
-            ),
-            (
-              GlassMaterialMode.ultra,
               true,
               false,
               inInclusiveRange(1, 3),
@@ -749,20 +735,24 @@ void main() {
         final counts = _offscreen(tester);
         expect(counts['backdrop'] ?? 0, backdropMatcher);
         if (checkClip) expect(counts['saveLayerClip'] ?? 0, 0);
-        if (mode == GlassMaterialMode.ultra && reduceMotion) {
-          expect(
-            LiquidGlassSurface.resolveEffectiveMode(
-              tester.element(find.byType(LiquidGlassSurface).first),
-              shaderFilterSupportedOverride: true,
-            ),
-            GlassMaterialMode.standard,
-          );
-        }
       }
 
-      // Switching modes / suppression never remounts children, ultra -> standard
-      // -> none downgrades cleanly, no static sheen gradient is rendered, and
-      // outer shadows match the superellipse shape.
+      // Legacy 'ultra' preferences and backups map smoothly to standard frost.
+      expect(
+        GlassMaterialMode.tryFromName('ultra'),
+        GlassMaterialMode.standard,
+      );
+      final persisted = AppSettings.fromJson({
+        ...AppSettings.defaults().toJson(),
+        'autoHideFloatingChrome': false,
+        'glassMaterialMode': 'ultra',
+      });
+      expect(persisted.autoHideFloatingChrome, isFalse);
+      expect(persisted.appearance.glassMode, GlassMaterialMode.standard);
+
+      // Switching modes / suppression never remounts children, standard -> none
+      // downgrades cleanly, no static sheen gradient is rendered, and outer
+      // shadows stay on the analytical BoxDecoration fast path.
       var mounts = 0;
       late BuildContext glassCtx;
       Widget mountedHarness(
@@ -821,32 +811,15 @@ void main() {
           .toList();
       expect(shadowDecorations, hasLength(1));
       expect(shadowDecorations.single.borderRadius, ParfaitShape.pill);
-      await tester.pumpWidget(mountedHarness(GlassMaterialMode.ultra));
-      await tester.pump();
-      expect(_offscreen(tester)['backdrop'] ?? 0, 1);
-      expect(hasGlassSheen(), isFalse);
       expect(
-        LiquidGlassSurface.resolveEffectiveMode(
-          glassCtx,
-          shaderFilterSupportedOverride: true,
-        ),
-        GlassMaterialMode.ultra,
-      );
-      expect(
-        LiquidGlassSurface.resolveEffectiveMode(
-          glassCtx,
-          shaderFilterSupportedOverride: false,
-        ),
+        LiquidGlassSurface.resolveEffectiveMode(glassCtx),
         GlassMaterialMode.standard,
       );
       await tester.pumpWidget(
-        mountedHarness(GlassMaterialMode.ultra, suppressed: true),
+        mountedHarness(GlassMaterialMode.standard, suppressed: true),
       );
       expect(
-        LiquidGlassSurface.resolveEffectiveMode(
-          glassCtx,
-          shaderFilterSupportedOverride: true,
-        ),
+        LiquidGlassSurface.resolveEffectiveMode(glassCtx),
         GlassMaterialMode.none,
       );
       expect(mounts, 1);

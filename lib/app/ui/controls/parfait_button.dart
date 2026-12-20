@@ -2,13 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-import '../../../core/settings/theme_appearance_settings.dart';
 import '../../../l10n/context.dart';
 import '../glass/liquid_glass_surface.dart';
 import '../primitives/parfait_surface.dart';
 import '../primitives/parfait_tappable.dart';
 import '../primitives/parfait_tooltip.dart';
-import '../theme/glass_scope.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
@@ -394,8 +392,6 @@ class ParfaitTonalButtonGroup extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: children),
       ),
     );
-    return floating && GlassScope.of(context) == GlassMaterialMode.ultra
-        ? pill
-        : RepaintBoundary(child: pill);
+    return RepaintBoundary(child: pill);
   }
 }

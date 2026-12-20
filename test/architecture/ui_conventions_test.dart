@@ -185,7 +185,7 @@ const _sizedBoxAllowList = <String, int>{
   'lib/features/settings/pages/account_settings_page.dart': 1,
   // 16x16 spinner container
   'lib/features/settings/pages/recommendation_profile_page.dart': 1,
-  'lib/features/settings/pages/theme_settings_page.dart': 4, // mini swatches
+  'lib/features/settings/pages/theme_settings_page.dart': 1, // mini swatches
   // 24dp spinner slot
   'lib/features/settings/settings_page_scaffold.dart': 1,
 };

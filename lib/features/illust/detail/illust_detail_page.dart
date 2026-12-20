@@ -1,11 +1,7 @@
 import 'dart:async';
 
-import '../../../app/ui/chrome/parfait_scaffold.dart';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../../../app/ui/controls/parfait_button.dart';
 
 import '../../../app/accessibility/immersive_chrome_policy.dart';
 import '../../../app/haptics/app_haptics.dart';
@@ -19,6 +15,8 @@ import '../../../app/navigation/home_shell_metrics.dart';
 import '../../../app/navigation/route_animation.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/pull_to_refresh.dart';
+import '../../../app/ui/chrome/parfait_scaffold.dart';
+import '../../../app/ui/controls/parfait_button.dart';
 import '../../../app/widgets/app_top_bar.dart';
 import '../../../app/widgets/comment_composer.dart';
 import '../../../app/widgets/errors/error_details.dart' show showErrorSnackBar;
@@ -31,6 +29,7 @@ import '../../../core/entity/illust_entity.dart';
 import '../../../core/entity/illust_store.dart';
 import '../../../core/illust/illust_detail_controller.dart';
 import '../../../core/illust/illust_download_controller.dart';
+import '../../../core/settings/appearance_providers.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
 import '../illust_actions.dart';
@@ -89,26 +88,22 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
   /// Pages picked in download-selection mode; `null` when the mode is off.
   Set<int>? _selectedPages;
 
-  /// The floating action bar's presence (1 shown).
   late final AnimationController _barVisibility = AnimationController(
     vsync: this,
     value: widget.embeddedInspector || widget.heroImageUrl == null ? 1 : 0,
   );
   final _scrollHide = ScrollHideTracker();
-
-  bool _composing = false;
+  bool _composing = false, _touchExploration = false;
   final _composerKey = GlobalKey<CommentComposerState>();
-  bool _touchExploration = false;
-
   late final AnimationController _topBarEntrance = AnimationController(
     vsync: this,
     value: widget.embeddedInspector || widget.heroImageUrl == null ? 1 : 0,
   );
   Animation<double>? _routeAnimation;
-  bool _entered = false;
-
-  /// Cross-breakpoint layout switch fade (running from current opacity on
-  /// rapid drags across the breakpoint so the page never flashes).
+  bool _entered = false,
+      _blockMode = false,
+      _pagesExpanded = false,
+      _collapsing = false;
   late final AnimationController _layoutFade = AnimationController(
     vsync: this,
     value: 1,
@@ -117,10 +112,6 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
     begin: 0.55,
     end: 1.0,
   ).animate(_layoutFade);
-
-  bool _blockMode = false;
-  bool _pagesExpanded = false;
-  bool _collapsing = false;
   StreamSubscription<DownloadEvent>? _downloadEvents;
 
   @override
@@ -316,7 +307,10 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
   void _toggleBlockMode() => setState(() => _blockMode = !_blockMode);
 
   bool _onScrollNotification(ScrollNotification notification) {
-    if (!_touchExploration && !_downloadMode && !_composing) {
+    if (!_touchExploration &&
+        !_downloadMode &&
+        !_composing &&
+        ref.read(autoHideFloatingChromeProvider)) {
       final hide = _scrollHide.update(
         notification,
         _barVisibility,
@@ -421,6 +415,14 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(autoHideFloatingChromeProvider, (_, autoHide) {
+      if (!autoHide) {
+        _scrollHide.reset();
+        if (!_downloadMode && !_composing) {
+          slideChrome(context, _barVisibility, hidden: false);
+        }
+      }
+    });
     ref.listen<AsyncValue<IllustDetailState>>(
       illustDetailControllerProvider(widget.illustId),
       (_, next) {
@@ -475,15 +477,17 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
                         ? null
                         : () => unawaited(_submitSelection(entity)),
                   )
-                : _buildAppBar(context, async, immersive: immersive),
-            body: _fadeStates(
-              async.when(
-                loading: () {
-                  final snapshot = _snapshotEntity();
-                  if (snapshot != null) {
-                    return _buildContent(context, snapshot);
-                  }
-                  return const IllustDetailSkeleton();
+                : _buildAppBar(
+                    context,
+                    async,
+                    immersive: immersive,
+                    twoPane: twoPane,
+                  ),
+            body: () {
+              final body = async.when(
+                loading: () => switch (_snapshotEntity()) {
+                  final snapshot? => _buildContent(context, snapshot),
+                  null => const IllustDetailSkeleton(),
                 },
                 error: (Object error, StackTrace _) =>
                     _errorView(context, error),
@@ -504,8 +508,9 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
                   IllustDetailError(:final error, :final snapshot) =>
                     _errorOrSnapshot(context, error, snapshot),
                 },
-              ),
-            ),
+              );
+              return StateFade(kind: body is IllustDetailSkeleton, child: body);
+            }(),
           ),
         ),
       ),
@@ -523,9 +528,6 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
         )
       : child;
 
-  Widget _fadeStates(Widget body) =>
-      StateFade(kind: body is IllustDetailSkeleton, child: body);
-
   bool _rendersContent(
     AsyncValue<IllustDetailState> async,
     IllustEntity? entity,
@@ -538,15 +540,10 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
     BuildContext context,
     AsyncValue<IllustDetailState> async, {
     required bool immersive,
+    required bool twoPane,
   }) {
     final entity = _entityOf(async);
     final rendersContent = _rendersContent(async, entity);
-    final twoPane =
-        !widget.embeddedInspector &&
-        AppBreakpoints.useTwoPaneDetailOf(
-          context,
-          HomeShellChrome.contentSizeOf(context),
-        );
     if (widget.embeddedInspector) {
       return buildIllustDetailInspectorAppBar(
         context,
@@ -765,15 +762,13 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
     );
   }
 
-  IllustEntity? _entityOf(AsyncValue<IllustDetailState> async) {
-    final state = async.value;
-    return switch (state) {
-      IllustDetailReady(:final entity) => entity,
-      IllustDetailRestricted(:final entity) => entity,
-      IllustDetailError(:final snapshot) => snapshot ?? _snapshotEntity(),
-      _ => _snapshotEntity(),
-    };
-  }
+  IllustEntity? _entityOf(AsyncValue<IllustDetailState> async) =>
+      switch (async.value) {
+        IllustDetailReady(:final entity) ||
+        IllustDetailRestricted(:final entity) => entity,
+        IllustDetailError(:final snapshot) => snapshot ?? _snapshotEntity(),
+        _ => _snapshotEntity(),
+      };
 
   IllustEntity? _snapshotEntity() =>
       ref.read(illustStoreProvider).get(widget.illustId) ??
@@ -792,9 +787,8 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
     BuildContext context,
     Object error,
     IllustEntity? snapshot,
-  ) {
-    final entity = snapshot ?? _snapshotEntity();
-    if (entity != null) return _buildContent(context, entity);
-    return _errorView(context, error);
-  }
+  ) => switch (snapshot ?? _snapshotEntity()) {
+    final entity? => _buildContent(context, entity),
+    null => _errorView(context, error),
+  };
 }

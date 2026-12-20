@@ -526,6 +526,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get floatingBottomBarHint => 'モバイルの下部バーをカプセル状に浮かせて表示します';
 
   @override
+  String get autoHideFloatingChrome => 'スクロール時にフローティングバーを隠す';
+
+  @override
+  String get autoHideFloatingChromeHint => 'スクロール中にボトムバーと詳細の操作カプセルを自動で隠します';
+
+  @override
   String get languageSettings => '言語';
 
   @override
@@ -3779,9 +3785,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get themeGlassStandard => '標準';
-
-  @override
-  String get themeGlassUltra => 'ウルトラ';
 
   @override
   String get themeTabTransition => 'タブ切替効果';

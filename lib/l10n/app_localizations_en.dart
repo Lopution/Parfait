@@ -539,6 +539,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Float the mobile navigation bar as a pill';
 
   @override
+  String get autoHideFloatingChrome => 'Auto-hide floating bars';
+
+  @override
+  String get autoHideFloatingChromeHint =>
+      'Hide the bottom bar and detail action pill while scrolling';
+
+  @override
   String get languageSettings => 'Language';
 
   @override
@@ -3881,9 +3888,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get themeGlassStandard => 'Standard';
-
-  @override
-  String get themeGlassUltra => 'Ultra';
 
   @override
   String get themeTabTransition => 'Tab Transition';
