@@ -1310,46 +1310,32 @@ void main() {
     final dockRect = tester.getRect(find.byType(FuncBottomNavDock));
     final lensFinder = find.byKey(const ValueKey('nav-sliding-lens'));
     final startX = tester.getCenter(lensFinder).dx;
+    FontWeight? weight(Finder f) => tester.widget<Text>(f).style?.fontWeight;
 
     final gesture = await tester.startGesture(
       Offset(dockRect.left + 35, dockRect.center.dy),
     );
     await tester.pump(const Duration(milliseconds: 8));
-    // Dual-layer DockLensComposite keeps resting labels w500 outside the lens
-    // and active lens labels w600 strictly inside the lens.
-    expect(
-      tester.widget<Text>(find.text('T0').first).style?.fontWeight,
-      FontWeight.w500,
-    );
-    expect(
-      tester.widget<Text>(find.text('T0').last).style?.fontWeight,
-      FontWeight.w600,
-    );
-    // Stream 20 continuous 8ms (120Hz) pointer moves across the dock.
+    // Dual-layer lens: outside labels stay w500; inside lens stays w600.
+    expect(weight(find.text('T0').first), FontWeight.w500);
+    expect(weight(find.text('T0').last), FontWeight.w600);
     for (var i = 0; i < 20; i++) {
       await gesture.moveBy(const Offset(12, 0));
       await tester.pump(const Duration(milliseconds: 8));
     }
-    // Lens tracks past half the dock before pointer up; outside icons stay
-    // outlined while the inside-lens strip paints filled w600 active items.
-    final midDragX = tester.getCenter(lensFinder).dx;
-    expect(midDragX - startX, greaterThan(160));
+    expect(tester.getCenter(lensFinder).dx - startX, greaterThan(160));
     expect(tester.widget<Icon>(find.byType(Icon).at(3)).icon, AppIcons.home);
     expect(
       tester.widget<Icon>(find.byType(Icon).at(8)).icon,
       AppIcons.homeFilled,
     );
-    expect(
-      tester.widget<Text>(find.text('T3').last).style?.fontWeight,
-      FontWeight.w600,
-    );
+    expect(weight(find.text('T3').last), FontWeight.w600);
 
     await gesture.up();
     await tester.pumpAndSettle();
     expect(selected, greaterThanOrEqualTo(3));
 
-    // Upward vertical drift off the non-scrolling dock still commits the
-    // pressed tab on release without engaging horizontal scrubbing.
+    // Upward drift off the non-scrolling dock still commits the pressed tab.
     calls = 0;
     final swipeUp = await tester.startGesture(
       Offset(dockRect.left + 105, dockRect.center.dy),
