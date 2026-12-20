@@ -510,6 +510,7 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
                   child: SingleChildScrollView(
                     controller: _scrollController,
                     primary: false,
+                    physics: const _OverflowOnlyScrollPhysics(),
                     padding: const EdgeInsets.all(ParfaitSpacing.xs),
                     child: IntrinsicWidth(
                       child: Column(
@@ -784,4 +785,16 @@ class _ParfaitMenuPositionDelegate extends SingleChildLayoutDelegate {
       openAbove != oldDelegate.openAbove ||
       safePadding != oldDelegate.safePadding ||
       margin != oldDelegate.margin;
+}
+
+class _OverflowOnlyScrollPhysics extends ClampingScrollPhysics {
+  const _OverflowOnlyScrollPhysics();
+
+  @override
+  _OverflowOnlyScrollPhysics applyTo(ScrollPhysics? ancestor) =>
+      const _OverflowOnlyScrollPhysics();
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) =>
+      position.minScrollExtent != position.maxScrollExtent;
 }

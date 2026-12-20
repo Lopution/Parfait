@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -8,16 +9,15 @@ import '../../core/settings/theme_appearance_settings.dart';
 import '../haptics/app_haptics.dart';
 import '../motion/motion_tokens.dart';
 import '../ui/glass/liquid_glass_surface.dart';
-import '../ui/theme/glass_scope.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
 import '../ui/tokens/parfait_spacing.dart';
-import 'func_bottom_nav.dart' show BottomBarStyleScope;
 import 'func_bottom_nav_item.dart' show DockDirectTintScope;
 import 'func_bottom_nav_lens.dart';
 
 export 'func_bottom_nav_item.dart';
+export 'func_bottom_nav_lens.dart' show RaisedDockGlassLens, navLensDecoration;
 
 /// Neutral elevated surface for [FuncBottomNav] across Android and iOS:
 /// renders either a floating stadium capsule (`floating: true`, routed through
@@ -29,10 +29,14 @@ class FuncBottomNavSurface extends StatelessWidget {
     super.key,
     required this.floating,
     required this.child,
+    this.glow,
+    this.swell,
   });
 
   final bool floating;
   final Widget child;
+  final ValueListenable<LiquidGlassGlow>? glow;
+  final ValueListenable<double>? swell;
 
   @override
   Widget build(BuildContext context) {
@@ -53,92 +57,50 @@ class FuncBottomNavSurface extends StatelessWidget {
       );
     }
 
+    final glassBg = LiquidGlassSurface(
+      borderRadius: ParfaitShape.pill,
+      opaqueColor: fill,
+      opticalStyle: LiquidGlassOpticalStyle.dock(dark: dark),
+      glow: glow,
+      shadows: dark
+          ? ParfaitElevation.floatingDark
+          : ParfaitElevation.floatingLight,
+      child: const SizedBox.expand(),
+    );
+    final swellListenable = swell;
+    final Widget animatedBg = swellListenable == null
+        ? glassBg
+        : ValueListenableBuilder<double>(
+            valueListenable: swellListenable,
+            child: glassBg,
+            builder: (_, s, bg) {
+              final t = s.clamp(0.0, 1.0);
+              return Transform(
+                alignment: Alignment.center,
+                transform: t <= 0.001
+                    ? Matrix4.identity()
+                    : Matrix4.diagonal3Values(
+                        1.0 + 0.022 * t,
+                        1.0 + 0.050 * t,
+                        1.0,
+                      ),
+                child: bg,
+              );
+            },
+          );
+
     return RepaintBoundary(
-      child: LiquidGlassSurface(
-        borderRadius: ParfaitShape.pill,
-        opaqueColor: fill,
-        shadows: dark
-            ? ParfaitElevation.floatingDark
-            : ParfaitElevation.floatingLight,
-        child: child,
-      ),
-    );
-  }
-}
-
-/// Neutral full-cell sliding pill platter / lifted lens decoration.
-/// Never uses a pink accent fill.
-ShapeDecoration navLensDecoration(
-  BuildContext context, {
-  double lift = 0,
-  double opacity = 1,
-  bool? glass,
-}) {
-  final dark = ParfaitTheme.of(context).isDark;
-  final isGlass =
-      glass ??
-      (BottomBarStyleScope.floatingOf(context) &&
-          GlassScope.of(context) != GlassMaterialMode.none);
-  final t = lift.clamp(0.0, 1.0);
-  final alpha = opacity.clamp(0.0, 1.0);
-  Color scaleAlpha(Color c) =>
-      alpha >= 1 ? c : c.withValues(alpha: c.a * alpha);
-
-  Color lerpPremul(Color a, Color b) {
-    final outA = ui.lerpDouble(a.a, b.a, t)!;
-    if (outA <= 0) return const Color(0x00000000);
-    return scaleAlpha(
-      Color.from(
-        alpha: outA,
-        red: ui.lerpDouble(a.r * a.a, b.r * b.a, t)! / outA,
-        green: ui.lerpDouble(a.g * a.a, b.g * b.a, t)! / outA,
-        blue: ui.lerpDouble(a.b * a.a, b.b * b.a, t)! / outA,
-      ),
-    );
-  }
-
-  final resting = dark
-      ? (isGlass ? const Color(0x22FFFFFF) : const Color(0x1AFFFFFF))
-      : (isGlass ? const Color(0x14000000) : const Color(0x12000000));
-  final liftedTop = dark ? const Color(0x3DFFFFFF) : const Color(0xCCFFFFFF);
-  final liftedBottom = dark ? const Color(0x1FFFFFFF) : const Color(0x88FFFFFF);
-  final top = lerpPremul(resting, liftedTop);
-  final bottom = lerpPremul(resting, liftedBottom);
-  final useGradient = t > 0.01;
-
-  final restingRim = dark ? const Color(0x1EFFFFFF) : const Color(0x12000000);
-  final liftedRim = dark ? const Color(0x42FFFFFF) : const Color(0x22000000);
-  final side = alpha > 0.01
-      ? BorderSide(
-          color: lerpPremul(restingRim, liftedRim),
-          width: ui.lerpDouble(0.75, 0.9, t)!,
-        )
-      : BorderSide.none;
-
-  final shadows = t > 0.01 && alpha > 0.01
-      ? [
-          BoxShadow(
-            color: const Color(
-              0xFF000000,
-            ).withValues(alpha: (dark ? 0.32 : 0.12) * t * alpha),
-            blurRadius: 12 * t,
-            offset: Offset(0, 3 * t),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: ExcludeSemantics(child: IgnorePointer(child: animatedBg)),
           ),
-        ]
-      : null;
-
-  return ShapeDecoration(
-    color: useGradient ? null : top,
-    gradient: useGradient
-        ? LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [top, bottom],
-          )
-        : null,
-    shape: StadiumBorder(side: side),
-    shadows: shadows,
-  );
+          child,
+        ],
+      ),
+    );
+  }
 }
 
 /// Full-width elastic navigation dock track featuring coupled spring touch
@@ -210,10 +172,14 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     (widget.selectedIndex ?? 0).toDouble(),
   );
   late final DockSpringDriver _lift = DockSpringDriver(this, 0);
+  late final DockSpringDriver _swell = DockSpringDriver(this, 0);
   late final DockSpringDriver _stretch = DockSpringDriver(this, 0);
   late final DockSpringDriver _jelly = DockSpringDriver(this, 0);
   late final DockSpringDriver _glow = DockSpringDriver(this, 0);
   final ValueNotifier<Offset> _glowCenter = ValueNotifier<Offset>(Offset.zero);
+  final ValueNotifier<LiquidGlassGlow> _shaderGlow =
+      ValueNotifier<LiquidGlassGlow>(LiquidGlassGlow.none);
+  final ValueNotifier<double> _swellValue = ValueNotifier<double>(0.0);
   final ValueNotifier<int> _touchSignal = ValueNotifier<int>(0);
   late final ValueNotifier<int?> _activeSlot = ValueNotifier<int?>(
     widget.selectedIndex,
@@ -252,6 +218,19 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     if (_activeSlot.value != next) _activeSlot.value = next;
   }
 
+  void _syncShaderGlow() {
+    final s = _glow.value.clamp(0.0, 1.0);
+    final next = s <= 0.005
+        ? LiquidGlassGlow.none
+        : LiquidGlassGlow(center: _glowCenter.value, strength: s);
+    if (_shaderGlow.value != next) _shaderGlow.value = next;
+  }
+
+  void _syncSwell() {
+    final next = _swell.value.clamp(0.0, 1.0);
+    if (_swellValue.value != next) _swellValue.value = next;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -260,6 +239,9 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       ..addListener(_driveJelly)
       ..addListener(_maybeDropLift);
     _lift.addListener(_maybeDropLift);
+    _swell.addListener(_syncSwell);
+    _glow.addListener(_syncShaderGlow);
+    _glowCenter.addListener(_syncShaderGlow);
   }
 
   @override
@@ -300,11 +282,18 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _lift
       ..removeListener(_maybeDropLift)
       ..dispose();
+    _swell
+      ..removeListener(_syncSwell)
+      ..dispose();
+    _glow.removeListener(_syncShaderGlow);
+    _glowCenter.removeListener(_syncShaderGlow);
     for (final c in <ChangeNotifier>[
       _stretch,
       _jelly,
       _glow,
       _glowCenter,
+      _shaderGlow,
+      _swellValue,
       _touchSignal,
       _activeSlot,
     ]) {
@@ -408,6 +397,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       1,
       MotionTokens.spring(context, MotionSpring.spatialDefault),
     );
+    _swell.springTo(1, MotionTokens.spring(context, MotionSpring.dockPress));
     _glow.springTo(1, MotionTokens.spring(context, MotionSpring.effectsFast));
     _springLens(index.toDouble());
     _touchSignal.value++;
@@ -490,6 +480,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _syncActiveSlot();
 
     _stretch.springTo(0, MotionTokens.spring(context, MotionSpring.dockPress));
+    _swell.springTo(0, MotionTokens.spring(context, MotionSpring.dockPress));
     _glow.springTo(
       0,
       MotionTokens.spring(context, MotionSpring.spatialDefault),
@@ -516,6 +507,14 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
         final trackWidth = math.max(0.0, _dockWidth - 2 * ParfaitSpacing.xs);
         final slotWidth = widget.count > 0 ? trackWidth / widget.count : 0.0;
 
+        final effectiveGlass = widget.floating
+            ? LiquidGlassSurface.resolveEffectiveMode(context)
+            : GlassMaterialMode.none;
+        final isGlass = effectiveGlass != GlassMaterialMode.none;
+        final shaderGlowActive =
+            effectiveGlass == GlassMaterialMode.ultra &&
+            ui.ImageFilter.isShaderFilterSupported;
+
         final track = SizedBox(
           height: widget.height,
           child: Listener(
@@ -527,32 +526,33 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                // Finger-origin soft radial touch light wash, clipped to the pill.
-                Positioned.fill(
-                  child: ExcludeSemantics(
-                    child: IgnorePointer(
-                      child: ClipRSuperellipse(
-                        borderRadius: widget.floating
-                            ? ParfaitShape.pill
-                            : BorderRadius.zero,
-                        child: AnimatedBuilder(
-                          animation: _glowMotion,
-                          builder: (context, _) {
-                            final g = _glow.value.clamp(0.0, 1.0);
-                            if (g <= 0.005) return const SizedBox.shrink();
-                            return CustomPaint(
-                              painter: DockTouchGlowPainter(
-                                center: _glowCenter.value,
-                                strength: g,
-                                dark: dark,
-                              ),
-                            );
-                          },
+                // Finger-origin radial glow fallback when ultra shader glow is inactive.
+                if (!shaderGlowActive)
+                  Positioned.fill(
+                    child: ExcludeSemantics(
+                      child: IgnorePointer(
+                        child: ClipRSuperellipse(
+                          borderRadius: widget.floating
+                              ? ParfaitShape.pill
+                              : BorderRadius.zero,
+                          child: AnimatedBuilder(
+                            animation: _glowMotion,
+                            builder: (context, _) {
+                              final g = _glow.value.clamp(0.0, 1.0);
+                              if (g <= 0.005) return const SizedBox.shrink();
+                              return CustomPaint(
+                                painter: DockTouchGlowPainter(
+                                  center: _glowCenter.value,
+                                  strength: g,
+                                  dark: dark,
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
                 Padding(
                   padding: const EdgeInsets.all(ParfaitSpacing.xs),
                   child: AnimatedBuilder(
@@ -585,13 +585,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                         height: trackHeight * scaleY,
                       );
                       final activeColor = theme.colors.accentText;
-                      // When the lens is settled on the active tab, paint the
-                      // active tab's tint directly and disable DockLensComposite
-                      // so normal home scrolling pays 0 ClipPath/ColorFilter
-                      // compositor layers instead of 4. Because DockLensComposite
-                      // paints at strict 1.0x scale (zero glyph-atlas churn),
-                      // enabling it whenever the lens is in motion preserves
-                      // smooth optical tinting during press, tap, drag & rebound.
                       final lensSettled =
                           showLens &&
                           _pointer == null &&
@@ -600,6 +593,14 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                           widget.selectedIndex != null &&
                           (lensPos - widget.selectedIndex!).abs() <= 0.001;
                       final useLensComposite = showLens && !lensSettled;
+                      final showRaisedGlass =
+                          showLens && isGlass && lift > 0.01;
+                      final contentVersion = Object.hash(
+                        _activeSlot.value,
+                        dark,
+                        widget.count,
+                        MediaQuery.textScalerOf(context),
+                      );
 
                       return Stack(
                         clipBehavior: Clip.none,
@@ -614,10 +615,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                                     decoration: navLensDecoration(
                                       context,
                                       lift: lift,
-                                      glass:
-                                          widget.floating &&
-                                          GlassScope.of(context) !=
-                                              GlassMaterialMode.none,
+                                      glass: isGlass,
                                     ),
                                   ),
                                 ),
@@ -627,11 +625,28 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                             showLens: useLensComposite,
                             lensRect: lensRect,
                             activeColor: activeColor,
+                            magnify: 1.0 + 0.14 * lift,
+                            contentVersion: contentVersion,
                             child: DockDirectTintScope(
                               directTint: !useLensComposite,
                               child: itemsChild!,
                             ),
                           ),
+                          if (showRaisedGlass)
+                            Positioned.fromRect(
+                              rect: lensRect,
+                              child: ExcludeSemantics(
+                                child: IgnorePointer(
+                                  child: RaisedDockGlassLens(
+                                    dark: dark,
+                                    lift: lift,
+                                    ultra:
+                                        effectiveGlass ==
+                                        GlassMaterialMode.ultra,
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
                       );
                     },
@@ -659,6 +674,8 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
 
         final surface = FuncBottomNavSurface(
           floating: widget.floating,
+          glow: shaderGlowActive ? _shaderGlow : null,
+          swell: widget.floating ? _swellValue : null,
           child: widget.floating ? track : SafeArea(top: false, child: track),
         );
 

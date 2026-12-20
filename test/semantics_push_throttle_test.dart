@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/motion/state_fade.dart';
+import 'package:parfait/app/navigation/route_animation.dart';
 import 'package:parfait/app/scroll_behavior.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/feed/feed_grid.dart';
@@ -323,6 +324,81 @@ void main() {
       expect(owner.motionActive, isFalse);
       release();
       expect(owner.motionActive, isFalse);
+    },
+  );
+
+  testWidgets(
+    'RouteAnimationScope transition defers LiquidGlassSurface backdrop and snaps StateFade until settled',
+    (tester) async {
+      int backdropLayers() {
+        var count = 0;
+        void visit(Layer layer) {
+          if (layer is BackdropFilterLayer) count++;
+          if (layer is ContainerLayer) {
+            for (var c = layer.firstChild; c != null; c = c.nextSibling) {
+              visit(c);
+            }
+          }
+        }
+
+        visit(tester.binding.renderViews.first.debugLayer!);
+        return count;
+      }
+
+      final routeAnim = AnimationController(
+        vsync: tester,
+        duration: const Duration(milliseconds: 300),
+      );
+      addTearDown(routeAnim.dispose);
+
+      Widget harness(String label) => localizedApp(
+        body: ParfaitTheme(
+          data: ParfaitThemeData.resolve(brightness: Brightness.light),
+          child: RouteAnimationScope(
+            animation: routeAnim,
+            child: GlassScope(
+              mode: GlassMaterialMode.ultra,
+              child: LiquidGlassHost(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const LiquidGlassSurface(
+                      borderRadius: ParfaitShape.pill,
+                      child: SizedBox(width: 240, height: 56),
+                    ),
+                    StateFade(kind: label, child: Text(label)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      routeAnim.forward();
+      await tester.pumpWidget(harness('skeleton'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(backdropLayers(), 0);
+
+      // Kind change mid-route-flight snaps directly to 1.0 (0 OpacityLayer stall).
+      await tester.pumpWidget(harness('content'));
+      await tester.pump();
+      final fade = tester.widget<FadeTransition>(
+        find
+            .ancestor(
+              of: find.text('content'),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      );
+      expect(fade.opacity.value, 1.0);
+      expect(backdropLayers(), 0);
+
+      // Settling the route animation seamlessly activates live glass backdrop.
+      await tester.pumpAndSettle();
+      expect(routeAnim.status, AnimationStatus.completed);
+      expect(backdropLayers(), 1);
+      await tester.binding.delayed(kSemanticsPushInterval);
     },
   );
 }

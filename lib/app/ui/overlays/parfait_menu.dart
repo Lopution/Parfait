@@ -504,7 +504,9 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
             widget.builder(anchorContext, () => unawaited(_openMenu()), _open),
       ),
     );
-    if (!widget.enableDragOpen) {
+    final inVerticalScrollable =
+        Scrollable.maybeOf(context)?.widget.axis == Axis.vertical;
+    if (!widget.enableDragOpen || inVerticalScrollable) {
       // Compete in the GestureArena so a stationary press-hold cleanly locks
       // ancestor scrollables (e.g. ListView) while sliding across menu rows.
       return RawGestureDetector(

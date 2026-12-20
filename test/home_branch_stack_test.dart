@@ -976,39 +976,44 @@ void main() {
       StateSetter? setDockState;
 
       Widget buildDock() => localizedApp(
-        home: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) {
-              setDockState = setState;
-              return Center(
-                child: SizedBox(
-                  width: 350,
-                  child: FuncBottomNavDock(
-                    floating: true,
-                    height: 60,
-                    count: 5,
-                    selectedIndex: selected,
-                    onSelected: (_) => calls++,
-                    onLensScrub: (v) {
-                      if (v != null) scrubbed = true;
-                    },
-                    onLensScrubEnd: (target) {
-                      pendingTarget = target;
-                      return target != null;
-                    },
-                    itemBuilder: (i, highlighted, _) => FuncBottomNavItem(
-                      icon: AppIcons.home,
-                      selectedIcon: AppIcons.homeFilled,
-                      label: 'T$i',
-                      selected: highlighted,
-                      ambientStyle: const TextStyle(),
-                      labelFit: LabelFit.none,
-                      onTap: () {},
+        home: GlassScope(
+          mode: GlassMaterialMode.ultra,
+          child: LiquidGlassHost(
+            child: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  setDockState = setState;
+                  return Center(
+                    child: SizedBox(
+                      width: 350,
+                      child: FuncBottomNavDock(
+                        floating: true,
+                        height: 60,
+                        count: 5,
+                        selectedIndex: selected,
+                        onSelected: (_) => calls++,
+                        onLensScrub: (v) {
+                          if (v != null) scrubbed = true;
+                        },
+                        onLensScrubEnd: (target) {
+                          pendingTarget = target;
+                          return target != null;
+                        },
+                        itemBuilder: (i, highlighted, _) => FuncBottomNavItem(
+                          icon: AppIcons.home,
+                          selectedIcon: AppIcons.homeFilled,
+                          label: 'T$i',
+                          selected: highlighted,
+                          ambientStyle: const TextStyle(),
+                          labelFit: LabelFit.none,
+                          onTap: () {},
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              );
-            },
+                  );
+                },
+              ),
+            ),
           ),
         ),
       );
@@ -1027,6 +1032,7 @@ void main() {
         await scrub.moveBy(const Offset(13, 0));
         await tester.pump(const Duration(milliseconds: 8));
       }
+      expect(find.byType(RaisedDockGlassLens), findsOneWidget);
       await scrub.up();
       await tester.pump(const Duration(milliseconds: 8));
       final target = pendingTarget!;
@@ -1043,6 +1049,7 @@ void main() {
       expect(lensFinder, findsOneWidget);
       setDockState!(() => selected = target);
       await tester.pumpAndSettle();
+      expect(find.byType(RaisedDockGlassLens), findsNothing);
       expect(
         tester.widget<Icon>(find.byType(Icon).at(target)).icon,
         AppIcons.homeFilled,

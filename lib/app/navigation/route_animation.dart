@@ -33,7 +33,10 @@ class RouteAnimationScope extends InheritedWidget {
   /// Whether an interactive iOS edge swipe-back gesture is driving [animation].
   final ValueListenable<bool>? popGesture;
 
-  static RouteAnimationScope? _sameNavigatorScope(BuildContext context) {
+  static RouteAnimationScope? _sameNavigatorScope(
+    BuildContext context, {
+    required bool depend,
+  }) {
     final scope = context
         .getElementForInheritedWidgetOfExactType<RouteAnimationScope>();
     if (scope != null &&
@@ -41,10 +44,28 @@ class RouteAnimationScope extends InheritedWidget {
           scope.findAncestorStateOfType<NavigatorState>(),
           context.findAncestorStateOfType<NavigatorState>(),
         )) {
-      context.dependOnInheritedElement(scope);
+      if (depend) context.dependOnInheritedElement(scope);
       return scope.widget as RouteAnimationScope;
     }
     return null;
+  }
+
+  /// Non-subscribing lookup of the enclosing [FuncPage]'s route animation and
+  /// route identity. Returns `(null, null)` outside a [FuncPage] without
+  /// touching [ModalRoute.of].
+  static (Animation<double>?, Route<dynamic>?) peekOf(BuildContext context) {
+    final scope = _sameNavigatorScope(context, depend: false);
+    return (scope?.animation, scope?.route);
+  }
+
+  /// Whether the enclosing [FuncPage] route is currently arriving, leaving, or
+  /// offstage for Hero measurement. Normal scrolling never flips this flag.
+  static bool isTransitioningOf(BuildContext context) {
+    final (animation, route) = peekOf(context);
+    if (route is ModalRoute<dynamic> && route.offstage) return true;
+    final status = animation?.status;
+    return status == AnimationStatus.forward ||
+        status == AnimationStatus.reverse;
   }
 
   /// The animation of the route [context] is in. A route that is not a
@@ -52,19 +73,20 @@ class RouteAnimationScope extends InheritedWidget {
   /// of its own, so the nearest one would belong to a route further out;
   /// those fall back to `ModalRoute.of` and its status dependency.
   static Animation<double>? of(BuildContext context) =>
-      _sameNavigatorScope(context)?.animation ??
+      _sameNavigatorScope(context, depend: true)?.animation ??
       ModalRoute.of(context)?.animation;
 
   /// The enclosing route without subscribing to [ModalRoute]'s mutable status
   /// (`isCurrent`, `canPop`, `offstage`). Outside a [FuncPage] (dialogs, bare
   /// test routes) this falls back to `ModalRoute.of`.
   static Route<dynamic>? routeOf(BuildContext context) =>
-      _sameNavigatorScope(context)?.route ?? ModalRoute.of(context);
+      _sameNavigatorScope(context, depend: true)?.route ??
+      ModalRoute.of(context);
 
   /// Interactive iOS pop-gesture state for the enclosing [FuncPage] route, or
   /// `null` outside a [FuncPage].
   static ValueListenable<bool>? popGestureOf(BuildContext context) =>
-      _sameNavigatorScope(context)?.popGesture;
+      _sameNavigatorScope(context, depend: true)?.popGesture;
 
   @override
   bool updateShouldNotify(RouteAnimationScope oldWidget) =>

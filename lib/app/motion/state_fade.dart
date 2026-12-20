@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../navigation/route_animation.dart';
 import 'motion_tokens.dart';
 
 /// Fades a screen state in over the [MotionSpring.effectsFast] spring when
@@ -103,9 +104,16 @@ class _StateFadeState extends State<StateFade>
       MotionSpring.effectsFast,
     );
     // Read, not depended on: a dependency would rebuild this on every
-    // transition's ticker flip for nothing.
+    // transition's ticker flip for nothing. Also skip full-subtree
+    // OpacityLayer allocation while the enclosing FuncPage route is actively
+    // pushing/popping or Hero-measuring so Impeller never allocates 4x-MSAA
+    // offscreen targets on takeoff frames (normal scrolling stays unaffected).
     final tickersEnabled = TickerMode.getValuesNotifier(context).value.enabled;
-    if (duration == Duration.zero || !tickersEnabled) return null;
+    if (duration == Duration.zero ||
+        !tickersEnabled ||
+        RouteAnimationScope.isTransitioningOf(context)) {
+      return null;
+    }
     return (duration, curve);
   }
 

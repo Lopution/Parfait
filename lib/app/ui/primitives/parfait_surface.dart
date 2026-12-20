@@ -6,9 +6,11 @@ import '../tokens/parfait_shape.dart';
 /// Non-Material continuous superellipse surface primitive.
 ///
 /// Rendering invariants:
-/// - Surface fill, [borderSide], and ambient [shadows] paint through a single
-///   [ShapeDecoration] with [RoundedSuperellipseBorder]
-///   (`canvas.drawRSuperellipse`).
+/// - Ambient [shadows] paint through an outer [BoxDecoration] so Impeller/Skia
+///   hit their offscreen-free analytical `RRect` Gaussian blur fast path
+///   (omitted completely when [shadows] is empty).
+/// - Surface fill and [borderSide] paint via [ShapeDecoration] with
+///   [RoundedSuperellipseBorder] (`canvas.drawRSuperellipse`).
 /// - Child clipping uses Flutter's hardware [ClipRSuperellipse] only when
 ///   [clipContent] is `true` (default `false` avoids unneeded clip layers),
 ///   never `ClipPath(ShapeBorderClipper(...))`.
@@ -49,13 +51,22 @@ class ParfaitSurface extends StatelessWidget {
         child: content,
       );
     }
-    return DecoratedBox(
+    Widget surface = DecoratedBox(
       decoration: ShapeDecoration(
         color: resolvedColor,
         shape: ParfaitShape.superellipse(borderRadius, side: borderSide),
-        shadows: shadows,
       ),
       child: content,
     );
+    if (shadows.isNotEmpty) {
+      surface = DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          boxShadow: shadows,
+        ),
+        child: surface,
+      );
+    }
+    return surface;
   }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
@@ -699,5 +700,70 @@ void main() {
       await tester.pumpAndSettle();
       expect(sheet.expandProgress, 1.0);
     },
+  );
+
+  testWidgets(
+    'non-overflowing ParfaitMenu never bounces under Android FuncScrollBehavior while touch-sliding',
+    (tester) async {
+      String? picked;
+      await tester.pumpWidget(
+        MaterialApp(
+          scrollBehavior: const FuncScrollBehavior(),
+          home: ParfaitTheme(
+            data: ParfaitThemeData.resolve(brightness: Brightness.light),
+            child: Scaffold(
+              body: Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: ParfaitMenuAnchor<String>(
+                    enableDragOpen: false,
+                    items: const [
+                      ParfaitMenuItem(value: 'a', label: 'OptA', checked: true),
+                      ParfaitMenuItem(
+                        value: 'b',
+                        label: 'OptB',
+                        checked: false,
+                      ),
+                      ParfaitMenuItem(
+                        value: 'c',
+                        label: 'OptC',
+                        checked: false,
+                      ),
+                    ],
+                    onSelected: (_, v) => picked = v,
+                    builder: (_, open, _) => GestureDetector(
+                      onTap: open,
+                      child: const Text('MenuTrigger'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('MenuTrigger'));
+      await tester.pumpAndSettle();
+      expect(find.text('OptC'), findsOneWidget);
+
+      final scrollPos = Scrollable.of(
+        tester.element(find.text('OptA')),
+      ).position;
+      expect(scrollPos.maxScrollExtent, 0.0);
+
+      final drag = await tester.startGesture(
+        tester.getCenter(find.text('OptA')),
+        kind: PointerDeviceKind.touch,
+      );
+      await drag.moveTo(tester.getCenter(find.text('OptC')));
+      await tester.pump();
+      expect(scrollPos.pixels, 0.0);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(picked, 'c');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 }
