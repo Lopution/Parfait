@@ -241,6 +241,9 @@ class _RenderDockLensComposite extends RenderBox
   RenderBox? get _resting => childForSlot(DockLensSlot.resting);
   RenderBox? get _active => childForSlot(DockLensSlot.active);
 
+  @override
+  Iterable<RenderBox> get children => [?_resting, ?_active];
+
   void update(
     bool showLens,
     Rect lensRect,
@@ -250,7 +253,9 @@ class _RenderDockLensComposite extends RenderBox
   ) {
     final compositingChanged = showLens != _showLens;
     final stripInvalid =
-        !showLens || contentVersion != _contentVersion || dpr != _dpr;
+        (!showLens && _cachedStrip != null) ||
+        contentVersion != _contentVersion ||
+        dpr != _dpr;
     if (!compositingChanged &&
         lensRect == _lensRect &&
         magnify == _magnify &&
@@ -305,6 +310,12 @@ class _RenderDockLensComposite extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       _resting?.hitTest(result, position: position) ?? false;
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    final resting = _resting;
+    if (resting != null) visitor(resting);
+  }
 
   void _clearStrip() {
     _cachedStrip?.dispose();
@@ -399,20 +410,22 @@ class _RenderDockLensComposite extends RenderBox
     }
     if (resting != null) {
       _outsideClip.layer = context.pushClipPath(
-        true,
+        needsCompositing,
         offset,
         _cachedOuterBounds!,
         _cachedOutsidePath!,
         (ctx, off) => ctx.paintChild(resting, off),
         oldLayer: _outsideClip.layer,
       );
+    } else {
+      _outsideClip.layer = null;
     }
 
     final magnify = _magnify.clamp(1.0, 1.25);
     if (magnify <= 1.002) _clearStrip();
     final captured = magnify > 1.002 ? _ensureStripSnapshot(active) : null;
     _insideClip.layer = context.pushClipRSuperellipse(
-      true,
+      needsCompositing,
       offset,
       lens,
       _cachedLensShape!,

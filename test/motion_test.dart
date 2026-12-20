@@ -1315,9 +1315,14 @@ void main() {
       Offset(dockRect.left + 35, dockRect.center.dy),
     );
     await tester.pump(const Duration(milliseconds: 8));
-    // Touching down keeps w600 weight instead of snapping down to w500.
+    // Dual-layer DockLensComposite keeps resting labels w500 outside the lens
+    // and active lens labels w600 strictly inside the lens.
     expect(
-      tester.widget<Text>(find.text('T0')).style?.fontWeight,
+      tester.widget<Text>(find.text('T0').first).style?.fontWeight,
+      FontWeight.w500,
+    );
+    expect(
+      tester.widget<Text>(find.text('T0').last).style?.fontWeight,
       FontWeight.w600,
     );
     // Stream 20 continuous 8ms (120Hz) pointer moves across the dock.
@@ -1325,16 +1330,17 @@ void main() {
       await gesture.moveBy(const Offset(12, 0));
       await tester.pump(const Duration(milliseconds: 8));
     }
-    // Lens must already have tracked well past half the dock before pointer up,
-    // flipping the scrubbed-over tab's icon to filled and keeping w600 live.
+    // Lens tracks past half the dock before pointer up; outside icons stay
+    // outlined while the inside-lens strip paints filled w600 active items.
     final midDragX = tester.getCenter(lensFinder).dx;
     expect(midDragX - startX, greaterThan(160));
+    expect(tester.widget<Icon>(find.byType(Icon).at(3)).icon, AppIcons.home);
     expect(
-      tester.widget<Icon>(find.byType(Icon).at(3)).icon,
+      tester.widget<Icon>(find.byType(Icon).at(8)).icon,
       AppIcons.homeFilled,
     );
     expect(
-      tester.widget<Text>(find.text('T3')).style?.fontWeight,
+      tester.widget<Text>(find.text('T3').last).style?.fontWeight,
       FontWeight.w600,
     );
 
@@ -1342,7 +1348,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(selected, greaterThanOrEqualTo(3));
 
-    // Upward vertical swipe cancels before horizontal drag locks.
+    // Upward vertical drift off the non-scrolling dock still commits the
+    // pressed tab on release without engaging horizontal scrubbing.
     calls = 0;
     final swipeUp = await tester.startGesture(
       Offset(dockRect.left + 105, dockRect.center.dy),
@@ -1352,7 +1359,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 8));
     await swipeUp.up();
     await tester.pumpAndSettle();
-    expect(calls, 0);
+    expect(calls, 1);
   });
 
   group('ScrollHideTracker', () {

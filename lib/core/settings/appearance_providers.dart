@@ -29,26 +29,3 @@ final autoHideFloatingChromeProvider = Provider<bool>((ref) {
     ),
   );
 });
-
-extension AppearanceSettingsMutations on SettingsController {
-  Future<void> setAccentPalette(AccentPalette palette) =>
-      updateAppearance((current) => current.copyWith(accentPalette: palette));
-
-  Future<void> setCustomAccentArgb(int? argb) => updateAppearance(
-    (current) => current.copyWith(
-      accentPalette: argb != null
-          ? AccentPalette.custom
-          : current.accentPalette,
-      customAccentArgb: argb,
-    ),
-  );
-
-  Future<void> setThemeColorStyle(ThemeColorStyle style) =>
-      updateAppearance((current) => current.copyWith(colorStyle: style));
-
-  Future<void> setGlassMaterialMode(GlassMaterialMode mode) =>
-      updateAppearance((current) => current.copyWith(glassMode: mode));
-
-  Future<void> setTabTransitionStyle(TabTransitionStyle style) =>
-      updateAppearance((current) => current.copyWith(tabTransition: style));
-}

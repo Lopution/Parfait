@@ -12,7 +12,6 @@ import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
 import '../ui/tokens/parfait_spacing.dart';
-import 'func_bottom_nav_item.dart' show DockDirectTintScope;
 import 'func_bottom_nav_lens.dart';
 
 export 'func_bottom_nav_item.dart';
@@ -341,6 +340,11 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
 
   int _indexAt(double position) => position.round().clamp(0, _lastIndex);
 
+  Offset _clampGlow(Offset pos) => Offset(
+    _dockWidth > 0 ? pos.dx.clamp(0.0, _dockWidth) : pos.dx,
+    pos.dy.clamp(0.0, widget.height),
+  );
+
   void _handlePointerDown(PointerDownEvent event) {
     if (_pointer != null || widget.count <= 0) return;
     if (event.buttons != 0 && (event.buttons & kPrimaryButton) == 0) return;
@@ -351,7 +355,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _pressY = event.localPosition.dy;
     _dragging = false;
     _dropping = false;
-    _glowCenter.value = event.localPosition;
+    _glowCenter.value = _clampGlow(event.localPosition);
 
     final pos = _slotPositionForDx(
       event.localPosition.dx,
@@ -377,7 +381,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   void _handlePointerMove(PointerMoveEvent event) {
     if (event.pointer != _pointer || widget.count <= 1) return;
     _velocityTracker?.addPosition(event.timeStamp, event.localPosition);
-    _glowCenter.value = event.localPosition;
+    _glowCenter.value = _clampGlow(event.localPosition);
     if (!_dragging) {
       final dx = (event.localPosition.dx - _pressX).abs();
       final dy = (event.localPosition.dy - _pressY).abs();
@@ -503,18 +507,8 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
               ],
             );
 
-        final restingUnselectedRow = DockDirectTintScope(
-          directTint: false,
-          child: buildRow(null),
-        );
-        final activeLensRow = ExcludeSemantics(
-          child: IgnorePointer(
-            child: DockDirectTintScope(
-              directTint: true,
-              child: buildRow(null, allHighlighted: true),
-            ),
-          ),
-        );
+        final restingUnselectedRow = buildRow(null);
+        final activeLensRow = buildRow(null, allHighlighted: true);
 
         final track = SizedBox(
           height: widget.height,
@@ -554,86 +548,87 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                 ),
                 Padding(
                   padding: const EdgeInsets.all(ParfaitSpacing.xs),
-                  child: AnimatedBuilder(
-                    animation: _lensMotion,
-                    builder: (context, settledItemsChild) {
-                      final showLens =
-                          _activeSlot.value != null && widget.count > 0;
-                      final maxSlot = _lastIndex.toDouble();
-                      final lensPos = _lens.value.clamp(
-                        -_overdragSlots,
-                        maxSlot + _overdragSlots,
-                      );
-                      final lift = _lift.value.clamp(0.0, 1.0);
-                      final jelly = _jelly.value.clamp(-0.22, 0.22);
-                      final baseLeft = direction == TextDirection.rtl
-                          ? (widget.count - 1 - lensPos) * slotWidth
-                          : lensPos * slotWidth;
-                      final trackHeight = math.max(
-                        1.0,
-                        widget.height - 2 * ParfaitSpacing.xs,
-                      );
-                      final scaleX = 1.0 + _lensLiftScale * lift + jelly;
-                      final scaleY = 1.0 + _lensLiftScale * lift - jelly * 0.65;
-                      final lensRect = Rect.fromCenter(
-                        center: Offset(
-                          baseLeft + slotWidth / 2,
-                          trackHeight / 2,
-                        ),
-                        width: slotWidth * scaleX,
-                        height: trackHeight * scaleY,
-                      );
-                      final lensSettled =
-                          showLens &&
-                          _pointer == null &&
-                          lift <= 0.001 &&
-                          jelly.abs() <= 0.001 &&
-                          widget.selectedIndex != null &&
-                          (lensPos - widget.selectedIndex!).abs() <= 0.001;
-                      final useLensComposite = showLens && !lensSettled;
+                  child: ValueListenableBuilder<int?>(
+                    valueListenable: _activeSlot,
+                    builder: (context, activeSlot, _) {
+                      final settledRow = buildRow(activeSlot);
+                      return AnimatedBuilder(
+                        animation: _lensMotion,
+                        builder: (context, _) {
+                          final showLens =
+                              activeSlot != null && widget.count > 0;
+                          final maxSlot = _lastIndex.toDouble();
+                          final lensPos = _lens.value.clamp(
+                            -_overdragSlots,
+                            maxSlot + _overdragSlots,
+                          );
+                          final lift = _lift.value.clamp(0.0, 1.0);
+                          final jelly = _jelly.value.clamp(-0.22, 0.22);
+                          final baseLeft = direction == TextDirection.rtl
+                              ? (widget.count - 1 - lensPos) * slotWidth
+                              : lensPos * slotWidth;
+                          final trackHeight = math.max(
+                            1.0,
+                            widget.height - 2 * ParfaitSpacing.xs,
+                          );
+                          final scaleX = 1.0 + _lensLiftScale * lift + jelly;
+                          final scaleY =
+                              1.0 + _lensLiftScale * lift - jelly * 0.65;
+                          final lensRect = Rect.fromCenter(
+                            center: Offset(
+                              baseLeft + slotWidth / 2,
+                              trackHeight / 2,
+                            ),
+                            width: slotWidth * scaleX,
+                            height: trackHeight * scaleY,
+                          );
+                          final lensSettled =
+                              showLens &&
+                              _pointer == null &&
+                              lift <= 0.001 &&
+                              jelly.abs() <= 0.001 &&
+                              widget.selectedIndex != null &&
+                              (lensPos - widget.selectedIndex!).abs() <= 0.001;
+                          final useLensComposite = showLens && !lensSettled;
 
-                      return Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          if (showLens)
-                            Positioned.fromRect(
-                              rect: lensRect,
-                              child: ExcludeSemantics(
-                                child: IgnorePointer(
-                                  child: DecoratedBox(
-                                    key: const ValueKey('nav-sliding-lens'),
-                                    decoration: navLensDecoration(
-                                      context,
-                                      lift: lift,
-                                      glass: isGlass,
+                          return Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              if (showLens)
+                                Positioned.fromRect(
+                                  rect: lensRect,
+                                  child: ExcludeSemantics(
+                                    child: IgnorePointer(
+                                      child: DecoratedBox(
+                                        key: const ValueKey('nav-sliding-lens'),
+                                        decoration: navLensDecoration(
+                                          context,
+                                          lift: lift,
+                                          glass: isGlass,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
+                              DockLensComposite(
+                                showLens: useLensComposite,
+                                lensRect: lensRect,
+                                magnify: motionEnabled
+                                    ? 1.0 + 0.14 * lift
+                                    : 1.0,
+                                contentVersion: contentVersion,
+                                activeChild: useLensComposite
+                                    ? activeLensRow
+                                    : null,
+                                child: useLensComposite
+                                    ? restingUnselectedRow
+                                    : settledRow,
                               ),
-                            ),
-                          DockLensComposite(
-                            showLens: useLensComposite,
-                            lensRect: lensRect,
-                            magnify: motionEnabled ? 1.0 + 0.14 * lift : 1.0,
-                            contentVersion: contentVersion,
-                            activeChild: useLensComposite
-                                ? activeLensRow
-                                : null,
-                            child: useLensComposite
-                                ? restingUnselectedRow
-                                : settledItemsChild!,
-                          ),
-                        ],
+                            ],
+                          );
+                        },
                       );
                     },
-                    child: DockDirectTintScope(
-                      directTint: true,
-                      child: ValueListenableBuilder<int?>(
-                        valueListenable: _activeSlot,
-                        builder: (context, activeSlot, _) =>
-                            buildRow(activeSlot),
-                      ),
-                    ),
                   ),
                 ),
               ],

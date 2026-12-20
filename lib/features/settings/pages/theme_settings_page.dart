@@ -13,9 +13,8 @@ import '../../../app/widgets/settings/settings_group.dart';
 import '../../../app/widgets/settings/theme_custom_color_sheet.dart';
 import '../../../app/widgets/settings/theme_preview_cards.dart';
 import '../../../app/widgets/smooth_wheel_scroll.dart';
-import '../../../core/settings/appearance_providers.dart';
+import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
-import '../../../core/settings/theme_appearance_settings.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/context.dart';
 import '../settings_catalog.dart';
@@ -105,6 +104,17 @@ class ThemeSettingsPage extends ConsumerWidget {
         systemAccent: systemColors?.dark.primary,
         pureBlack: settings.pureBlackDarkMode,
         appearance: appearance,
+      );
+      Widget toggle(
+        Setting setting,
+        String hint,
+        bool value,
+        AppSettings Function(AppSettings, bool) update,
+      ) => SettingsControl(
+        setting: setting,
+        subtitle: Text(hint),
+        value: value,
+        onChanged: persistSettingUpdate(context, ref, update),
       );
       return SmoothWheelScroll(
         builder: (_, controller, physics) => SingleChildScrollView(
@@ -196,7 +206,9 @@ class ThemeSettingsPage extends ConsumerWidget {
                     onSelected: persistSetting(
                       context,
                       ref,
-                      (n, style) => n.setThemeColorStyle(style),
+                      (n, style) => n.updateAppearance(
+                        (a) => a.copyWith(colorStyle: style),
+                      ),
                     ),
                   ),
                 ],
@@ -213,7 +225,8 @@ class ThemeSettingsPage extends ConsumerWidget {
                 onSelected: persistSetting(
                   context,
                   ref,
-                  (n, mode) => n.setGlassMaterialMode(mode),
+                  (n, mode) =>
+                      n.updateAppearance((a) => a.copyWith(glassMode: mode)),
                 ),
               ),
               _segmentedGroup<TabTransitionStyle>(
@@ -228,44 +241,34 @@ class ThemeSettingsPage extends ConsumerWidget {
                 onSelected: persistSetting(
                   context,
                   ref,
-                  (n, style) => n.setTabTransitionStyle(style),
+                  (n, style) => n.updateAppearance(
+                    (a) => a.copyWith(tabTransition: style),
+                  ),
                 ),
               ),
               SettingsGroup(
                 children: [
-                  SettingsControl(
-                    setting: Setting.pureBlackDarkMode,
-                    subtitle: Text(l10n.pureBlackDarkModeHint),
-                    value: settings.pureBlackDarkMode,
-                    onChanged: persistSettingUpdate(
-                      context,
-                      ref,
-                      (s, v) => s.copyWith(pureBlackDarkMode: v),
-                    ),
+                  toggle(
+                    Setting.pureBlackDarkMode,
+                    l10n.pureBlackDarkModeHint,
+                    settings.pureBlackDarkMode,
+                    (s, v) => s.copyWith(pureBlackDarkMode: v),
                   ),
                   if (settingsPlatformCaps(context).supportsDynamicColor)
                     _FollowSystemColorsTile(
                       enabled: settings.followSystemColors,
                     ),
-                  SettingsControl(
-                    setting: Setting.floatingBottomBar,
-                    subtitle: Text(l10n.floatingBottomBarHint),
-                    value: settings.floatingBottomBar,
-                    onChanged: persistSettingUpdate(
-                      context,
-                      ref,
-                      (s, v) => s.copyWith(floatingBottomBar: v),
-                    ),
+                  toggle(
+                    Setting.floatingBottomBar,
+                    l10n.floatingBottomBarHint,
+                    settings.floatingBottomBar,
+                    (s, v) => s.copyWith(floatingBottomBar: v),
                   ),
-                  SettingsControl(
-                    setting: Setting.autoHideFloatingChrome,
-                    subtitle: Text(l10n.autoHideFloatingChromeHint),
-                    value: settings.autoHideFloatingChrome,
-                    onChanged: persistSettingUpdate(
-                      context,
-                      ref,
-                      (s, v) => s.copyWith(autoHideFloatingChrome: v),
-                    ),
+                  toggle(
+                    Setting.autoHideFloatingChrome,
+                    l10n.autoHideFloatingChromeHint,
+                    settings.autoHideFloatingChrome,
+                    (s, v) => s.copyWith(autoHideFloatingChrome: v),
                   ),
                 ],
               ),
@@ -288,21 +291,17 @@ Widget _buildColorStyleStrip(
 }) {
   final l10n = context.l10n;
   final brightness = ParfaitTheme.of(context).brightness;
-  final entries = <(ThemeColorStyle, String)>[
-    (ThemeColorStyle.vivid, l10n.themeColorStyleVivid),
-    (ThemeColorStyle.tinted, l10n.themeColorStyleTinted),
-    (ThemeColorStyle.soft, l10n.themeColorStyleSoft),
-    (ThemeColorStyle.monochrome, l10n.themeColorStyleMonochrome),
-  ];
   return Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: ParfaitSpacing.sm,
-      vertical: ParfaitSpacing.sm,
-    ),
+    padding: const EdgeInsets.all(ParfaitSpacing.sm),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final (style, label) in entries)
+        for (final (style, label) in [
+          (ThemeColorStyle.vivid, l10n.themeColorStyleVivid),
+          (ThemeColorStyle.tinted, l10n.themeColorStyleTinted),
+          (ThemeColorStyle.soft, l10n.themeColorStyleSoft),
+          (ThemeColorStyle.monochrome, l10n.themeColorStyleMonochrome),
+        ])
           Expanded(
             child: MiniScreenThumb(
               label: label,
@@ -328,46 +327,33 @@ Widget _buildColorStyleStrip(
   );
 }
 
-Widget _colorStylePreview(ParfaitColorTokens tokens) => ColoredBox(
-  color: tokens.surfaces.pageGrouped,
-  child: Padding(
-    padding: const EdgeInsets.all(ParfaitSpacing.xs),
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: tokens.surfaces.group,
-            borderRadius: ParfaitShape.chip,
+Widget _colorStylePreview(ParfaitColorTokens tokens) {
+  Widget box(Color color, BorderRadius radius, double h, [double? w]) =>
+      DecoratedBox(
+        decoration: BoxDecoration(color: color, borderRadius: radius),
+        child: SizedBox(width: w, height: h),
+      );
+  return ColoredBox(
+    color: tokens.surfaces.pageGrouped,
+    child: Padding(
+      padding: const EdgeInsets.all(ParfaitSpacing.xs),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          box(tokens.surfaces.group, ParfaitShape.chip, 11),
+          Row(
+            children: [
+              Expanded(child: box(tokens.accentFill, ParfaitShape.pill, 8)),
+              const SizedBox(width: ParfaitSpacing.xs),
+              box(tokens.accentSoft, ParfaitShape.pill, 8, 14),
+            ],
           ),
-          child: const SizedBox(height: 11),
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: tokens.accentFill,
-                  borderRadius: ParfaitShape.pill,
-                ),
-                child: const SizedBox(height: 8),
-              ),
-            ),
-            const SizedBox(width: ParfaitSpacing.xs),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: tokens.accentSoft,
-                borderRadius: ParfaitShape.pill,
-              ),
-              child: const SizedBox(width: 14, height: 8),
-            ),
-          ],
-        ),
-      ],
+        ],
+      ),
     ),
-  ),
-);
+  );
+}
 
 String _paletteLabel(AppLocalizations l10n, AccentPalette palette) =>
     switch (palette) {

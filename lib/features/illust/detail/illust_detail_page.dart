@@ -477,15 +477,17 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
                         ? null
                         : () => unawaited(_submitSelection(entity)),
                   )
-                : _buildAppBar(context, async, immersive: immersive),
-            body: _fadeStates(
-              async.when(
-                loading: () {
-                  final snapshot = _snapshotEntity();
-                  if (snapshot != null) {
-                    return _buildContent(context, snapshot);
-                  }
-                  return const IllustDetailSkeleton();
+                : _buildAppBar(
+                    context,
+                    async,
+                    immersive: immersive,
+                    twoPane: twoPane,
+                  ),
+            body: () {
+              final body = async.when(
+                loading: () => switch (_snapshotEntity()) {
+                  final snapshot? => _buildContent(context, snapshot),
+                  null => const IllustDetailSkeleton(),
                 },
                 error: (Object error, StackTrace _) =>
                     _errorView(context, error),
@@ -506,8 +508,9 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
                   IllustDetailError(:final error, :final snapshot) =>
                     _errorOrSnapshot(context, error, snapshot),
                 },
-              ),
-            ),
+              );
+              return StateFade(kind: body is IllustDetailSkeleton, child: body);
+            }(),
           ),
         ),
       ),
@@ -525,9 +528,6 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
         )
       : child;
 
-  Widget _fadeStates(Widget body) =>
-      StateFade(kind: body is IllustDetailSkeleton, child: body);
-
   bool _rendersContent(
     AsyncValue<IllustDetailState> async,
     IllustEntity? entity,
@@ -540,15 +540,10 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
     BuildContext context,
     AsyncValue<IllustDetailState> async, {
     required bool immersive,
+    required bool twoPane,
   }) {
     final entity = _entityOf(async);
     final rendersContent = _rendersContent(async, entity);
-    final twoPane =
-        !widget.embeddedInspector &&
-        AppBreakpoints.useTwoPaneDetailOf(
-          context,
-          HomeShellChrome.contentSizeOf(context),
-        );
     if (widget.embeddedInspector) {
       return buildIllustDetailInspectorAppBar(
         context,

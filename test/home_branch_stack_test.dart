@@ -985,7 +985,7 @@ void main() {
   );
 
   testWidgets(
-    'FuncBottomNavDock holds committed slot across delayed selection and null index, and separates ~25deg cancel from ~20deg scrub',
+    'FuncBottomNavDock keeps outside icons outlined in dual-layer lens, commits upward drift taps, and scrubs ~20deg drags',
     (tester) async {
       int? selected = 0;
       var calls = 0;
