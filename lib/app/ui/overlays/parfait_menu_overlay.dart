@@ -507,25 +507,31 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
                     }
                     return false;
                   },
-                  child: SingleChildScrollView(
-                    controller: _scrollController,
-                    primary: false,
-                    physics: const _OverflowOnlyScrollPhysics(),
-                    padding: const EdgeInsets.all(ParfaitSpacing.xs),
-                    child: IntrinsicWidth(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < widget.items.length; i++)
-                            _buildRow(
-                              context,
-                              index: i,
-                              item: widget.items[i],
-                              rowMinHeight: rowMinHeight,
-                              theme: theme,
-                            ),
-                        ],
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context).copyWith(
+                      physics: const ClampingScrollPhysics(
+                        parent: RangeMaintainingScrollPhysics(),
+                      ),
+                    ),
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      primary: false,
+                      padding: const EdgeInsets.all(ParfaitSpacing.xs),
+                      child: IntrinsicWidth(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < widget.items.length; i++)
+                              _buildRow(
+                                context,
+                                index: i,
+                                item: widget.items[i],
+                                rowMinHeight: rowMinHeight,
+                                theme: theme,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -785,16 +791,4 @@ class _ParfaitMenuPositionDelegate extends SingleChildLayoutDelegate {
       openAbove != oldDelegate.openAbove ||
       safePadding != oldDelegate.safePadding ||
       margin != oldDelegate.margin;
-}
-
-class _OverflowOnlyScrollPhysics extends ClampingScrollPhysics {
-  const _OverflowOnlyScrollPhysics();
-
-  @override
-  _OverflowOnlyScrollPhysics applyTo(ScrollPhysics? ancestor) =>
-      const _OverflowOnlyScrollPhysics();
-
-  @override
-  bool shouldAcceptUserOffset(ScrollMetrics position) =>
-      position.minScrollExtent != position.maxScrollExtent;
 }

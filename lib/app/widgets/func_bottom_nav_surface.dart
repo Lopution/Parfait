@@ -31,12 +31,14 @@ class FuncBottomNavSurface extends StatelessWidget {
     required this.child,
     this.glow,
     this.swell,
+    this.repaint,
   });
 
   final bool floating;
   final Widget child;
   final ValueListenable<LiquidGlassGlow>? glow;
   final ValueListenable<double>? swell;
+  final Listenable? repaint;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +64,7 @@ class FuncBottomNavSurface extends StatelessWidget {
       opaqueColor: fill,
       opticalStyle: LiquidGlassOpticalStyle.dock(dark: dark),
       glow: glow,
+      repaint: repaint,
       shadows: dark
           ? ParfaitElevation.floatingDark
           : ParfaitElevation.floatingLight,
@@ -109,14 +112,14 @@ class FuncBottomNavSurface extends StatelessWidget {
 /// * **Instant pointer-down response** via raw [Listener] (no 18dp drag-slop
 ///   delay): pressing immediately lifts & expands the active lens, slides it
 ///   under the touched tab, and lights a subtle radial touch wash beneath the
-///   finger (kept at strict 1.0x text scale to avoid Impeller CJK glyph atlas
-///   thrashing).
+///   finger (magnifying icons/labels up to 1.14x via a cached strip bitmap in
+///   [DockLensComposite] to avoid Impeller CJK glyph atlas thrashing).
 /// * **Coupled spring dragging**: dragging smoothly follows the finger on
 ///   [MotionSpring.spatialFast] with velocity-and-braking-driven jelly
 ///   deformation ([MotionSpring.dockJelly]), whole-dock horizontal edge
-///   overdrag translation, 1.0x optical tinting under the lens, 100ms fling
-///   projection on release, and [AppHaptics.tick] only on discrete slot
-///   crossings (`FB-10`).
+///   overdrag translation, cached-strip optical magnification under the lens,
+///   100ms fling projection on release, and [AppHaptics.tick] only on discrete
+///   slot crossings (`FB-10`).
 class FuncBottomNavDock extends StatefulWidget {
   const FuncBottomNavDock({
     super.key,
@@ -178,8 +181,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   late final DockSpringDriver _glow = DockSpringDriver(this, 0);
   final ValueNotifier<Offset> _glowCenter = ValueNotifier<Offset>(Offset.zero);
   final ValueNotifier<LiquidGlassGlow> _shaderGlow =
-      ValueNotifier<LiquidGlassGlow>(LiquidGlassGlow.none);
-  final ValueNotifier<double> _swellValue = ValueNotifier<double>(0.0);
+      ValueNotifier<LiquidGlassGlow>(kNoGlassGlow);
   final ValueNotifier<int> _touchSignal = ValueNotifier<int>(0);
   late final ValueNotifier<int?> _activeSlot = ValueNotifier<int?>(
     widget.selectedIndex,
@@ -192,6 +194,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _touchSignal,
   ]);
   late final Listenable _glowMotion = Listenable.merge([_glow, _glowCenter]);
+  late final Listenable _glassRepaint = Listenable.merge([_swell, _stretch]);
 
   int? _pointer;
   int? _pressedIndex;
@@ -221,14 +224,9 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   void _syncShaderGlow() {
     final s = _glow.value.clamp(0.0, 1.0);
     final next = s <= 0.005
-        ? LiquidGlassGlow.none
-        : LiquidGlassGlow(center: _glowCenter.value, strength: s);
+        ? kNoGlassGlow
+        : (center: _glowCenter.value, strength: s);
     if (_shaderGlow.value != next) _shaderGlow.value = next;
-  }
-
-  void _syncSwell() {
-    final next = _swell.value.clamp(0.0, 1.0);
-    if (_swellValue.value != next) _swellValue.value = next;
   }
 
   @override
@@ -239,7 +237,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       ..addListener(_driveJelly)
       ..addListener(_maybeDropLift);
     _lift.addListener(_maybeDropLift);
-    _swell.addListener(_syncSwell);
     _glow.addListener(_syncShaderGlow);
     _glowCenter.addListener(_syncShaderGlow);
   }
@@ -282,18 +279,15 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _lift
       ..removeListener(_maybeDropLift)
       ..dispose();
-    _swell
-      ..removeListener(_syncSwell)
-      ..dispose();
     _glow.removeListener(_syncShaderGlow);
     _glowCenter.removeListener(_syncShaderGlow);
     for (final c in <ChangeNotifier>[
+      _swell,
       _stretch,
       _jelly,
       _glow,
       _glowCenter,
       _shaderGlow,
-      _swellValue,
       _touchSignal,
       _activeSlot,
     ]) {
@@ -397,7 +391,9 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       1,
       MotionTokens.spring(context, MotionSpring.spatialDefault),
     );
-    _swell.springTo(1, MotionTokens.spring(context, MotionSpring.dockPress));
+    if (MotionTokens.enabled(context)) {
+      _swell.springTo(1, MotionTokens.spring(context, MotionSpring.dockPress));
+    }
     _glow.springTo(1, MotionTokens.spring(context, MotionSpring.effectsFast));
     _springLens(index.toDouble());
     _touchSignal.value++;
@@ -511,9 +507,10 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
             ? LiquidGlassSurface.resolveEffectiveMode(context)
             : GlassMaterialMode.none;
         final isGlass = effectiveGlass != GlassMaterialMode.none;
-        final shaderGlowActive =
+        final ultraGlass =
             effectiveGlass == GlassMaterialMode.ultra &&
             ui.ImageFilter.isShaderFilterSupported;
+        final motionEnabled = MotionTokens.enabled(context);
 
         final track = SizedBox(
           height: widget.height,
@@ -527,7 +524,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
               clipBehavior: Clip.none,
               children: [
                 // Finger-origin radial glow fallback when ultra shader glow is inactive.
-                if (!shaderGlowActive)
+                if (!ultraGlass)
                   Positioned.fill(
                     child: ExcludeSemantics(
                       child: IgnorePointer(
@@ -594,7 +591,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                           (lensPos - widget.selectedIndex!).abs() <= 0.001;
                       final useLensComposite = showLens && !lensSettled;
                       final showRaisedGlass =
-                          showLens && isGlass && lift > 0.01;
+                          showLens && ultraGlass && lift > 0.01;
                       final contentVersion = Object.hash(
                         _activeSlot.value,
                         dark,
@@ -616,6 +613,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                                       context,
                                       lift: lift,
                                       glass: isGlass,
+                                      ultraGlass: ultraGlass,
                                     ),
                                   ),
                                 ),
@@ -625,7 +623,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                             showLens: useLensComposite,
                             lensRect: lensRect,
                             activeColor: activeColor,
-                            magnify: 1.0 + 0.14 * lift,
+                            magnify: motionEnabled ? 1.0 + 0.14 * lift : 1.0,
                             contentVersion: contentVersion,
                             child: DockDirectTintScope(
                               directTint: !useLensComposite,
@@ -640,9 +638,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                                   child: RaisedDockGlassLens(
                                     dark: dark,
                                     lift: lift,
-                                    ultra:
-                                        effectiveGlass ==
-                                        GlassMaterialMode.ultra,
+                                    repaint: _glassRepaint,
                                   ),
                                 ),
                               ),
@@ -674,8 +670,9 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
 
         final surface = FuncBottomNavSurface(
           floating: widget.floating,
-          glow: shaderGlowActive ? _shaderGlow : null,
-          swell: widget.floating ? _swellValue : null,
+          glow: ultraGlass ? _shaderGlow : null,
+          swell: widget.floating ? _swell : null,
+          repaint: widget.floating ? _glassRepaint : null,
           child: widget.floating ? track : SafeArea(top: false, child: track),
         );
 

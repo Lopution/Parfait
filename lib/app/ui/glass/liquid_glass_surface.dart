@@ -2,12 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../core/settings/theme_appearance_settings.dart';
 import '../../motion/motion_tokens.dart';
+import '../../motion/scroll_hide.dart';
 import '../../navigation/route_animation.dart';
 import '../theme/glass_scope.dart';
 import '../theme/parfait_theme_data.dart';
@@ -16,72 +17,60 @@ import '../tokens/parfait_shape.dart';
 
 const _liquidGlassShaderAsset = 'shaders/liquid_glass.frag';
 
+/// Live touch glow coordinates & strength passed directly to the glass shader.
+typedef LiquidGlassGlow = ({Offset center, double strength});
+
+/// Zero-intensity touch glow sentinel.
+const LiquidGlassGlow kNoGlassGlow = (center: Offset.zero, strength: 0.0);
+
+typedef _OpticalParams = ({
+  Color tint,
+  double refractionDepthDp,
+  double bevelDp,
+  double blurRadiusDp,
+  double saturation,
+  double dispersionDp,
+  double rimHighlight,
+  double contrastBoost,
+  double hairlineAlpha,
+  double brightness,
+});
+
 /// Optical parameter bundle for single-pass [LiquidGlassSurface] rendering.
 @immutable
 class LiquidGlassOpticalStyle {
-  const LiquidGlassOpticalStyle({
-    required this.tint,
-    required this.refractionDepthDp,
-    required this.bevelDp,
-    required this.blurRadiusDp,
-    required this.saturation,
-    required this.dispersionDp,
-    required this.rimHighlight,
-    required this.contrastBoost,
-    required this.hairlineAlpha,
-    this.brightness = 1.0,
-  });
+  const LiquidGlassOpticalStyle._(this._p);
 
   /// Crystal-clear high-saturation floating dock glass (strong rim refraction
   /// and adaptive contrast thickening over clashing backgrounds).
-  factory LiquidGlassOpticalStyle.dock({required bool dark}) => dark
-      ? const LiquidGlassOpticalStyle(
-          tint: Color(0x751B1B1F),
-          refractionDepthDp: 38.0,
-          bevelDp: 19.0,
-          blurRadiusDp: 9.5,
-          saturation: 1.95,
-          dispersionDp: 1.8,
-          rimHighlight: 0.34,
-          contrastBoost: -0.38,
-          hairlineAlpha: 0.18,
-        )
-      : const LiquidGlassOpticalStyle(
-          tint: Color(0x8CF8F8FA),
-          refractionDepthDp: 38.0,
-          bevelDp: 19.0,
-          blurRadiusDp: 9.5,
-          saturation: 2.05,
-          dispersionDp: 1.6,
-          rimHighlight: 0.50,
-          contrastBoost: 0.40,
-          hairlineAlpha: 0.28,
-        );
+  factory LiquidGlassOpticalStyle.dock({required bool dark}) =>
+      LiquidGlassOpticalStyle._((
+        tint: dark ? const Color(0x751B1B1F) : const Color(0x8CF8F8FA),
+        refractionDepthDp: 38.0,
+        bevelDp: 19.0,
+        blurRadiusDp: 9.5,
+        saturation: dark ? 1.95 : 2.05,
+        dispersionDp: dark ? 1.8 : 1.6,
+        rimHighlight: dark ? 0.34 : 0.50,
+        contrastBoost: dark ? -0.38 : 0.40,
+        hairlineAlpha: dark ? 0.18 : 0.28,
+        brightness: 1.0,
+      ));
 
   /// Compact floating capsule glass (top-bar buttons, pills, search bars).
-  factory LiquidGlassOpticalStyle.capsule({required bool dark}) => dark
-      ? const LiquidGlassOpticalStyle(
-          tint: Color(0x881C1C20),
-          refractionDepthDp: 24.0,
-          bevelDp: 14.0,
-          blurRadiusDp: 8.5,
-          saturation: 1.85,
-          dispersionDp: 1.2,
-          rimHighlight: 0.30,
-          contrastBoost: -0.36,
-          hairlineAlpha: 0.18,
-        )
-      : const LiquidGlassOpticalStyle(
-          tint: Color(0x99F9F9FB),
-          refractionDepthDp: 24.0,
-          bevelDp: 14.0,
-          blurRadiusDp: 8.5,
-          saturation: 1.95,
-          dispersionDp: 1.1,
-          rimHighlight: 0.44,
-          contrastBoost: 0.38,
-          hairlineAlpha: 0.26,
-        );
+  factory LiquidGlassOpticalStyle.capsule({required bool dark}) =>
+      LiquidGlassOpticalStyle._((
+        tint: dark ? const Color(0x881C1C20) : const Color(0x99F9F9FB),
+        refractionDepthDp: 24.0,
+        bevelDp: 14.0,
+        blurRadiusDp: 8.5,
+        saturation: dark ? 1.85 : 1.95,
+        dispersionDp: dark ? 1.2 : 1.1,
+        rimHighlight: dark ? 0.30 : 0.44,
+        contrastBoost: dark ? -0.36 : 0.38,
+        hairlineAlpha: dark ? 0.18 : 0.26,
+        brightness: 1.0,
+      ));
 
   /// Clear convex glass drop used by the lifted bottom-dock lens: negative
   /// refraction bends outward with crisp bezel RGB dispersion and zero fog.
@@ -90,7 +79,7 @@ class LiquidGlassOpticalStyle {
     double lift = 1.0,
   }) {
     final t = lift.clamp(0.0, 1.0);
-    return LiquidGlassOpticalStyle(
+    return LiquidGlassOpticalStyle._((
       tint: const Color(0x00000000),
       refractionDepthDp: -5.5 * t,
       bevelDp: 7.0,
@@ -101,67 +90,17 @@ class LiquidGlassOpticalStyle {
       contrastBoost: 0.0,
       hairlineAlpha: (dark ? 0.24 : 0.38) * t,
       brightness: dark ? 1.0 + 0.22 * t : 1.0,
-    );
+    ));
   }
 
-  final Color tint;
-  final double refractionDepthDp;
-  final double bevelDp;
-  final double blurRadiusDp;
-  final double saturation;
-  final double dispersionDp;
-  final double rimHighlight;
-  final double contrastBoost;
-  final double hairlineAlpha;
-  final double brightness;
+  final _OpticalParams _p;
 
   @override
   bool operator ==(Object other) =>
-      other is LiquidGlassOpticalStyle &&
-      tint == other.tint &&
-      refractionDepthDp == other.refractionDepthDp &&
-      bevelDp == other.bevelDp &&
-      blurRadiusDp == other.blurRadiusDp &&
-      saturation == other.saturation &&
-      dispersionDp == other.dispersionDp &&
-      rimHighlight == other.rimHighlight &&
-      contrastBoost == other.contrastBoost &&
-      hairlineAlpha == other.hairlineAlpha &&
-      brightness == other.brightness;
+      other is LiquidGlassOpticalStyle && _p == other._p;
 
   @override
-  int get hashCode => Object.hash(
-    tint,
-    refractionDepthDp,
-    bevelDp,
-    blurRadiusDp,
-    saturation,
-    dispersionDp,
-    rimHighlight,
-    contrastBoost,
-    hairlineAlpha,
-    brightness,
-  );
-}
-
-/// Live touch glow coordinates & strength passed directly to the glass shader.
-@immutable
-class LiquidGlassGlow {
-  const LiquidGlassGlow({this.center = Offset.zero, this.strength = 0.0});
-
-  static const none = LiquidGlassGlow();
-
-  final Offset center;
-  final double strength;
-
-  @override
-  bool operator ==(Object other) =>
-      other is LiquidGlassGlow &&
-      center == other.center &&
-      strength == other.strength;
-
-  @override
-  int get hashCode => Object.hash(center, strength);
+  int get hashCode => _p.hashCode;
 }
 
 typedef _BackdropSpec = (
@@ -218,7 +157,7 @@ class _LiquidGlassHostState extends State<LiquidGlassHost> {
 ///
 /// Uses one unified [_LiquidGlassBackdrop] `RenderProxyBox` across `none`,
 /// `standard` (`ImageFilter.blur` with shared `BackdropKey`), and `ultra`
-/// (single-pass `ImageFilter.shader` combining golden-angle blur, saturation,
+/// (single-pass `ImageFilter.shader` combining dual-ring blur, saturation,
 /// adaptive contrast, thick-rim superellipse refraction, dispersion, catchlight,
 /// outer hairline, and touch glow) — zero nested `BackdropFilterLayer`s.
 class LiquidGlassSurface extends StatefulWidget {
@@ -232,6 +171,7 @@ class LiquidGlassSurface extends StatefulWidget {
     this.modeOverride,
     this.opticalStyle,
     this.glow,
+    this.repaint,
     this.cutoutShadow = false,
     this.clipBehavior = Clip.antiAlias,
   });
@@ -244,6 +184,10 @@ class LiquidGlassSurface extends StatefulWidget {
   final GlassMaterialMode? modeOverride;
   final LiquidGlassOpticalStyle? opticalStyle;
   final ValueListenable<LiquidGlassGlow>? glow;
+
+  /// Optional external animation signal (e.g. dock swell or overdrag pull)
+  /// repaints transformed screen bounds across `RepaintBoundary` ancestors.
+  final Listenable? repaint;
 
   /// When `true` (transparent raised lenses), casts [shadows] strictly outside
   /// the glass outline so shadows never tint the clear glass interior.
@@ -304,30 +248,23 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
   ui.FragmentProgram? _program = LiquidGlassSurface._cachedProgram;
   bool _loadingShader = false;
   Animation<double>? _routeAnimation;
-  Route<dynamic>? _route;
   bool _routeTransitioning = false;
 
-  void _syncRouteHold(BuildContext context) {
-    final (nextAnim, nextRoute) = RouteAnimationScope.peekOf(context);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextAnim = RouteAnimationScope.maybeAnimationOf(context);
     if (!identical(nextAnim, _routeAnimation)) {
       _routeAnimation?.removeStatusListener(_onRouteStatus);
       _routeAnimation = nextAnim;
       nextAnim?.addStatusListener(_onRouteStatus);
     }
-    _route = nextRoute;
-    _routeTransitioning = _computeRouteTransitioning();
+    _routeTransitioning =
+        nextAnim != null && nextAnim.status != AnimationStatus.completed;
   }
 
-  bool _computeRouteTransitioning() {
-    final route = _route;
-    if (route is ModalRoute<dynamic> && route.offstage) return true;
-    final status = _routeAnimation?.status;
-    return status == AnimationStatus.forward ||
-        status == AnimationStatus.reverse;
-  }
-
-  void _onRouteStatus(AnimationStatus _) {
-    final next = _computeRouteTransitioning();
+  void _onRouteStatus(AnimationStatus status) {
+    final next = status != AnimationStatus.completed;
     if (next != _routeTransitioning && mounted) {
       setState(() => _routeTransitioning = next);
     }
@@ -350,13 +287,11 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
   void dispose() {
     _routeAnimation?.removeStatusListener(_onRouteStatus);
     _routeAnimation = null;
-    _route = null;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    _syncRouteHold(context);
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final dark = theme.isDark;
@@ -368,11 +303,13 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
       context,
       modeOverride: widget.modeOverride,
     );
+    _maybeLoadShader(resolvedMode);
     // Defer fresh GPU backdrop allocation while this route itself is actively
     // pushing/popping or Hero-measuring; scrolling never flips this flag.
-    final mode = _routeTransitioning ? GlassMaterialMode.none : resolvedMode;
+    final holdingGlass =
+        _routeTransitioning && resolvedMode != GlassMaterialMode.none;
+    final mode = holdingGlass ? GlassMaterialMode.none : resolvedMode;
     final isGlass = mode != GlassMaterialMode.none;
-    _maybeLoadShader(mode);
     final isUltra = mode == GlassMaterialMode.ultra;
     final program = isUltra && ui.ImageFilter.isShaderFilterSupported
         ? _program
@@ -383,19 +320,24 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     final side =
         widget.borderSide ??
         BorderSide(color: colors.specularBorder, width: 0.75);
-    // When the single-pass optical shader is live, tint, contrast boost, and
-    // specular rim paint directly inside the shader (avoid double-tinting).
-    final fallbackFill = !isGlass
-        ? (widget.cutoutShadow ? const Color(0x00000000) : opaque)
-        : optical.tint.a <= 0.001
+    // When holding glass during route push/pop, keep a frosted-approximate
+    // translucent tint so settling never snaps from 100% solid to glass.
+    final fallbackFill = widget.cutoutShadow || optical._p.tint.a <= 0.001
         ? const Color(0x00000000)
-        : opaque.withValues(alpha: dark ? 0.68 : 0.72);
+        : holdingGlass
+        ? opaque.withValues(alpha: dark ? 0.78 : 0.84)
+        : isGlass
+        ? opaque.withValues(alpha: dark ? 0.68 : 0.72)
+        : opaque;
     final radius = math.max(
       widget.borderRadius.topLeft.x,
       widget.borderRadius.topLeft.y,
     );
     final scrollPosition = shaderActive
         ? Scrollable.maybeOf(context)?.position
+        : null;
+    final chromeMotion = shaderActive
+        ? ScrollChromeMotionScope.maybeOf(context)
         : null;
     final dpr = shaderActive ? MediaQuery.devicePixelRatioOf(context) : 1.0;
     final viewportKey = shaderActive
@@ -424,14 +366,19 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
       ),
     );
 
+    final repaints = <Listenable>[
+      if (shaderActive && scrollPosition != null) scrollPosition,
+      if (shaderActive && widget.repaint != null) widget.repaint!,
+      if (shaderActive && chromeMotion != null) chromeMotion,
+    ];
     final Widget surface = ClipRSuperellipse(
       borderRadius: widget.borderRadius,
       clipBehavior: isGlass && widget.clipBehavior == Clip.none
           ? Clip.antiAlias
           : widget.clipBehavior,
       child: _LiquidGlassBackdrop(
-        scrollPosition: scrollPosition,
         glowListenable: shaderActive ? widget.glow : null,
+        repaints: repaints,
         spec: (
           isGlass,
           program,
@@ -480,17 +427,18 @@ class _CutoutShadowPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty || shadows.isEmpty) return;
     final rect = Offset.zero & size;
-    final rrect = borderRadius.toRRect(rect);
-    final outer = rect.inflate(48);
+    final shape = borderRadius.toRSuperellipse(rect);
     final clip = Path()
       ..fillType = PathFillType.evenOdd
-      ..addRect(outer)
-      ..addRRect(rrect);
+      ..addRect(rect.inflate(48))
+      ..addRSuperellipse(shape);
     canvas.save();
     canvas.clipPath(clip);
     for (final s in shadows) {
-      final paint = s.toPaint();
-      canvas.drawRRect(rrect.shift(s.offset).inflate(s.spreadRadius), paint);
+      canvas.drawRSuperellipse(
+        shape.shift(s.offset).inflate(s.spreadRadius),
+        s.toPaint(),
+      );
     }
     canvas.restore();
   }
@@ -498,23 +446,23 @@ class _CutoutShadowPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CutoutShadowPainter oldDelegate) =>
       oldDelegate.borderRadius != borderRadius ||
-      oldDelegate.shadows != shadows;
+      !listEquals(oldDelegate.shadows, shadows);
 }
 
 class _LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
   const _LiquidGlassBackdrop({
     required this.spec,
-    required this.scrollPosition,
     required this.glowListenable,
+    required this.repaints,
     required super.child,
   });
   final _BackdropSpec spec;
-  final ScrollPosition? scrollPosition;
   final ValueListenable<LiquidGlassGlow>? glowListenable;
+  final List<Listenable> repaints;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderLiquidGlassBackdrop(spec, scrollPosition, glowListenable);
+      _RenderLiquidGlassBackdrop(spec, glowListenable, repaints);
 
   @override
   void updateRenderObject(
@@ -523,17 +471,14 @@ class _LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..spec = spec
-      ..scrollPosition = scrollPosition
-      ..glowListenable = glowListenable;
+      ..glowListenable = glowListenable
+      ..repaints = repaints;
   }
 }
 
 class _RenderLiquidGlassBackdrop extends RenderProxyBox {
-  _RenderLiquidGlassBackdrop(
-    this._spec,
-    this._scrollPosition,
-    this._glowListenable,
-  ) : _shader = _spec.$2?.fragmentShader();
+  _RenderLiquidGlassBackdrop(this._spec, this._glowListenable, this._repaints)
+    : _shader = _spec.$2?.fragmentShader();
 
   static final ui.ImageFilter _standardBlur = ui.ImageFilter.blur(
     sigmaX: 12,
@@ -542,38 +487,50 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
   );
 
   _BackdropSpec _spec;
-  ScrollPosition? _scrollPosition;
   ValueListenable<LiquidGlassGlow>? _glowListenable;
+  List<Listenable> _repaints;
   ui.FragmentShader? _shader;
   ui.ImageFilter? _cachedFilter;
   Object? _cachedKey;
 
-  set scrollPosition(ScrollPosition? next) {
-    if (identical(_scrollPosition, next)) return;
-    if (attached) _scrollPosition?.removeListener(markNeedsPaint);
-    _scrollPosition = next;
-    if (attached) _scrollPosition?.addListener(markNeedsPaint);
-  }
-
   set glowListenable(ValueListenable<LiquidGlassGlow>? next) {
     if (identical(_glowListenable, next)) return;
-    if (attached) _glowListenable?.removeListener(markNeedsPaint);
+    if (attached) {
+      _glowListenable?.removeListener(markNeedsPaint);
+      next?.addListener(markNeedsPaint);
+    }
     _glowListenable = next;
-    if (attached) _glowListenable?.addListener(markNeedsPaint);
     markNeedsPaint();
+  }
+
+  set repaints(List<Listenable> next) {
+    if (listEquals(_repaints, next)) return;
+    if (attached) {
+      for (final l in _repaints) {
+        l.removeListener(markNeedsPaint);
+      }
+      for (final l in next) {
+        l.addListener(markNeedsPaint);
+      }
+    }
+    _repaints = next;
   }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _scrollPosition?.addListener(markNeedsPaint);
     _glowListenable?.addListener(markNeedsPaint);
+    for (final l in _repaints) {
+      l.addListener(markNeedsPaint);
+    }
   }
 
   @override
   void detach() {
-    _scrollPosition?.removeListener(markNeedsPaint);
     _glowListenable?.removeListener(markNeedsPaint);
+    for (final l in _repaints) {
+      l.removeListener(markNeedsPaint);
+    }
     super.detach();
   }
 
@@ -595,17 +552,28 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
 
   ui.ImageFilter _resolveShaderFilter(ui.FragmentShader shader) {
     final dpr = _spec.$4 > 0 ? _spec.$4 : 1.0;
-    final tl = localToGlobal(Offset.zero);
-    final l = (tl.dx * dpr).roundToDouble();
-    final t = (tl.dy * dpr).roundToDouble();
-    final w = math.max(1.0, (size.width * dpr).roundToDouble());
-    final h = math.max(1.0, (size.height * dpr).roundToDouble());
-    final r = math.min(_spec.$3 * dpr, math.min(w, h) * 0.5).roundToDouble();
-    final style = _spec.$8;
-    final glow = _glowListenable?.value ?? LiquidGlassGlow.none;
-    final gx = (glow.center.dx * dpr).roundToDouble();
-    final gy = (glow.center.dy * dpr).roundToDouble();
-    final key = (l, t, w, h, r, dpr, _spec.$5, style, gx, gy, glow.strength);
+    final rect = MatrixUtils.transformRect(
+      getTransformTo(null),
+      Offset.zero & size,
+    );
+    final l = (rect.left * dpr).roundToDouble();
+    final t = (rect.top * dpr).roundToDouble();
+    final w = math.max(1.0, (rect.width * dpr).roundToDouble());
+    final h = math.max(1.0, (rect.height * dpr).roundToDouble());
+    final sx = size.width > 0 ? rect.width / size.width : 1.0;
+    final sy = size.height > 0 ? rect.height / size.height : 1.0;
+    final r = math
+        .min(_spec.$3 * math.min(sx, sy) * dpr, math.min(w, h) * 0.5)
+        .roundToDouble();
+    final vp = _spec.$7?.$1 ?? Size.zero;
+    final vw = math.max(1.0, (vp.width * dpr).roundToDouble());
+    final vh = math.max(1.0, (vp.height * dpr).roundToDouble());
+    final style = _spec.$8._p;
+    final glow = _glowListenable?.value ?? kNoGlassGlow;
+    final gx = (glow.center.dx * sx * dpr).roundToDouble();
+    final gy = (glow.center.dy * sy * dpr).roundToDouble();
+    final signedGlow = glow.strength.clamp(0.0, 1.0) * (_spec.$5 ? 1.0 : -1.0);
+    final key = (l, t, w, h, r, dpr, vw, vh, style, gx, gy, signedGlow);
     if (_cachedFilter != null && _cachedKey == key) return _cachedFilter!;
     // Slots 0..1 are u_size (auto-supplied by Impeller ImageFilter.shader).
     shader
@@ -615,23 +583,24 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
       ..setFloat(5, h)
       ..setFloat(6, r)
       ..setFloat(7, dpr)
-      ..setFloat(8, _spec.$5 ? 1.0 : 0.0)
-      ..setFloat(9, style.tint.r)
-      ..setFloat(10, style.tint.g)
-      ..setFloat(11, style.tint.b)
-      ..setFloat(12, style.tint.a)
-      ..setFloat(13, style.refractionDepthDp)
-      ..setFloat(14, style.bevelDp)
-      ..setFloat(15, style.blurRadiusDp)
-      ..setFloat(16, style.saturation)
-      ..setFloat(17, style.dispersionDp)
-      ..setFloat(18, style.rimHighlight)
-      ..setFloat(19, style.contrastBoost)
-      ..setFloat(20, style.hairlineAlpha)
-      ..setFloat(21, gx)
-      ..setFloat(22, gy)
-      ..setFloat(23, glow.strength.clamp(0.0, 1.0))
-      ..setFloat(24, style.brightness);
+      ..setFloat(8, vw)
+      ..setFloat(9, vh)
+      ..setFloat(10, style.tint.r)
+      ..setFloat(11, style.tint.g)
+      ..setFloat(12, style.tint.b)
+      ..setFloat(13, style.tint.a)
+      ..setFloat(14, style.refractionDepthDp)
+      ..setFloat(15, style.bevelDp)
+      ..setFloat(16, style.blurRadiusDp)
+      ..setFloat(17, style.saturation)
+      ..setFloat(18, style.dispersionDp)
+      ..setFloat(19, style.rimHighlight)
+      ..setFloat(20, style.contrastBoost)
+      ..setFloat(21, style.hairlineAlpha)
+      ..setFloat(22, gx)
+      ..setFloat(23, gy)
+      ..setFloat(24, signedGlow)
+      ..setFloat(25, style.brightness);
     _cachedKey = key;
     return _cachedFilter = ui.ImageFilter.shader(shader);
   }
@@ -658,10 +627,12 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
 
   @override
   void dispose() {
-    _scrollPosition?.removeListener(markNeedsPaint);
-    _scrollPosition = null;
     _glowListenable?.removeListener(markNeedsPaint);
+    for (final l in _repaints) {
+      l.removeListener(markNeedsPaint);
+    }
     _glowListenable = null;
+    _repaints = const [];
     _cachedFilter = null;
     _cachedKey = null;
     _shader?.dispose();

@@ -50,22 +50,21 @@ class RouteAnimationScope extends InheritedWidget {
     return null;
   }
 
-  /// Non-subscribing lookup of the enclosing [FuncPage]'s route animation and
-  /// route identity. Returns `(null, null)` outside a [FuncPage] without
-  /// touching [ModalRoute.of].
-  static (Animation<double>?, Route<dynamic>?) peekOf(BuildContext context) {
-    final scope = _sameNavigatorScope(context, depend: false);
-    return (scope?.animation, scope?.route);
-  }
+  /// Subscribes only to the enclosing [FuncPage]'s [RouteAnimationScope]
+  /// (whose `animation` stays identical for the route's life, triggering zero
+  /// rebuilds unless reparented) without falling back to [ModalRoute.of].
+  static Animation<double>? maybeAnimationOf(BuildContext context) =>
+      _sameNavigatorScope(context, depend: true)?.animation;
 
   /// Whether the enclosing [FuncPage] route is currently arriving, leaving, or
-  /// offstage for Hero measurement. Normal scrolling never flips this flag.
+  /// offstage for Hero measurement (`controller.status != completed`). Normal
+  /// scrolling never flips this flag.
   static bool isTransitioningOf(BuildContext context) {
-    final (animation, route) = peekOf(context);
-    if (route is ModalRoute<dynamic> && route.offstage) return true;
-    final status = animation?.status;
-    return status == AnimationStatus.forward ||
-        status == AnimationStatus.reverse;
+    final status = _sameNavigatorScope(
+      context,
+      depend: false,
+    )?.animation.status;
+    return status != null && status != AnimationStatus.completed;
   }
 
   /// The animation of the route [context] is in. A route that is not a

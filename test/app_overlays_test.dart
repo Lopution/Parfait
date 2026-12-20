@@ -763,6 +763,48 @@ void main() {
       await drag.up();
       await tester.pumpAndSettle();
       expect(picked, 'c');
+
+      // Overflowing menu still scrolls under ClampingScrollPhysics without
+      // picking a row when scrolling.
+      picked = null;
+      await tester.pumpWidget(
+        MaterialApp(
+          scrollBehavior: const FuncScrollBehavior(),
+          home: ParfaitTheme(
+            data: ParfaitThemeData.resolve(brightness: Brightness.light),
+            child: Scaffold(
+              body: Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: ParfaitMenuAnchor<String>(
+                    enableDragOpen: false,
+                    items: [
+                      for (var i = 0; i < 20; i++)
+                        ParfaitMenuItem(value: 'v$i', label: 'LongOpt$i'),
+                    ],
+                    onSelected: (_, v) => picked = v,
+                    builder: (_, open, _) => GestureDetector(
+                      onTap: open,
+                      child: const Text('LongTrigger'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('LongTrigger'));
+      await tester.pumpAndSettle();
+      final longPos = Scrollable.of(
+        tester.element(find.text('LongOpt0')),
+      ).position;
+      expect(longPos.maxScrollExtent, greaterThan(0));
+      await tester.drag(find.text('LongOpt2'), const Offset(0, -140));
+      await tester.pumpAndSettle();
+      expect(longPos.pixels, greaterThan(0));
+      expect(picked, isNull);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );

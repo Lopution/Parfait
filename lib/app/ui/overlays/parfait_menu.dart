@@ -385,8 +385,8 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
     _downPosition = event.position;
     _lastPosition = event.position;
     _pressHoldTimer?.cancel();
-    // Allow stationary press-and-hold even on scroll-safe rows (enableDragOpen
-    // == false); moving > 10dp cancels this timer so vertical drags scroll.
+    // Stationary press-and-hold on toolbar triggers; moving > ~10dp cancels
+    // this timer so vertical drags scroll or trigger drag-open instead.
     _pressHoldTimer = Timer(kPressTimeout * 2, () {
       if (!mounted ||
           !widget.enabled ||
@@ -453,7 +453,6 @@ class _ParfaitMenuAnchorState<T> extends State<ParfaitMenuAnchor<T>> {
     if (delta.distance > slop * 0.56) {
       _pressHoldTimer?.cancel();
     }
-    if (!widget.enableDragOpen) return;
     // Dragging downward off a toolbar trigger button immediately unfurls the
     // droplet for zero-wait press-and-slide selection.
     if (delta.dy > slop * 0.78 && delta.dy >= delta.dx.abs()) {

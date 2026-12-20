@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -17,7 +18,8 @@ import 'func_bottom_nav.dart' show BottomBarStyleScope;
 /// event re-anchors the simulation without restarting the ticker (avoiding
 /// `AnimationController.animateWith`'s `t = 0` freeze during continuous drags)
 /// while computing frame-rate-independent analytical acceleration.
-class DockSpringDriver extends ChangeNotifier {
+class DockSpringDriver extends ChangeNotifier
+    implements ValueListenable<double> {
   DockSpringDriver(TickerProvider vsync, this._value) : _target = _value {
     _ticker = vsync.createTicker(_onTick);
   }
@@ -31,6 +33,7 @@ class DockSpringDriver extends ChangeNotifier {
   double _nowSec = 0;
   double _startSec = 0;
 
+  @override
   double get value => _value;
   double get target => _simulation == null ? _value : _target;
   double get velocity => _simulation?.dx(_nowSec - _startSec) ?? 0;
@@ -148,11 +151,11 @@ class DockTouchGlowPainter extends CustomPainter {
 /// Paints a single row of bottom-bar destinations in two optical passes while
 /// the user actively presses or scrubs the sliding lens across tabs:
 /// - **Outside [lensRect]**: the neutral resting icons/labels at `1.0x`.
-/// - **Inside [lensRect]**: the exact region covered by the sliding stadium
-///   pill, tinted live in [activeColor] (`BlendMode.srcIn`) and optically
-///   magnified by [magnify] (`1.0 .. 1.14x`) using a single cached strip
-///   bitmap so continuous 120Hz magnification never thrashes Impeller's CJK
-///   glyph atlas.
+/// - **Inside [lensRect]**: the exact superellipse region covered by the
+///   sliding pill, tinted live in [activeColor] (`BlendMode.srcIn`) and
+///   optically magnified by [magnify] (`1.0 .. 1.14x`) using a single cached
+///   strip bitmap so continuous 120Hz magnification never thrashes Impeller's
+///   CJK glyph atlas.
 class DockLensComposite extends SingleChildRenderObjectWidget {
   const DockLensComposite({
     super.key,
@@ -204,18 +207,17 @@ class _RenderDockLensComposite extends RenderProxyBox {
   );
 
   final _outsideClip = LayerHandle<ClipPathLayer>();
-  final _insideClip = LayerHandle<ClipRRectLayer>();
+  final _insideClip = LayerHandle<ClipRSuperellipseLayer>();
   final _tint = LayerHandle<ColorFilterLayer>();
 
   Size? _cachedSize;
   Rect? _cachedLens, _cachedOuterBounds;
-  RRect? _cachedLensRRect;
+  RSuperellipse? _cachedLensShape;
   Path? _cachedOutsidePath;
 
   ui.Image? _cachedStrip;
-  Size _cachedStripSize = Size.zero;
-  double _cachedStripDpr = 0;
-  int _cachedStripVersion = -1;
+  (Size, double, int)? _cachedStripKey;
+  bool _stripDisabled = false;
 
   bool _showLens;
   Rect _lensRect;
@@ -259,9 +261,8 @@ class _RenderDockLensComposite extends RenderProxyBox {
   void _clearStrip() {
     _cachedStrip?.dispose();
     _cachedStrip = null;
-    _cachedStripSize = Size.zero;
-    _cachedStripDpr = 0;
-    _cachedStripVersion = -1;
+    _cachedStripKey = null;
+    _stripDisabled = false;
   }
 
   void _clearLayers() {
@@ -283,13 +284,12 @@ class _RenderDockLensComposite extends RenderProxyBox {
     super.dispose();
   }
 
-  ui.Image? _ensureStripSnapshot() {
+  (ui.Image, double)? _ensureStripSnapshot() {
+    if (_stripDisabled) return null;
     final captureDpr = _dpr.clamp(1.0, 2.5);
-    if (_cachedStrip != null &&
-        _cachedStripSize == size &&
-        _cachedStripDpr == captureDpr &&
-        _cachedStripVersion == _contentVersion) {
-      return _cachedStrip;
+    final key = (size, captureDpr, _contentVersion);
+    if (_cachedStrip != null && _cachedStripKey == key) {
+      return (_cachedStrip!, captureDpr);
     }
     _clearStrip();
     final layer = OffsetLayer();
@@ -299,16 +299,17 @@ class _RenderDockLensComposite extends RenderProxyBox {
       // Matches Flutter's RenderSnapshotWidget before calling toImageSync.
       // ignore: invalid_use_of_protected_member
       ctx.stopRecordingIfNeeded();
-      final image = layer.supportsRasterization()
-          ? layer.toImageSync(Offset.zero & size, pixelRatio: captureDpr)
-          : null;
-      if (image != null) {
-        _cachedStrip = image;
-        _cachedStripSize = size;
-        _cachedStripDpr = captureDpr;
-        _cachedStripVersion = _contentVersion;
+      if (!layer.supportsRasterization()) {
+        _stripDisabled = true;
+        return null;
       }
-      return image;
+      final image = layer.toImageSync(
+        Offset.zero & size,
+        pixelRatio: captureDpr,
+      );
+      _cachedStrip = image;
+      _cachedStripKey = key;
+      return (image, captureDpr);
     } finally {
       layer.dispose();
     }
@@ -325,7 +326,7 @@ class _RenderDockLensComposite extends RenderProxyBox {
     if (_cachedSize != size || _cachedLens != lens) {
       _cachedSize = size;
       _cachedLens = lens;
-      final lensRRect = RRect.fromRectXY(
+      final lensShape = RSuperellipse.fromRectXY(
         lens,
         lens.height / 2,
         lens.height / 2,
@@ -336,12 +337,12 @@ class _RenderDockLensComposite extends RenderProxyBox {
         size.width * 3,
         size.height * 3,
       );
-      _cachedLensRRect = lensRRect;
+      _cachedLensShape = lensShape;
       _cachedOuterBounds = outer;
       _cachedOutsidePath = Path()
         ..fillType = PathFillType.evenOdd
         ..addRect(outer)
-        ..addRRect(lensRRect);
+        ..addRSuperellipse(lensShape);
     }
     _outsideClip.layer = context.pushClipPath(
       true,
@@ -355,25 +356,24 @@ class _RenderDockLensComposite extends RenderProxyBox {
     final filter = ColorFilter.mode(_activeColor, BlendMode.srcIn);
     final magnify = _magnify.clamp(1.0, 1.25);
     if (magnify <= 1.002) _clearStrip();
-    final ui.Image? strip = magnify > 1.002 ? _ensureStripSnapshot() : null;
-    if (strip != null) {
-      // Clear unused ColorFilterLayer when drawing the magnified strip bitmap.
-      _tint.layer = null;
-      _insideClip.layer = context.pushClipRRect(
-        true,
-        offset,
-        lens,
-        _cachedLensRRect!,
-        (innerContext, innerOffset) {
+    final captured = magnify > 1.002 ? _ensureStripSnapshot() : null;
+    if (captured != null) _tint.layer = null;
+    _insideClip.layer = context.pushClipRSuperellipse(
+      true,
+      offset,
+      lens,
+      _cachedLensShape!,
+      (innerContext, innerOffset) {
+        if (captured != null) {
+          final (strip, captureDpr) = captured;
           final canvas = innerContext.canvas;
           final pivot = innerOffset + lens.center;
           final src = Rect.fromLTWH(
             0,
             0,
-            strip.width.toDouble(),
-            strip.height.toDouble(),
+            math.min(strip.width.toDouble(), size.width * captureDpr),
+            math.min(strip.height.toDouble(), size.height * captureDpr),
           );
-          final dst = innerOffset & size;
           canvas.save();
           canvas.translate(pivot.dx, pivot.dy);
           canvas.scale(magnify, magnify);
@@ -381,24 +381,14 @@ class _RenderDockLensComposite extends RenderProxyBox {
           canvas.drawImageRect(
             strip,
             src,
-            dst,
+            innerOffset & size,
             Paint()
               ..filterQuality = FilterQuality.medium
               ..colorFilter = filter,
           );
           canvas.restore();
-        },
-        oldLayer: _insideClip.layer,
-      );
-      return;
-    }
-
-    _insideClip.layer = context.pushClipRRect(
-      true,
-      offset,
-      lens,
-      _cachedLensRRect!,
-      (innerContext, innerOffset) {
+          return;
+        }
         _tint.layer = innerContext.pushColorFilter(
           innerOffset,
           filter,
@@ -411,22 +401,27 @@ class _RenderDockLensComposite extends RenderProxyBox {
   }
 }
 
-/// Neutral full-cell sliding pill platter / lifted lens decoration.
+/// Neutral full-cell sliding superellipse platter / lifted lens decoration.
 /// Never uses a pink accent fill.
 ///
-/// Under glass mode (`isGlass == true`), the resting neutral platter dissolves
-/// cleanly (`1 - lift`) into the clear convex glass droplet as the lens lifts.
+/// Under `ultra` glass (`ultraGlass == true`), the resting neutral platter
+/// dissolves cleanly (`1 - lift`) into [RaisedDockGlassLens] as the lens lifts.
 ShapeDecoration navLensDecoration(
   BuildContext context, {
   double lift = 0,
   double opacity = 1,
   bool? glass,
+  bool? ultraGlass,
 }) {
   final dark = ParfaitTheme.of(context).isDark;
-  final isGlass =
-      glass ??
-      (BottomBarStyleScope.floatingOf(context) &&
-          GlassScope.of(context) != GlassMaterialMode.none);
+  final floating = BottomBarStyleScope.floatingOf(context);
+  final scopeMode = GlassScope.of(context);
+  final isGlass = glass ?? (floating && scopeMode != GlassMaterialMode.none);
+  final dissolveForRaisedLens =
+      ultraGlass ??
+      (floating &&
+          scopeMode == GlassMaterialMode.ultra &&
+          ui.ImageFilter.isShaderFilterSupported);
   final t = lift.clamp(0.0, 1.0);
   final alpha = opacity.clamp(0.0, 1.0);
   Color scaleAlpha(Color c) =>
@@ -437,14 +432,17 @@ ShapeDecoration navLensDecoration(
       : (isGlass ? const Color(0x16000000) : const Color(0x12000000));
   final restingRim = dark ? const Color(0x22FFFFFF) : const Color(0x14000000);
 
-  if (isGlass) {
+  if (dissolveForRaisedLens) {
     final platterOpacity = (1.0 - t) * alpha;
     if (platterOpacity <= 0.005) {
-      return const ShapeDecoration(shape: StadiumBorder());
+      return ShapeDecoration(
+        shape: ParfaitShape.superellipse(ParfaitShape.pill),
+      );
     }
     return ShapeDecoration(
       color: resting.withValues(alpha: resting.a * platterOpacity),
-      shape: StadiumBorder(
+      shape: ParfaitShape.superellipse(
+        ParfaitShape.pill,
         side: BorderSide(
           color: restingRim.withValues(alpha: restingRim.a * platterOpacity),
           width: 0.75,
@@ -499,78 +497,46 @@ ShapeDecoration navLensDecoration(
             colors: [top, bottom],
           )
         : null,
-    shape: StadiumBorder(side: side),
+    shape: ParfaitShape.superellipse(ParfaitShape.pill, side: side),
     shadows: shadows,
   );
 }
 
-/// Clear convex glass drop painted over the lifted dock lens slot.
+/// Clear convex optical glass droplet painted over the lifted dock lens slot
+/// in `ultra` glass mode (outward refraction + RGB rim dispersion + cutout
+/// outer-only drop shadow).
 class RaisedDockGlassLens extends StatelessWidget {
   const RaisedDockGlassLens({
     super.key,
     required this.dark,
     required this.lift,
-    required this.ultra,
+    this.repaint,
   });
 
   final bool dark;
   final double lift;
-  final bool ultra;
+  final Listenable? repaint;
 
   @override
   Widget build(BuildContext context) {
     final t = lift.clamp(0.0, 1.0);
-    final shadow = BoxShadow(
-      color: Color.from(
-        alpha: (dark ? 0.24 : 0.08) * t,
-        red: 0,
-        green: 0,
-        blue: 0,
-      ),
-      blurRadius: 8 * t,
-      offset: Offset(0, 5 * t),
-    );
-    if (ultra) {
-      return LiquidGlassSurface(
-        borderRadius: ParfaitShape.pill,
-        opticalStyle: LiquidGlassOpticalStyle.raisedLens(dark: dark, lift: t),
-        cutoutShadow: true,
-        shadows: [shadow],
-        child: const SizedBox.expand(),
-      );
-    }
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color.from(
-              alpha: (dark ? 0.16 : 0.34) * t,
-              red: 1,
-              green: 1,
-              blue: 1,
-            ),
-            Color.from(
-              alpha: (dark ? 0.04 : 0.08) * t,
-              red: 1,
-              green: 1,
-              blue: 1,
-            ),
-          ],
-        ),
-        shape: StadiumBorder(
-          side: BorderSide(
-            color: Color.from(
-              alpha: (dark ? 0.34 : 0.22) * t,
-              red: dark ? 1 : 0,
-              green: dark ? 1 : 0,
-              blue: dark ? 1 : 0,
-            ),
-            width: 0.9,
+    return LiquidGlassSurface(
+      borderRadius: ParfaitShape.pill,
+      opticalStyle: LiquidGlassOpticalStyle.raisedLens(dark: dark, lift: t),
+      repaint: repaint,
+      cutoutShadow: true,
+      shadows: [
+        BoxShadow(
+          color: Color.from(
+            alpha: (dark ? 0.24 : 0.08) * t,
+            red: 0,
+            green: 0,
+            blue: 0,
           ),
+          blurRadius: 8 * t,
+          offset: Offset(0, 5 * t),
         ),
-      ),
+      ],
       child: const SizedBox.expand(),
     );
   }
