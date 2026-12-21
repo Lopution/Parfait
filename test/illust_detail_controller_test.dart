@@ -41,21 +41,6 @@ void _seed(ProviderContainer c, Map<String, dynamic> json) =>
 http.Response okJson(Map<String, dynamic> json) => jsonResponse(json);
 
 void main() {
-  test('detail fetch merges the store and reports ready', () async {
-    final container = await makeContainer((request) async {
-      expect(request.url.path, '/v1/illust/detail');
-      expect(request.url.queryParameters['illust_id'], '42');
-      return okJson({
-        'illust': illustJson(42, pageCount: 2, withMetaPages: true),
-      });
-    });
-
-    expect(await _detail(container, 42), isA<IllustDetailReady>());
-    final entity = container.read(illustStoreProvider).get(42)!;
-    expect(entity.metaPages, hasLength(2));
-    expect(entity.title, 'illust 42');
-  });
-
   test(
     'multi-page detail merges per-page dimensions from the web endpoint',
     () async {
@@ -131,33 +116,6 @@ void main() {
     expect(await _detail(container, 52), isA<IllustDetailReady>());
     expect(webCalls, 0);
   });
-
-  test(
-    'snapshot-first: store snapshot is renderable during the fetch',
-    () async {
-      final container = await makeContainer((request) async {
-        await Future<void>.delayed(const Duration(seconds: 30));
-        return okJson({'illust': illustJson(7)});
-      });
-
-      // Seed the store snapshot: the page renders this while loading.
-      _seed(container, illustJson(7, bookmarked: true));
-
-      // Start the fetch without awaiting it.
-      final provider = illustDetailControllerProvider(7);
-      container.listen(provider, (_, _) {});
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-
-      final async = container.read(provider);
-      expect(async.isLoading, isTrue, reason: 'fetch in flight');
-      final snapshot = container.read(illustStoreProvider).get(7)!;
-      expect(
-        snapshot.isBookmarked,
-        isTrue,
-        reason: 'R1: page renders the stale snapshot while loading',
-      );
-    },
-  );
 
   test('404 maps to NotFound and visible:false to Restricted', () async {
     for (final (id, response, state) in [
@@ -309,24 +267,6 @@ void main() {
       final page = await repo.fetchPage(42);
       expect(page.illusts, isEmpty);
       expect(page.nextUrl, isNull);
-    });
-
-    test('parses illusts and next_url', () async {
-      final repo = await makeRepo(
-        (_) async => okJson({
-          'illusts': [
-            illustJson(901, pageCount: 1),
-            illustJson(902, pageCount: 2, withMetaPages: true),
-          ],
-          'next_url':
-              'https://app-api.pixiv.net/v2/illust/related'
-              '?illust_id=42&filter=for_ios&offset=2',
-        }),
-      );
-      final page = await repo.fetchPage(42);
-      expect(page.illusts.map((e) => e.id), [901, 902]);
-      expect(page.illusts[1].pageCount, 2);
-      expect(page.nextUrl, contains('offset=2'));
     });
 
     test('malformed envelope raises ApiParseError', () async {

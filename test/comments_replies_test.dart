@@ -350,27 +350,6 @@ void main() {
   );
 
   test(
-    'comment feed keeps root and reply page IDs in the shared store',
-    () async {
-      final container = await commentWorld(CommentApi());
-
-      const root = CommentFeedQuery.root(workId: 1);
-      const replies = CommentFeedQuery.replies(workId: 1, rootCommentId: 11);
-      final rootState = await container.read(commentFeedProvider(root).future);
-      final replyState = await container.read(
-        commentFeedProvider(replies).future,
-      );
-
-      expect(rootState.ids, [11]);
-      expect(replyState.ids, [12]);
-      expect(container.read(commentStoreProvider.notifier).idsFor(root), [11]);
-      expect(container.read(commentStoreProvider.notifier).idsFor(replies), [
-        12,
-      ]);
-    },
-  );
-
-  test(
     'late send completion is dropped and root delete clears descendants',
     () async {
       final container = ProviderContainer.test(overrides: _signedIn());

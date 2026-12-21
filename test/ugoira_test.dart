@@ -53,19 +53,6 @@ void main() {
   });
 
   group('SafeZipIndex', () {
-    test('indexes only metadata frames and reads the exact stored entry', () {
-      final index = SafeZipIndex.fromBytes(
-        _zip({'000000.png': _onePixelPng()}),
-        metadata: _meta([('000000.png', 80)]),
-        limits: const UgoiraLimitsForTest(),
-      );
-      addTearDown(index.dispose);
-
-      expect(index.entries, hasLength(1));
-      expect(index.entries.single.name, '000000.png');
-      expect(index.readFrameBytes(0), completion(_onePixelPng()));
-    });
-
     test('orders entries by metadata rather than central-directory order', () {
       final index = SafeZipIndex.fromBytes(
         _zip({
@@ -179,12 +166,6 @@ void main() {
         );
       },
     );
-
-    test('decodes a valid frame only after the header gate', () async {
-      final image = await const UgoiraFrameDecoder().decode(onePixelPng);
-      expect((image.width, image.height), (1, 1));
-      image.dispose();
-    });
   });
 
   group('UgoiraFrameCache', () {

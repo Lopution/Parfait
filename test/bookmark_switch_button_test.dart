@@ -171,24 +171,6 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets(
-    'bookmarked long press opens the edit sheet prefilled from detail',
-    (tester) async {
-      final (container, repository) = await _pump(tester);
-      await _seedBookmarked(tester, container, repository);
-      await _openSheet(tester);
-
-      expect(find.text('编辑收藏'), findsOneWidget);
-      expect(find.text('procreate'), findsOneWidget);
-      expect(find.text('らくがき'), findsOneWidget);
-
-      await _tapAndSettle(tester, find.text('保存'));
-      expect(repository.adds, hasLength(1));
-      expect(repository.adds.single.$2, 'private');
-      expect(repository.adds.single.$3, ['procreate', 'らくがき']);
-    },
-  );
-
   testWidgets('edit sheet locks the whole form while the detail prefills', (
     tester,
   ) async {

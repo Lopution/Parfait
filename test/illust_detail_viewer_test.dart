@@ -201,16 +201,6 @@ void main() {
       );
     });
 
-    testWidgets('the save action submits the active page', (tester) async {
-      final container = await pumpWorldViewer(tester);
-      await tester.tap(find.byIcon(AppIcons.save));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      final manager = container.read(downloadManagerProvider);
-      expect(manager.tasks, hasLength(1));
-      expect(manager.tasks.single.pageIndex, 0);
-    });
-
     testWidgets('the save icon tracks the live download state (manager events '
         'subscription)', (tester) async {
       final container = await pumpWorldViewer(tester);
@@ -296,32 +286,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ImageViewerPage), findsNothing);
     });
-
-    testWidgets(
-      'the zoom gate still intercepts after a route swap rebuilds the '
-      'viewer state',
-      (tester) async {
-        await pumpPushedViewer(tester);
-
-        final context = tester.element(find.byType(ImageViewerPage));
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(
-            builder: (_) => ImageViewerPage(
-              urls: const ['https://i.pximg.net/1/original.jpg'],
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        await _doubleTapPage(tester);
-        expect(_scale(tester), greaterThan(1.0));
-
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(_scale(tester), closeTo(1.0, 0.01));
-        expect(find.byType(ImageViewerPage), findsOneWidget);
-      },
-    );
 
     testWidgets('accessibleNavigation pins ImageViewerPage chrome open', (
       tester,

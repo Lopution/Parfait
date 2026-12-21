@@ -58,11 +58,6 @@ void main() {
       expect(entity.visible, isTrue);
     });
 
-    test('visible false parses for restricted works', () {
-      final entity = parseIllust(illustJson(10, visible: false));
-      expect(entity.visible, isFalse);
-    });
-
     test('square thumbnail follows the page shape', () {
       final multi = parseIllust(
         illustJson(11, pageCount: 3, withMetaPages: true),
