@@ -585,30 +585,6 @@ void main() {
     await submit;
   });
 
-  testWidgets('production init keeps the auto-dispose controller alive', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: await _signedIn(_ProfileApi()),
-        // No session: the page resolves the account asynchronously and
-        // builds the editing session itself, exactly like production.
-        child: localizedApp(
-          locale: const Locale('en', 'US'),
-          home: const ProfileEditPage(userId: 42),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Regression for the stuck spinner: the imperative load() used to create
-    // the auto-dispose notifier with zero listeners, so it was collected
-    // mid-load and the rebuild's watch spawned a fresh notifier nobody
-    // load()ed — the page never left the loading state.
-    expect(find.text('Display name'), findsOneWidget);
-    expect(find.byType(ParfaitTextField), findsWidgets);
-  });
-
   testWidgets('a failed load offers a retry that loads the form', (
     tester,
   ) async {

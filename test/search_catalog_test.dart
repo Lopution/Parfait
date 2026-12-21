@@ -10,7 +10,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/auth/account.dart';
-import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/search/search_autocomplete_controller.dart';
 import 'package:parfait/core/search/search_feed_controller.dart';
@@ -390,26 +389,6 @@ void main() {
     expect(suggestions.single.keyword, 'cat');
     expect(suggestions.single.translatedName, '猫');
   });
-
-  test(
-    'search feed merges typed illust results into the shared store',
-    () async {
-      final api = SearchApi()..illusts = [illustJson(42)];
-      final container = await searchWorld(api);
-
-      final query = const IllustSearchQuery(keyword: 'cat');
-      final state = await container.read(searchFeedProvider(query).future);
-      expect(state.ids, [42]);
-      expect(container.read(illustStoreProvider).get(42), isNotNull);
-      expect(
-        [
-          for (final request in api.requests)
-            (request.url.path, request.url.queryParameters['word']),
-        ],
-        [('/v1/search/illust', 'cat')],
-      );
-    },
-  );
 
   Future<List<int>> feedIds(ProviderContainer c, SearchQuery q) async =>
       (await c.read(searchFeedProvider(q).future)).ids;

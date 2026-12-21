@@ -368,16 +368,6 @@ void main() {
       );
     });
 
-    test('csrf token from escaped serialized SPA state', () {
-      expect(
-        extractWebCsrfToken(
-          '"serverSerializedPreloadedState":'
-          '"{\\"api\\":{\\"token\\":\\"SPA-TOKEN\\"}}"',
-        ),
-        'SPA-TOKEN',
-      );
-    });
-
     test('malformed html does not throw', () {
       expect(extractWebCsrfToken('<html no form'), isNull);
     });

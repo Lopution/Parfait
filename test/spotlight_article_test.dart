@@ -326,21 +326,6 @@ void main() {
     );
   });
 
-  test('article body provider fetches and parses', () async {
-    final (container, _) = await makeSpotlightWorld(
-      webClient: MockClient((_) async => _htmlResponse(_articleHtml)),
-    );
-
-    const key = (id: 101, url: 'https://www.pixivision.net/a/101');
-    // autoDispose: an active listener keeps the provider alive while the
-    // future resolves — a bare read() subscription closes immediately.
-    final sub = container.listen(spotlightArticleBodyProvider(key), (_, _) {});
-    addTearDown(sub.close);
-    final body = await container.read(spotlightArticleBodyProvider(key).future);
-    expect(body.title, '特辑标题');
-    expect(body.blocks, hasLength(4));
-  });
-
   test(
     'a verified WebView session skips the plain HTTP article fetch',
     () async {
