@@ -15,6 +15,7 @@ permissions: {}
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 45
     permissions:
       # Required by gh release create/edit/upload for the draft release.
