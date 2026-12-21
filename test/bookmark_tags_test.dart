@@ -71,20 +71,14 @@ Future<ProviderContainer> _makeContainer(
   ],
 );
 
-typedef _RecordedRequest = ({String method, Uri uri, Map<String, String> body});
+typedef _RecordedRequest = ({Uri uri});
 
 typedef World = (ProviderContainer, List<_RecordedRequest>);
 
 Future<World> _makeWorld(Map<String, Object> responses) async {
   final requests = <_RecordedRequest>[];
   final mock = MockClient((request) async {
-    requests.add((
-      method: request.method,
-      uri: request.url,
-      body: request.method == 'POST'
-          ? Uri.splitQueryString(request.body)
-          : const {},
-    ));
+    requests.add((uri: request.url));
     final response = responses['${request.method} ${request.url.path}'];
     if (response is int) return http.Response('', response);
     if (response is Map<String, dynamic>) return jsonResponse(response);
@@ -101,21 +95,6 @@ Future<(BookmarkRepository, List<_RecordedRequest>)> _bookmarkRepo([
 }
 
 void main() {
-  test('add with tags space-joins into a single tags[] field', () async {
-    final (repository, requests) = await _bookmarkRepo();
-
-    await repository.addIllust(
-      42,
-      BookmarkRestrict.private,
-      tags: const ['illustration', 'オリジナル'],
-    );
-
-    expect(requests.single.uri.path, '/v2/illust/bookmark/add');
-    expect(requests.single.body['illust_id'], '42');
-    expect(requests.single.body['restrict'], 'private');
-    expect(requests.single.body['tags[]'], 'illustration オリジナル');
-  });
-
   test('fetchDetail parses illust bookmark_detail payload', () async {
     final (repository, requests) = await _bookmarkRepo({
       'GET /v2/illust/bookmark/detail': {

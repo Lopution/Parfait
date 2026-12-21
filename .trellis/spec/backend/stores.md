@@ -207,7 +207,7 @@ reviewed: 2026-12-09
 - **Rule:** `observeRemote` ignores a snapshot while the entry is pending
   or holds a wish, and ignores snapshots older than the last confirmation.
 - **Why:** A feed refresh landing mid-request flipped the heart back.
-- **Check:** `test/bookmark_store_test.dart` "ignores snapshots while an operation is pending" "ignores snapshots older than the local confirmation"
+- **Check:** `test/bookmark_store_test.dart` "a batch still gates each snapshot on its own entry", `test/bookmark_flow_test.dart` "feed merge gates a stale snapshot behind a local confirmation (R2)" "novel feed merge cannot erase a pending local bookmark"
 - **Code:** `lib/core/bookmark`
 
 ## Mutation ownership
@@ -249,7 +249,7 @@ reviewed: 2026-12-09
 - **Why:** User ids and pending maps are not portable across accounts;
   re-keying feeds on token refresh lost tab stacks. The bookmark prefill
   kept the previous account's restrict and tags.
-- **Check:** `test/bookmark_store_test.dart` "state resets when the current account changes", `test/account_switch_late_payload_test.dart` "A's first loads landing after the switch stay out of B's stores"
+- **Check:** `test/bookmark_store_test.dart` "a payload fetched under account A stays out of account B", `test/mutation_ownership_test.dart` "account switch cancels owner and rejects a late bookmark response", `test/account_switch_late_payload_test.dart` "A's first loads landing after the switch stay out of B's stores"
 - **Code:** `lib/core/auth/account_store.dart`
 
 ### STORE-15 Late async results write only for the account they loaded

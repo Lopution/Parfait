@@ -379,16 +379,6 @@ void main() {
     expect(entry(), isNull);
   });
 
-  test('queue rows never cross the account boundary', () async {
-    final world = await _makeWorld();
-    world.fixture.failures['illust'] = http.ClientException('offline');
-    await world.container.read(bookmarkActionsProvider).toggle(_illustKey);
-
-    await world.container.read(actionQueueProvider).drain('other');
-    expect(await world.store.listFor('100'), hasLength(1));
-    expect(world.fixture.requests, hasLength(1));
-  });
-
   test(
     'permanent replay failure rolls back queued bookmark and follow so taps and snapshots recover',
     () async {

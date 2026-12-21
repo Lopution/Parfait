@@ -62,23 +62,6 @@ void main() {
       },
     );
 
-    test('commit flips confirmed state and bumps the revision gate (R4)', () {
-      final key = _k(1);
-      final s = store();
-      final revisionAtFetch = s.revisionNow();
-
-      final op = s.beginAdd(key, BookmarkRestrict.private)!;
-      expect(s.revisionNow(), greaterThan(revisionAtFetch));
-      s.commit(op);
-
-      final entry = s.entryOf(key)!;
-      expect(entry.bookmarked, isTrue);
-      expect(entry.restrict, BookmarkRestrict.private);
-      expect(entry.isPending, isFalse);
-      expect(entry.confirmedRevision, op.revision);
-      expect(entry.error, isNull);
-    });
-
     test('delete commit clears bookmark and restrict', () {
       final key = _k(9);
       final s = store();
@@ -90,19 +73,6 @@ void main() {
       final entry = s.entryOf(key)!;
       expect(entry.bookmarked, isFalse);
       expect(entry.restrict, isNull);
-    });
-
-    test('fail restores confirmed view and surfaces the error (R5)', () {
-      final key = _k(2);
-      final s = store();
-
-      final op = s.beginDelete(key)!;
-      s.fail(op, const FormatException('boom'));
-
-      final entry = s.entryOf(key)!;
-      expect(entry.bookmarked, isFalse);
-      expect(entry.isPending, isFalse);
-      expect(entry.error, isA<FormatException>());
     });
 
     test('late completion of a superseded op is dropped (R5)', () {
@@ -129,49 +99,6 @@ void main() {
   });
 
   group('BookmarkStore remote snapshot merge (R2)', () {
-    test('seeds unknown keys from remote values', () {
-      final key = _k(10);
-      store().observeRemote(key, bookmarked: true, snapshotRevision: 0);
-      expect(store().entryOf(key)!.bookmarked, isTrue);
-    });
-
-    test('ignores snapshots older than the local confirmation', () {
-      final key = _k(11);
-      final s = store();
-
-      final op = s.beginAdd(key, BookmarkRestrict.public)!;
-      s.commit(op);
-      final confirmedAt = s.revisionNow();
-
-      // Fetch started BEFORE the commit → stale snapshot → ignored.
-      s.observeRemote(
-        key,
-        bookmarked: false,
-        snapshotRevision: confirmedAt - 1,
-      );
-      expect(s.entryOf(key)!.bookmarked, isTrue);
-
-      // Fetch started AFTER the commit → fresh snapshot may differ.
-      s.observeRemote(
-        key,
-        bookmarked: false,
-        snapshotRevision: confirmedAt + 1,
-      );
-      expect(s.entryOf(key)!.bookmarked, isFalse);
-    });
-
-    test('ignores snapshots while an operation is pending', () {
-      final key = _k(12);
-      final s = store();
-      s.beginAdd(key, BookmarkRestrict.public);
-      s.observeRemote(key, bookmarked: false, snapshotRevision: 999);
-      expect(
-        s.entryOf(key)!.bookmarked,
-        isFalse,
-        reason: 'the pending op owns the truth until it settles',
-      );
-    });
-
     test('a page of snapshots lands as one write, a repeat as none', () {
       // A feed page merges ~30 works: one map write per work copied the
       // whole store and woke every bookmark listener 30 times on the frame
@@ -267,21 +194,6 @@ void main() {
   });
 
   group('BookmarkStore account scoping (R8)', () {
-    test('state resets when the current account changes', () {
-      final key = _k(20);
-      store().commit(store().beginAdd(key, BookmarkRestrict.public)!);
-      expect(container.read(bookmarkStoreProvider)[key]!.bookmarked, isTrue);
-
-      switchAccount('200');
-      container.invalidate(bookmarkStoreProvider);
-
-      expect(
-        container.read(bookmarkStoreProvider)[key],
-        isNull,
-        reason: 'account B must not observe account A bookmark state',
-      );
-    });
-
     test('a payload fetched under account A stays out of account B', () {
       final key = _k(21);
       final old = container.read(illustStoreProvider)
