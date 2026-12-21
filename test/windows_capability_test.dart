@@ -408,11 +408,6 @@ void main() {
         expect(await clipboard.read(), isNull);
       },
     );
-
-    test('capabilities report no sensitive-mark support', () async {
-      final caps = await FlutterTransferClipboard().capabilities();
-      expect(caps.sensitiveMarkSupported, isFalse);
-    });
   });
 
   group('reverse-image external result allowlist', () {

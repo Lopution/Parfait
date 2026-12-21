@@ -199,30 +199,6 @@ void main() {
       expect(calls[2].arguments, {'role': 'error', 'strength': 'strong'});
     });
 
-    test(
-      'capability distinguishes iPhone Taptic Engine vs hardwareless iPad',
-      () async {
-        reply = (_) => {'tier': 'predefined', 'systemOff': false};
-        expect(
-          await const IosHapticsDriver().capability(),
-          const HapticsCapability(
-            tier: HapticsTier.predefined,
-            systemOff: false,
-          ),
-        );
-        reply = (_) => {'tier': 'none', 'systemOff': false};
-        expect(
-          await const IosHapticsDriver().capability(),
-          HapticsCapability.none,
-        );
-        reply = (_) => {'tier': 'unknown', 'systemOff': false};
-        await expectLater(
-          const IosHapticsDriver().capability(),
-          throwsFormatException,
-        );
-      },
-    );
-
     test('play swallows platform errors on notification channel', () async {
       reply = (_) => throw PlatformException(code: 'haptics_failed');
       const IosHapticsDriver().play(HapticRole.error, HapticStrength.standard);

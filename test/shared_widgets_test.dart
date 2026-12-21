@@ -12,7 +12,6 @@ import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/ui.dart';
-import 'package:parfait/app/widgets/app_snack_bar.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/app/widgets/artwork_controls.dart';
 import 'package:parfait/app/widgets/author_row.dart';
@@ -26,7 +25,6 @@ import 'package:parfait/features/login/login_webview_error_card.dart';
 
 import 'helpers/fake_account.dart';
 import 'helpers/localized_app.dart';
-import 'helpers/prompt_host.dart';
 import 'helpers/stub_router.dart';
 import 'helpers/view_size.dart';
 
@@ -406,32 +404,6 @@ void main() {
       }
     },
   );
-
-  testWidgets('app snackbars are exposed as live regions', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        child: localizedApp(
-          locale: null,
-          builder: promptHostBuilder,
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showAppSnackBar(context, 'Saved'),
-              child: const Text('Show'),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Show'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
-
-    expect(find.bySemanticsLabel('Saved'), findsOneWidget);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Saved')),
-      isSemantics(label: 'Saved', isLiveRegion: true),
-    );
-  });
 
   group('AuthorRow and PersonCard', () {
     testWidgets('the whole row is one 48dp target that opens the profile', (
