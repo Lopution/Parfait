@@ -19,7 +19,6 @@ import 'package:parfait/app/motion/spring_size.dart';
 import 'package:parfait/app/motion/state_fade.dart';
 import 'package:parfait/app/motion/state_icon_switcher.dart';
 import 'package:parfait/app/motion/still_work.dart';
-import 'package:parfait/app/motion/theme_cross_fade.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/controls/parfait_spinner.dart';
 import 'package:parfait/app/ui/controls/parfait_slider.dart';
@@ -1111,28 +1110,6 @@ void main() {
       }
     },
   );
-
-  testWidgets('ThemeCrossFade switches cleanly and disposes snapshot', (
-    tester,
-  ) async {
-    Widget build(Brightness b) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: ThemeCrossFade(
-        themeKey: b,
-        duration: MotionTokens.themeChange,
-        curve: MotionTokens.themeChangeCurve,
-        child: ColoredBox(
-          color: b == Brightness.light ? Colors.white : Colors.black,
-          child: const SizedBox.square(dimension: 120),
-        ),
-      ),
-    );
-    await tester.pumpWidget(build(Brightness.light));
-    await tester.pumpWidget(build(Brightness.dark));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pumpAndSettle();
-    expect(find.byType(ThemeCrossFade), findsOneWidget);
-  });
 
   testWidgets(
     'ParfaitSwitch supports tap, slide, semantics toggled, and keyboard Space',

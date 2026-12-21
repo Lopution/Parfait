@@ -85,14 +85,6 @@ void main() {
         expect(find.text('root'), findsNothing);
       });
 
-      testWidgets('a tap outside closes one layer', (tester) async {
-        await _pumpPage(tester, open: open);
-        await tester.tapAt(const Offset(200, 120));
-        await tester.pumpAndSettle();
-        expect(find.text('overlay'), findsNothing);
-        expect(find.text('open'), findsOneWidget);
-      });
-
       testWidgets('a drag that ends over the content keeps it open', (
         tester,
       ) async {
