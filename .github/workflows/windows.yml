@@ -31,6 +31,9 @@ on:
           - release
           - debug
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -38,6 +41,7 @@ concurrency:
 jobs:
   windows-build:
     runs-on: windows-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -51,6 +55,8 @@ jobs:
           }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.47.9"
@@ -63,6 +69,7 @@ jobs:
           # cargokit.cmake builds into <plugin build dir>/cargokit_build.
           workspaces: rust -> ../build/windows/x64/plugins/parfait_native/cargokit_build
           shared-key: windows-${{ matrix.profile }}
+          save-if: ${{ github.event_name != 'pull_request' }}
       - run: flutter pub get --enforce-lockfile
       - name: Build Windows (debug)
         if: matrix.profile == 'debug'
@@ -79,3 +86,4 @@ jobs:
         with:
           name: parfait-windows-x64
           path: build/windows/x64/runner/Release
+          retention-days: 14

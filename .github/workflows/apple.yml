@@ -39,6 +39,9 @@ on:
           - release
           - debug
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -46,6 +49,7 @@ concurrency:
 jobs:
   apple-build:
     runs-on: macos-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -61,11 +65,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+          persist-credentials: false
 
       - name: Select Apple targets
         id: targets
         env:
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
           INPUT_PLATFORM: ${{ inputs.platform }}
         run: |
           set -euo pipefail
@@ -112,6 +116,7 @@ jobs:
             rust -> ../build/macos/Build/Intermediates.noindex/Pods.build/Debug/parfait_native.build
             rust -> ../build/ios/Intermediates.noindex/Pods.build/Debug-iphoneos/parfait_native.build
           shared-key: apple-debug
+          save-if: ${{ github.event_name != 'pull_request' }}
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         if: matrix.profile == 'release'
@@ -120,6 +125,7 @@ jobs:
             rust -> ../build/macos/Build/Intermediates.noindex/Pods.build/Release/parfait_native.build
             rust -> ../build/ios/Intermediates.noindex/Pods.build/Release-iphoneos/parfait_native.build
           shared-key: apple-release
+          save-if: ${{ github.event_name != 'pull_request' }}
 
       - run: flutter pub get --enforce-lockfile
 
@@ -142,6 +148,7 @@ jobs:
         with:
           name: parfait-macos
           path: build/macos/Build/Products/Release/Parfait.app
+          retention-days: 14
 
       - name: Build iOS (debug, unsigned)
         if: steps.targets.outputs.build_ios == 'true' && matrix.profile == 'debug'
@@ -162,3 +169,4 @@ jobs:
         with:
           name: parfait-ios-unsigned
           path: build/ios/iphoneos/Runner.app
+          retention-days: 14
