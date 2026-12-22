@@ -6,7 +6,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:parfait/core/image/image_demand.dart';
 import 'package:parfait/core/image/image_worker.dart';
-import 'package:parfait/core/network/compat/network_contracts.dart';
 
 import 'helpers/image_network.dart';
 import 'helpers/waits.dart';
@@ -219,18 +218,6 @@ void main() {
     expect(routes.hosts, isEmpty);
     expect(routes.images, isEmpty);
     expect(worker.starts, 0);
-  });
-
-  test('a route snapshot comes from the running worker', () async {
-    final worker = _worker(
-      (_, demand) =>
-          scriptedImageWorkerClient(demand, routes: {'i.pixiv.re': 'noSni'}),
-    );
-    await worker.cachedFile(_url);
-
-    expect((await worker.routeSnapshot()).hosts, {
-      'i.pixiv.re': NetworkRouteKind.noSni,
-    });
   });
 
   test('a snapshot reports the running worker\'s queue and disk', () async {

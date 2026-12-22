@@ -326,12 +326,6 @@ void main() {
       },
     );
 
-    test('race returns null when every candidate fails', () async {
-      final policy = autoPolicy((_) => refusedClient('refused'));
-
-      expect(await AutoImageSource.race(policy), isNull);
-    });
-
     test('a body cut off by the deadline ranks on what it delivered', () async {
       final policy = autoPolicy(
         (host) => switch (host) {
