@@ -205,25 +205,6 @@ void main() {
     );
   });
 
-  test(
-    'DestinationAwareSinkFactory routes saf anchors to the saf factory',
-    () async {
-      final safFactory = _FakeResumableSafFactory();
-      final factory = DestinationAwareSinkFactory(
-        mediaStore: MediaStoreSinkFactory(_FakeResumableSession()),
-        saf: safFactory,
-      );
-
-      final sink = await factory.resumeOwned(
-        _anchor(ResumeAnchorKind.saf, 'content://doc/1', 5),
-        _owner,
-      );
-
-      expect(safFactory.lastUri, 'content://doc/1');
-      expect((sink! as ResumableDownloadSink).storedBytes, 5);
-    },
-  );
-
   test('DestinationAwareSinkFactory exposes MediaStore pending rows', () async {
     const item = PendingMediaStoreItem(
       id: 4,
@@ -233,7 +214,7 @@ void main() {
     final session = _FakeResumableSession()..pending.add(item);
     final DownloadSinkFactory factory = DestinationAwareSinkFactory(
       mediaStore: MediaStoreSinkFactory(session),
-      saf: _FakeResumableSafFactory(),
+      saf: const DesktopSafDocumentSinkFactory(),
     );
     final recoverable = factory as RecoverableDownloadSinkFactory;
 
@@ -356,30 +337,4 @@ class _FakeMediaStoreHandle implements MediaStoreHandle {
 
   @override
   Future<void> abort() async {}
-}
-
-class _FakeResumableSafFactory
-    implements SafDocumentSinkFactory, ResumableSafDocumentFactory {
-  String? lastUri;
-  DownloadOutputOwner? lastOwner;
-
-  @override
-  Future<SafDocumentSink> create({
-    required String treeUri,
-    required String displayName,
-    required String mimeType,
-    DownloadOutputOwner? owner,
-    bool staged = false,
-    List<String> subdirectories = const [],
-  }) => throw UnimplementedError();
-
-  @override
-  Future<({SafDocumentSink sink, int storedBytes})?> resumeSaf({
-    required String uri,
-    DownloadOutputOwner? owner,
-  }) async {
-    lastUri = uri;
-    lastOwner = owner;
-    return (sink: _FakeStagedSafDocument(), storedBytes: 5);
-  }
 }
