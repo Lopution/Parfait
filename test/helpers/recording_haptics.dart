@@ -9,7 +9,6 @@ class RecordingHapticsDriver implements HapticsDriver {
 
   final played = <(HapticRole, HapticStrength)>[];
   HapticsCapability capabilityResult;
-  Object? capabilityError;
 
   List<HapticRole> get roles => [for (final p in played) p.$1];
 
@@ -18,11 +17,7 @@ class RecordingHapticsDriver implements HapticsDriver {
       played.add((role, strength));
 
   @override
-  Future<HapticsCapability> capability() async {
-    final error = capabilityError;
-    if (error != null) throw error;
-    return capabilityResult;
-  }
+  Future<HapticsCapability> capability() async => capabilityResult;
 }
 
 /// Configures [AppHaptics] with a recording driver for one test and resets
