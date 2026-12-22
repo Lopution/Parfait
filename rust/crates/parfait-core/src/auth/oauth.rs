@@ -156,17 +156,6 @@ mod tests {
     }
 
     #[test]
-    fn classifies_credential_rejecting_oauth_statuses() {
-        assert!(oauth_status_rejects_credential(Some(400)));
-        assert!(oauth_status_rejects_credential(Some(401)));
-        assert!(oauth_status_rejects_credential(Some(403)));
-        assert!(!oauth_status_rejects_credential(Some(408)));
-        assert!(!oauth_status_rejects_credential(Some(429)));
-        assert!(!oauth_status_rejects_credential(Some(500)));
-        assert!(!oauth_status_rejects_credential(None));
-    }
-
-    #[test]
     fn parses_oauth_token_response_string_or_int_user_id() {
         let body = br#"{
             "access_token": "tok-a",

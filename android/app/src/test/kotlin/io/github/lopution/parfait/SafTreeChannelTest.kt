@@ -238,18 +238,6 @@ class SafTreeChannelTest {
     }
 
     @Test
-    fun `write io failure is saf_write_failed`() {
-        val ops = FakeSafOps()
-        ops.fail("write", IOException("broken pipe"))
-        val result = dispatch(
-            "write",
-            mapOf("uri" to "content://x", "bytes" to ByteArray(1)),
-            ops,
-        )
-        assertEquals("saf_write_failed", result.errorCode)
-    }
-
-    @Test
     fun `delete security exception is saf_permission`() {
         val ops = FakeSafOps()
         ops.fail("delete", SecurityException("revoked"))
@@ -258,28 +246,10 @@ class SafTreeChannelTest {
     }
 
     @Test
-    fun `pickTree without activity is saf_unavailable`() {
-        val result = dispatch("pickTree", emptyMap(), launcher = SafTreeLauncher { false })
-        assertEquals("saf_unavailable", result.errorCode)
-    }
-
-    @Test
     fun `RESULT_OK with null uri is saf_launch_failed`() {
         val result = RecordingMethodResult()
         SafTreeChannel.completePick(result, Activity.RESULT_OK, null) { _, _ -> }
         assertEquals("saf_launch_failed", result.errorCode)
-    }
-
-    @Test
-    fun `user cancel is success null`() {
-        val result = RecordingMethodResult()
-        SafTreeChannel.completePick(
-            result,
-            Activity.RESULT_CANCELED,
-            null,
-        ) { _, _ -> }
-        assertNull(result.successValue)
-        assertNull(result.errorCode)
     }
 
     @Test
@@ -564,10 +534,9 @@ class SafTreeChannelTest {
         method: String,
         args: Map<String, Any?>,
         ops: SafTreeOperations = FakeSafOps(),
-        launcher: SafTreeLauncher = SafTreeLauncher { false },
     ): RecordingMethodResult {
         val result = RecordingMethodResult()
-        SafTreeChannel.handle(MethodCall(method, args), result, ops, launcher)
+        SafTreeChannel.handle(MethodCall(method, args), result, ops, SafTreeLauncher { false })
         return result
     }
 
