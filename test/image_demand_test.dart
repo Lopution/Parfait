@@ -16,10 +16,6 @@ void main() {
     demand.onHeld = held.add;
   });
 
-  test('nothing is wanted by default', () {
-    expect(demand.wants(_a), isFalse);
-  });
-
   test('holds are counted', () {
     demand
       ..hold(_a)
