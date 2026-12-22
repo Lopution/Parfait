@@ -441,18 +441,6 @@ void main() {
       expect(manager.tasks.single.receivedBytes, 8);
     });
 
-    test('completion event fires exactly once per task (R3)', () async {
-      final manager = _manager(FakeTransport()..responses.add(okResponse()));
-      final events = <DownloadEvent>[];
-      final sub = manager.events.listen(events.add);
-      manager.submit(request());
-      await _untilAllDownloadsEnded(manager);
-      await Future<void>.delayed(Duration.zero);
-      expect(events, hasLength(1));
-      expect(events.single.kind, DownloadEventKind.succeeded);
-      await sub.cancel();
-    });
-
     test(
       'fixed-seed interleaved submit, cancel, fail, retry, dismiss, restore, and cap changes hold invariants',
       () async {

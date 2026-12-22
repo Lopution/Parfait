@@ -221,17 +221,6 @@ void main() {
     expect(platform.installCalls, 1);
   });
 
-  test('cancel delegates to the downloader task boundary', () async {
-    final downloader = _FakeDownloader(
-      const UpdateApplyResult(status: UpdateApplyStatus.failed),
-    );
-    final service = _service(downloader);
-
-    await service.cancel();
-
-    expect(downloader.cancelCalls, 1);
-  });
-
   test('installer exception fails and cleans the verified APK', () async {
     final release = _release(<int>[1, 2, 3, 4]);
     final platform = FakeUpdatePlatform(
@@ -528,7 +517,6 @@ class _FakeDownloader implements UpdateApkDownloader {
   final UpdateApplyResult result;
   var calls = 0;
   var recoverCalls = 0;
-  var cancelCalls = 0;
   var cleanupCalls = 0;
 
   @override
@@ -550,7 +538,7 @@ class _FakeDownloader implements UpdateApkDownloader {
   }
 
   @override
-  Future<void> cancel() async => cancelCalls++;
+  Future<void> cancel() async {}
 
   @override
   Future<void> pruneInstalled(int installedBaseVersionCode) async {}

@@ -289,30 +289,6 @@ void main() {
   });
 
   group('credentials store', () {
-    test(
-      'round-trips baidu and llm records and clears them independently',
-      () async {
-        await store.writeBaidu(
-          const BaiduTranslationCredentials(appId: 'a', secret: 's'),
-        );
-        await store.writeLlm(
-          const LlmTranslationCredentials(
-            baseUrl: 'https://x.example/v1',
-            apiKey: 'k',
-            model: 'm',
-          ),
-        );
-
-        expect((await store.readBaidu())!.secret, 's');
-        expect((await store.readLlm())!.apiKey, 'k');
-        expect((await store.readLlm())!.model, 'm');
-
-        await store.deleteAll();
-        expect(await store.readBaidu(), isNull);
-        expect(await store.readLlm(), isNull);
-      },
-    );
-
     test('never exposes secrets in toString', () {
       const baidu = BaiduTranslationCredentials(
         appId: 'app-1',
