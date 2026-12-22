@@ -36,7 +36,6 @@ class FakeReverseImagePlatform implements ReverseImageInputPlatform {
   final File file;
   final String mimeType;
   final deletedPaths = <String>[];
-  var pickCount = 0;
 
   @override
   Future<String> copyToOwnedFile(ReverseImageInputReference reference) async =>
@@ -47,7 +46,6 @@ class FakeReverseImagePlatform implements ReverseImageInputPlatform {
 
   @override
   Future<ReverseImageInputReference?> pickImage() async {
-    pickCount++;
     return ReverseImageInputReference(
       contentUri: 'content://picker/1',
       mimeType: mimeType,
@@ -69,16 +67,6 @@ class OutcomeReverseImageProvider implements ReverseImageProvider {
 
   final ReverseImageSearchOutcome outcome;
   Completer<ReverseImageSearchOutcome>? blocker;
-
-  @override
-  ReverseImageProviderCapability get capability =>
-      const ReverseImageProviderCapability(
-        name: 'test-provider',
-        kind: ReverseImageProviderKind.structuredApi,
-        enabled: true,
-        observedAt: 'test',
-        reason: 'test-only provider',
-      );
 
   @override
   Future<ReverseImageSearchOutcome> search(

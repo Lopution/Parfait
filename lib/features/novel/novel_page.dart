@@ -135,6 +135,11 @@ class NovelPage extends ConsumerWidget {
         title: novel.title,
         byline: [novel.user.name, ?novel.seriesTitle].join(' · '),
       ),
+      primaryAction: BookmarkSwitchButton(
+        illustId: novel.id,
+        title: novel.title,
+        isNovel: true,
+      ),
       topActions: [
         Builder(
           builder: (buttonContext) => ParfaitButton.iconCircle(
@@ -143,13 +148,32 @@ class NovelPage extends ConsumerWidget {
             icon: AppIcons.share,
           ),
         ),
-        BookmarkSwitchButton(
-          illustId: novel.id,
-          title: novel.title,
-          isNovel: true,
-        ),
         _NovelBookmarkMenuButton(novel: novel),
       ],
+      overflowActions: (_) {
+        final key = BookmarkKey(BookmarkEntityType.novel, novel.id);
+        final unsettled =
+            ref.read(bookmarkStoreProvider)[key]?.isUnsettled ?? false;
+        return [
+          NovelReaderOverflowAction(
+            icon: AppIcons.share,
+            label: context.l10n.cardActionShare,
+            onSelected: () => unawaited(_shareNovel(context, ref, novel)),
+          ),
+          for (final entry in _novelMenuEntries(
+            context,
+            ref,
+            novel,
+            unsettled: unsettled,
+          ))
+            NovelReaderOverflowAction(
+              icon: entry.icon!,
+              label: entry.label,
+              enabled: entry.enabled,
+              onSelected: entry.value,
+            ),
+        ];
+      },
       onImageTap: (context, image) => _openIllustration(context, ref, image),
       onLinkTap: (context, uri) => openPixivLink(context, ref, '$uri'),
       infoTooltip: context.l10n.novelInfoTitle,
@@ -721,6 +745,34 @@ class _NovelFacts extends StatelessWidget {
   }
 }
 
+List<AppMenuEntry<VoidCallback>> _novelMenuEntries(
+  BuildContext context,
+  WidgetRef ref,
+  NovelEntity novel, {
+  required bool unsettled,
+}) {
+  final key = BookmarkKey(BookmarkEntityType.novel, novel.id);
+  return [
+    AppMenuEntry(
+      value: () =>
+          unawaited(showBookmarkEditSheet(context, key, title: novel.title)),
+      icon: AppIcons.heart,
+      label: context.l10n.bookmarkEditTitle,
+      enabled: !unsettled,
+    ),
+    AppMenuEntry(
+      value: () => unawaited(savePixivNovelOfflineAction(context, ref, novel)),
+      icon: AppIcons.localNovel,
+      label: context.l10n.novelSaveOffline,
+    ),
+    AppMenuEntry(
+      value: () => unawaited(exportPixivNovelTxtAction(context, ref, novel)),
+      icon: AppIcons.download,
+      label: context.l10n.novelExportTxt,
+    ),
+  ];
+}
+
 /// Visible menu action exposing bookmark tags & visibility editing on desktop
 /// and touch without requiring a long-press on the heart icon.
 class _NovelBookmarkMenuButton extends ConsumerWidget {
@@ -735,28 +787,7 @@ class _NovelBookmarkMenuButton extends ConsumerWidget {
       bookmarkStoreProvider.select((store) => store[key]?.isUnsettled ?? false),
     );
     return AppMenuButton<VoidCallback>(
-      entries: [
-        AppMenuEntry(
-          value: () => unawaited(
-            showBookmarkEditSheet(context, key, title: novel.title),
-          ),
-          icon: AppIcons.heart,
-          label: context.l10n.bookmarkEditTitle,
-          enabled: !unsettled,
-        ),
-        AppMenuEntry(
-          value: () =>
-              unawaited(savePixivNovelOfflineAction(context, ref, novel)),
-          icon: AppIcons.localNovel,
-          label: context.l10n.novelSaveOffline,
-        ),
-        AppMenuEntry(
-          value: () =>
-              unawaited(exportPixivNovelTxtAction(context, ref, novel)),
-          icon: AppIcons.download,
-          label: context.l10n.novelExportTxt,
-        ),
-      ],
+      entries: _novelMenuEntries(context, ref, novel, unsettled: unsettled),
       onSelected: (_, action) => action(),
     );
   }

@@ -19,12 +19,13 @@ import 'package:parfait/app/motion/spring_size.dart';
 import 'package:parfait/app/motion/state_fade.dart';
 import 'package:parfait/app/motion/state_icon_switcher.dart';
 import 'package:parfait/app/motion/still_work.dart';
-import 'package:parfait/app/motion/theme_cross_fade.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/ui/controls/parfait_spinner.dart';
 import 'package:parfait/app/ui/controls/parfait_slider.dart';
 import 'package:parfait/app/ui/controls/parfait_switch.dart';
 import 'package:parfait/app/ui/primitives/parfait_surface.dart';
+import 'package:parfait/app/icons/app_icons.dart';
+import 'package:parfait/app/widgets/fit_label.dart';
 import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/skeleton/func_skeleton.dart';
 import 'package:parfait/app/widgets/smooth_wheel_scroll.dart';
@@ -908,6 +909,100 @@ void main() {
       expect(dragOffset(tester), 0);
       expect(dismissed, isFalse);
     });
+
+    testWidgets(
+      'bidirectional dismiss tracks upward pull, hysteresis, and decoupled progress',
+      (tester) async {
+        final haptics = recordHaptics();
+        var dismissed = false;
+        const backdropKey = Key('dismiss-backdrop');
+        await tester.pumpWidget(
+          _wrap(
+            DragToDismiss(
+              allowUpward: true,
+              onDismissed: () => dismissed = true,
+              backdropBuilder: (_, progress, content) => Stack(
+                children: [
+                  Positioned.fill(
+                    child: Opacity(
+                      key: backdropKey,
+                      opacity: (1 - progress * 0.85).clamp(0.0, 1.0),
+                      alwaysIncludeSemantics: true,
+                      child: const ColoredBox(color: Color(0xFF000000)),
+                    ),
+                  ),
+                  content,
+                ],
+              ),
+              child: const SizedBox.expand(child: Text('viewer')),
+            ),
+          ),
+        );
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(DragToDismiss)),
+        );
+        // 600 * 0.18 = 108px threshold; move past slop to -120px.
+        await gesture.moveBy(const Offset(0, -138));
+        await tester.pump();
+        expect(dragOffset(tester), lessThan(-108));
+        expect(
+          tester.widget<Opacity>(find.byKey(backdropKey)).opacity,
+          closeTo(0.15, 0.001),
+        );
+        expect(tester.getTopLeft(find.byKey(backdropKey)), Offset.zero);
+        expect(haptics.roles, [HapticRole.thresholdOn]);
+
+        await tester.runAsync(
+          () => Future<void>.delayed(AppHaptics.lightInterval),
+        );
+        // Pull back to -95px (above 108 * 0.82 = 88.56): still armed.
+        await gesture.moveBy(const Offset(0, 43));
+        await tester.pump();
+        expect(haptics.roles, [HapticRole.thresholdOn]);
+        // Pull back past hysteresis to -70px: disarms.
+        await gesture.moveBy(const Offset(0, 25));
+        await tester.pump();
+        expect(haptics.roles, [
+          HapticRole.thresholdOn,
+          HapticRole.thresholdOff,
+        ]);
+
+        await gesture.moveBy(const Offset(0, -70));
+        await tester.pump();
+        await gesture.up();
+        await tester.pump();
+        expect(dismissed, isTrue);
+      },
+    );
+
+    testWidgets('second pointer cancels active dismiss drag', (tester) async {
+      var dismissed = false;
+      await tester.pumpWidget(
+        _wrap(
+          DragToDismiss(
+            allowUpward: true,
+            onDismissed: () => dismissed = true,
+            child: const SizedBox.expand(child: Text('viewer')),
+          ),
+        ),
+      );
+      final center = tester.getCenter(find.byType(DragToDismiss));
+      final first = await tester.startGesture(center, pointer: 1);
+      await first.moveBy(const Offset(0, 140));
+      await tester.pump();
+      expect(dragOffset(tester), greaterThan(0));
+
+      final second = await tester.startGesture(
+        center + const Offset(20, 0),
+        pointer: 2,
+      );
+      await tester.pump();
+      await first.up();
+      await second.up();
+      await tester.pumpAndSettle();
+      expect(dismissed, isFalse);
+      expect(dragOffset(tester), 0);
+    });
   });
 
   testWidgets(
@@ -1015,28 +1110,6 @@ void main() {
       }
     },
   );
-
-  testWidgets('ThemeCrossFade switches cleanly and disposes snapshot', (
-    tester,
-  ) async {
-    Widget build(Brightness b) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: ThemeCrossFade(
-        themeKey: b,
-        duration: MotionTokens.themeChange,
-        curve: MotionTokens.themeChangeCurve,
-        child: ColoredBox(
-          color: b == Brightness.light ? Colors.white : Colors.black,
-          child: const SizedBox.square(dimension: 120),
-        ),
-      ),
-    );
-    await tester.pumpWidget(build(Brightness.light));
-    await tester.pumpWidget(build(Brightness.dark));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pumpAndSettle();
-    expect(find.byType(ThemeCrossFade), findsOneWidget);
-  });
 
   testWidgets(
     'ParfaitSwitch supports tap, slide, semantics toggled, and keyboard Space',
@@ -1182,6 +1255,7 @@ void main() {
     tester,
   ) async {
     var selected = 0;
+    var calls = 0;
     await tester.pumpWidget(
       _wrap(
         Center(
@@ -1192,8 +1266,19 @@ void main() {
               height: 60,
               count: 5,
               selectedIndex: selected,
-              onSelected: (i) => selected = i,
-              itemBuilder: (i, _, _) => Center(child: Text('$i')),
+              onSelected: (i) {
+                selected = i;
+                calls++;
+              },
+              itemBuilder: (i, highlighted, _) => FuncBottomNavItem(
+                icon: AppIcons.home,
+                selectedIcon: AppIcons.homeFilled,
+                label: 'T$i',
+                selected: highlighted,
+                ambientStyle: const TextStyle(),
+                labelFit: LabelFit.none,
+                onTap: () {},
+              ),
             ),
           ),
         ),
@@ -1202,23 +1287,42 @@ void main() {
     final dockRect = tester.getRect(find.byType(FuncBottomNavDock));
     final lensFinder = find.byKey(const ValueKey('nav-sliding-lens'));
     final startX = tester.getCenter(lensFinder).dx;
+    FontWeight? weight(Finder f) => tester.widget<Text>(f).style?.fontWeight;
 
     final gesture = await tester.startGesture(
       Offset(dockRect.left + 35, dockRect.center.dy),
     );
     await tester.pump(const Duration(milliseconds: 8));
-    // Stream 20 continuous 8ms (120Hz) pointer moves across the dock.
+    // Dual-layer lens: outside labels stay w500; inside lens stays w600.
+    expect(weight(find.text('T0').first), FontWeight.w500);
+    expect(weight(find.text('T0').last), FontWeight.w600);
     for (var i = 0; i < 20; i++) {
       await gesture.moveBy(const Offset(12, 0));
       await tester.pump(const Duration(milliseconds: 8));
     }
-    // Lens must already have tracked well past half the dock before pointer up.
-    final midDragX = tester.getCenter(lensFinder).dx;
-    expect(midDragX - startX, greaterThan(160));
+    expect(tester.getCenter(lensFinder).dx - startX, greaterThan(160));
+    expect(tester.widget<Icon>(find.byType(Icon).at(3)).icon, AppIcons.home);
+    expect(
+      tester.widget<Icon>(find.byType(Icon).at(8)).icon,
+      AppIcons.homeFilled,
+    );
+    expect(weight(find.text('T3').last), FontWeight.w600);
 
     await gesture.up();
     await tester.pumpAndSettle();
     expect(selected, greaterThanOrEqualTo(3));
+
+    // Upward drift off the non-scrolling dock still commits the pressed tab.
+    calls = 0;
+    final swipeUp = await tester.startGesture(
+      Offset(dockRect.left + 105, dockRect.center.dy),
+    );
+    await tester.pump(const Duration(milliseconds: 8));
+    await swipeUp.moveBy(const Offset(0, -24));
+    await tester.pump(const Duration(milliseconds: 8));
+    await swipeUp.up();
+    await tester.pumpAndSettle();
+    expect(calls, 1);
   });
 
   group('ScrollHideTracker', () {

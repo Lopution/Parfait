@@ -34,10 +34,8 @@ class BookmarkApi {
   );
 
   /// Tag list reads from the wire: `tags:<user>:<restrict>` (`novel-tags:`
-  /// for novels), `:next` for a later page, which [tagsNextFailure] answers
-  /// when set.
+  /// for novels), `:next` for a later page.
   final tagRequests = <String>[];
-  ApiRoute? tagsNextFailure;
 
   Future<http.Response> _add(http.Request request, String idField) async {
     final fields = requestFields(request);
@@ -79,7 +77,6 @@ class BookmarkApi {
       '${novel ? 'novel-' : ''}tags:${query['user_id']}:${query['restrict']}'
       '${next ? ':next' : ''}',
     );
-    if (tagsNextFailure case final fail? when next) return fail(request);
     return jsonResponse({
       'bookmark_tags': [
         for (final tag in tagPage.tags) {'name': tag.name, 'count': tag.count},

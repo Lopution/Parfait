@@ -222,11 +222,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Map<PlatformInt64, PlatformInt64> dco_decode_Map_i_64_i_64_None(dynamic raw);
 
   @protected
-  Map<PlatformInt64, List<String>> dco_decode_Map_i_64_list_String_None(
-    dynamic raw,
-  );
-
-  @protected
   NativeCancelToken
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     dynamic raw,
@@ -315,9 +310,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
-  ContentRangeDto dco_decode_box_autoadd_content_range_dto(dynamic raw);
-
-  @protected
   DnsQuestionDto dco_decode_box_autoadd_dns_question_dto(dynamic raw);
 
   @protected
@@ -349,24 +341,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  RecBuildProfileAndSkipInputDto
-  dco_decode_box_autoadd_rec_build_profile_and_skip_input_dto(dynamic raw);
-
-  @protected
-  RecBuildProfileInputDto dco_decode_box_autoadd_rec_build_profile_input_dto(
-    dynamic raw,
-  );
-
-  @protected
   RecBuildSkipInputDto dco_decode_box_autoadd_rec_build_skip_input_dto(
     dynamic raw,
   );
 
   @protected
   RecMuteFilterDto dco_decode_box_autoadd_rec_mute_filter_dto(dynamic raw);
-
-  @protected
-  RecPredictInputDto dco_decode_box_autoadd_rec_predict_input_dto(dynamic raw);
 
   @protected
   RecRankInputDto dco_decode_box_autoadd_rec_rank_input_dto(dynamic raw);
@@ -403,9 +383,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UgoiraLimitsDto dco_decode_box_autoadd_ugoira_limits_dto(dynamic raw);
-
-  @protected
-  ContentRangeDto dco_decode_content_range_dto(dynamic raw);
 
   @protected
   DnsAnswerDto dco_decode_dns_answer_dto(dynamic raw);
@@ -504,27 +481,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RecSeedCandidateDto> dco_decode_list_rec_seed_candidate_dto(dynamic raw);
 
   @protected
-  List<RecSignalDto> dco_decode_list_rec_signal_dto(dynamic raw);
-
-  @protected
-  List<RecSoftDislikeDto> dco_decode_list_rec_soft_dislike_dto(dynamic raw);
-
-  @protected
-  List<RecSuppressionDto> dco_decode_list_rec_suppression_dto(dynamic raw);
-
-  @protected
-  List<RecTagDisplayDto> dco_decode_list_rec_tag_display_dto(dynamic raw);
-
-  @protected
   List<(PlatformInt64, double)> dco_decode_list_record_i_64_f_64(dynamic raw);
 
   @protected
   List<(PlatformInt64, PlatformInt64)> dco_decode_list_record_i_64_i_64(
-    dynamic raw,
-  );
-
-  @protected
-  List<(PlatformInt64, List<String>)> dco_decode_list_record_i_64_list_string(
     dynamic raw,
   );
 
@@ -559,9 +519,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
-
-  @protected
-  ContentRangeDto? dco_decode_opt_box_autoadd_content_range_dto(dynamic raw);
 
   @protected
   DnsQuestionDto? dco_decode_opt_box_autoadd_dns_question_dto(dynamic raw);
@@ -686,13 +643,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RecActionPredictionsDto dco_decode_rec_action_predictions_dto(dynamic raw);
 
   @protected
-  RecBuildProfileAndSkipInputDto
-  dco_decode_rec_build_profile_and_skip_input_dto(dynamic raw);
-
-  @protected
-  RecBuildProfileInputDto dco_decode_rec_build_profile_input_dto(dynamic raw);
-
-  @protected
   RecBuildSkipInputDto dco_decode_rec_build_skip_input_dto(dynamic raw);
 
   @protected
@@ -724,17 +674,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  RecPredictInputDto dco_decode_rec_predict_input_dto(dynamic raw);
-
-  @protected
-  RecPredictOutputDto dco_decode_rec_predict_output_dto(dynamic raw);
-
-  @protected
-  RecProfileAndSkipOutputDto dco_decode_rec_profile_and_skip_output_dto(
-    dynamic raw,
-  );
-
-  @protected
   RecRankInputDto dco_decode_rec_rank_input_dto(dynamic raw);
 
   @protected
@@ -756,27 +695,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RecSeedCandidateDto dco_decode_rec_seed_candidate_dto(dynamic raw);
 
   @protected
-  RecSignalDto dco_decode_rec_signal_dto(dynamic raw);
-
-  @protected
-  RecSignalKindDto dco_decode_rec_signal_kind_dto(dynamic raw);
-
-  @protected
-  RecSoftDislikeDto dco_decode_rec_soft_dislike_dto(dynamic raw);
-
-  @protected
-  RecSoftDislikeKindDto dco_decode_rec_soft_dislike_kind_dto(dynamic raw);
-
-  @protected
-  RecSuppressionDto dco_decode_rec_suppression_dto(dynamic raw);
-
-  @protected
-  RecSuppressionKindDto dco_decode_rec_suppression_kind_dto(dynamic raw);
-
-  @protected
-  RecTagDisplayDto dco_decode_rec_tag_display_dto(dynamic raw);
-
-  @protected
   RecTagFoldDto dco_decode_rec_tag_fold_dto(dynamic raw);
 
   @protected
@@ -793,9 +711,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   (PlatformInt64, PlatformInt64) dco_decode_record_i_64_i_64(dynamic raw);
-
-  @protected
-  (PlatformInt64, List<String>) dco_decode_record_i_64_list_string(dynamic raw);
 
   @protected
   (String, double) dco_decode_record_string_f_64(dynamic raw);
@@ -1056,11 +971,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  Map<PlatformInt64, List<String>> sse_decode_Map_i_64_list_String_None(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   NativeCancelToken
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     SseDeserializer deserializer,
@@ -1153,11 +1063,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
-  ContentRangeDto sse_decode_box_autoadd_content_range_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   DnsQuestionDto sse_decode_box_autoadd_dns_question_dto(
     SseDeserializer deserializer,
   );
@@ -1197,28 +1102,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  RecBuildProfileAndSkipInputDto
-  sse_decode_box_autoadd_rec_build_profile_and_skip_input_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RecBuildProfileInputDto sse_decode_box_autoadd_rec_build_profile_input_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   RecBuildSkipInputDto sse_decode_box_autoadd_rec_build_skip_input_dto(
     SseDeserializer deserializer,
   );
 
   @protected
   RecMuteFilterDto sse_decode_box_autoadd_rec_mute_filter_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RecPredictInputDto sse_decode_box_autoadd_rec_predict_input_dto(
     SseDeserializer deserializer,
   );
 
@@ -1267,9 +1156,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UgoiraLimitsDto sse_decode_box_autoadd_ugoira_limits_dto(
     SseDeserializer deserializer,
   );
-
-  @protected
-  ContentRangeDto sse_decode_content_range_dto(SseDeserializer deserializer);
 
   @protected
   DnsAnswerDto sse_decode_dns_answer_dto(SseDeserializer deserializer);
@@ -1394,37 +1280,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<RecSignalDto> sse_decode_list_rec_signal_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<RecSoftDislikeDto> sse_decode_list_rec_soft_dislike_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<RecSuppressionDto> sse_decode_list_rec_suppression_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<RecTagDisplayDto> sse_decode_list_rec_tag_display_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<(PlatformInt64, double)> sse_decode_list_record_i_64_f_64(
     SseDeserializer deserializer,
   );
 
   @protected
   List<(PlatformInt64, PlatformInt64)> sse_decode_list_record_i_64_i_64(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<(PlatformInt64, List<String>)> sse_decode_list_record_i_64_list_string(
     SseDeserializer deserializer,
   );
 
@@ -1471,11 +1332,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
-
-  @protected
-  ContentRangeDto? sse_decode_opt_box_autoadd_content_range_dto(
-    SseDeserializer deserializer,
-  );
 
   @protected
   DnsQuestionDto? sse_decode_opt_box_autoadd_dns_question_dto(
@@ -1638,15 +1494,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  RecBuildProfileAndSkipInputDto
-  sse_decode_rec_build_profile_and_skip_input_dto(SseDeserializer deserializer);
-
-  @protected
-  RecBuildProfileInputDto sse_decode_rec_build_profile_input_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   RecBuildSkipInputDto sse_decode_rec_build_skip_input_dto(
     SseDeserializer deserializer,
   );
@@ -1688,21 +1535,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  RecPredictInputDto sse_decode_rec_predict_input_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RecPredictOutputDto sse_decode_rec_predict_output_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RecProfileAndSkipOutputDto sse_decode_rec_profile_and_skip_output_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   RecRankInputDto sse_decode_rec_rank_input_dto(SseDeserializer deserializer);
 
   @protected
@@ -1730,35 +1562,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  RecSignalDto sse_decode_rec_signal_dto(SseDeserializer deserializer);
-
-  @protected
-  RecSignalKindDto sse_decode_rec_signal_kind_dto(SseDeserializer deserializer);
-
-  @protected
-  RecSoftDislikeDto sse_decode_rec_soft_dislike_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RecSoftDislikeKindDto sse_decode_rec_soft_dislike_kind_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RecSuppressionDto sse_decode_rec_suppression_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RecSuppressionKindDto sse_decode_rec_suppression_kind_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  RecTagDisplayDto sse_decode_rec_tag_display_dto(SseDeserializer deserializer);
-
-  @protected
   RecTagFoldDto sse_decode_rec_tag_fold_dto(SseDeserializer deserializer);
 
   @protected
@@ -1783,11 +1586,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   (PlatformInt64, PlatformInt64) sse_decode_record_i_64_i_64(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  (PlatformInt64, List<String>) sse_decode_record_i_64_list_string(
     SseDeserializer deserializer,
   );
 
@@ -2116,12 +1914,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_Map_i_64_list_String_None(
-    Map<PlatformInt64, List<String>> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerNativeCancelToken(
     NativeCancelToken self,
@@ -2226,12 +2018,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
-  void sse_encode_box_autoadd_content_range_dto(
-    ContentRangeDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_dns_question_dto(
     DnsQuestionDto self,
     SseSerializer serializer,
@@ -2280,18 +2066,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_rec_build_profile_and_skip_input_dto(
-    RecBuildProfileAndSkipInputDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_rec_build_profile_input_dto(
-    RecBuildProfileInputDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_rec_build_skip_input_dto(
     RecBuildSkipInputDto self,
     SseSerializer serializer,
@@ -2300,12 +2074,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_rec_mute_filter_dto(
     RecMuteFilterDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_rec_predict_input_dto(
-    RecPredictInputDto self,
     SseSerializer serializer,
   );
 
@@ -2360,12 +2128,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_ugoira_limits_dto(
     UgoiraLimitsDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_content_range_dto(
-    ContentRangeDto self,
     SseSerializer serializer,
   );
 
@@ -2529,30 +2291,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_rec_signal_dto(
-    List<RecSignalDto> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_rec_soft_dislike_dto(
-    List<RecSoftDislikeDto> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_rec_suppression_dto(
-    List<RecSuppressionDto> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_rec_tag_display_dto(
-    List<RecTagDisplayDto> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_record_i_64_f_64(
     List<(PlatformInt64, double)> self,
     SseSerializer serializer,
@@ -2561,12 +2299,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_record_i_64_i_64(
     List<(PlatformInt64, PlatformInt64)> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_record_i_64_list_string(
-    List<(PlatformInt64, List<String>)> self,
     SseSerializer serializer,
   );
 
@@ -2620,12 +2352,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_opt_box_autoadd_content_range_dto(
-    ContentRangeDto? self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_opt_box_autoadd_dns_question_dto(
@@ -2826,18 +2552,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_rec_build_profile_and_skip_input_dto(
-    RecBuildProfileAndSkipInputDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_rec_build_profile_input_dto(
-    RecBuildProfileInputDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_rec_build_skip_input_dto(
     RecBuildSkipInputDto self,
     SseSerializer serializer,
@@ -2892,24 +2606,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_rec_predict_input_dto(
-    RecPredictInputDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_rec_predict_output_dto(
-    RecPredictOutputDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_rec_profile_and_skip_output_dto(
-    RecProfileAndSkipOutputDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_rec_rank_input_dto(
     RecRankInputDto self,
     SseSerializer serializer,
@@ -2952,45 +2648,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_rec_signal_dto(RecSignalDto self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_rec_signal_kind_dto(
-    RecSignalKindDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_rec_soft_dislike_dto(
-    RecSoftDislikeDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_rec_soft_dislike_kind_dto(
-    RecSoftDislikeKindDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_rec_suppression_dto(
-    RecSuppressionDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_rec_suppression_kind_dto(
-    RecSuppressionKindDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_rec_tag_display_dto(
-    RecTagDisplayDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_rec_tag_fold_dto(
     RecTagFoldDto self,
     SseSerializer serializer,
@@ -3023,12 +2680,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_record_i_64_i_64(
     (PlatformInt64, PlatformInt64) self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_record_i_64_list_string(
-    (PlatformInt64, List<String>) self,
     SseSerializer serializer,
   );
 

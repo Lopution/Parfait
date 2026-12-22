@@ -13,7 +13,6 @@ abstract final class ParfaitSpacing {
   static const double xxxl = 48;
   static const double touchMin = 48;
 
-  static const EdgeInsets zero = EdgeInsets.zero;
   static const EdgeInsets allXs = EdgeInsets.all(xs);
   static const EdgeInsets allSm = EdgeInsets.all(sm);
   static const EdgeInsets allMd = EdgeInsets.all(md);

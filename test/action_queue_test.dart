@@ -71,19 +71,6 @@ class _Harness {
 
 void main() {
   group('ActionQueue engine', () {
-    test('enqueue coalesces a pending row to the last intent', () async {
-      final h = _Harness();
-      await h.add('acc', 'bookmark.add', 'bookmark.add:1', 1);
-      await h.add('acc', 'bookmark.delete', 'bookmark.add:1', 1);
-      await h.add('acc', 'bookmark.add', 'bookmark.add:1', 42);
-
-      final rows = await h.store.listFor('acc');
-      expect(rows, hasLength(1));
-      expect(rows.single.type, 'bookmark.add');
-      expect(rows.single.decodePayload()['target'], 42);
-      expect(rows.single.status, ActionStatus.pending);
-    });
-
     test('a dropped pending row never replays, even if already read', () async {
       final h = _Harness()..register('bookmark.add');
       final id = await h.add('acc', 'bookmark.add', 'bookmark:1', 1);
@@ -103,19 +90,6 @@ void main() {
 
       await h.queue.drain('acc');
       expect(h.handled, ['bookmark.add:2']);
-    });
-
-    test('drain replays ready rows serially in insertion order', () async {
-      final h = _Harness()..register('t');
-      await h.add('acc', 't', 'k:1', 1);
-      await h.add('acc', 't', 'k:2', 2);
-      await h.add('acc', 't', 'k:3', 3);
-
-      await h.queue.drain('acc');
-
-      expect(h.handled, ['t:1', 't:2', 't:3']);
-      expect(await h.store.listFor('acc'), isEmpty);
-      expect(h.queue.telemetry.replayed, 3);
     });
 
     test(

@@ -29,14 +29,12 @@ class HomeShellBranchScope extends InheritedWidget {
 class HomeShellModalScrimEntry {
   const HomeShellModalScrimEntry({
     required this.owner,
-    required this.branchIndex,
     required this.animation,
     this.secondaryAnimation,
     required this.onDismiss,
   });
 
   final Object owner;
-  final int? branchIndex;
   final Animation<double> animation;
   final Animation<double>? secondaryAnimation;
   final VoidCallback onDismiss;
@@ -89,7 +87,6 @@ class HomeShellModalScrim extends ChangeNotifier {
     final index = list.indexWhere((item) => identical(item.owner, owner));
     final next = HomeShellModalScrimEntry(
       owner: owner,
-      branchIndex: branchIndex,
       animation: animation,
       secondaryAnimation: secondaryAnimation,
       onDismiss: onDismiss,

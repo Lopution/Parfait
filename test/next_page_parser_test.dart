@@ -9,14 +9,6 @@ void main() {
       expect(NextPageParser.parse(''), isNull);
     });
 
-    test('a Pixiv API cursor is accepted', () {
-      final request = NextPageParser.parse(
-        'https://app-api.pixiv.net/v1/illust/recommended?offset=30&filter=for_ios',
-      );
-      expect(request, isNotNull);
-      expect(request!.query['offset'], '30');
-    });
-
     test('real-device recommended next_url shape is accepted', () {
       // Captured from a live /v1/illust/recommended response: indexed
       // `viewed[n]` array params plus bookmark-recommend cursors. Pixiv owns
@@ -36,15 +28,6 @@ void main() {
         '22338680892',
       );
       expect(request.uri.queryParameters['viewed[1]'], '145047042');
-    });
-
-    test('firstPage builds a request for a registered endpoint', () {
-      final request = NextPageParser.firstPage('/v2/illust/follow', {
-        'restrict': 'public',
-        'offset': '0',
-      });
-      expect(request.uri.path, '/v2/illust/follow');
-      expect(request.query['restrict'], 'public');
     });
 
     test('a next_url may never leave the Pixiv API origin', () {

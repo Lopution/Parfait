@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kMiddleMouseButton, kPressTimeout;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -20,6 +21,7 @@ import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_snack_bar.dart';
 import 'package:parfait/app/widgets/card_actions/card_action_sheet.dart';
 import 'package:parfait/app/widgets/card_actions/ios_card_context_menu.dart';
+import 'package:parfait/app/widgets/middle_click_region.dart';
 import 'package:parfait/app/widgets/scroll_edge_fade.dart';
 import 'package:parfait/app/widgets/settings/settings_group.dart';
 import 'package:parfait/core/settings/app_settings.dart';
@@ -48,6 +50,11 @@ void main() {
         (brightness: Brightness.dark, pureBlack: false),
         (brightness: Brightness.dark, pureBlack: true),
       ];
+      void expectRatio(Color fg, Color bg, double min, String r) => expect(
+        ParfaitColorEngine.contrastRatio(fg, bg),
+        greaterThanOrEqualTo(min),
+        reason: r,
+      );
       for (final palette in ParfaitPaletteSeeds.presets) {
         for (final style in ThemeColorStyle.values) {
           for (final mode in modes) {
@@ -58,33 +65,11 @@ void main() {
               colorStyle: style,
             );
             final tag = '$palette/$style/${mode.brightness}/${mode.pureBlack}';
-            expect(
-              ParfaitColorEngine.contrastRatio(
-                tokens.onAccent,
-                tokens.accentFill,
-              ),
-              greaterThanOrEqualTo(4.6),
-              reason: '$tag fill contrast',
-            );
-            for (final surfaceSet in [
-              tokens.surfaces,
-              tokens.elevatedSurfaces,
-            ]) {
-              for (final bg in [
-                surfaceSet.pageGallery,
-                surfaceSet.pageGrouped,
-                surfaceSet.group,
-              ]) {
-                expect(
-                  ParfaitColorEngine.contrastRatio(tokens.accentText, bg),
-                  greaterThanOrEqualTo(4.6),
-                  reason: '$tag text contrast',
-                );
-                expect(
-                  ParfaitColorEngine.contrastRatio(tokens.accentGraphic, bg),
-                  greaterThanOrEqualTo(3.1),
-                  reason: '$tag graphic contrast',
-                );
+            expectRatio(tokens.onAccent, tokens.accentFill, 4.6, '$tag fill');
+            for (final s in [tokens.surfaces, tokens.elevatedSurfaces]) {
+              for (final bg in [s.pageGallery, s.pageGrouped, s.group]) {
+                expectRatio(tokens.accentText, bg, 4.6, '$tag text contrast');
+                expectRatio(tokens.accentGraphic, bg, 3.1, '$tag graphic');
                 if (style == ThemeColorStyle.tinted) {
                   expect(
                     Hct.fromInt(bg.toARGB32()).chroma,
@@ -101,7 +86,7 @@ void main() {
                 reason: '$tag dark elevated +1 lift',
               );
             }
-            for (final pair in [
+            for (final p in [
               tokens.networkProbeSuccess,
               tokens.networkProbeWarning,
               tokens.networkProbeError,
@@ -109,31 +94,27 @@ void main() {
               tokens.networkProbeNoSni,
               tokens.networkProbeNeutral,
             ]) {
-              expect(
-                ParfaitColorEngine.contrastRatio(
-                  pair.foreground,
-                  pair.background,
-                ),
-                greaterThanOrEqualTo(4.5),
-                reason: '$tag probe badge contrast',
-              );
+              expectRatio(p.foreground, p.background, 4.5, '$tag probe badge');
             }
           }
         }
       }
       // Scheme A token ladder & ui.dart exports.
+      const r6 = BorderRadius.all(Radius.circular(6));
+      expect((ParfaitShape.badge, ParfaitShape.cover), (r6, r6));
       expect(
         ParfaitShape.coverCompact,
         const BorderRadius.all(Radius.circular(4)),
       );
-      expect(ParfaitShape.badge, const BorderRadius.all(Radius.circular(6)));
-      expect(ParfaitShape.cover, const BorderRadius.all(Radius.circular(6)));
       expect(ParfaitShape.artwork, const BorderRadius.all(Radius.circular(12)));
-      expect(ParfaitSpacing.lgPlus, 20);
-      expect(ParfaitSpacing.xl, 24);
-      expect(ParfaitSpacing.xxl, 32);
-      expect(ParfaitSpacing.xxxl, 48);
-      expect(ParfaitSpacing.dialogPadding, const EdgeInsets.all(24));
+      final s = (
+        ParfaitSpacing.lgPlus,
+        ParfaitSpacing.xl,
+        ParfaitSpacing.xxl,
+        ParfaitSpacing.xxxl,
+        ParfaitSpacing.dialogPadding,
+      );
+      expect(s, (20, 24, 32, 48, const EdgeInsets.all(24)));
       final base = ParfaitThemeData.resolve(brightness: Brightness.light);
       expect(base.typography.bodyMedium.tabular.fontFeatures, isNotEmpty);
       expect(
@@ -684,7 +665,7 @@ void main() {
   );
 
   testWidgets(
-    'LiquidGlassSurface honors none/standard/ultra tiers, LayerCensus budgets, reduceMotion, suppression, and compiles shader',
+    'LiquidGlassSurface honors none/standard tiers, LayerCensus budgets, reduceMotion, suppression, and legacy ultra fallback',
     (tester) async {
       Widget harness({
         required GlassMaterialMode mode,
@@ -735,13 +716,12 @@ void main() {
               true,
             ),
             (
-              GlassMaterialMode.ultra,
-              false,
+              GlassMaterialMode.standard,
+              true,
               false,
               inInclusiveRange(1, 3),
               true,
             ),
-            (GlassMaterialMode.standard, true, false, equals(0), false),
             (GlassMaterialMode.standard, false, true, equals(0), false),
           ]) {
         await tester.pumpWidget(
@@ -757,10 +737,22 @@ void main() {
         if (checkClip) expect(counts['saveLayerClip'] ?? 0, 0);
       }
 
-      // Switching modes / suppression / motion never remounts children,
-      // ultra -> standard -> none downgrades cleanly, and standard never pops
-      // sheen during motion.
-      addTearDown(() => LiquidGlassSurface.setDebugMotionOverride(null));
+      // Legacy 'ultra' preferences and backups map smoothly to standard frost.
+      expect(
+        GlassMaterialMode.tryFromName('ultra'),
+        GlassMaterialMode.standard,
+      );
+      final persisted = AppSettings.fromJson({
+        ...AppSettings.defaults().toJson(),
+        'autoHideFloatingChrome': false,
+        'glassMaterialMode': 'ultra',
+      });
+      expect(persisted.autoHideFloatingChrome, isFalse);
+      expect(persisted.appearance.glassMode, GlassMaterialMode.standard);
+
+      // Switching modes / suppression never remounts children, standard -> none
+      // downgrades cleanly, no static sheen gradient is rendered, and outer
+      // shadows stay on the analytical BoxDecoration fast path.
       var mounts = 0;
       late BuildContext glassCtx;
       Widget mountedHarness(
@@ -806,36 +798,28 @@ void main() {
       await tester.pump();
       expect(_offscreen(tester)['backdrop'] ?? 0, 1);
       expect(hasGlassSheen(), isFalse);
-      LiquidGlassSurface.setDebugMotionOverride(true);
-      await tester.pump();
-      expect(_offscreen(tester)['backdrop'] ?? 0, 0);
-      expect(hasGlassSheen(), isFalse);
-      LiquidGlassSurface.setDebugMotionOverride(false);
-      await tester.pump();
-      expect(_offscreen(tester)['backdrop'] ?? 0, 1);
-      await tester.pumpWidget(mountedHarness(GlassMaterialMode.ultra));
+      final shadowDecorations = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byType(LiquidGlassSurface),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .map((box) => box.decoration)
+          .whereType<BoxDecoration>()
+          .where((d) => d.boxShadow != null && d.boxShadow!.isNotEmpty)
+          .toList();
+      expect(shadowDecorations, hasLength(1));
+      expect(shadowDecorations.single.borderRadius, ParfaitShape.pill);
       expect(
-        LiquidGlassSurface.resolveEffectiveMode(
-          glassCtx,
-          shaderFilterSupportedOverride: true,
-        ),
-        GlassMaterialMode.ultra,
-      );
-      expect(
-        LiquidGlassSurface.resolveEffectiveMode(
-          glassCtx,
-          shaderFilterSupportedOverride: false,
-        ),
+        LiquidGlassSurface.resolveEffectiveMode(glassCtx),
         GlassMaterialMode.standard,
       );
       await tester.pumpWidget(
-        mountedHarness(GlassMaterialMode.ultra, suppressed: true),
+        mountedHarness(GlassMaterialMode.standard, suppressed: true),
       );
       expect(
-        LiquidGlassSurface.resolveEffectiveMode(
-          glassCtx,
-          shaderFilterSupportedOverride: true,
-        ),
+        LiquidGlassSurface.resolveEffectiveMode(glassCtx),
         GlassMaterialMode.none,
       );
       expect(mounts, 1);
@@ -1237,6 +1221,193 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Two'), findsNothing);
       expect(opened, 0);
+    },
+  );
+
+  testWidgets(
+    'scroll-safe menu press-holds to slide-select, non-scrollable menu highlights on down, and MiddleClickRegion checks release bounds',
+    (tester) async {
+      setViewSize(tester, const Size(390, 844));
+      String? chosen;
+      var middleClicks = 0;
+      final scrollController = ScrollController();
+      addTearDown(scrollController.dispose);
+      await tester.pumpWidget(
+        _lightApp(
+          ParfaitScaffold(
+            body: ListView(
+              controller: scrollController,
+              children: [
+                ParfaitMenuAnchor<String>(
+                  enableDragOpen: false,
+                  edge: ParfaitMenuEdge.start,
+                  items: const [
+                    ParfaitMenuItem(value: 'a', label: 'Alpha'),
+                    ParfaitMenuItem(value: 'b', label: 'Beta'),
+                  ],
+                  onSelected: (_, v) => chosen = v,
+                  builder: (_, open, _) =>
+                      ParfaitRow(title: const Text('HoldRow'), onTap: open),
+                ),
+                MiddleClickRegion(
+                  onMiddleClick: () => middleClicks++,
+                  child: const SizedBox(
+                    key: Key('mid'),
+                    width: 120,
+                    height: 60,
+                  ),
+                ),
+                const SizedBox(height: 1200),
+              ],
+            ),
+          ),
+        ),
+      );
+      final colors = ParfaitTheme.colorsOf(
+        tester.element(find.text('HoldRow')),
+      );
+
+      // 1. Stationary press-hold opens enableDragOpen: false menu; slide onto Beta locks ListView scroll.
+      final hold = await tester.startGesture(
+        tester.getCenter(find.text('HoldRow')),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump(kPressTimeout * 2 + const Duration(milliseconds: 20));
+      await tester.pumpAndSettle();
+      expect(find.text('Beta'), findsOneWidget);
+      await hold.moveTo(tester.getCenter(find.text('Beta')));
+      await tester.pump();
+      expect(chosen, isNull);
+      expect(scrollController.offset, 0.0);
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(chosen, 'b');
+      expect(scrollController.offset, 0.0);
+
+      // 2. Lifting outside all rows dismisses without selecting.
+      chosen = null;
+      final miss = await tester.startGesture(
+        tester.getCenter(find.text('HoldRow')),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump(kPressTimeout * 2 + const Duration(milliseconds: 20));
+      await tester.pumpAndSettle();
+      expect(find.text('Alpha'), findsOneWidget);
+      await miss.moveTo(const Offset(360, 800));
+      await miss.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Alpha'), findsNothing);
+      expect(chosen, isNull);
+
+      // 3. Non-scrollable menu highlights immediately on touch down with pressOverlay and slides to select.
+      await tester.tap(find.text('HoldRow'));
+      await tester.pumpAndSettle();
+      final slide = await tester.startGesture(
+        tester.getCenter(find.text('Alpha')),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump();
+      final alphaBox = tester.widget<DecoratedBox>(
+        find
+            .ancestor(
+              of: find.text('Alpha'),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect(
+        (alphaBox.decoration as ShapeDecoration).color,
+        colors.pressOverlay,
+      );
+      await slide.moveTo(tester.getCenter(find.text('Beta')));
+      await tester.pump();
+      await slide.up();
+      await tester.pumpAndSettle();
+      expect(chosen, 'b');
+
+      // 4. MiddleClickRegion fires on inside release and cancels outside bounds.
+      final midCenter = tester.getCenter(find.byKey(const Key('mid')));
+      final inside = await tester.startGesture(
+        midCenter,
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await inside.up();
+      expect(middleClicks, 1);
+      final outside = await tester.startGesture(
+        midCenter,
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await outside.moveBy(const Offset(200, 200));
+      await outside.up();
+      expect(middleClicks, 1);
+    },
+  );
+
+  testWidgets(
+    'ParfaitTopBar keeps height stable with continuous t and ScrollEdgeFade resets on metrics shrink',
+    (tester) async {
+      final topScroll = ScrollController();
+      final itemCount = ValueNotifier<int>(40);
+      addTearDown(() {
+        topScroll.dispose();
+        itemCount.dispose();
+      });
+      await tester.pumpWidget(
+        _lightApp(
+          ParfaitScaffold(
+            appBar: const ParfaitTopBar(
+              largeTitle: true,
+              leading: ParfaitBackButton(),
+              title: Text('Settings'),
+            ),
+            body: ScrollEdgeFade(
+              axis: Axis.vertical,
+              child: ValueListenableBuilder<int>(
+                valueListenable: itemCount,
+                builder: (_, count, _) => ListView.builder(
+                  controller: topScroll,
+                  itemCount: count,
+                  itemExtent: 60,
+                  itemBuilder: (_, i) => Text('Row $i'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Finder anc<T extends Widget>(int i) => find
+          .ancestor(of: find.text('Settings').at(i), matching: find.byType(T))
+          .first;
+      double op(int i) => tester.widget<Opacity>(anc<Opacity>(i)).opacity;
+      final h0 = tester.getSize(find.byType(ParfaitTopBar)).height;
+      final fade = tester.state<ScrollEdgeFadeState>(
+        find.byType(ScrollEdgeFade),
+      );
+      expect(fade.fadeStrengths, (0.0, 1.0));
+      topScroll.jumpTo(15.0);
+      await tester.pump();
+      expect(tester.getSize(find.byType(ParfaitTopBar)).height, h0);
+      expect(op(0), closeTo(15.0 / 44.0, 0.02));
+      expect(op(1), closeTo(1.0 - 15.0 / 44.0, 0.02));
+      final midScale = tester
+          .widget<Transform>(anc<Transform>(1))
+          .transform
+          .storage[0];
+      expect(midScale, inExclusiveRange(20.0 / 24.0, 1.0));
+      expect(fade.fadeStrengths.$1, closeTo(15.0 / 24.0, 0.02));
+      topScroll.jumpTo(60.0);
+      await tester.pump();
+      expect(tester.getSize(find.byType(ParfaitTopBar)).height, h0);
+      expect(op(0), 1.0);
+      expect(fade.fadeStrengths, (1.0, 1.0));
+      itemCount.value = 2;
+      await tester.pump();
+      await tester.pump();
+      expect(op(0), 0.0);
+      expect(fade.fadeStrengths, (0.0, 0.0));
     },
   );
 }

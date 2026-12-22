@@ -607,17 +607,15 @@ class CommentComposerState extends State<CommentComposer>
                       highlighted:
                           _inputState == CommentComposerInputState.emoji,
                     ),
-                    if (_controller.text.trim().isEmpty)
-                      ParfaitButton.iconCircle(
-                        tooltip: context.l10n.commentStamps,
-                        onPressed: _disabled
-                            ? null
-                            : () =>
-                                  _togglePanel(CommentComposerInputState.stamp),
-                        icon: AppIcons.illust,
-                        highlighted:
-                            _inputState == CommentComposerInputState.stamp,
-                      ),
+                    ParfaitButton.iconCircle(
+                      tooltip: context.l10n.commentStamps,
+                      onPressed: _disabled
+                          ? null
+                          : () => _togglePanel(CommentComposerInputState.stamp),
+                      icon: AppIcons.illust,
+                      highlighted:
+                          _inputState == CommentComposerInputState.stamp,
+                    ),
                     ParfaitButton.iconCircle(
                       tooltip: context.l10n.commentSend,
                       onPressed: _disabled || _controller.text.trim().isEmpty

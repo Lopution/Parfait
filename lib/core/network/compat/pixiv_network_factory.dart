@@ -6,32 +6,6 @@ import '../../log.dart';
 import 'network_contracts.dart';
 import 'network_policy.dart';
 
-/// An image GET that tells the policy how it may be routed; none of it
-/// goes on the wire.
-class ImageRequest extends http.Request with http.Abortable {
-  ImageRequest(
-    super.method,
-    super.url, {
-    this.abortTrigger,
-    this.background = false,
-    this.pin,
-    this.track,
-  });
-
-  @override
-  final Future<void>? abortTrigger;
-
-  /// A prefetch: on pixiv's image hosts it may try a route candidate no
-  /// recent load has tried, which a visible image never does.
-  final bool background;
-
-  /// Set for the ranges of one transfer, which stay on one route.
-  final ImageRoutePin? pin;
-
-  /// Set for a GET that may be sent once more over another route.
-  final ImageRouteTrack? track;
-}
-
 /// A policy-aware `package:http` client backed by the single Rust
 /// [NetworkAccessPolicy] transport pool (`NET-11`, `NET-12`).
 class PixivPolicyHttpClient extends http.BaseClient {
@@ -62,9 +36,6 @@ class PixivPolicyHttpClient extends http.BaseClient {
       destination: destination,
       request: retargeted,
       cancelSignal: _RequestCancelSignal.from(request),
-      background: request is ImageRequest && request.background,
-      pin: request is ImageRequest ? request.pin : null,
-      track: request is ImageRequest ? request.track : null,
     );
   }
 
@@ -157,8 +128,6 @@ class PixivNetworkFactory {
   }
 
   PixivPolicyHttpClient get apiClient => client(PixivDestinationPurpose.appApi);
-  PixivPolicyHttpClient get oauthClient =>
-      client(PixivDestinationPurpose.oauth);
 
   /// Eagerly constructs the shared API/OAuth/image clients and seeds persisted
   /// route state. Best effort: a failure is logged and surfaced by callers.

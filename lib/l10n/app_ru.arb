@@ -86,7 +86,6 @@
   "settingsGroupData": "Данные",
   "accountSettings": "Аккаунт",
   "networkSettings": "Сеть",
-  "networkMode": "Совместимость с официальной сетью Pixiv",
   "networkModeListTitle": "Режим сети",
   "networkModeAutomatic": "Авто",
   "networkModeAutomaticHint": "Автоматически выбирает рабочее подключение.",
@@ -145,7 +144,6 @@
   "networkEchFrontHost": "ECH-фронт-хост",
   "networkEchFrontHostHint": "Домен, у которого запрашивается HTTPS RR с ECH config (по умолчанию cloudflare-ech.com)",
   "networkEchHostInvalid": "Неверное имя фронт-хоста",
-  "networkProbe": "Многоуровневый зонд связи",
   "networkProbeTitle": "Многоуровневый зонд связи",
   "networkProbeRun": "Запустить зонд",
   "networkProbeRunning": "Проверка…",
@@ -193,6 +191,8 @@
   "pureBlackDarkModeHint": "Использовать чисто чёрный фон в тёмной теме для OLED-экранов",
   "floatingBottomBar": "Плавающая нижняя панель",
   "floatingBottomBarHint": "Отображать нижнюю панель в виде парящей капсулы",
+  "autoHideFloatingChrome": "Скрывать панели при прокрутке",
+  "autoHideFloatingChromeHint": "Скрывать нижнюю панель и капсулу действий в деталях при прокрутке",
   "languageSettings": "Язык",
   "translateSettings": "Перевод",
   "browseSettings": "Настройки просмотра",
@@ -218,7 +218,6 @@
   "aboutSettings": "О приложении",
   "signedOut": "Не выполнен вход",
   "accountId": "ID аккаунта",
-  "reauthRequired": "Требуется повторный вход",
   "accountReadFailed": "Не удалось прочитать состояние аккаунта",
   "dismiss": "Понятно",
   "profileEditTitle": "Редактировать профиль",
@@ -477,7 +476,6 @@
   "namingSampleArtist": "Автор",
   "namingSampleTitle": "Название",
   "namingSampleSeries": "Серия",
-  "notConfigured": "Не настроено",
   "translateGoogle": "Google Translate",
   "translateDisabled": "Отключено",
   "translateBaidu": "Переводчик Baidu",
@@ -1647,7 +1645,6 @@
   "themeGlassMaterialHint": "Только для плавающих панелей; по умолчанию выключено",
   "themeGlassNone": "Выкл.",
   "themeGlassStandard": "Станд.",
-  "themeGlassUltra": "Ультра",
   "themeTabTransition": "Переход вкладок",
   "themeTabTransitionSlide": "Сдвиг",
   "themeTabTransitionFade": "Затух.",
@@ -1717,5 +1714,19 @@
   "mutedTagAlreadyExists": "Тег уже скрыт",
   "themeCustomColorHue": "Оттенок",
   "themeCustomColorSaturation": "Насыщенность",
-  "themeCustomColorBrightness": "Яркость"
+  "themeCustomColorBrightness": "Яркость",
+  "followedPrivately": "Скрытая подписка",
+  "novelReadingMode": "Режим чтения",
+  "novelReaderTheme": "Тема",
+  "novelProgressRestore": "Вернуться",
+  "novelSearchTooltip": "Поиск по тексту",
+  "novelSearchHint": "Найти в тексте",
+  "novelSearchMatches": "Совпадений: {count}",
+  "@novelSearchMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

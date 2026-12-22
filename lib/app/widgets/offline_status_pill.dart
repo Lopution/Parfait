@@ -12,17 +12,55 @@ import '../icons/app_icons.dart';
 import '../motion/motion_tokens.dart';
 import '../navigation/home_shell_metrics.dart';
 import '../ui/ui.dart';
+import 'prompt_anchor.dart';
 
 /// Floating offline-status pill anchored above the home bottom bar (or bottom
-/// safe area on rail/covered layouts) so it never overlaps `AppTopBar` or
-/// `FuncBottomNav` and wraps localized labels without truncation (`LAYOUT-01`).
-class OfflineStatusPill extends ConsumerWidget {
+/// safe area on rail/covered layouts) so it never overlaps `AppTopBar`,
+/// `FuncBottomNav`, or prompts (`PromptAnchor`) and wraps localized labels
+/// without truncation (`LAYOUT-01`).
+class OfflineStatusPill extends ConsumerStatefulWidget {
   const OfflineStatusPill({super.key, required this.currentBranch});
 
   final int currentBranch;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OfflineStatusPill> createState() => _OfflineStatusPillState();
+}
+
+class _OfflineStatusPillState extends ConsumerState<OfflineStatusPill> {
+  final _pillKey = GlobalKey();
+  final _anchorExtent = ValueNotifier<double>(0.0);
+  double _pillHeight = 0.0, _bottomInset = 0.0;
+  bool _measurePending = false;
+
+  void _syncAnchor() {
+    final next = _pillHeight > 0 ? _bottomInset + _pillHeight : 0.0;
+    if (_anchorExtent.value != next) _anchorExtent.value = next;
+  }
+
+  void _scheduleMeasure() {
+    if (_measurePending) return;
+    _measurePending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measurePending = false;
+      if (!mounted || !ref.read(networkIsOfflineProvider)) return;
+      final ro = _pillKey.currentContext?.findRenderObject();
+      final h = ro is RenderBox && ro.hasSize ? ro.size.height : 0.0;
+      if (_pillHeight != h) {
+        _pillHeight = h;
+        _syncAnchor();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _anchorExtent.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final offline = ref.watch(networkIsOfflineProvider);
     final pending = offline
         ? (ref.watch(actionQueuePendingCountProvider).value ?? 0)
@@ -30,9 +68,9 @@ class OfflineStatusPill extends ConsumerWidget {
     final l10n = offline ? context.maybeL10n : null;
     final label = l10n == null
         ? null
-        : pending > 0
-        ? l10n.networkOfflineWithPending(pending)
-        : l10n.networkOfflineBanner;
+        : (pending > 0
+              ? l10n.networkOfflineWithPending(pending)
+              : l10n.networkOfflineBanner);
     Widget child = const SizedBox.shrink();
     if (label != null) {
       final theme = ParfaitTheme.of(context);
@@ -44,10 +82,9 @@ class OfflineStatusPill extends ConsumerWidget {
           borderRadius: ParfaitShape.pill,
           minHitSize: const Size(0, ParfaitSpacing.touchMin),
           onTap: () {
-            final router = GoRouter.maybeOf(context);
-            if (router != null &&
-                router.state.uri.path != '/settings/network') {
-              unawaited(router.push<void>('/settings/network'));
+            final r = GoRouter.maybeOf(context);
+            if (r != null && r.state.uri.path != '/settings/network') {
+              unawaited(r.push<void>('/settings/network'));
             }
           },
           child: ParfaitSurface(
@@ -85,26 +122,51 @@ class OfflineStatusPill extends ConsumerWidget {
     final covered =
         bar > 0 &&
         ref.watch(
-          branchStackCoveredProvider.select((s) => s.contains(currentBranch)),
+          branchStackCoveredProvider.select(
+            (s) => s.contains(widget.currentBranch),
+          ),
         );
     final extent = covered ? 0.0 : bar;
     final safe = MediaQuery.paddingOf(context).bottom;
     final anim = extent > 0
         ? chrome!.bottomBarVisibility
         : kAlwaysDismissedAnimation;
-    return AnimatedBuilder(
-      animation: anim,
-      child: AnimatedSwitcher(
-        duration: MotionTokens.resolve(context, MotionTokens.stateFade),
-        child: child,
-      ),
-      builder: (_, pill) => Padding(
-        padding: EdgeInsets.only(
-          left: ParfaitSpacing.lg,
-          right: ParfaitSpacing.lg,
-          bottom: math.max(safe, extent * anim.value) + ParfaitSpacing.sm,
+    if (label != null) {
+      _scheduleMeasure();
+    } else {
+      _pillHeight = 0.0;
+    }
+    return PromptAnchor(
+      extent: _anchorExtent,
+      child: AnimatedBuilder(
+        animation: anim,
+        child: NotificationListener<SizeChangedLayoutNotification>(
+          onNotification: (_) {
+            _scheduleMeasure();
+            return false;
+          },
+          child: SizeChangedLayoutNotifier(
+            key: _pillKey,
+            child: AnimatedSwitcher(
+              duration: MotionTokens.resolve(context, MotionTokens.stateFade),
+              child: child,
+            ),
+          ),
         ),
-        child: pill,
+        builder: (_, pill) {
+          _bottomInset =
+              math.max(safe, extent * anim.value) + ParfaitSpacing.sm;
+          _syncAnchor();
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              ParfaitSpacing.lg,
+              0,
+              ParfaitSpacing.lg,
+              _bottomInset,
+            ),
+            child: pill,
+          );
+        },
       ),
     );
   }

@@ -11,16 +11,6 @@ import 'package:parfait/core/auth/pkce.dart';
 import 'package:parfait_native/parfait_native.dart' as native;
 
 void main() {
-  group('PKCE (RFC 7636)', () {
-    test('S256 challenge matches the RFC 7636 appendix B vector', () {
-      const verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
-      expect(
-        Pkce.computeChallenge(verifier),
-        'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
-      );
-    });
-  });
-
   group('pixiv://account callback whitelist', () {
     test('exact pixiv://account?code=... is accepted', () {
       final result = parsePixivAccountCallback(
@@ -252,7 +242,7 @@ void main() {
           expect(body['client_secret'], OAuthService.clientSecret);
           expect(body['include_policy'], 'true');
           expect(body['redirect_uri'], OAuthService.defaultRedirectUri);
-          expect(body['code_verifier'], hasLength(Pkce.verifierLength));
+          expect(body['code_verifier'], hasLength(64));
 
           // One-time use: a second exchange with the same session fails.
           await expectLater(

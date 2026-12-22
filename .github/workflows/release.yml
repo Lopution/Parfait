@@ -6,14 +6,24 @@ name: Release
 on:
   workflow_dispatch:
 
-permissions:
-  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 45
+    permissions:
+      # Required by gh release create/edit/upload for the draft release.
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
@@ -38,6 +48,7 @@ jobs:
           VERSION_NAME="${VERSION_LINE%%+*}"
           VERSION_CODE="${VERSION_LINE##*+}"
           test -n "$VERSION_NAME" || { echo "::error::pubspec version line missing"; exit 1; }
+          echo "$VERSION_NAME" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$' || { echo "::error::invalid pubspec version name: $VERSION_NAME"; exit 1; }
           case "$VERSION_CODE" in (*[!0-9]*|'') echo "::error::pubspec version must carry +N build number"; exit 1;; esac
           echo "VERSION=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
@@ -75,7 +86,7 @@ jobs:
 
       - name: Verify signer cert and compute fingerprint
         run: |
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
           test -x "$APKSIGNER" || { echo "::error::apksigner not found"; exit 1; }
           FINGERPRINT=""
           for APK in \
@@ -91,9 +102,9 @@ jobs:
             SIGNER=$("$APKSIGNER" verify --print-certs "$APK" 2>/dev/null | \
               grep -o 'SHA-256 digest: [0-9a-f]*' | awk '{print $3}' || true)
             if [ -z "$SIGNER" ]; then
-              SIGNER=$(keytool -printcert -jarfile "$APK" 2>/dev/null | grep -o 'SHA256: [0-9A-Fa-f:]*' | head -1 | tr -d 'SHA256: :' | tr 'A-F' 'a-f')
+              SIGNER=$(keytool -printcert -jarfile "$APK" 2>/dev/null | sed -n 's/.*SHA256:[[:space:]]*\([0-9A-Fa-f:]*\).*/\1/p' | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')
             fi
-            test -n "$SIGNER" || { echo "::error::could not read signer fingerprint: $APK"; exit 1; }
+            echo "$SIGNER" | grep -Eq '^[0-9a-f]{64}$' || { echo "::error::could not read valid SHA-256 signer fingerprint: $APK"; exit 1; }
             if [ -z "$FINGERPRINT" ]; then
               FINGERPRINT="$SIGNER"
             elif [ "$FINGERPRINT" != "$SIGNER" ]; then
@@ -119,9 +130,9 @@ jobs:
           UPDATE_SIGNING_KEY_B64: ${{ secrets.UPDATE_SIGNING_KEY_B64 }}
         run: |
           test -n "$UPDATE_SIGNING_KEY_B64" || { echo "::error::missing UPDATE_SIGNING_KEY_B64 secret"; exit 1; }
+          mkdir -p ~/.pixivfunc-release && chmod 700 ~/.pixivfunc-release
           echo "$UPDATE_SIGNING_KEY_B64" | base64 -d > ~/.pixivfunc-release/update-signing-key.pem
           chmod 600 ~/.pixivfunc-release/update-signing-key.pem
-          VERSION="${{ env.VERSION }}"
           ARM64=build/app/outputs/flutter-apk/app-arm64-v8a-github-release.apk
           ARMV7=build/app/outputs/flutter-apk/app-armeabi-v7a-github-release.apk
           cp "$ARM64" "parfait-v${VERSION}-github-arm64-v8a.apk"
@@ -130,25 +141,61 @@ jobs:
             --apk "arm64-v8a=$ARM64" \
             --apk "armeabi-v7a=$ARMV7" \
             --version "$VERSION" \
-            --version-code "${{ env.VERSION_CODE }}" \
+            --version-code "$VERSION_CODE" \
             --signing-cert-sha256 "$FINGERPRINT" \
             --key-file ~/.pixivfunc-release/update-signing-key.pem \
             --out-dir ./assets
+
+      - name: Scan for leaked secrets (fail on match)
+        run: |
+          set -e
+          # Scope: tracked sources + shipped artifacts (including APK zip entries).
+          # The build/ tree contains vendored aws-lc-sys headers whose PEM label
+          # constants ("EC PRIVATE KEY") trip the pattern without being real keys.
+          hits=$(
+            {
+              git grep -IlE 'BEGIN [A-Z ]*PRIVATE KEY' -- . || true
+              python3 - <<'PY'
+          import pathlib, re, zipfile
+          pat = re.compile(rb'BEGIN [A-Z ]*PRIVATE KEY')
+          for root in ("assets", "build/app/outputs/flutter-apk"):
+              p = pathlib.Path(root)
+              if not p.exists():
+                  continue
+              for f in sorted(p.rglob("*")):
+                  if not f.is_file():
+                      continue
+                  if f.suffix == ".apk":
+                      with zipfile.ZipFile(f) as zf:
+                          for name in zf.namelist():
+                              if pat.search(zf.read(name)):
+                                  print(f"{f}:{name}")
+                  elif pat.search(f.read_bytes()):
+                      print(f)
+          PY
+            } | sort -u
+          )
+          if [ -n "$hits" ]; then
+            echo "$hits"
+            echo "::error::private key material found in release inputs"
+            exit 1
+          fi
 
       - name: Draft release and upload assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${{ env.VERSION }}"
           # Draft only (L2): no public formal release is published here.
           # Publishing creates the tag at the draft's target, so a draft
           # prepared ahead with its notes is pinned to the commit built here.
           if gh release view "v${VERSION}" >/dev/null 2>&1; then
-            gh release edit "v${VERSION}" --target "${{ github.sha }}"
+            IS_DRAFT=$(gh release view "v${VERSION}" --json isDraft --jq '.isDraft')
+            test "$IS_DRAFT" = "true" || { echo "::error::release v${VERSION} is already published; refusing to edit or clobber"; exit 1; }
+            gh release edit "v${VERSION}" --target "$GITHUB_SHA"
           else
             gh release create "v${VERSION}" \
               --title "v${VERSION}" \
-              --target "${{ github.sha }}" \
+              --target "$GITHUB_SHA" \
               --draft
           fi
           # Dart symbols to decode users' stack traces (tool/RELEASE.md),
@@ -167,36 +214,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${{ env.VERSION }}"
           if gh release view "v${VERSION}" --json body --jq '.body // ""' \
               | grep -q '[^[:space:]]'; then
             echo "Keeping existing draft notes for v${VERSION}"
           else
-            gh api "repos/${{ github.repository }}/releases/generate-notes" \
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
               -f tag_name="v${VERSION}" \
-              -f target_commitish="${{ github.sha }}" \
+              -f target_commitish="$GITHUB_SHA" \
               --jq '.body // ""' > release-notes.md
             test -s release-notes.md || echo "**See commit history for changes.**" > release-notes.md
             gh release edit "v${VERSION}" --notes-file release-notes.md
           fi
 
-      - name: Scan for leaked secrets (fail on match)
+      - name: Remove temporary signing keys
+        if: always()
         run: |
-          set -e
-          # Scope: tracked sources + shipped artifacts only. The build/ tree
-          # contains vendored aws-lc-sys headers whose PEM label constants
-          # ("EC PRIVATE KEY") trip the pattern without being real keys, and
-          # scanning "." would match this workflow's own pattern literal.
-          hits=$(
-            {
-              git grep -IlE 'BEGIN [A-Z ]*PRIVATE KEY' -- \
-                . ':!tool/update_release.py' || true
-              grep -rIlE 'BEGIN [A-Z ]*PRIVATE KEY' assets/ \
-                build/app/outputs/flutter-apk/ 2>/dev/null || true
-            } | sort -u
-          )
-          if [ -n "$hits" ]; then
-            echo "$hits"
-            echo "::error::private key material found in release inputs"
-            exit 1
-          fi
+          rm -f ~/.pixivfunc-release/pixivfunc-release.jks ~/.pixivfunc-release/update-signing-key.pem

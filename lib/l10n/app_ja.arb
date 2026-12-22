@@ -86,7 +86,6 @@
   "settingsGroupData": "データ",
   "accountSettings": "アカウント",
   "networkSettings": "ネットワーク",
-  "networkMode": "Pixiv公式ネットワーク互換",
   "networkModeListTitle": "ネットワークモード",
   "networkModeAutomatic": "自動",
   "networkModeAutomaticHint": "使える接続方式を自動で選びます。",
@@ -145,7 +144,6 @@
   "networkEchFrontHost": "ECH フロントホスト",
   "networkEchFrontHostHint": "ECH config を含む HTTPS RR を照会するドメイン（デフォルト cloudflare-ech.com）",
   "networkEchHostInvalid": "フロントホスト名が無効です",
-  "networkProbe": "階層接続プローブ",
   "networkProbeTitle": "階層接続プローブ",
   "networkProbeRun": "プローブ開始",
   "networkProbeRunning": "実行中…",
@@ -193,6 +191,8 @@
   "pureBlackDarkModeHint": "ダークモードで OLED 向けに完全な黒背景を使用します",
   "floatingBottomBar": "フローティングボトムバー",
   "floatingBottomBarHint": "モバイルの下部バーをカプセル状に浮かせて表示します",
+  "autoHideFloatingChrome": "スクロール時にフローティングバーを隠す",
+  "autoHideFloatingChromeHint": "スクロール中にボトムバーと詳細の操作カプセルを自動で隠します",
   "languageSettings": "言語",
   "translateSettings": "翻訳",
   "browseSettings": "ブラウズ設定",
@@ -218,7 +218,6 @@
   "aboutSettings": "このアプリについて",
   "signedOut": "未ログイン",
   "accountId": "アカウント ID",
-  "reauthRequired": "再ログインが必要です",
   "accountReadFailed": "アカウント状態を読み込めませんでした",
   "dismiss": "閉じる",
   "profileEditTitle": "プロフィールを編集",
@@ -477,7 +476,6 @@
   "namingSampleArtist": "作者名",
   "namingSampleTitle": "作品タイトル",
   "namingSampleSeries": "シリーズ名",
-  "notConfigured": "未設定",
   "translateGoogle": "Google Translate",
   "translateDisabled": "無効",
   "translateBaidu": "百度翻訳",
@@ -1647,7 +1645,6 @@
   "themeGlassMaterialHint": "フローティングバーにのみ適用されます（既定はオフ）",
   "themeGlassNone": "オフ",
   "themeGlassStandard": "標準",
-  "themeGlassUltra": "ウルトラ",
   "themeTabTransition": "タブ切替効果",
   "themeTabTransitionSlide": "スライド",
   "themeTabTransitionFade": "フェード",
@@ -1717,5 +1714,19 @@
   "mutedTagAlreadyExists": "このタグはすでにミュート済みです",
   "themeCustomColorHue": "色相",
   "themeCustomColorSaturation": "彩度",
-  "themeCustomColorBrightness": "明度"
+  "themeCustomColorBrightness": "明度",
+  "followedPrivately": "非公開フォロー中",
+  "novelReadingMode": "閲覧モード",
+  "novelReaderTheme": "テーマ",
+  "novelProgressRestore": "元の位置へ",
+  "novelSearchTooltip": "本文を検索",
+  "novelSearchHint": "キーワードで検索",
+  "novelSearchMatches": "{count} 件一致",
+  "@novelSearchMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

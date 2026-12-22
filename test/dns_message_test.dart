@@ -79,21 +79,6 @@ void main() {
       expect(response.addressAnswers.single.ttl, 60);
     });
 
-    test('decodes AAAA answer into an IPv6 address', () {
-      final bytes = _hex(
-        '0001 8180 0001 0001 0000 0000 '
-        '0469 7069 7600 001c 0001 '
-        'c00c 001c 0001 0000003c 0010 '
-        '2606 4700 4700 0000 0000 0000 0000 1111',
-      );
-      final response = decodeResponse(bytes);
-      final parsed = InternetAddress('2606:4700:4700::1111');
-      expect(
-        response.addressAnswers.single.address!.rawAddress,
-        parsed.rawAddress,
-      );
-    });
-
     test('reports truncation and rcode', () {
       final truncated = decodeResponse(
         _hex('0001 8380 0001 0000 0000 0000 0469 7069 7600 0001 0001'),

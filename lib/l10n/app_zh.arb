@@ -86,7 +86,6 @@
   "settingsGroupData": "数据",
   "accountSettings": "账号",
   "networkSettings": "网络",
-  "networkMode": "Pixiv 官方网络兼容",
   "networkModeListTitle": "网络模式",
   "networkModeAutomatic": "自动",
   "networkModeAutomaticHint": "自动选择能用的连接方式。",
@@ -145,7 +144,6 @@
   "networkEchFrontHost": "ECH 前置主机",
   "networkEchFrontHostHint": "查询 HTTPS RR 获取 ECH config 的域名（默认 cloudflare-ech.com）",
   "networkEchHostInvalid": "前置主机名无效",
-  "networkProbe": "分层连通性探测",
   "networkProbeTitle": "分层连通性探测",
   "networkProbeRun": "开始探测",
   "networkProbeRunning": "探测中…",
@@ -193,6 +191,8 @@
   "pureBlackDarkModeHint": "深色模式下使用纯黑 OLED 背景",
   "floatingBottomBar": "悬浮胶囊底栏",
   "floatingBottomBarHint": "移动端底栏以悬浮胶囊呈现",
+  "autoHideFloatingChrome": "滑动时自动收起悬浮栏",
+  "autoHideFloatingChromeHint": "向下滚动时收起底栏与详情页底部操作胶囊，关闭后常驻显示",
   "languageSettings": "语言",
   "translateSettings": "翻译",
   "browseSettings": "浏览设置",
@@ -241,7 +241,6 @@
   "aboutSettings": "关于",
   "signedOut": "未登录",
   "accountId": "账号 ID",
-  "reauthRequired": "需要重新登录",
   "accountReadFailed": "读取账号状态失败",
   "dismiss": "知道了",
   "profileEditTitle": "编辑个人资料",
@@ -567,7 +566,6 @@
   "@namingSampleSeries": {
     "description": "Sample value in the naming template preview."
   },
-  "notConfigured": "未配置",
   "translateGoogle": "Google Translate",
   "translateDisabled": "关闭",
   "translateBaidu": "百度翻译",
@@ -2389,7 +2387,6 @@
   "themeGlassMaterialHint": "仅用于底部悬浮胶囊与浮起操作栏，默认关闭以保持画作高对比度",
   "themeGlassNone": "关闭",
   "themeGlassStandard": "标准",
-  "themeGlassUltra": "折射",
   "themeTabTransition": "标签切换动效",
   "themeTabTransitionSlide": "滑动",
   "themeTabTransitionFade": "淡入",
@@ -2459,5 +2456,19 @@
   "mutedTagAlreadyExists": "该标签已在屏蔽列表中",
   "themeCustomColorHue": "色相",
   "themeCustomColorSaturation": "饱和度",
-  "themeCustomColorBrightness": "明度"
+  "themeCustomColorBrightness": "明度",
+  "followedPrivately": "私密关注中",
+  "novelReadingMode": "阅读方式",
+  "novelReaderTheme": "阅读主题",
+  "novelProgressRestore": "返回原位",
+  "novelSearchTooltip": "搜索正文",
+  "novelSearchHint": "输入关键词查找",
+  "novelSearchMatches": "共 {count} 处匹配",
+  "@novelSearchMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -5,7 +5,6 @@ import 'package:flutter/gestures.dart' show HitTestResult, PointerUpEvent;
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/context.dart';
-
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../layout/input_modality.dart';
@@ -81,6 +80,7 @@ Future<T?> showAppBottomSheet<T>({
       ? Duration.zero
       : MotionTokens.resolve(context, MotionTokens.sheetExit);
   final dismissLabel = _barrierLabelOf(context);
+  final sheetLink = ParfaitSheetRouteLink();
   return navigator.push(
     _SlideOverlayRoute<T>(
       builder: (_) => ParfaitSheet(
@@ -89,6 +89,7 @@ Future<T?> showAppBottomSheet<T>({
         isScrollControlled: isScrollControlled,
         useSafeArea: useSafeArea,
         showDragHandle: showDragHandle,
+        routeLink: sheetLink,
       ),
       themes: InheritedTheme.capture(from: context, to: navigator.context),
       barrierColor: ParfaitTheme.colorsOf(context).scrim,
@@ -98,6 +99,7 @@ Future<T?> showAppBottomSheet<T>({
       transitionDuration: enterDuration,
       reverseTransitionDuration: exitDuration,
       enterCurve: enterCurve,
+      sheetLink: sheetLink,
     ),
   );
 }
@@ -206,9 +208,9 @@ double _boundedOverlayWidth(BuildContext context, double maxWidth) => math.min(
   math.min(MediaQuery.sizeOf(context).width * 0.72, 640.0),
 );
 
-Widget _withTopClearance(double topClearance, Widget child) => topClearance > 0
+Widget _withTopClearance(double t, Widget child) => t > 0
     ? Padding(
-        padding: EdgeInsets.only(top: topClearance),
+        padding: EdgeInsets.only(top: t),
         child: child,
       )
     : child;
@@ -388,6 +390,7 @@ Future<T?> showAppAdaptivePopover<T>({
     anchorContext: resolvedAnchorContext,
     position: position,
   );
+  final fade = MotionTokens.resolve(context, MotionTokens.stateFade);
   return navigator.push(
     AppAdaptivePopoverRoute<T>(
       builder: (_) => _floatingOverlaySurface(
@@ -405,11 +408,8 @@ Future<T?> showAppAdaptivePopover<T>({
       maxHeight: maxHeight,
       barrierDismissible: barrierDismissible,
       barrierLabel: _barrierLabelOf(context, barrierLabel),
-      transitionDuration: MotionTokens.resolve(context, MotionTokens.stateFade),
-      reverseTransitionDuration: MotionTokens.resolve(
-        context,
-        MotionTokens.stateFade,
-      ),
+      transitionDuration: fade,
+      reverseTransitionDuration: fade,
       barrierBuilder: (route) => _ReleaseDismissBarrier(route: route),
     ),
   );
@@ -607,22 +607,6 @@ abstract class _BaseAppOverlayRoute<T> extends PopupRoute<T> {
       child: _ReleaseDismissBarrier(route: this, onTapHint: barrierOnTapHint),
     ),
   );
-
-  Widget _buildSlideTransition(
-    Animation<double> animation,
-    Widget child, {
-    required Curve enterCurve,
-    required Offset begin,
-  }) => transitionDuration == Duration.zero
-      ? child
-      : SlideTransition(
-          position: TurnCurve.drive(
-            animation,
-            curve: enterCurve,
-            reverseCurve: Curves.easeInCubic,
-          ).drive(Tween<Offset>(begin: begin, end: Offset.zero)),
-          child: child,
-        );
 }
 
 class _AppPanelRoute<T> extends _BaseAppOverlayRoute<T> {
@@ -692,10 +676,32 @@ class _SlideOverlayRoute<T> extends _BaseAppOverlayRoute<T> {
     required super.reverseTransitionDuration,
     required this.enterCurve,
     this.fromTrailingEdge = false,
+    this.sheetLink,
   });
 
   final Curve enterCurve;
   final bool fromTrailingEdge;
+  final ParfaitSheetRouteLink? sheetLink;
+  @override
+  void install() {
+    super.install();
+    if (sheetLink != null && animation != null) {
+      ParfaitSheet.attachCover(this, animation!, sheetLink);
+    }
+  }
+
+  @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    super.didChangeNext(nextRoute);
+    if (sheetLink != null) ParfaitSheet.syncCover();
+  }
+
+  @override
+  void dispose() {
+    if (sheetLink != null) ParfaitSheet.detachCover(this);
+    sheetLink?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget buildTransitions(
@@ -703,16 +709,25 @@ class _SlideOverlayRoute<T> extends _BaseAppOverlayRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => _buildSlideTransition(
-    animation,
-    child,
-    enterCurve: enterCurve,
-    begin: !fromTrailingEdge
+  ) {
+    if (transitionDuration == Duration.zero ||
+        (sheetLink?.handedOffDismiss ?? false)) {
+      return child;
+    }
+    final begin = !fromTrailingEdge
         ? const Offset(0, 1)
         : Directionality.of(context) == TextDirection.rtl
         ? const Offset(-1, 0)
-        : const Offset(1, 0),
-  );
+        : const Offset(1, 0);
+    return SlideTransition(
+      position: TurnCurve.drive(
+        animation,
+        curve: enterCurve,
+        reverseCurve: Curves.easeInCubic,
+      ).drive(Tween<Offset>(begin: begin, end: Offset.zero)),
+      child: child,
+    );
+  }
 }
 
 /// Modal scrim that closes its route the way a native Android dialog does:
@@ -762,13 +777,18 @@ class _ReleaseDismissBarrier extends StatelessWidget {
     Widget scrim = const SizedBox.expand();
     if (color != null && color.a != 0 && !route.offstage) {
       final transparent = color.withValues(alpha: 0);
+      final link = route is _SlideOverlayRoute
+          ? (route as _SlideOverlayRoute).sheetLink
+          : null;
       scrim = AnimatedBuilder(
-        animation: animation,
+        animation: link?.listenable(animation) ?? animation,
         builder: (context, child) => ColoredBox(
           color: Color.lerp(
             transparent,
             color,
-            route.barrierCurve.transform(animation.value),
+            route.barrierCurve.transform(
+              link?.mask(animation.value) ?? animation.value,
+            ),
           )!,
           child: child,
         ),

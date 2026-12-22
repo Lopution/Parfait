@@ -57,8 +57,6 @@ abstract interface class UserRepository {
     CancelToken? cancelToken,
   });
 
-  bool validateRecommendedCursor({required String cursor});
-
   Future<UserIllustPage> fetchWorks(
     int userId, {
     required UserWorkType type,
@@ -143,14 +141,6 @@ class _PixivUserRepository implements UserRepository {
     _parseUserPageWithPreviews,
     cancelToken: cancelToken,
   );
-
-  @override
-  bool validateRecommendedCursor({required String cursor}) =>
-      NextPageParser.isValidCursor(
-        path: '/v1/user/recommended',
-        identity: const {'filter': 'for_ios'},
-        cursor: cursor,
-      );
 
   @override
   Future<UserIllustPage> fetchWorks(

@@ -22,7 +22,6 @@ abstract class MultipartHtmlReverseImageProvider
   MultipartHtmlReverseImageProvider({
     http.Client? client,
     DateTime Function() now = DateTime.now,
-    required this.observedAt,
   }) : _client = client ?? http.Client(),
        _now = now;
 
@@ -35,7 +34,6 @@ abstract class MultipartHtmlReverseImageProvider
 
   final http.Client _client;
   final DateTime Function() _now;
-  final String observedAt;
 
   String get engineLabel;
   Uri get endpointUri;

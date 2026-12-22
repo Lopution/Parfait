@@ -769,8 +769,6 @@ sealed class SearchQuery {
 
   String get cacheKey => '$type|${keyword.trim()}';
 
-  bool get isEmpty => keyword.trim().isEmpty;
-
   /// The filter set this query searches with — `null` for user queries,
   /// which have no filters.
   SearchFilters? get filtersOrNull;
@@ -877,9 +875,6 @@ class UserSearchQuery extends SearchQuery {
     }
     return {'word': normalized, 'filter': 'for_android'};
   }
-
-  UserSearchQuery copyWith({String? keyword}) =>
-      UserSearchQuery(keyword: keyword ?? this.keyword);
 
   @override
   bool operator ==(Object other) =>

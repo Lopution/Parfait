@@ -19,13 +19,8 @@ pub const WEB_LOGIN_ENDPOINT: &str = "https://app-api.pixiv.net/web/v1/login";
 pub const APP_OS: &str = "android";
 pub const APP_OS_VERSION: &str = "11.0";
 pub const APP_VERSION: &str = "5.0.234";
-pub const DEVICE_MODEL: &str = "Pixel 5";
 
 pub const USER_AGENT: &str = "PixivAndroidApp/5.0.234 (Android 11.0; Pixel 5)";
-pub const WEB_USER_AGENT: &str = "Mozilla/5.0 (Linux; Android 13; Mobile) \
-    AppleWebKit/537.36 (KHTML, like Gecko) \
-    Chrome/131.0.0.0 Mobile Safari/537.36";
 
-pub const API_HOSTS: &[&str] = &[APP_API_HOST];
 pub const DOWNLOAD_HOSTS: &[&str] = &["i.pximg.net", "s.pximg.net"];
 pub const DOWNLOAD_REFERER: &str = APP_API_BASE;

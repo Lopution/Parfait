@@ -351,10 +351,6 @@ final pixivHistoryEnabledProvider = _setting(
   (s) => s?.enablePixivHistory ?? true,
 );
 
-final translationProvider = _setting(
-  (s) => s?.translationProvider ?? TranslationProvider.disabled,
-);
-
 final indexTranslateModelProvider = _setting(
   (s) => s?.indexTranslateModel ?? IndexTranslateModel.thirtyFiveBA3B,
 );

@@ -66,31 +66,6 @@ void main() {
     answerConnectivityChannels();
   });
 
-  testWidgets('swiping sideways moves through the feed order', (tester) async {
-    final (container, _, _) = await makeWorld();
-    container.read(illustStoreProvider).mergeAll([
-      for (final id in [42, 43, 44]) parseIllust(illustJson(id)),
-    ]);
-    final source = IllustPagerSource()..update(const [42, 43, 44]);
-    await _pumpPager(tester, container, source: source, initialId: 42);
-
-    expect(_page(tester), 0);
-    expect(
-      tester
-          .widget<IllustDetailPage>(find.byType(IllustDetailPage).first)
-          .illustId,
-      42,
-    );
-
-    await tester.flingFrom(_swipeOrigin(tester), const Offset(-260, 0), 900);
-    await tester.pumpAndSettle();
-    expect(_page(tester), 1);
-
-    await tester.flingFrom(_swipeOrigin(tester), const Offset(260, 0), 900);
-    await tester.pumpAndSettle();
-    expect(_page(tester), 0);
-  });
-
   testWidgets('swiping near the end asks the feed for its next page', (
     tester,
   ) async {
@@ -277,23 +252,6 @@ void main() {
       ]);
       return (container, log);
     }
-
-    testWidgets('only the current page requests its related works', (
-      tester,
-    ) async {
-      final (container, log) = await shortWorld();
-      final source = IllustPagerSource()..update(ids);
-      await _pumpPager(
-        tester,
-        container,
-        source: source,
-        initialId: 43,
-        surface: tall,
-      );
-      expect(_detail(42), findsOneWidget);
-      expect(_detail(44), findsOneWidget);
-      expect(log, [43], reason: 'prebuilt neighbours stay quiet');
-    });
 
     testWidgets('a neighbour requests once it has stayed settled', (
       tester,

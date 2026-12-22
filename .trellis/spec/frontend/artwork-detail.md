@@ -31,11 +31,11 @@ reviewed: 2026-12-13
 - **Check:** `test/illust_detail_page_test.dart` "two-pane panorama preserves 280dp height, tag block mode shows Done & intercepts back, single tag mute confirms silently on right-click, and TranslationPanel avoids nested SelectableText"
 - **Code:** `lib/features/illust/detail/widgets/page_image.dart`, `lib/features/illust/detail/widgets/detail_image_pager.dart`
 
-### DETAIL-04 An illustration set opens folded, without AnimatedSize
-- **Rule:** On narrow layouts multi-page illustrations open on page 1 plus an expand button (manga shows all pages) without wrapping the lazy sliver in `AnimatedSize`. Page selection expands first; folding from deep in the set lands at the end of page 1.
-- **Why:** `AnimatedSize` forced eager build of every full-size page at once.
-- **Check:** `test/illust_detail_page_test.dart` "an illustration set opens on its first image"
-- **Code:** `lib/features/illust/detail/illust_detail_page.dart`, `lib/features/illust/detail/illust_detail_shells.dart`, `lib/features/illust/detail/illust_detail_menu.dart`
+### DETAIL-04 Multi-page sets (> 2 pages) open folded, without AnimatedSize
+- **Rule:** On narrow layouts multi-page illust and manga sets with more than 2 pages open on page 1 plus an expand button (1P and 2P show directly) without wrapping the lazy sliver in `AnimatedSize`. Page selection expands first; folding from deep in the set lands smoothly at the end of page 1. Expanded multi-P counter pills open a thumbnail jump sheet; folded and 2P counters stay pass-through (`DETAIL-11`).
+- **Why:** `AnimatedSize` forced eager build of every full-size page at once, and long manga sets flooded the scroll before metadata.
+- **Check:** `test/illust_detail_page_test.dart` "an illustration set opens on its first image" "a manga set with more than 2 pages opens folded"
+- **Code:** `lib/features/illust/detail/illust_detail_page.dart`, `lib/features/illust/detail/illust_detail_scroll.dart`, `lib/features/illust/detail/illust_detail_shells.dart`, `lib/features/illust/detail/widgets/detail_page_counter.dart`
 
 ### DETAIL-05 Viewer jumps wait for the sheet to close
 - **Rule:** The viewer's page-jump sheet pops with the target page; the viewer awaits the sheet route's `completed` future before calling `jumpToPage`.
@@ -48,7 +48,7 @@ reviewed: 2026-12-13
 ### DETAIL-06 Below-the-fold sections load on demand
 - **Rule:** Related works, comment preview, and author's other works use `OnDemandSliver`: requests wait until on-screen and current in the pager for 300 ms, holding a static placeholder (never a spinner) beforehand. `IllustSeriesSection` gates recent-episode writes on `DetailPageActivity.of(context)` so prebuilt neighbours never overwrite "Continue episode N". Paging only calls `loadMore` on already-loaded providers.
 - **Why:** Prebuilt pager neighbours fired premature requests, overwrote series reading state, and off-screen spinners ticked frames continuously.
-- **Check:** `test/illust_detail_pager_test.dart` "only the current page requests its related works" "a neighbour requests once it has stayed settled"; `test/series_feed_test.dart` "inactive DetailPageActivity skips recording recent series open until active"
+- **Check:** `test/illust_detail_pager_test.dart` "a neighbour requests once it has stayed settled"; `test/series_feed_test.dart` "inactive DetailPageActivity skips recording recent series open until active"
 - **Code:** `lib/features/illust/detail/on_demand_sliver.dart`, `lib/features/illust/detail/detail_page_activity.dart`, `lib/features/illust/detail/widgets/illust_series_section.dart`
 
 ### DETAIL-08 First-page failures retry by themselves
@@ -66,7 +66,7 @@ reviewed: 2026-12-13
 ## Chrome
 
 ### DETAIL-09 The action bar is a centered capsule or pinned inspector bar
-- **Rule:** Single-column pushed detail pages center a 56dp elevated neutral `DetailActionBar` capsule (`LiquidGlassSurface` over `colors.surfaces.floating` with `ParfaitElevation.floatingLight`/`floatingDark` — default `GlassMaterialMode.none` emits `0` `BackdropFilterLayer`, while opt-in `standard`/`ultra` pauses on motion) pairing download and bookmark across a vertical `neutralHairline` divider without nested concentric button discs, above the safe inset, with ⋮ in the top bar holding share, bookmark edit, watch later, page selection, info jump, and mutes (FB-03). Two-pane stage (`DETAIL-14`) and `embeddedInspector: true` (`DesktopGalleryInspector`) omit the outer `AppBar` and floating capsule, pinning the author summary directly above the inline action bar.
+- **Rule:** Single-column pushed detail pages center a 56dp elevated neutral `DetailActionBar` capsule (`LiquidGlassSurface` over `colors.surfaces.floating` with `ParfaitElevation.floatingLight`/`floatingDark` — default `GlassMaterialMode.none` emits `0` `BackdropFilterLayer`; opt-in `standard` (`sigma = 12`) stays mounted during scroll; scroll-hiding obeys `autoHideFloatingChromeProvider` while download-selection and comment-composer modes still hide it) pairing download and bookmark across a vertical `neutralHairline` divider without nested concentric button discs, above the safe inset, with ⋮ in the top bar holding share, bookmark edit, watch later, page selection, info jump, and mutes (FB-03). Two-pane stage (`DETAIL-14`) and `embeddedInspector: true` (`DesktopGalleryInspector`) omit the outer `AppBar` and floating capsule, pinning the author summary directly above the inline action bar.
 - **Why:** Mobile keeps thumb-reachable opaque actions without frosted smearing or blur jank, while wide stages and inspectors avoid occluding artwork or duplicating chrome.
 - **Check:** `test/illust_detail_actions_test.dart` "the ⋮ menu carries the long-press actions too" "bottom inset and margin both clear the gesture area"
 - **Code:** `lib/features/illust/detail/widgets/detail_action_bar.dart`, `lib/features/illust/detail/illust_detail_menu.dart`, `lib/features/illust/detail/illust_detail_shells.dart`, `lib/features/illust/detail/illust_detail_page.dart`

@@ -46,6 +46,7 @@ import 'pages/translate_settings_page.dart';
 import 'pages/translation_credentials_page.dart';
 import 'settings_catalog.dart';
 import 'settings_helpers.dart';
+import 'settings_page_scaffold.dart';
 import '../../app/icons/app_icons.dart';
 
 export 'pages/about_settings_page.dart';
@@ -432,13 +433,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   Widget _buildDetailPage(Uri uri) {
     final path = uri.path;
-    if (path == '/settings/translate/credentials' ||
-        path.startsWith('/settings/translate/credentials/')) {
-      const prefix = '/settings/translate/credentials/';
-      final provider = path.startsWith(prefix)
-          ? path.substring(prefix.length)
-          : '';
-      return TranslationCredentialsPage(baidu: provider == 'baidu');
+    const creds = '/settings/translate/credentials';
+    if (path == creds || path.startsWith('$creds/')) {
+      final p = path == creds ? '' : path.substring(creds.length + 1);
+      return TranslationCredentialsPage(baidu: p == 'baidu');
     }
     return switch (path) {
       '/settings/account' => const AccountSettingsPage(),
@@ -533,7 +531,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             context,
             padding: EdgeInsets.zero,
           ),
-          body: body,
+          body: settingsBottomSearchScrimBody(child: body),
         ),
       );
     }

@@ -98,6 +98,21 @@ void main() {
     expect(_fieldText(tester, 0), 'a');
     expect(_fieldText(tester, 1), 's');
 
+    final clearRow = find.widgetWithText(ParfaitRow, 'Clear credentials');
+    final clearContext = tester.element(
+      find.descendant(of: clearRow, matching: find.text('Clear credentials')),
+    );
+    final danger = ParfaitTheme.colorsOf(clearContext).danger;
+    expect(DefaultTextStyle.of(clearContext).style.color, danger);
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(of: clearRow, matching: find.byType(Icon)),
+          )
+          .color,
+      danger,
+    );
+
     await _tapClear(tester);
 
     expect(_fieldText(tester, 0), isEmpty);
@@ -277,4 +292,23 @@ void main() {
       );
     },
   );
+
+  testWidgets('switching providers rebuilds fields without throwing', (
+    tester,
+  ) async {
+    final store = _FakeStore();
+    await tester.pumpWidget(_app(store, baidu: true));
+    await tester.pump();
+    expect(find.byType(TextField), findsNWidgets(2));
+
+    await tester.pumpWidget(_app(store, baidu: false));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(TextField), findsNWidgets(3));
+
+    await tester.pumpWidget(_app(store, baidu: true));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(TextField), findsNWidgets(2));
+  });
 }

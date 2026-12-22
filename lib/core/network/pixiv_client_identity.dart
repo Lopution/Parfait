@@ -21,26 +21,11 @@ abstract final class PixivClientIdentity {
   /// Account portal host (login flow redirects).
   static const String accountsHost = 'accounts.pixiv.net';
 
-  /// OAuth token endpoint.
-  static final Uri oauthTokenEndpoint = Uri(
-    scheme: 'https',
-    host: oauthHost,
-    path: '/auth/token',
-  );
-
   /// Redirect URI used by the Pixiv android client during code exchange.
   static const String oauthRedirectUri =
       'https://app-api.pixiv.net/web/v1/users/auth/pixiv/callback';
 
-  /// Web login page hosting the PKCE challenge (authorize entry).
-  static final Uri webLoginEndpoint = Uri(
-    scheme: 'https',
-    host: 'app-api.pixiv.net',
-    path: 'web/v1/login',
-  );
-
   /// Android client identity sent with API and OAuth requests.
-  static const String appOs = 'android';
   static const String appOsVersion = '11.0';
   static const String appVersion = '5.0.234';
   static const String deviceModel = 'Pixel 5';

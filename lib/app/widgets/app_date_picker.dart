@@ -94,7 +94,7 @@ class _AppDatePickerDialogState extends State<AppDatePickerDialog> {
                     onPressed: () => Navigator.of(context).pop(
                       DateTime(_selected.year, _selected.month, _selected.day),
                     ),
-                    child: Text(l10n.confirm),
+                    child: Text(l10n.searchApply),
                   ),
                 ],
               ),

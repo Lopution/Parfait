@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -345,27 +346,6 @@ void main() {
       store.commitDelete(delete);
       expect(store.idsFor(replyQuery), [11]);
       expect(store.get(10)!.replyCount, 0);
-    },
-  );
-
-  test(
-    'comment feed keeps root and reply page IDs in the shared store',
-    () async {
-      final container = await commentWorld(CommentApi());
-
-      const root = CommentFeedQuery.root(workId: 1);
-      const replies = CommentFeedQuery.replies(workId: 1, rootCommentId: 11);
-      final rootState = await container.read(commentFeedProvider(root).future);
-      final replyState = await container.read(
-        commentFeedProvider(replies).future,
-      );
-
-      expect(rootState.ids, [11]);
-      expect(replyState.ids, [12]);
-      expect(container.read(commentStoreProvider.notifier).idsFor(root), [11]);
-      expect(container.read(commentStoreProvider.notifier).idsFor(replies), [
-        12,
-      ]);
     },
   );
 
@@ -783,6 +763,26 @@ void main() {
         tester.getBottomLeft(find.byIcon(AppIcons.send)).dy,
         lessThanOrEqualTo(844 - 300),
       );
+    },
+  );
+
+  testWidgets(
+    'typing the first character keeps the composer field width and stamp button stable',
+    (tester) async {
+      await tester.pumpWidget(composerApp(bareComposer()));
+      await tester.pumpAndSettle();
+
+      final field = find.byType(TextField);
+      final stampButton = find.byTooltip('贴图');
+      final widthBefore = tester.getSize(field).width;
+      final stampBefore = tester.getTopLeft(stampButton);
+
+      await tester.enterText(field, 'a');
+      await tester.pump();
+
+      expect(stampButton, findsOneWidget);
+      expect(tester.getSize(field).width, widthBefore);
+      expect(tester.getTopLeft(stampButton), stampBefore);
     },
   );
 }

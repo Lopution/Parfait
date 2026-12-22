@@ -81,8 +81,6 @@ class UgoiraFrameHeader {
   final int width;
   final int height;
 
-  int get pixelCount => width * height;
-
   void validate(UgoiraLimits limits) {
     _runNativeSync(
       () => native.ugoiraValidateFrameHeader(
@@ -196,17 +194,6 @@ class SafeZipIndex {
     );
   }
 
-  Future<UgoiraFrameHeader> inspectFrame(int index) async {
-    _ensureOpen();
-    if (index < 0 || index >= entries.length) {
-      throw RangeError.index(index, entries, 'index');
-    }
-    final dto = await _runNativeAsync(
-      () => native.ugoiraInspectFrame(archive: _handle, index: index),
-    );
-    return UgoiraFrameHeader._fromNative(dto);
-  }
-
   Future<void> dispose() async {
     if (_closed) return;
     _closed = true;
@@ -214,21 +201,6 @@ class SafeZipIndex {
       native.ugoiraDisposeArchive(archive: _handle);
       _handle.dispose();
     }
-  }
-
-  /// Raw deflate in chunks while failing as soon as output passes
-  /// [declaredSize]: a forged entry stops there instead of inflating
-  /// unboundedly before the size check.
-  static Uint8List inflateCapped(Uint8List compressed, int declaredSize) {
-    if (declaredSize < 0) {
-      throw const UgoiraArchiveException('entry size does not match metadata');
-    }
-    return _runNativeSync(
-      () => native.ugoiraInflateCapped(
-        compressed: compressed,
-        declaredSize: BigInt.from(declaredSize),
-      ),
-    );
   }
 
   void _ensureOpen() {

@@ -120,7 +120,7 @@ class _SearchHomePageState extends ConsumerState<SearchHomePage>
                 bottom: tabs,
               ),
         body: buildManagedTabSwipeBody(
-          cacheBodies: false,
+          cacheBodies: true,
           bodyBuilder: (type, scrollController) => _TrendingTab(
             key: ValueKey(type),
             type: type,

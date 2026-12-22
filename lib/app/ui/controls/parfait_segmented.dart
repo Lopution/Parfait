@@ -52,6 +52,8 @@ class _ParfaitSegmentedState<T> extends State<ParfaitSegmented<T>> {
     widget.options.length,
     (_) => FocusNode(),
   );
+  double? _dragIndex;
+  int? _lastDragSlot;
 
   @override
   void didUpdateWidget(ParfaitSegmented<T> oldWidget) {
@@ -61,6 +63,12 @@ class _ParfaitSegmentedState<T> extends State<ParfaitSegmented<T>> {
     }
     while (_focusNodes.length > widget.options.length) {
       _focusNodes.removeLast().dispose();
+    }
+    if (widget.onSelected == null ||
+        !widget.expand ||
+        widget.options.length != oldWidget.options.length) {
+      _dragIndex = null;
+      _lastDragSlot = null;
     }
   }
 
@@ -92,12 +100,61 @@ class _ParfaitSegmentedState<T> extends State<ParfaitSegmented<T>> {
     return KeyEventResult.handled;
   }
 
+  double _logicalIndexAt(double dx, double slotWidth, int count, bool rtl) {
+    final maxIndex = (count - 1).toDouble();
+    final visualPos = ((dx / slotWidth) - 0.5).clamp(0.0, maxIndex);
+    return rtl ? maxIndex - visualPos : visualPos;
+  }
+
+  void _updateDrag(
+    double dx,
+    double slotWidth,
+    int resolvedIndex,
+    bool rtl, {
+    bool isStart = false,
+  }) {
+    if (slotWidth <= 0) return;
+    final count = widget.options.length;
+    final nextDrag = _logicalIndexAt(dx, slotWidth, count, rtl);
+    final slot = nextDrag.round().clamp(0, count - 1);
+    final previousSlot = isStart ? resolvedIndex : _lastDragSlot;
+    if (slot != previousSlot) AppHaptics.select();
+    setState(() {
+      _dragIndex = nextDrag;
+      _lastDragSlot = slot;
+    });
+  }
+
+  void _endDrag(int resolvedIndex) {
+    final drag = _dragIndex;
+    if (drag == null) return;
+    final target = drag.round().clamp(0, widget.options.length - 1);
+    setState(() {
+      _dragIndex = null;
+      _lastDragSlot = null;
+    });
+    if (target != resolvedIndex) {
+      AppHaptics.select();
+      widget.onSelected?.call(widget.options[target].value);
+    }
+  }
+
+  void _cancelDrag() {
+    if (_dragIndex == null) return;
+    setState(() {
+      _dragIndex = null;
+      _lastDragSlot = null;
+    });
+  }
+
   Widget _buildOption(ParfaitThemeData theme, int index, {Color? thumbColor}) {
     final option = widget.options[index];
     final isSelected = option.value == widget.selected;
+    final activeSlot = _dragIndex?.round().clamp(0, widget.options.length - 1);
+    final isHighlighted = activeSlot != null ? index == activeSlot : isSelected;
     final onSelected = widget.onSelected;
     final colors = theme.colors;
-    final fg = isSelected ? colors.textPrimary : colors.textSecondary;
+    final fg = isHighlighted ? colors.textPrimary : colors.textSecondary;
     final padH = widget.options.length >= 4
         ? ParfaitSpacing.sm
         : ParfaitSpacing.md;
@@ -120,7 +177,7 @@ class _ParfaitSegmentedState<T> extends State<ParfaitSegmented<T>> {
                 textAlign: TextAlign.center,
                 style: theme.typography.labelMedium.copyWith(
                   color: fg,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  fontWeight: isHighlighted ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
             ),
@@ -201,46 +258,73 @@ class _ParfaitSegmentedState<T> extends State<ParfaitSegmented<T>> {
               );
             }
             final slotWidth = constraints.maxWidth / options.length;
+            final activeIndex = _dragIndex ?? resolvedIndex.toDouble();
             final visualIndex = rtl
-                ? options.length - 1 - resolvedIndex
-                : resolvedIndex;
+                ? options.length - 1 - activeIndex
+                : activeIndex;
             final alignX = -1.0 + (2.0 * visualIndex / (options.length - 1));
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                Positioned.fill(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: ParfaitSpacing.xs,
-                    ),
-                    child: AnimatedAlign(
-                      alignment: Alignment(alignX, 0),
-                      duration: duration,
-                      curve: curve,
-                      child: SizedBox(
-                        width: slotWidth,
-                        height: double.infinity,
-                        child: ParfaitSurface(
-                          color: surfaces.floating,
-                          borderRadius: ParfaitShape.chip,
-                          borderSide: theme.isDark
-                              ? BorderSide(color: colors.specularBorder)
-                              : BorderSide.none,
-                          shadows: theme.isDark
-                              ? ParfaitElevation.none
-                              : ParfaitElevation.groupLight,
+            final draggable = widget.onSelected != null;
+            return GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              excludeFromSemantics: true,
+              onHorizontalDragStart: draggable
+                  ? (d) => _updateDrag(
+                      d.localPosition.dx,
+                      slotWidth,
+                      resolvedIndex,
+                      rtl,
+                      isStart: true,
+                    )
+                  : null,
+              onHorizontalDragUpdate: draggable
+                  ? (d) => _updateDrag(
+                      d.localPosition.dx,
+                      slotWidth,
+                      resolvedIndex,
+                      rtl,
+                    )
+                  : null,
+              onHorizontalDragEnd: draggable
+                  ? (_) => _endDrag(resolvedIndex)
+                  : null,
+              onHorizontalDragCancel: draggable ? _cancelDrag : null,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: ParfaitSpacing.xs,
+                      ),
+                      child: AnimatedAlign(
+                        alignment: Alignment(alignX, 0),
+                        duration: _dragIndex != null ? Duration.zero : duration,
+                        curve: curve,
+                        child: SizedBox(
+                          width: slotWidth,
+                          height: double.infinity,
+                          child: ParfaitSurface(
+                            color: surfaces.floating,
+                            borderRadius: ParfaitShape.chip,
+                            borderSide: theme.isDark
+                                ? BorderSide(color: colors.specularBorder)
+                                : BorderSide.none,
+                            shadows: theme.isDark
+                                ? ParfaitElevation.none
+                                : ParfaitElevation.groupLight,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                Row(
-                  children: [
-                    for (var i = 0; i < options.length; i++)
-                      Expanded(child: _buildOption(theme, i)),
-                  ],
-                ),
-              ],
+                  Row(
+                    children: [
+                      for (var i = 0; i < options.length; i++)
+                        Expanded(child: _buildOption(theme, i)),
+                    ],
+                  ),
+                ],
+              ),
             );
           },
         ),

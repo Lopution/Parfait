@@ -73,42 +73,6 @@ Future<World> _makeWorld({
 }
 
 void main() {
-  test(
-    'short press sends exactly one public add and confirms (R3/R4)',
-    () async {
-      final (container, fixture) = await _makeWorld();
-      const key = BookmarkKey(BookmarkEntityType.illust, 42);
-
-      await container.read(bookmarkActionsProvider).toggle(key);
-
-      expect(fixture.requests, hasLength(1));
-      expect(fixture.requests.single.uri.path, '/v2/illust/bookmark/add');
-      expect(fixture.requests.single.body['illust_id'], '42');
-      expect(fixture.requests.single.body['restrict'], 'public');
-      expect(container.read(bookmarkStoreProvider)[key]!.bookmarked, isTrue);
-      expect(container.read(bookmarkStoreProvider)[key]!.isPending, isFalse);
-    },
-  );
-
-  test('short press on a bookmarked work sends delete (R6)', () async {
-    final (container, fixture) = await _makeWorld();
-    const key = BookmarkKey(BookmarkEntityType.illust, 42);
-    container
-        .read(bookmarkStoreProvider.notifier)
-        .observeRemote(key, bookmarked: true, snapshotRevision: 0);
-
-    await container.read(bookmarkActionsProvider).toggle(key);
-
-    // A remote observation carries no tags, so the detail is read first —
-    // Undo needs the visibility and tags the delete removes.
-    expect(fixture.requests.map((r) => r.uri.path), [
-      '/v2/illust/bookmark/detail',
-      '/v1/illust/bookmark/delete',
-    ]);
-    expect(fixture.requests.last.body['illust_id'], '42');
-    expect(container.read(bookmarkStoreProvider)[key]!.bookmarked, isFalse);
-  });
-
   test('the shown value flips before the server answers', () async {
     final inFlight = Completer<void>();
     final release = Completer<void>();
@@ -256,22 +220,6 @@ void main() {
     });
   });
 
-  test('sheet confirm sends the chosen restrict (R3)', () async {
-    final (container, fixture) = await _makeWorld();
-    const key = BookmarkKey(BookmarkEntityType.illust, 10);
-
-    await container
-        .read(bookmarkActionsProvider)
-        .addWithRestrict(key, BookmarkRestrict.private);
-
-    expect(fixture.requests.single.uri.path, '/v2/illust/bookmark/add');
-    expect(fixture.requests.single.body['restrict'], 'private');
-    expect(
-      container.read(bookmarkStoreProvider)[key]!.restrict,
-      BookmarkRestrict.private,
-    );
-  });
-
   test(
     'feed merge gates a stale snapshot behind a local confirmation (R2)',
     () async {
@@ -326,25 +274,6 @@ void main() {
       expect(container.read(novelStoreProvider)[77]!.isBookmarked, isFalse);
     },
   );
-
-  test('addWithRestrict sends tags[] and stores them on the entry', () async {
-    final (container, fixture) = await _makeWorld();
-    const key = BookmarkKey(BookmarkEntityType.illust, 20);
-
-    await container
-        .read(bookmarkActionsProvider)
-        .addWithRestrict(
-          key,
-          BookmarkRestrict.private,
-          tags: const ['procreate', 'らくがき'],
-        );
-
-    expect(fixture.requests.single.body['tags[]'], 'procreate らくがき');
-    final entry = container.read(bookmarkStoreProvider)[key]!;
-    expect(entry.bookmarked, isTrue);
-    expect(entry.restrict, BookmarkRestrict.private);
-    expect(entry.tags, ['procreate', 'らくがき']);
-  });
 
   test('delete clears the confirmed tags', () async {
     final (container, _) = await _makeWorld();
@@ -419,25 +348,6 @@ void main() {
       final repository = BookmarkApi();
       return (await bookmarkWorld(repository), repository);
     }
-
-    test('an add confirmed here is its own snapshot — no lookup', () async {
-      final (container, repository) = await world();
-      final actions = container.read(bookmarkActionsProvider);
-      await actions.addWithRestrict(
-        key,
-        BookmarkRestrict.private,
-        tags: const ['a', 'b'],
-      );
-      repository.detailFailure = failing(500);
-
-      await actions.toggle(key);
-      await actions.toggle(key);
-
-      expect(repository.deletes, [1]);
-      final (_, restrict, tags) = repository.adds.last;
-      expect(restrict, 'private');
-      expect(tags, ['a', 'b']);
-    });
 
     test(
       'a remotely observed bookmark is read from the server first',

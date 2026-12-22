@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/haptics/haptics_driver.dart';
+import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/localnovel/local_novel_database.dart';
 import 'package:parfait/core/localnovel/local_novel_repository.dart';
@@ -24,6 +25,7 @@ import 'helpers/recording_haptics.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/waits.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 
@@ -51,29 +53,6 @@ Future<void> _pumpUntil(
   Finder finder, {
   int rounds = 60,
 }) => _pumpIoUntil(tester, () => finder.tryEvaluate(), rounds: rounds);
-
-/// Reads a row back without crossing the async boundary twice: the sqflite
-/// call is issued inside the fake-async zone (same zone the reader's
-/// unawaited cursor writes run in) so its lock queue advances on `pump`,
-/// while `runAsync` only buys real time. Awaiting a db future inside
-/// `runAsync` deadlocks when a fake-zone write still holds the lock —
-/// the real zone waits, the fake zone never runs again.
-Future<LocalNovel?> _readStored(
-  WidgetTester tester,
-  ProviderContainer container,
-  int id,
-) async {
-  LocalNovel? result;
-  var done = false;
-  unawaited(
-    container.read(localNovelRepositoryProvider).get(id).then((value) {
-      result = value;
-      done = true;
-    }),
-  );
-  await _pumpIoUntil(tester, () => done, rounds: 120);
-  return result;
-}
 
 void main() {
   late Directory dir;
@@ -259,34 +238,6 @@ void main() {
     await _pumpUntil(tester, find.textContaining('Continue reading'));
   });
 
-  testWidgets('tile tap pushes the local reader route', (tester) async {
-    final novel = await importNovel(tester, 'Tap Story.txt', 'Hello.');
-    final router = GoRouter(
-      initialLocation: '/settings/local-novels',
-      routes: [
-        GoRoute(
-          path: '/settings/local-novels',
-          builder: (_, _) => const LocalNovelsPage(),
-        ),
-        GoRoute(
-          path: '/settings/local-novels/:localId',
-          builder: (_, state) =>
-              Scaffold(body: Text('reader ${state.pathParameters['localId']}')),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-    await tester.pumpWidget(
-      localizedRouterApp(router, container: container, locale: null),
-    );
-    await _pumpUntil(tester, find.text('Tap Story'));
-
-    await tester.tap(find.text('Tap Story'));
-    await tester.pumpAndSettle();
-    // Continue reading = the reader route for this novel.
-    expect(find.text('reader ${novel.id}'), findsOneWidget);
-  });
-
   testWidgets('meta shows continue progress only with a stored cursor', (
     tester,
   ) async {
@@ -377,51 +328,6 @@ void main() {
     expect(remaining, isEmpty);
   });
 
-  testWidgets(
-    'read_offset stays null until the text moves, then stores the top line',
-    (tester) async {
-      final text = longStory();
-      final novel = await importNovel(tester, 'Cursor Book.txt', text);
-      expect(novel.readOffset, isNull);
-
-      // Push the reader over a host so the page can actually pop back out.
-      await pumpScoped(tester, _ReaderHost(localId: novel.id));
-      await tester.tap(find.text('open'));
-      // Push lands on a loading spinner first — pumpUntil waits the real
-      // async load out instead of pumpAndSettle, which never settles while
-      // the indicator animates.
-      await _pumpUntil(tester, find.byType(ListView));
-
-      // Open, reveal the chrome and leave — nothing was read, so the
-      // cursor must stay null (W6's "unread" signal).
-      await tester.tapAt(const Offset(400, 300));
-      await tester.pumpAndSettle();
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      var stored = await _readStored(tester, container, novel.id);
-      expect(stored!.readOffset, isNull);
-      // System back closed the chrome first; a second one leaves.
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.byType(LocalNovelReaderPage), findsNothing);
-      stored = await _readStored(tester, container, novel.id);
-      expect(stored!.readOffset, isNull);
-
-      // Reopen, scroll and the cursor lands on the line now at the top —
-      // a newline boundary in the stored text.
-      await tester.tap(find.text('open'));
-      await _pumpUntil(tester, find.byType(ListView));
-      await tester.drag(find.byType(ListView), const Offset(0, -300));
-      await tester.pumpAndSettle();
-      stored = await _readStored(tester, container, novel.id);
-      final offset = stored!.readOffset;
-      expect(offset, isNotNull);
-      expect(offset, greaterThan(0));
-      expect(offset, lessThan(text.length));
-      expect(text[offset! - 1], '\n');
-    },
-  );
-
   testWidgets('reader restores the persisted read offset on open', (
     tester,
   ) async {
@@ -489,6 +395,41 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets('local TXT search finds matches and jumps reader to match', (
+    tester,
+  ) async {
+    final text = [
+      'opening paragraph',
+      for (var i = 0; i < 140; i++) 'filler line $i',
+      'hidden needle destination',
+      for (var i = 141; i < 200; i++) 'filler line $i',
+    ].join('\n');
+    final novel = await importNovel(tester, 'Search Book.txt', text);
+    await pumpScoped(tester, LocalNovelReaderPage(localId: novel.id));
+    await _pumpUntil(tester, find.text('opening paragraph'));
+    expect(find.text('hidden needle destination'), findsNothing);
+
+    await tester.tapAt(const Offset(400, 300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Search text'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'NEEDLE');
+    await tester.pump(MotionTokens.stateFade);
+    await tester.pump();
+    expect(find.text('1 matches'), findsOneWidget);
+    expect(
+      find.textContaining('hidden needle destination', findRichText: true),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.textContaining('hidden needle destination', findRichText: true),
+    );
+    await _pumpUntil(tester, find.text('hidden needle destination'));
+    expect(find.text('hidden needle destination'), findsOneWidget);
+  });
 }
 
 class _LocalNovelDropSource implements DesktopFileDropSource {
@@ -496,28 +437,4 @@ class _LocalNovelDropSource implements DesktopFileDropSource {
 
   @override
   final Stream<DesktopFileDropEvent> events;
-}
-
-/// Host page that pushes [LocalNovelReaderPage], so a system back has a
-/// route to land on.
-class _ReaderHost extends StatelessWidget {
-  const _ReaderHost({required this.localId});
-
-  final int localId;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Center(
-        child: TextButton(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute<void>(
-              builder: (_) => LocalNovelReaderPage(localId: localId),
-            ),
-          ),
-          child: const Text('open'),
-        ),
-      ),
-    );
-  }
 }

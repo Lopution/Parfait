@@ -12,7 +12,6 @@ use parfait_core::net::dns::{
     decode_response, ech_config_from_https_rdata, encode_query, ipv4_hints_from_https_rdata,
     parse_https_svc_params, DnsAnswer, DnsError, DnsQuestion, DnsResponse, HttpsSvcParam,
 };
-use parfait_core::net::range::parse_content_range;
 use parfait_core::net::scores::{ImageRouteSample, ImageRouteScore, ImageRouteScores};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,13 +127,6 @@ impl From<HttpsSvcParam> for HttpsSvcParamDto {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ContentRangeDto {
-    pub start: i64,
-    pub end: i64,
-    pub total: Option<i64>,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImageRouteSampleDto {
     pub candidate: String,
@@ -171,18 +163,6 @@ pub fn net_is_public_network_ip(raw_bytes: Vec<u8>) -> bool {
 #[frb(sync)]
 pub fn net_canonical_https_host(url: String) -> Option<String> {
     canonical_https_host(&url)
-}
-
-#[frb(sync)]
-pub fn net_parse_content_range(value: String) -> Option<ContentRangeDto> {
-    let parsed = parse_content_range(&value)?;
-    let start = i64::try_from(parsed.start).ok()?;
-    let end = i64::try_from(parsed.end).ok()?;
-    let total = match parsed.total {
-        Some(v) => Some(i64::try_from(v).ok()?),
-        None => None,
-    };
-    Some(ContentRangeDto { start, end, total })
 }
 
 #[frb(sync)]

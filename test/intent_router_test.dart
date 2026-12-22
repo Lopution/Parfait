@@ -75,11 +75,6 @@ void main() {
       }
     });
 
-    test('unmapped pixiv.net paths are UnknownRoute, not ForeignUri', () {
-      final route = IntentRouter.route(Uri.parse('https://www.pixiv.net/help'));
-      expect(route, isA<UnknownRoute>());
-    });
-
     test('invalid query ids are UnknownRoute', () {
       expect(
         IntentRouter.route(

@@ -19,13 +19,11 @@ enum UpdateCheckStatus {
 enum UpdateApplyStatus {
   disabled,
   requiresConfirmation,
-  downloading,
   downloaded,
   installPermissionRequired,
   installStarted,
   canceled,
   failed,
-  busy,
 }
 
 @immutable

@@ -1,29 +1,14 @@
-import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../../core/platform/app_root_pipeline_owner.dart';
 import '../../../core/settings/theme_appearance_settings.dart';
-import '../../motion/motion_tokens.dart';
+import '../../navigation/route_animation.dart';
 import '../theme/glass_scope.dart';
 import '../theme/parfait_theme_data.dart';
 import '../tokens/parfait_elevation.dart';
 import '../tokens/parfait_shape.dart';
-
-const _liquidGlassShaderAsset = 'shaders/liquid_glass.frag';
-
-typedef _BackdropSpec = (
-  bool,
-  ui.FragmentProgram?,
-  double,
-  double,
-  bool,
-  BackdropKey?,
-  (Size, EdgeInsets)?,
-);
 
 /// Suppresses GPU translucency in a subtree during texture-snapshot captures
 /// (`HomeBranchStack` outgoing branch `SnapshotWidget`).
@@ -64,10 +49,16 @@ class _LiquidGlassHostState extends State<LiquidGlassHost> {
       BackdropGroup(backdropKey: _backdropKey, child: widget.child);
 }
 
-/// GPU-native zero-`toImageSync` floating chrome capsule (`M4`).
+/// GPU-native floating chrome capsule (`M4`).
 ///
-/// Uses one unified [_LiquidGlassBackdrop] `RenderProxyBox` across `none`,
-/// `standard`, and `ultra` so mode/motion transitions never reparent children.
+/// Supports two clean tiers:
+/// - [GlassMaterialMode.none]: opaque lifted surface with `0` `BackdropFilterLayer`.
+/// - [GlassMaterialMode.standard]: shared-`BackdropKey` frosted Gaussian blur
+///   (`sigma = 12`) with translucent tint and specular hairline.
+///
+/// Route-only transition holding defers fresh GPU backdrop allocation while the
+/// enclosing [FuncPage] route is pushing/popping or Hero-measuring, while
+/// keeping scrolling 100% live and continuous.
 class LiquidGlassSurface extends StatefulWidget {
   const LiquidGlassSurface({
     super.key,
@@ -88,60 +79,15 @@ class LiquidGlassSurface extends StatefulWidget {
   final GlassMaterialMode? modeOverride;
   final Clip clipBehavior;
 
-  static ui.FragmentProgram? _cachedProgram;
-  static Future<ui.FragmentProgram?>? _programLoading;
-  static bool _programFailed = false;
-
-  static bool? _debugMotionOverride;
-  static final Set<VoidCallback> _debugMotionListeners = {};
-
-  /// Optional test hook overriding [AppRootPipelineOwner.isMotionActive].
-  @visibleForTesting
-  static void setDebugMotionOverride(bool? value) {
-    if (_debugMotionOverride == value) return;
-    _debugMotionOverride = value;
-    for (final l in _debugMotionListeners.toList(growable: false)) {
-      if (_debugMotionListeners.contains(l)) l();
-    }
-  }
-
-  static Future<ui.FragmentProgram?> _ensureProgram() {
-    if (_cachedProgram != null || _programFailed) {
-      return Future.value(_cachedProgram);
-    }
-    return _programLoading ??=
-        ui.FragmentProgram.fromAsset(_liquidGlassShaderAsset).then(
-          (p) => _cachedProgram = p,
-          onError: (Object _) {
-            _programFailed = true;
-            return null;
-          },
-        );
-  }
-
-  /// Pre-compiles `shaders/liquid_glass.frag` off the interaction path.
-  static Future<void> warmUpShader() async {
-    if (ui.ImageFilter.isShaderFilterSupported) await _ensureProgram();
-  }
-
-  /// Resolves `ultra -> standard -> none` after `reduceMotion`, suppression,
-  /// covered-route, and Impeller shader-filter capability checks.
+  /// Resolves `standard -> none` after suppression checks.
   static GlassMaterialMode resolveEffectiveMode(
     BuildContext context, {
     GlassMaterialMode? modeOverride,
-    bool? shaderFilterSupportedOverride,
   }) {
     final requested = modeOverride ?? GlassScope.of(context);
     if (requested == GlassMaterialMode.none ||
-        MotionTokens.resolve(context, MotionTokens.chrome) == Duration.zero ||
-        LiquidGlassSuppressionScope.isSuppressedOf(context) ||
-        ModalRoute.isCurrentOf(context) == false) {
+        LiquidGlassSuppressionScope.isSuppressedOf(context)) {
       return GlassMaterialMode.none;
-    }
-    if (requested == GlassMaterialMode.ultra &&
-        (shaderFilterSupportedOverride ??
-            ui.ImageFilter.isShaderFilterSupported)) {
-      return GlassMaterialMode.ultra;
     }
     return GlassMaterialMode.standard;
   }
@@ -151,60 +97,33 @@ class LiquidGlassSurface extends StatefulWidget {
 }
 
 class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
-  static const _sheenStops = [0.0, 0.45, 1.0];
-  static const _darkSheenColors = [
-    Color(0x1CFFFFFF),
-    Color(0x00FFFFFF),
-    Color(0x0AFFFFFF),
-  ];
-  static const _lightSheenColors = [
-    Color(0x3DFFFFFF),
-    Color(0x00FFFFFF),
-    Color(0x14FFFFFF),
-  ];
+  Animation<double>? _routeAnimation;
+  bool _routeTransitioning = false;
 
-  ui.FragmentProgram? _program = LiquidGlassSurface._cachedProgram;
-  bool _loadingShader = false;
-  bool _moving = false;
-  bool _watchingMotion = false;
-
-  bool get _motionNow =>
-      LiquidGlassSurface._debugMotionOverride ??
-      AppRootPipelineOwner.isMotionActive;
-
-  void _syncMotionWatch(bool active) {
-    if (_watchingMotion == active) return;
-    _watchingMotion = active;
-    _moving = active && _motionNow;
-    (active
-        ? AppRootPipelineOwner.addMotionListener
-        : AppRootPipelineOwner.removeMotionListener)(_onMotionChanged);
-    active
-        ? LiquidGlassSurface._debugMotionListeners.add(_onMotionChanged)
-        : LiquidGlassSurface._debugMotionListeners.remove(_onMotionChanged);
-  }
-
-  void _onMotionChanged() {
-    final next = _motionNow;
-    if (next != _moving && mounted) setState(() => _moving = next);
-  }
-
-  void _maybeLoadShader(GlassMaterialMode mode) {
-    if (mode != GlassMaterialMode.ultra || _program != null || _loadingShader) {
-      return;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextAnim = RouteAnimationScope.maybeAnimationOf(context);
+    if (!identical(nextAnim, _routeAnimation)) {
+      _routeAnimation?.removeStatusListener(_onRouteStatus);
+      _routeAnimation = nextAnim;
+      nextAnim?.addStatusListener(_onRouteStatus);
     }
-    _loadingShader = true;
-    unawaited(
-      LiquidGlassSurface._ensureProgram().then((loaded) {
-        _loadingShader = false;
-        if (mounted && loaded != null) setState(() => _program = loaded);
-      }),
-    );
+    _routeTransitioning =
+        nextAnim != null && nextAnim.status != AnimationStatus.completed;
+  }
+
+  void _onRouteStatus(AnimationStatus status) {
+    final next = status != AnimationStatus.completed;
+    if (next != _routeTransitioning && mounted) {
+      setState(() => _routeTransitioning = next);
+    }
   }
 
   @override
   void dispose() {
-    _syncMotionWatch(false);
+    _routeAnimation?.removeStatusListener(_onRouteStatus);
+    _routeAnimation = null;
     super.dispose();
   }
 
@@ -217,189 +136,129 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     final shadows =
         widget.shadows ??
         (dark ? ParfaitElevation.floatingDark : ParfaitElevation.floatingLight);
-    final mode = LiquidGlassSurface.resolveEffectiveMode(
+    final resolvedMode = LiquidGlassSurface.resolveEffectiveMode(
       context,
       modeOverride: widget.modeOverride,
     );
-    final isGlass = mode != GlassMaterialMode.none;
-    _syncMotionWatch(isGlass);
-    _maybeLoadShader(mode);
-    final isUltra = mode == GlassMaterialMode.ultra;
-    final enabled = isGlass && !_moving;
-    final program = isUltra && ui.ImageFilter.isShaderFilterSupported
-        ? _program
-        : null;
+    // Defer fresh GPU backdrop allocation while this route itself is actively
+    // pushing/popping or Hero-measuring; scrolling never flips this flag.
+    final holdingGlass =
+        _routeTransitioning && resolvedMode != GlassMaterialMode.none;
+    final isGlass = !holdingGlass && resolvedMode != GlassMaterialMode.none;
     final side =
         widget.borderSide ??
         BorderSide(color: colors.specularBorder, width: 0.75);
-    final fill = !isGlass
-        ? opaque
-        : opaque.withValues(
-            alpha: _moving
-                ? (dark ? 0.90 : 0.88)
-                : isUltra
-                ? (dark ? 0.74 : 0.72)
-                : (dark ? 0.78 : 0.76),
-          );
-    // Standard keeps sheen off at both rest and motion; ultra uses its optical
-    // Fresnel shader at rest and static sheen only while paused or loading.
-    final sheen = isUltra && (_moving || program == null);
-    final radius = math.max(
-      widget.borderRadius.topLeft.x,
-      widget.borderRadius.topLeft.y,
+    // Keep a frosted-approximate translucent tint while holding during push/pop
+    // so settling never snaps from 100% solid to frosted glass.
+    final fill = holdingGlass
+        ? opaque.withValues(alpha: dark ? 0.78 : 0.84)
+        : isGlass
+        ? opaque.withValues(alpha: dark ? 0.68 : 0.72)
+        : opaque;
+    final backdropKey = isGlass ? BackdropGroup.of(context)?.backdropKey : null;
+
+    // Keep identical DecoratedBox wrappers mounted across none/standard/holding
+    // so route-transition settlement never remounts [child].
+    final innerContent = DecoratedBox(
+      decoration: ShapeDecoration(
+        color: fill,
+        shape: ParfaitShape.superellipse(widget.borderRadius),
+      ),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: ShapeDecoration(
+          shape: ParfaitShape.superellipse(widget.borderRadius, side: side),
+        ),
+        child: widget.child,
+      ),
     );
-    final surface = ClipRSuperellipse(
+
+    final Widget surface = ClipRSuperellipse(
       borderRadius: widget.borderRadius,
       clipBehavior: isGlass && widget.clipBehavior == Clip.none
           ? Clip.antiAlias
           : widget.clipBehavior,
       child: _LiquidGlassBackdrop(
-        spec: (
-          enabled,
-          program,
-          radius,
-          program != null ? MediaQuery.devicePixelRatioOf(context) : 1.0,
-          dark,
-          enabled ? BackdropGroup.of(context)?.backdropKey : null,
-          enabled && program != null
-              ? (MediaQuery.sizeOf(context), MediaQuery.viewInsetsOf(context))
-              : null,
-        ),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: fill,
-            shape: ParfaitShape.superellipse(widget.borderRadius),
-          ),
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: ShapeDecoration(
-              gradient: sheen
-                  ? LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: dark ? _darkSheenColors : _lightSheenColors,
-                      stops: _sheenStops,
-                    )
-                  : null,
-              shape: ParfaitShape.superellipse(widget.borderRadius, side: side),
-            ),
-            child: widget.child,
-          ),
-        ),
+        isGlass: isGlass,
+        backdropKey: backdropKey,
+        child: innerContent,
       ),
     );
-    return shadows.isEmpty
-        ? surface
-        : DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: widget.borderRadius,
-              boxShadow: shadows,
-            ),
-            child: surface,
-          );
+
+    if (shadows.isEmpty) return surface;
+    // Analytical RRect Gaussian blur fast path on Impeller (0 offscreen masks).
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: widget.borderRadius,
+        boxShadow: shadows,
+      ),
+      child: surface,
+    );
   }
 }
 
 class _LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
-  const _LiquidGlassBackdrop({required this.spec, required super.child});
-  final _BackdropSpec spec;
+  const _LiquidGlassBackdrop({
+    required this.isGlass,
+    required this.backdropKey,
+    required super.child,
+  });
+
+  final bool isGlass;
+  final BackdropKey? backdropKey;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderLiquidGlassBackdrop(spec);
+      _RenderLiquidGlassBackdrop(isGlass, backdropKey);
 
   @override
   void updateRenderObject(
     BuildContext context,
     covariant _RenderLiquidGlassBackdrop renderObject,
-  ) => renderObject.spec = spec;
+  ) {
+    renderObject.update(isGlass, backdropKey);
+  }
 }
 
 class _RenderLiquidGlassBackdrop extends RenderProxyBox {
-  _RenderLiquidGlassBackdrop(this._spec) : _shader = _spec.$2?.fragmentShader();
+  _RenderLiquidGlassBackdrop(this._isGlass, this._backdropKey);
 
-  static ui.ImageFilter _clampBlur(double sigma) => ui.ImageFilter.blur(
-    sigmaX: sigma,
-    sigmaY: sigma,
+  static final ui.ImageFilter _standardBlur = ui.ImageFilter.blur(
+    sigmaX: 12,
+    sigmaY: 12,
     tileMode: ui.TileMode.clamp,
   );
-  static final _standardBlur = _clampBlur(10);
-  static final _ultraInnerBlur = _clampBlur(5);
 
-  _BackdropSpec _spec;
-  ui.FragmentShader? _shader;
-  ui.ImageFilter? _cachedFilter;
-  (double, double, double, double, double, double, bool)? _cachedUniforms;
+  bool _isGlass;
+  BackdropKey? _backdropKey;
 
-  set spec(_BackdropSpec next) {
-    if (_spec == next) return;
-    if (_spec.$1 != next.$1) markNeedsCompositingBitsUpdate();
-    if (!identical(_spec.$2, next.$2)) {
-      _shader?.dispose();
-      _shader = next.$2?.fragmentShader();
-      _cachedFilter = null;
-      _cachedUniforms = null;
-    }
-    _spec = next;
+  void update(bool isGlass, BackdropKey? backdropKey) {
+    if (_isGlass == isGlass && identical(_backdropKey, backdropKey)) return;
+    if (_isGlass != isGlass) markNeedsCompositingBitsUpdate();
+    _isGlass = isGlass;
+    _backdropKey = backdropKey;
     markNeedsPaint();
   }
 
   @override
-  bool get alwaysNeedsCompositing => _spec.$1 && child != null;
-
-  ui.ImageFilter _resolveFilter() {
-    final shader = _shader;
-    if (shader == null) return _standardBlur;
-    final dpr = _spec.$4 > 0 ? _spec.$4 : 1.0;
-    final tl = localToGlobal(Offset.zero);
-    final l = (tl.dx * dpr).roundToDouble();
-    final t = (tl.dy * dpr).roundToDouble();
-    final w = math.max(1.0, (size.width * dpr).roundToDouble());
-    final h = math.max(1.0, (size.height * dpr).roundToDouble());
-    final r = math.min(_spec.$3 * dpr, math.min(w, h) * 0.5).roundToDouble();
-    final u = (l, t, w, h, r, dpr, _spec.$5);
-    if (_cachedFilter != null && _cachedUniforms == u) return _cachedFilter!;
-    // Slots 0..1 are u_size (auto-supplied by Impeller ImageFilter.shader).
-    shader
-      ..setFloat(2, l)
-      ..setFloat(3, t)
-      ..setFloat(4, w)
-      ..setFloat(5, h)
-      ..setFloat(6, r)
-      ..setFloat(7, dpr)
-      ..setFloat(8, _spec.$5 ? 1.0 : 0.0);
-    _cachedUniforms = u;
-    return _cachedFilter = ui.ImageFilter.compose(
-      outer: ui.ImageFilter.shader(shader),
-      inner: _ultraInnerBlur,
-    );
-  }
+  bool get alwaysNeedsCompositing => _isGlass && child != null;
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (!_spec.$1 || child == null) {
+    if (!_isGlass || child == null) {
       layer = null;
       super.paint(context, offset);
       return;
     }
     assert(needsCompositing);
-    final filterLayer = layer is BackdropFilterLayer
+    final backdropLayer = layer is BackdropFilterLayer
         ? layer! as BackdropFilterLayer
         : BackdropFilterLayer();
-    filterLayer
-      ..filter = _resolveFilter()
+    backdropLayer
+      ..filter = _standardBlur
       ..blendMode = BlendMode.srcOver
-      ..backdropKey = _spec.$6;
-    layer = filterLayer;
-    context.pushLayer(filterLayer, super.paint, offset);
-  }
-
-  @override
-  void dispose() {
-    _cachedFilter = null;
-    _cachedUniforms = null;
-    _shader?.dispose();
-    _shader = null;
-    super.dispose();
+      ..backdropKey = _backdropKey;
+    layer = backdropLayer;
+    context.pushLayer(backdropLayer, super.paint, offset);
   }
 }

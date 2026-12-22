@@ -109,6 +109,7 @@ const _appFilledStates = <String, Set<String>>{
   },
   'lib/app/widgets/shell_rail.dart': {'heartFilled', 'settingsFilled'},
   'lib/app/widgets/tag_chips.dart': {'banFilled'},
+  'lib/features/illust/detail/widgets/info_block.dart': {'heartFilled'},
   'lib/features/illust/viewer/image_viewer_actions.dart': {'heartFilled'},
   'lib/features/illust/viewer/image_viewer_page.dart': {'infoFilled'},
   'lib/features/settings/me_dashboard_page.dart': {
@@ -172,7 +173,6 @@ const _sizedBoxAllowList = <String, int>{
   // 96dp skeleton text bone
   'lib/features/illust/detail/comments_preview_section.dart': 1,
   'lib/features/illust/detail/related_illusts_section.dart': 1, // 22x22 spinner
-  'lib/features/illust/detail/ugoira_viewer.dart': 1, // 3dp scrubber bar
   'lib/features/novel/novel_reader.dart': 2, // 1dp spine & page-break rules
   'lib/features/novel/novel_reader_stage.dart': 3, // 56dp toolbar + 1dp rule
   'lib/features/novel/novel_series_page.dart': 1, // 68x88 novel cover frame
@@ -185,7 +185,7 @@ const _sizedBoxAllowList = <String, int>{
   'lib/features/settings/pages/account_settings_page.dart': 1,
   // 16x16 spinner container
   'lib/features/settings/pages/recommendation_profile_page.dart': 1,
-  'lib/features/settings/pages/theme_settings_page.dart': 4, // mini swatches
+  'lib/features/settings/pages/theme_settings_page.dart': 1, // mini swatches
   // 24dp spinner slot
   'lib/features/settings/settings_page_scaffold.dart': 1,
 };

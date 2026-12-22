@@ -19,10 +19,6 @@ import 'download_transport.dart';
 
 export 'download_custom_executor.dart'
     show
-        DownloadStorageException,
-        DownloadPermissionException,
-        DownloadDecodeException,
-        DownloadResourceLimitException,
         DownloadTargetExecutor,
         DownloadTargetProgressCallback,
         classifyDownloadFailure;
@@ -71,17 +67,6 @@ class DownloadManager {
        );
 
   final DownloadRuntime _rt;
-
-  /// Optional local lookup consulted before any transport request: an image
-  /// already in the disk cache materializes straight into the sink without
-  /// spending a network round-trip.
-  Future<File?> Function(Uri url)? get cacheLookup => _rt.cacheLookup;
-
-  /// Whether a download whose body stops continues from the received byte
-  /// on a new connection inside Rust `execute_continued_fetch`.
-  bool get continueStalls => _rt.continueStalls;
-  DownloadTargetExecutor? get customExecutor => _rt.customExecutor;
-  Duration get progressThrottle => _rt.progressThrottle;
   final bool requireOwnedSubmissions;
 
   /// MediaStore-backed app downloads keep the public destination contract.

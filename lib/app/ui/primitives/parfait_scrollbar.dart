@@ -62,10 +62,10 @@ class _ParfaitScrollbarState extends RawScrollbarState<ParfaitScrollbar> {
   void updateScrollbarPainter() {
     super.updateScrollbarPainter();
     final t = _hoverController.value;
-    final idle = _isDark ? 0.30 : 0.24;
-    final hover = _isDark ? 0.48 : 0.42;
+    final idle = _isDark ? 0.30 : 0.42;
+    final hover = _isDark ? 0.48 : 0.58;
     final alpha = _dragging
-        ? (_isDark ? 0.62 : 0.56)
+        ? (_isDark ? 0.62 : 0.72)
         : idle + (hover - idle) * t;
     const span =
         ParfaitScrollbar.hoverThickness - ParfaitScrollbar.restingThickness;

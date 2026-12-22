@@ -68,22 +68,6 @@ Map<String, Object?> routeToJson(NetworkRoute route) => {
   'echConfig': route.echConfig,
 };
 
-NetworkRoute routeFromJson(Map<String, Object?> raw) => NetworkRoute.remembered(
-  NetworkRevision(
-    (raw['revisionValue']! as num).toInt(),
-    networkIdentity: raw['networkIdentity']! as String,
-  ),
-  NetworkRouteKind.values.byName(raw['kind']! as String),
-  raw['address'] is String
-      ? InternetAddress.tryParse(raw['address']! as String)
-      : null,
-  dnsSource: DnsSource.values.byName(raw['dnsSource']! as String),
-  ttl: raw['ttlMs'] is num
-      ? Duration(milliseconds: (raw['ttlMs']! as num).toInt())
-      : null,
-  echConfig: (raw['echConfig'] as List?)?.cast<int>(),
-);
-
 Object mapPolicyFfiError(
   native.PolicyFfiError error, {
   PixivDestinationPurpose purpose = PixivDestinationPurpose.appApi,

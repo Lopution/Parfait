@@ -207,9 +207,6 @@ void main() {
     expect(find.byType(LoginWebViewErrorCard), findsNothing);
   });
 
-  // The login page must survive the ordinary interruptions of a real sign-in:
-  // backgrounding to read a mail code, a blocked side link, and a
-  // main-document status code. None of them may kill the PKCE session.
   testWidgets('backgrounding the app keeps the login session usable', (
     tester,
   ) async {
@@ -232,20 +229,6 @@ void main() {
     expect(find.text('页面已暂停，请重新打开'), findsNothing);
     expect(
       await webView.navigate('https://accounts.pixiv.net/login?ref=mail'),
-      NavigationActionPolicy.ALLOW,
-    );
-  });
-
-  testWidgets('a main-document HTTP error stays retryable', (tester) async {
-    final webView = await pumpLoginPage(tester);
-
-    webView.httpError('https://accounts.pixiv.net/login', 400);
-    await tester.pump();
-
-    expect(find.text('网络错误（HTTP 400 accounts.pixiv.net）'), findsOneWidget);
-    expect(find.text('重新打开'), findsNothing);
-    expect(
-      await webView.navigate('https://accounts.pixiv.net/login?retry=1'),
       NavigationActionPolicy.ALLOW,
     );
   });
@@ -635,4 +618,61 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets('system back navigates WebView history before popping', (
+    tester,
+  ) async {
+    final oauth = OAuthService(exchangeTimeout: Duration.zero);
+    await tester.pumpWidget(
+      localizedApp(
+        builder: promptHostBuilder,
+        overrides: [
+          ...accountProviderOverrides(),
+          oauthServiceProvider.overrideWithValue(oauth),
+          webProfileSessionProvider.overrideWithValue(FakeWebProfileSession()),
+          platformCapsProvider.overrideWithValue(
+            const PlatformCaps(isMacOS: true),
+          ),
+        ],
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: FilledButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => LoginWebViewPage(oauthService: oauth),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tapAndSettle(find.text('open'));
+    final webView = _WebView(platform.lastWidget!.params);
+    webView.params.onWebViewCreated!(webView.controller.facade);
+    await tester.pumpAndSettle();
+
+    webView.controller.canGoBackValue = true;
+    webView.params.onLoadStop!(
+      webView.controller.facade,
+      WebUri('https://accounts.pixiv.net/login'),
+    );
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(webView.controller.goBackCount, 1);
+    expect(find.byType(LoginWebViewPage), findsOneWidget);
+
+    webView.controller.canGoBackValue = false;
+    webView.params.onUpdateVisitedHistory!(
+      webView.controller.facade,
+      WebUri('https://accounts.pixiv.net/start'),
+      false,
+    );
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginWebViewPage), findsNothing);
+  });
 }

@@ -103,7 +103,7 @@ class _DownloadRowLayout extends StatelessWidget {
   /// Row actions; wrapped onto a second line when the row is too narrow.
   final List<_DownloadAction> actions;
 
-  /// Horizontal row inset (`0` for flat rows, `ParfaitSpacing.lg` inside groups).
+  /// Horizontal row inset (`ParfaitSpacing.lg` inside cards).
   final double horizontalPadding;
 
   /// Narrowest text column allowed beside inline actions.
@@ -328,7 +328,7 @@ class _DownloadTaskRow extends ConsumerWidget {
           child: _DownloadRowLayout(
             thumbnailUrl: task.submission?.request.thumbnailUrl,
             thumbnailSize: dense ? 40 : 56,
-            horizontalPadding: dense ? ParfaitSpacing.lg : 0,
+            horizontalPadding: ParfaitSpacing.lg,
             title: downloadTaskTitle(task),
             titleNote: downloadTaskPageLabel(l10n, task),
             subtitle: downloadTaskSubtitle(task),

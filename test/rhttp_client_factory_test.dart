@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:parfait/core/network/compat/network_contracts.dart';
+import 'package:parfait/core/network/compat/network_policy.dart';
 import 'package:parfait/core/network/compat/rhttp_client_factory.dart';
 import 'package:parfait_native/parfait_native.dart' as native;
 
@@ -259,16 +261,28 @@ void main() {
     });
 
     test(
-      'create fails loudly before Rhttp.init even when ParfaitNative is initialized',
-      () {
+      'live network policy fails loudly before ParfaitTransport.init even when ParfaitNative is initialized',
+      () async {
+        expect(native.ParfaitNative.isInitialized, isTrue);
         expect(native.ParfaitTransport.isLiveEnabled, isFalse);
-        expect(
-          () => RhttpClientFactory.create(
-            NetworkRoute.direct(_revision),
-            'app-api.pixiv.net',
-            PixivDestinationPurpose.appApi,
+        final policy = NetworkAccessPolicy(dohEndpoints: const []);
+        addTearDown(policy.dispose);
+        final destination = policy.registry.require(
+          Uri.parse('https://app-api.pixiv.net/v1/illust/detail'),
+          PixivDestinationPurpose.appApi,
+        );
+        await expectLater(
+          () => policy.executeRequest(
+            destination: destination,
+            request: http.Request('GET', destination.uri),
           ),
-          throwsStateError,
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              contains('ParfaitTransport.init() has not been called'),
+            ),
+          ),
         );
       },
     );

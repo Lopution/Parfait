@@ -146,8 +146,6 @@ abstract final class ParfaitPolicyHttp {
     Future<void>? whenCancel,
     required void Function(String sideEffectsJson) onSideEffectsJson,
     required Object Function(PolicyFfiError error) mapError,
-    void Function(String route)? onPinnedRoute,
-    void Function(List<String> candidates)? onSentCandidates,
   }) async {
     final res = await _openPolicyStream(
       policy: policy,
@@ -156,8 +154,6 @@ abstract final class ParfaitPolicyHttp {
       whenCancel: whenCancel,
       onSideEffectsJson: onSideEffectsJson,
       mapError: mapError,
-      onPinnedRoute: onPinnedRoute,
-      onSentCandidates: onSentCandidates,
       openEvents: (token) => policyExecuteStream(
         policy: policy,
         request: requestDto,
@@ -252,8 +248,6 @@ abstract final class ParfaitPolicyHttp {
     required Object Function(PolicyFfiError error) mapError,
     required Stream<PolicyStreamEventDto> Function(NativeCancelToken token)
     openEvents,
-    void Function(String route)? onPinnedRoute,
-    void Function(List<String> candidates)? onSentCandidates,
   }) => _openPolicyStream(
     policy: policy,
     fallbackUrl: fallbackUrl,
@@ -262,8 +256,6 @@ abstract final class ParfaitPolicyHttp {
     onSideEffectsJson: onSideEffectsJson,
     mapError: mapError,
     openEvents: openEvents,
-    onPinnedRoute: onPinnedRoute,
-    onSentCandidates: onSentCandidates,
   );
 
   static Future<PolicyContinuedFetchResponse> _openPolicyStream({
@@ -275,8 +267,6 @@ abstract final class ParfaitPolicyHttp {
     required Object Function(PolicyFfiError error) mapError,
     required Stream<PolicyStreamEventDto> Function(NativeCancelToken token)
     openEvents,
-    void Function(String route)? onPinnedRoute,
-    void Function(List<String> candidates)? onSentCandidates,
   }) {
     final cancel = bindCancel(isCancelled: isCancelled, whenCancel: whenCancel);
     final headCompleter = Completer<PolicyContinuedFetchResponse>();
@@ -379,10 +369,6 @@ abstract final class ParfaitPolicyHttp {
         if (event.sideEffectsJson case final raw?) onSideEffectsJson(raw);
         switch (event.kind) {
           case PolicyStreamEventKindDto.head:
-            if (event.pinnedRoute case final route?) onPinnedRoute?.call(route);
-            if (event.sentCandidates case final sent?) {
-              onSentCandidates?.call(sent);
-            }
             final headers = foldHeaders(event.headers ?? const []);
             if (!headCompleter.isCompleted) {
               if (cancelSignalled) {

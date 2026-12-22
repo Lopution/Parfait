@@ -2,13 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-import '../../../core/settings/theme_appearance_settings.dart';
 import '../../../l10n/context.dart';
 import '../glass/liquid_glass_surface.dart';
 import '../primitives/parfait_surface.dart';
 import '../primitives/parfait_tappable.dart';
 import '../primitives/parfait_tooltip.dart';
-import '../theme/glass_scope.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
@@ -16,10 +14,10 @@ import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
 import 'parfait_spinner.dart';
 
-enum ParfaitButtonVariant { primary, tonal, quiet, danger, floatingPill }
+enum ParfaitButtonVariant { primary, tonal, quiet, danger }
 
 /// Unified non-Material button family (`primary`, `tonal`, `quiet`, `danger`,
-/// `floatingPill`, and [ParfaitButton.iconCircle]).
+/// and [ParfaitButton.iconCircle]).
 class ParfaitButton extends StatelessWidget {
   const ParfaitButton({
     super.key,
@@ -96,21 +94,6 @@ class ParfaitButton extends StatelessWidget {
     this.large = false,
     this.loading = false,
   }) : variant = ParfaitButtonVariant.danger;
-
-  const ParfaitButton.pill({
-    super.key,
-    required this.onPressed,
-    required this.child,
-    this.icon,
-    this.foregroundColor,
-    this.padding,
-    this.minSize,
-    this.expand = false,
-    this.compact = false,
-    this.large = false,
-    this.loading = false,
-  }) : variant = ParfaitButtonVariant.floatingPill,
-       borderRadius = ParfaitShape.pill;
 
   final ParfaitButtonVariant variant;
   final VoidCallback? onPressed;
@@ -225,12 +208,7 @@ class ParfaitButton extends StatelessWidget {
         active ? colors.danger : inset,
         active ? colors.onDanger : colors.textTertiary,
       ),
-      ParfaitButtonVariant.floatingPill => (
-        surfaces.floating,
-        active ? colors.textPrimary : colors.textTertiary,
-      ),
     };
-    final isFloating = variant == ParfaitButtonVariant.floatingPill;
     final effectiveFg = foregroundColor == null
         ? fg
         : active
@@ -277,14 +255,6 @@ class ParfaitButton extends StatelessWidget {
     final surface = ParfaitSurface(
       color: bg,
       borderRadius: radius,
-      borderSide: isFloating
-          ? BorderSide(color: colors.specularBorder)
-          : BorderSide.none,
-      shadows: !isFloating
-          ? ParfaitElevation.none
-          : theme.isDark
-          ? ParfaitElevation.floatingDark
-          : ParfaitElevation.groupLight,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           minWidth: visualMin.width,
@@ -358,7 +328,7 @@ Widget _pillSurface(
         opaqueColor: color,
         shadows: theme.isDark
             ? ParfaitElevation.floatingDark
-            : ParfaitElevation.groupLight,
+            : ParfaitElevation.floatingLight,
         child: child,
       )
     : ParfaitSurface(
@@ -394,8 +364,6 @@ class ParfaitTonalButtonGroup extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: children),
       ),
     );
-    return floating && GlassScope.of(context) == GlassMaterialMode.ultra
-        ? pill
-        : RepaintBoundary(child: pill);
+    return RepaintBoundary(child: pill);
   }
 }

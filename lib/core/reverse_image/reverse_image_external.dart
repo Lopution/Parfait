@@ -1,5 +1,3 @@
-import 'package:flutter/services.dart';
-
 import '../platform/android_intent_channel.dart';
 
 abstract interface class ReverseImageExternalLauncher {
@@ -31,35 +29,5 @@ class OutboundReverseImageExternalLauncher
   Future<void> open(Uri uri) async {
     validateExternalResultUrl(uri);
     await _opener.openExternal(uri.toString());
-  }
-}
-
-class MethodChannelReverseImageExternalLauncher
-    implements ReverseImageExternalLauncher {
-  MethodChannelReverseImageExternalLauncher([
-    this._channel = const MethodChannel('parfait/reverse_image_input'),
-  ]);
-
-  final MethodChannel _channel;
-
-  @override
-  Future<void> open(Uri uri) async {
-    validateExternalResultUrl(uri);
-    try {
-      final opened = await _channel.invokeMethod<Object?>('openExternal', {
-        'url': uri.toString(),
-      });
-      if (opened is! bool || !opened) {
-        throw PlatformException(
-          code: 'external_unavailable',
-          message: 'external browser did not accept the URL',
-        );
-      }
-    } on MissingPluginException {
-      throw PlatformException(
-        code: 'external_unavailable',
-        message: 'external browser is unavailable on this platform',
-      );
-    }
   }
 }

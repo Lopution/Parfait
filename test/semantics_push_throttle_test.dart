@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/motion/state_fade.dart';
+import 'package:parfait/app/navigation/route_animation.dart';
 import 'package:parfait/app/scroll_behavior.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/feed/feed_grid.dart';
@@ -180,7 +181,7 @@ void main() {
   });
 
   testWidgets(
-    'active motion pauses LiquidGlassSurface backdrop and skips StateFade opacity layer',
+    'active motion keeps LiquidGlassSurface backdrop mounted and StateFade animating',
     (tester) async {
       int backdropLayers() {
         var count = 0;
@@ -213,7 +214,7 @@ void main() {
         body: ParfaitTheme(
           data: ParfaitThemeData.resolve(brightness: Brightness.light),
           child: GlassScope(
-            mode: GlassMaterialMode.ultra,
+            mode: GlassMaterialMode.standard,
             child: LiquidGlassHost(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -234,31 +235,42 @@ void main() {
       await tester.pump();
       expect(backdropLayers(), 1);
 
-      // Motion active: BackdropFilterLayer pauses and StateFade jumps straight to 1.
+      // Motion active: BackdropFilterLayer stays mounted and StateFade still animates.
       final hold = AppRootPipelineOwner.holdSemantics();
       addTearDown(hold);
+      expect(AppRootPipelineOwner.isMotionActive, isTrue);
       await tester.pumpWidget(harness('content'));
       await tester.pump();
-      expect(backdropLayers(), 0);
-      expect(fadeOpacity('content'), 1);
+      expect(backdropLayers(), 1);
+      final before = fadeOpacity('content');
+      expect(before, inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(fadeOpacity('content'), greaterThan(before));
 
-      // Once settled, BackdropFilterLayer resumes and StateFade animates again.
       hold();
       await tester.binding.delayed(kSemanticsPushInterval * 2);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(backdropLayers(), 1);
+      expect(fadeOpacity('content'), 1.0);
 
-      // Starting motion mid-fade snaps StateFade to 1 immediately.
+      // Starting motion mid-fade keeps StateFade animating instead of snapping to 1.
       await tester.pumpWidget(harness('loaded'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
-      expect(fadeOpacity('loaded'), inExclusiveRange(0, 1));
+      final midBefore = fadeOpacity('loaded');
+      expect(midBefore, inExclusiveRange(0, 1));
       final midHold = AppRootPipelineOwner.holdSemantics();
       addTearDown(midHold);
-      await tester.pump();
-      expect(fadeOpacity('loaded'), 1);
+      expect(AppRootPipelineOwner.isMotionActive, isTrue);
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(backdropLayers(), 1);
+      final midAfter = fadeOpacity('loaded');
+      expect(midAfter, greaterThan(midBefore));
+      expect(midAfter, lessThan(1.0));
       midHold();
       await tester.binding.delayed(kSemanticsPushInterval * 2);
+      await tester.pumpAndSettle();
+      expect(fadeOpacity('loaded'), 1.0);
     },
   );
 
@@ -312,6 +324,81 @@ void main() {
       expect(owner.motionActive, isFalse);
       release();
       expect(owner.motionActive, isFalse);
+    },
+  );
+
+  testWidgets(
+    'RouteAnimationScope transition defers LiquidGlassSurface backdrop and snaps StateFade until settled',
+    (tester) async {
+      int backdropLayers() {
+        var count = 0;
+        void visit(Layer layer) {
+          if (layer is BackdropFilterLayer) count++;
+          if (layer is ContainerLayer) {
+            for (var c = layer.firstChild; c != null; c = c.nextSibling) {
+              visit(c);
+            }
+          }
+        }
+
+        visit(tester.binding.renderViews.first.debugLayer!);
+        return count;
+      }
+
+      final routeAnim = AnimationController(
+        vsync: tester,
+        duration: const Duration(milliseconds: 300),
+      );
+      addTearDown(routeAnim.dispose);
+
+      Widget harness(String label) => localizedApp(
+        body: ParfaitTheme(
+          data: ParfaitThemeData.resolve(brightness: Brightness.light),
+          child: RouteAnimationScope(
+            animation: routeAnim,
+            child: GlassScope(
+              mode: GlassMaterialMode.standard,
+              child: LiquidGlassHost(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const LiquidGlassSurface(
+                      borderRadius: ParfaitShape.pill,
+                      child: SizedBox(width: 240, height: 56),
+                    ),
+                    StateFade(kind: label, child: Text(label)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      routeAnim.forward();
+      await tester.pumpWidget(harness('skeleton'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(backdropLayers(), 0);
+
+      // Kind change mid-route-flight snaps directly to 1.0 (0 OpacityLayer stall).
+      await tester.pumpWidget(harness('content'));
+      await tester.pump();
+      final fade = tester.widget<FadeTransition>(
+        find
+            .ancestor(
+              of: find.text('content'),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      );
+      expect(fade.opacity.value, 1.0);
+      expect(backdropLayers(), 0);
+
+      // Settling the route animation seamlessly activates live glass backdrop.
+      await tester.pumpAndSettle();
+      expect(routeAnim.status, AnimationStatus.completed);
+      expect(backdropLayers(), 1);
+      await tester.binding.delayed(kSemanticsPushInterval);
     },
   );
 }

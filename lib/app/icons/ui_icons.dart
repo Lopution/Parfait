@@ -18,7 +18,6 @@ abstract final class UiIcons {
   static const IconData circleUnchecked = AppIcons.uiCircleUnchecked;
   static const IconData clock = AppIcons.uiClock;
   static const IconData close = AppIcons.uiClose;
-  static const IconData columns = AppIcons.uiColumns;
   static const IconData devices = AppIcons.uiDevices;
   static const IconData displaySettings = AppIcons.uiDisplaySettings;
   static const IconData dragHandle = AppIcons.uiDragHandle;
@@ -37,12 +36,9 @@ abstract final class UiIcons {
   static const IconData pin = AppIcons.uiPin;
   static const IconData pinOff = AppIcons.uiPinOff;
   static const IconData play = AppIcons.uiPlay;
-  static const IconData pointer = AppIcons.uiPointer;
-  static const IconData recordDot = AppIcons.uiRecordDot;
   static const IconData refresh = AppIcons.uiRefresh;
   static const IconData removeCircle = AppIcons.uiRemoveCircle;
   static const IconData reset = AppIcons.uiReset;
   static const IconData selectAll = AppIcons.uiSelectAll;
-  static const IconData touch = AppIcons.uiTouch;
   static const IconData warning = AppIcons.uiWarning;
 }

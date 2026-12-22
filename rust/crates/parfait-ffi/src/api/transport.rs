@@ -242,11 +242,6 @@ pub fn transport_client_dispose_sync(client: &NativeTransportClient, cancel_runn
     client.inner.dispose(cancel_running);
 }
 
-#[frb(sync)]
-pub fn transport_client_is_disposed(client: &NativeTransportClient) -> bool {
-    client.inner.is_disposed()
-}
-
 pub async fn transport_request_bytes(
     client: &NativeTransportClient,
     request: TransportRequestDto,

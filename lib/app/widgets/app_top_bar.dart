@@ -145,7 +145,6 @@ class AppTopBar extends StatelessWidget
       contentWidth: contentWidth,
       notificationPredicate: notificationPredicate,
       immersion: immersion,
-      overArtwork: overArtwork,
       entrance: entrance,
       largeTitle: largeTitle,
       floatingActions: floatingActions,

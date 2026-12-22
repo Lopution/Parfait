@@ -86,7 +86,6 @@
   "settingsGroupData": "Data",
   "accountSettings": "Account",
   "networkSettings": "Network",
-  "networkMode": "Pixiv official network compatibility",
   "networkModeListTitle": "Network mode",
   "networkModeAutomatic": "Automatic",
   "networkModeAutomaticHint": "Picks a working connection automatically.",
@@ -145,7 +144,6 @@
   "networkEchFrontHost": "ECH front host",
   "networkEchFrontHostHint": "Domain queried for the HTTPS RR carrying the ECH config (default cloudflare-ech.com)",
   "networkEchHostInvalid": "Invalid front host name",
-  "networkProbe": "Layered connectivity probe",
   "networkProbeTitle": "Network probe",
   "networkProbeRun": "Run probe",
   "networkProbeRunning": "Probing…",
@@ -193,6 +191,8 @@
   "pureBlackDarkModeHint": "Use a pure black background in dark mode for OLED displays",
   "floatingBottomBar": "Floating bottom bar",
   "floatingBottomBarHint": "Float the mobile navigation bar as a pill",
+  "autoHideFloatingChrome": "Auto-hide floating bars",
+  "autoHideFloatingChromeHint": "Hide the bottom bar and detail action pill while scrolling",
   "languageSettings": "Language",
   "translateSettings": "Translate",
   "browseSettings": "Browse settings",
@@ -218,7 +218,6 @@
   "aboutSettings": "About",
   "signedOut": "Not signed in",
   "accountId": "Account ID",
-  "reauthRequired": "Re-authentication required",
   "accountReadFailed": "Failed to read account state",
   "dismiss": "Dismiss",
   "profileEditTitle": "Edit profile",
@@ -484,7 +483,6 @@
   "namingSampleArtist": "Artist",
   "namingSampleTitle": "Title",
   "namingSampleSeries": "Series",
-  "notConfigured": "Not configured",
   "translateGoogle": "Google Translate",
   "translateDisabled": "Disabled",
   "translateBaidu": "Baidu Translate",
@@ -1654,7 +1652,6 @@
   "themeGlassMaterialHint": "Applies only to floating chrome capsules; off by default to preserve artwork contrast",
   "themeGlassNone": "Off",
   "themeGlassStandard": "Standard",
-  "themeGlassUltra": "Ultra",
   "themeTabTransition": "Tab Transition",
   "themeTabTransitionSlide": "Slide",
   "themeTabTransitionFade": "Fade",
@@ -1724,5 +1721,19 @@
   "mutedTagAlreadyExists": "Tag is already muted",
   "themeCustomColorHue": "Hue",
   "themeCustomColorSaturation": "Saturation",
-  "themeCustomColorBrightness": "Brightness"
+  "themeCustomColorBrightness": "Brightness",
+  "followedPrivately": "Following privately",
+  "novelReadingMode": "Reading mode",
+  "novelReaderTheme": "Theme",
+  "novelProgressRestore": "Return",
+  "novelSearchTooltip": "Search text",
+  "novelSearchHint": "Search in novel",
+  "novelSearchMatches": "{count} matches",
+  "@novelSearchMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

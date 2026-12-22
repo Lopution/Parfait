@@ -199,6 +199,9 @@ class NovelEntry extends ConsumerWidget {
     );
   }
 
+  static String _atomic(String s) =>
+      s.replaceAll(' ', '\u00A0').runes.map(String.fromCharCode).join('\u2060');
+
   /// Content marks (R-18 / R-18G / AI), series (when any and [showSeries]),
   /// word count, and bookmark count. Keeping bookmarks and marks in the text
   /// column avoids clipping on 56/68dp narrow covers (LAYOUT-01, PAGING-10).
@@ -209,17 +212,17 @@ class NovelEntry extends ConsumerWidget {
     String? bookmarks,
   }) {
     final l10n = context.l10n;
-    final words =
-        '${AppFormat.count(context, entity.textLength)} ${l10n.novelWords}';
     final series = showSeries ? entity.seriesTitle : null;
-    return [
+    final parts = [
       if (entity.isR18) 'R-18',
       if (entity.isR18G) 'R-18G',
       if (entity.isAi) l10n.badgeAi,
       if (series != null && series.isNotEmpty) series,
-      words,
+      '${AppFormat.count(context, entity.textLength)} ${l10n.novelWords}',
       if (bookmarks != null) l10n.novelEntryBookmarks(bookmarks),
-    ].join(' · ');
+    ];
+    if (parts.length == 1) return parts.single;
+    return parts.map((p) => p == series ? p : _atomic(p)).join(' · ');
   }
 
   static String? _footnote(NovelEntity entity) => entity.tags.isEmpty

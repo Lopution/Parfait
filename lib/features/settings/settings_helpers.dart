@@ -9,6 +9,7 @@ import '../../app/layout/content_widths.dart';
 import '../../app/layout/form_factor.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/func_page.dart';
+import '../../app/scroll_behavior.dart' show platformScrollbar;
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/confirm_dialog.dart';
@@ -36,27 +37,51 @@ Color? settingsPageSurface(BuildContext context) {
   return theme.isDark ? null : theme.colors.surfaces.pageGrouped;
 }
 
-/// The settings column cap (D1): centered at [ContentWidths.settings] on
-/// standalone pages, or left-aligned and comfortably wider (780dp) inside the
-/// wide master-detail settings pane so forms use the desktop space cleanly.
+/// The settings column cap (D1): [ContentWidths.settings] (`600dp`), centered
+/// on standalone pages and start-aligned inside wide master-detail panes so
+/// header actions align flush with cards while [ParfaitScrollbar] stays flush
+/// at the viewport right edge.
 Widget settingsNarrowBody(Widget child) => _SettingsNarrowBody(child: child);
 
-class _SettingsNarrowBody extends StatelessWidget {
+class _SettingsNarrowBody extends StatefulWidget {
   const _SettingsNarrowBody({required this.child});
 
   final Widget child;
 
   @override
+  State<_SettingsNarrowBody> createState() => _SettingsNarrowBodyState();
+}
+
+class _SettingsNarrowBodyState extends State<_SettingsNarrowBody> {
+  ScrollController? _fallbackController;
+
+  static final Set<TargetPlatform> _allPlatforms = TargetPlatform.values
+      .toSet();
+
+  ScrollController _ensureFallback() =>
+      _fallbackController ??= ScrollController();
+
+  @override
+  void dispose() {
+    _fallbackController?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller =
+        PrimaryScrollController.maybeOf(context) ?? _ensureFallback();
     final embedded = SettingsDetailScope.maybeOf(context) != null;
     final paperColor = settingsPageSurface(context);
+    final platform = FormFactor.targetPlatformOf(context);
+    final innerBehavior = ScrollConfiguration.of(
+      context,
+    ).copyWith(scrollbars: false);
     Widget body = Align(
       alignment: embedded ? AlignmentDirectional.topStart : Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: embedded ? 780 : ContentWidths.settings,
-        ),
-        child: child,
+        constraints: const BoxConstraints(maxWidth: ContentWidths.settings),
+        child: widget.child,
       ),
     );
     if (embedded) {
@@ -66,6 +91,19 @@ class _SettingsNarrowBody extends StatelessWidget {
         child: body,
       );
     }
+    body = PrimaryScrollController(
+      controller: controller,
+      scrollDirection: Axis.vertical,
+      automaticallyInheritForPlatforms: _allPlatforms,
+      child: platformScrollbar(
+        platform,
+        ScrollConfiguration(behavior: innerBehavior, child: body),
+        ScrollableDetails(
+          direction: AxisDirection.down,
+          controller: controller,
+        ),
+      ),
+    );
     body = SurfaceScope(canvas: SurfaceCanvas.grouped, child: body);
     if (paperColor != null) {
       body = ColoredBox(color: paperColor, child: body);

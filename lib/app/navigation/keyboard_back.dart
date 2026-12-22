@@ -16,6 +16,7 @@ import '../pull_to_refresh.dart';
 import '../widgets/feed/feed_selection.dart';
 import '../window/desktop_close_dispatcher.dart';
 import '../window/desktop_workspace_tabs.dart';
+import 'desktop_rail_route.dart' show overlayRootPaths;
 import 'forward_history.dart';
 import 'keyboard_shortcuts_sheet.dart';
 import 'route_facade.dart' show stackRootOf;
@@ -32,8 +33,6 @@ final _modifierLogicalKeys = <LogicalKeyboardKey>{
   LogicalKeyboardKey.metaLeft,
   LogicalKeyboardKey.metaRight,
 };
-
-const _overlayRoots = <String>['/me', '/reverse-image', '/downloads'];
 
 bool _isContextOnScreen(BuildContext context) =>
     isRenderBoxVisibleOnScreen(context);
@@ -538,7 +537,7 @@ bool hasModalOrRootOverlay(GoRouter router, {bool checkFocusRoute = true}) {
   if (lastMatch != null &&
       lastMatch.route.parentNavigatorKey ==
           router.routerDelegate.navigatorKey &&
-      !_overlayRoots.contains(path)) {
+      !overlayRootPaths.contains(path)) {
     return true;
   }
   return false;

@@ -150,9 +150,17 @@ class ParfaitColorTokens {
   final Color scrim;
 
   /// Structural neutral hairline for chrome borders, cards, overlays, and tracks.
-  Color get neutralHairline => brightness == Brightness.dark
-      ? const Color(0x1AFFFFFF)
-      : const Color(0x14000000);
+  Color get neutralHairline => divider;
+
+  /// Subtle chrome surface separating persistent sidebars and master panes
+  /// from [ParfaitSurfaceSet.pageGallery].
+  Color get sidebarSurface => brightness == Brightness.dark
+      ? Color.lerp(
+          surfaces.pageGallery,
+          surfaces.group,
+          pureBlack ? 0.50 : 0.42,
+        )!
+      : surfaces.pageGrouped;
 
   /// Subtle translucent accent fill and border used by badges and pills.
   Color get brandTint =>
@@ -358,10 +366,10 @@ abstract final class ParfaitColorEngine {
     );
 
     final textPrimary = dark
-        ? const Color(0xFFF3F4F7)
+        ? const Color(0xFFF5F6F8)
         : const Color(0xFF16181D);
     final textSecondary = dark
-        ? const Color(0xFFA2A8B4)
+        ? const Color(0xFFA8AEB9)
         : const Color(0xFF5A606E);
     final textTertiary = textPrimary.withValues(alpha: dark ? 0.58 : 0.62);
 
@@ -401,8 +409,8 @@ abstract final class ParfaitColorEngine {
       info: info,
       onInfo: onInfo,
       infoSoft: info.withValues(alpha: dark ? 0.18 : 0.12),
-      hoverOverlay: textPrimary.withValues(alpha: dark ? 0.07 : 0.045),
-      pressOverlay: textPrimary.withValues(alpha: dark ? 0.13 : 0.085),
+      hoverOverlay: textPrimary.withValues(alpha: dark ? 0.10 : 0.075),
+      pressOverlay: textPrimary.withValues(alpha: dark ? 0.16 : 0.115),
       focusRing: accentGraphic,
       divider: textPrimary.withValues(alpha: dark ? 0.09 : 0.075),
       specularBorder: dark ? const Color(0x16FFFFFF) : const Color(0x12000000),
@@ -431,38 +439,38 @@ abstract final class ParfaitColorEngine {
       if (pureBlack) {
         return elevated
             ? const ParfaitSurfaceSet(
-                pageGallery: Color(0xFF0A0A0B),
-                pageGrouped: Color(0xFF0A0A0B),
-                group: Color(0xFF1A1A1C),
-                inset: Color(0xFF242426),
-                insetDeep: Color(0xFF2E2E30),
-                floating: Color(0xFF29292B),
+                pageGallery: Color(0xFF0C0C0E),
+                pageGrouped: Color(0xFF0C0C0E),
+                group: Color(0xFF1E1E21),
+                inset: Color(0xFF29292D),
+                insetDeep: Color(0xFF36363A),
+                floating: Color(0xFF2F2F33),
               )
             : const ParfaitSurfaceSet(
                 pageGallery: Color(0xFF000000),
                 pageGrouped: Color(0xFF000000),
-                group: Color(0xFF121214),
-                inset: Color(0xFF1B1B1D),
-                insetDeep: Color(0xFF242426),
-                floating: Color(0xFF202022),
+                group: Color(0xFF161618),
+                inset: Color(0xFF222225),
+                insetDeep: Color(0xFF2F2F33),
+                floating: Color(0xFF28282C),
               );
       }
       return elevated
           ? const ParfaitSurfaceSet(
-              pageGallery: Color(0xFF161618),
-              pageGrouped: Color(0xFF161618),
-              group: Color(0xFF222224),
-              inset: Color(0xFF2C2C2E),
-              insetDeep: Color(0xFF353538),
-              floating: Color(0xFF303033),
+              pageGallery: Color(0xFF17171A),
+              pageGrouped: Color(0xFF17171A),
+              group: Color(0xFF27272B),
+              inset: Color(0xFF323236),
+              insetDeep: Color(0xFF3E3E42),
+              floating: Color(0xFF38383C),
             )
           : const ParfaitSurfaceSet(
               pageGallery: Color(0xFF0E0E10),
               pageGrouped: Color(0xFF0E0E10),
-              group: Color(0xFF18181A),
-              inset: Color(0xFF222224),
-              insetDeep: Color(0xFF2B2B2D),
-              floating: Color(0xFF262628),
+              group: Color(0xFF1F1F22),
+              inset: Color(0xFF2A2A2E),
+              insetDeep: Color(0xFF36363A),
+              floating: Color(0xFF303034),
             );
     }
 
@@ -492,37 +500,37 @@ abstract final class ParfaitColorEngine {
     if (pureBlack) {
       return elevated
           ? ParfaitSurfaceSet(
-              pageGallery: tone(5.0, 4.0),
-              pageGrouped: tone(5.0, 4.0),
-              group: tone(13.0, 6.5),
-              inset: tone(18.0, 7.5),
-              insetDeep: tone(23.0, 8.0),
-              floating: tone(20.0, 7.0),
+              pageGallery: tone(3.5, 4.0),
+              pageGrouped: tone(3.5, 4.0),
+              group: tone(11.5, 6.0),
+              inset: tone(16.5, 7.0),
+              insetDeep: tone(22.5, 8.0),
+              floating: tone(19.5, 7.0),
             )
           : ParfaitSurfaceSet(
               pageGallery: const Color(0xFF000000),
               pageGrouped: const Color(0xFF000000),
-              group: tone(8.5, 5.5),
+              group: tone(7.5, 5.5),
               inset: tone(13.5, 6.5),
-              insetDeep: tone(18.0, 7.5),
-              floating: tone(15.5, 6.5),
+              insetDeep: tone(19.5, 7.5),
+              floating: tone(16.5, 6.5),
             );
     }
     return elevated
         ? ParfaitSurfaceSet(
-            pageGallery: tone(11.0, 5.5),
-            pageGrouped: tone(11.0, 5.5),
-            group: tone(17.5, 7.0),
-            inset: tone(22.5, 7.5),
-            insetDeep: tone(27.0, 8.0),
-            floating: tone(24.5, 7.5),
+            pageGallery: tone(8.0, 5.0),
+            pageGrouped: tone(8.0, 5.0),
+            group: tone(16.0, 7.0),
+            inset: tone(21.0, 7.5),
+            insetDeep: tone(26.0, 8.0),
+            floating: tone(23.5, 7.5),
           )
         : ParfaitSurfaceSet(
-            pageGallery: tone(7.0, 5.0),
-            pageGrouped: tone(7.0, 5.0),
-            group: tone(13.0, 6.5),
-            inset: tone(18.0, 7.5),
-            insetDeep: tone(22.5, 8.0),
+            pageGallery: tone(4.5, 4.5),
+            pageGrouped: tone(4.5, 4.5),
+            group: tone(12.0, 6.5),
+            inset: tone(17.0, 7.5),
+            insetDeep: tone(23.0, 8.0),
             floating: tone(20.0, 7.0),
           );
   }

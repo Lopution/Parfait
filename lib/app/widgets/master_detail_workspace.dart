@@ -23,7 +23,7 @@ class MasterDetailIndexScope extends InheritedWidget {
 }
 
 /// Shared wide-screen master-detail workspace skeleton (`280dp` left index on
-/// `surfaceContainerLow`, a `1dp neutralHairline` split, and flush `52dp` top
+/// `sidebarSurface`, a `1dp divider` split, and flush `52dp` top
 /// headers across both panes with an [EmbeddedHeaderScope] detail area).
 class MasterDetailWorkspace extends StatelessWidget {
   const MasterDetailWorkspace({
@@ -97,7 +97,7 @@ class MasterDetailWorkspace extends StatelessWidget {
           SizedBox(
             width: effectiveMasterWidth,
             child: ColoredBox(
-              color: colors.surfaces.pageGrouped,
+              color: colors.sidebarSurface,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -108,7 +108,7 @@ class MasterDetailWorkspace extends StatelessWidget {
                       height: headerHeight,
                       decoration: BoxDecoration(
                         border: Border(
-                          bottom: BorderSide(color: colors.neutralHairline),
+                          bottom: BorderSide(color: colors.divider),
                         ),
                       ),
                       padding: EdgeInsetsDirectional.fromSTEB(
@@ -171,23 +171,14 @@ class MasterDetailWorkspace extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(
-                    width: 1,
-                    child: ColoredBox(color: colors.neutralHairline),
-                  ),
+                  SizedBox(width: 1, child: ColoredBox(color: colors.divider)),
                   const Spacer(),
-                  SizedBox(
-                    width: 1,
-                    child: ColoredBox(color: colors.neutralHairline),
-                  ),
+                  SizedBox(width: 1, child: ColoredBox(color: colors.divider)),
                 ],
               ),
             )
           else
-            SizedBox(
-              width: 1,
-              child: ColoredBox(color: colors.neutralHairline),
-            ),
+            SizedBox(width: 1, child: ColoredBox(color: colors.divider)),
           Expanded(child: EmbeddedHeaderScope(child: detail)),
         ],
       ),

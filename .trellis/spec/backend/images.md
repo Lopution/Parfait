@@ -175,7 +175,7 @@ reviewed: 2026-12-09
   monotonic stopwatch timer without per-chunk timer churn), has stalled and
   tells its flight. While a foreground request waits on the flight, now or
   once one joins it, the GET is sent once more to a route candidate the
-  first send did not use (`ImageRouteTrack.avoid`; never a fallback tier,
+  first send did not use (`avoid_candidates`; never a fallback tier,
   never a mirror), at most three at once per worker. The first whole body is
   kept: the first send streams to disk as any fetch, the hedge's body is
   held in memory (at most 8 MB), and the other send stops. Progress

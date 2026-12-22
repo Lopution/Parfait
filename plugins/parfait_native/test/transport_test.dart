@@ -30,9 +30,6 @@ final class _FakeTransportClient implements ParfaitTransportClient {
   bool cancelledRunning = false;
 
   @override
-  bool get isDisposed => disposed;
-
-  @override
   Future<TransportResponse> requestBytes({
     required String method,
     required String url,

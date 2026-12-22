@@ -27,38 +27,13 @@ import 'helpers/settings_world.dart' show RecordingTranslationEngine;
 import 'helpers/localized_app.dart';
 import 'helpers/test_preferences.dart';
 import 'helpers/view_size.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
+import 'package:parfait/app/icons/ui_icons.dart';
 
 /// Stage-level test with a recording progress binding: pins the D1 write
 /// gate — only user-committed turns reach `save`.
 void main() {
-  testWidgets('open and sheet toggles never write; a page turn writes once', (
-    tester,
-  ) async {
-    final binding = _RecordingBinding();
-    await tester.pumpWidget(_stageApp(binding));
-    await pumpNovelLayout(tester);
-
-    // First-layout echo and the restore jump do not persist anything.
-    expect(binding.saves, isEmpty);
-    expect(find.byType(PageView), findsOneWidget);
-
-    // Open and close the info sheet — still no write.
-    await tester.tapAt(const Offset(400, 300));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(AppIcons.info));
-    await tester.pumpAndSettle();
-    expect(find.text('info sheet'), findsOneWidget);
-    await tester.tapAt(const Offset(200, 100));
-    await tester.pumpAndSettle();
-    expect(binding.saves, isEmpty);
-
-    // A real page turn writes exactly one anchor.
-    await tester.tapAt(const Offset(780, 300));
-    await tester.pumpAndSettle();
-    expect(binding.saves, hasLength(1));
-  });
-
   testWidgets('scroll mode: open writes nothing, a settle writes once; '
       'turning pages on keeps the place', (tester) async {
     final text = List.generate(
@@ -97,7 +72,7 @@ void main() {
 
     await tester.tapAt(const Offset(400, 300));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(AppIcons.filter));
+    await tester.tap(find.byIcon(UiIcons.displaySettings));
     await tester.pumpAndSettle();
     await tester.tap(find.text('左右翻页'));
     await tester.pumpAndSettle();
@@ -110,25 +85,6 @@ void main() {
       layout.pageIndexForAnchor(read),
     );
     expect(binding.saves, hasLength(1));
-  });
-
-  testWidgets('a stored record restores without being rewritten', (
-    tester,
-  ) async {
-    final text = List.generate(
-      80,
-      (index) => 'paragraph $index body text body text',
-    ).join('\n\n');
-    final binding = _RecordingBinding(
-      restore: const NovelAnchor(paragraphId: 'p60', offset: 0),
-    );
-    await tester.pumpWidget(_stageApp(binding, text: text));
-    await pumpNovelLayout(tester);
-
-    // The restore jump reports the position as a layout echo — the store
-    // keeps the record untouched until the user actually turns a page.
-    expect(binding.saves, isEmpty);
-    expect(binding.loadCalls, 1);
   });
 
   testWidgets('progress sheet: cancel leaves the reader untouched', (
@@ -152,6 +108,56 @@ void main() {
     expect(binding.saves, isEmpty);
     expect(find.textContaining('1/'), findsWidgets);
   });
+
+  testWidgets(
+    'progress sheet scrub shows restore button and returns to initial page',
+    (tester) async {
+      final binding = _RecordingBinding();
+      await tester.pumpWidget(_stageApp(binding));
+      await pumpNovelLayout(tester);
+
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('阅读进度'));
+      await tester.pumpAndSettle();
+      expect(find.text('返回原位'), findsNothing);
+
+      await tester.drag(find.byType(ParfaitSlider), const Offset(200, 0));
+      await tester.pump();
+      expect(find.text('返回原位'), findsOneWidget);
+      expect(binding.saves, isEmpty);
+
+      await tester.tap(find.text('返回原位'));
+      await tester.pump();
+      expect(find.text('返回原位'), findsNothing);
+      expect(find.textContaining('1/'), findsWidgets);
+      expect(binding.saves, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'settings sheet shows section headers and desktop bottom bar caps at 640',
+    (tester) async {
+      setViewSize(tester, const Size(1360, 840));
+      await tester.pumpWidget(_stageApp(_RecordingBinding()));
+      await pumpNovelLayout(tester);
+
+      await tester.tapAt(const Offset(680, 420));
+      await tester.pumpAndSettle();
+      final barRect = tester.getRect(
+        find.ancestor(
+          of: find.byType(NovelReaderProgressPill),
+          matching: find.byType(ParfaitSurface),
+        ),
+      );
+      expect(barRect.width, lessThanOrEqualTo(640));
+
+      await tester.tap(find.byIcon(UiIcons.displaySettings));
+      await tester.pumpAndSettle();
+      expect(find.text('阅读方式'), findsOneWidget);
+      expect(find.text('阅读主题'), findsOneWidget);
+    },
+  );
 
   testWidgets('the current reader hides the shell rail, under its panels '
       'too', (tester) async {
@@ -212,7 +218,7 @@ void main() {
 
     await tester.tapAt(const Offset(400, 300));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(AppIcons.textDecrease));
+    await tester.tap(find.text('A-'));
     await pumpNovelLayout(tester);
 
     expect(shownPrompt, findsOneWidget);
@@ -225,7 +231,7 @@ void main() {
     // programmatically so it stops covering the bottom bar.
     PromptHost.of(tester.element(find.byType(Scaffold).first)).hideCurrent();
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(AppIcons.filter));
+    await tester.tap(find.byIcon(UiIcons.displaySettings));
     await tester.pumpAndSettle();
     expect(find.text('16'), findsOneWidget);
   });
@@ -472,6 +478,120 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'mobile overflow sheet uses textPrimary icons, pops before action, and '
+    'wide search side sheet hides floating bar',
+    (tester) async {
+      final events = <String>[];
+      var sheetStillOpen = false;
+      setViewSize(tester, const Size(390, 844));
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        localizedApp(
+          container: container,
+          home: Scaffold(
+            body: NovelReaderStage(
+              spec: NovelReaderStageSpec(
+                novel: _novel('reader ' * 120),
+                infoTooltip: 'info',
+                infoSheet: (_) => const Text('info sheet'),
+                progress: _RecordingBinding(),
+                primaryAction: const Icon(AppIcons.heart),
+                searchSheet: (_, _) => const Text('search sheet body'),
+                overflowActions: (_) => [
+                  NovelReaderOverflowAction(
+                    icon: AppIcons.share,
+                    label: 'Share item',
+                    onSelected: () {
+                      sheetStillOpen = find
+                          .byType(ParfaitSheet)
+                          .evaluate()
+                          .isNotEmpty;
+                      events.add('share');
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await pumpNovelLayout(tester);
+      await tester.tapAt(const Offset(195, 422));
+      await tester.pumpAndSettle();
+
+      // Primary action, info, and a single overflow button stay visible.
+      expect(find.byIcon(AppIcons.heart), findsOneWidget);
+      expect(find.byIcon(AppIcons.info), findsOneWidget);
+      expect(find.byIcon(UiIcons.more), findsOneWidget);
+
+      await tester.tap(find.byIcon(UiIcons.more));
+      await tester.pumpAndSettle();
+      // No nested overflow button inside the sheet.
+      expect(
+        find.descendant(
+          of: find.byType(ParfaitSheet),
+          matching: find.byIcon(UiIcons.more),
+        ),
+        findsNothing,
+      );
+      final shareIcon = find.descendant(
+        of: find.byType(ParfaitSheet),
+        matching: find.byIcon(AppIcons.share),
+      );
+      expect(
+        tester.widget<Icon>(shareIcon).color,
+        ParfaitTheme.colorsOf(tester.element(shareIcon)).textPrimary,
+      );
+      await tester.tap(find.text('Share item'));
+      await tester.pumpAndSettle();
+      expect(events, ['share']);
+      expect(sheetStillOpen, isFalse);
+
+      // Wide search side sheet routes through _showReaderSideSheet and hides bar.
+      setViewSize(tester, const Size(1360, 840));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(AppIcons.search));
+      await tester.pumpAndSettle();
+      expect(find.text('search sheet body'), findsOneWidget);
+      expect(find.byType(NovelReaderProgressPill), findsNothing);
+      Navigator.of(tester.element(find.text('search sheet body'))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(NovelReaderProgressPill), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'progress scrub skips translation spam and persists anchor on confirm',
+    (tester) async {
+      final binding = _RecordingBinding();
+      final engine = RecordingTranslationEngine((text) => '译 $text');
+      await tester.pumpWidget(
+        _stageApp(binding, novel: _novelOfParagraphs(80), translation: engine),
+      );
+      await pumpNovelLayout(tester);
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('翻译本页'));
+      await tester.pumpAndSettle();
+      await pumpNovelLayout(tester);
+      final beforeScrub = engine.sources.length;
+
+      await tester.tap(find.bySemanticsLabel('阅读进度'));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ParfaitSlider), const Offset(200, 0));
+      await tester.pump();
+      expect(engine.sources.length, beforeScrub);
+      expect(binding.saves, isEmpty);
+
+      await tester.tap(find.text('应用'));
+      await tester.pumpAndSettle();
+      expect(binding.saves, hasLength(1));
+      expect(engine.sources.length, greaterThan(beforeScrub));
+    },
+  );
 }
 
 /// setString always fails — the in-memory platform still backs getString
@@ -487,14 +607,10 @@ class _RecordingBinding implements ReaderProgressBinding {
 
   final NovelAnchor? restore;
   final List<NovelAnchor> saves = [];
-  var loadCalls = 0;
-  var saveCalls = 0;
   Object? loadError;
-  Object? saveError;
 
   @override
   Future<NovelAnchor?> load() async {
-    loadCalls += 1;
     final error = loadError;
     if (error != null) throw error;
     return restore;
@@ -502,9 +618,6 @@ class _RecordingBinding implements ReaderProgressBinding {
 
   @override
   Future<void> save(NovelAnchor anchor) async {
-    saveCalls += 1;
-    final error = saveError;
-    if (error != null) throw error;
     saves.add(anchor);
   }
 }

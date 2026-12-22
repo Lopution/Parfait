@@ -10,10 +10,7 @@ use crate::connection::{DatabaseTarget, DowngradePolicy, SchemaSpec, StorageData
 use crate::error::{validate_account_id, validate_positive_id, StorageError, StorageResult};
 
 pub const DATABASE_NAME: &str = "history.db";
-pub const HISTORY_TABLE: &str = "history_records";
-pub const OUTBOX_TABLE: &str = "pixiv_history_outbox";
 pub const SCHEMA_VERSION: i32 = 4;
-pub const DEFAULT_PAGE_SIZE: usize = 30;
 pub const MAX_HISTORY_SEARCH_TOKENS: usize = 12;
 
 pub const HISTORY_SCHEMA: SchemaSpec = SchemaSpec {

@@ -10,29 +10,6 @@ import '../ui/tokens/parfait_spacing.dart';
 import 'fit_label.dart';
 import 'func_bottom_nav_surface.dart';
 
-/// Tells [FuncBottomNavItem] in dock mode whether the sliding lens is settled
-/// at rest, so the selected item can paint its active icon/label tint directly
-/// without keeping [DockLensComposite]'s composited layers alive.
-class DockDirectTintScope extends InheritedWidget {
-  const DockDirectTintScope({
-    super.key,
-    required this.directTint,
-    required super.child,
-  });
-
-  final bool directTint;
-
-  static bool of(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<DockDirectTintScope>()
-          ?.directTint ??
-      false;
-
-  @override
-  bool updateShouldNotify(DockDirectTintScope oldWidget) =>
-      directTint != oldWidget.directTint;
-}
-
 /// One destination cell inside `FuncBottomNav`: crisp filled/outlined icon and
 /// label tinted in active accent tokens when selected.
 class FuncBottomNavItem extends StatefulWidget {
@@ -140,9 +117,11 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
       final resolvedIcon = widget.selected && activeIcon != null
           ? activeIcon
           : widget.icon;
-      final directActive = widget.selected && DockDirectTintScope.of(context);
-      final dockIconColor = directActive ? selectedIcon : idleIcon;
-      final dockLabelStyle = directActive ? selectedLabel : idleLabel;
+      final dockColor = widget.selected ? colors.accentText : idleIcon;
+      final dockLabelStyle = baseLabel.copyWith(
+        color: dockColor,
+        fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
+      );
       return SizedBox.expand(
         child: Center(
           child: Column(
@@ -151,7 +130,7 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
               Icon(
                 resolvedIcon,
                 size: FuncBottomNavItem.iconSize,
-                color: dockIconColor,
+                color: dockColor,
               ),
               const SizedBox(height: ParfaitSpacing.xs / 2),
               Padding(
@@ -253,21 +232,18 @@ class FuncBottomNavInert extends StatelessWidget {
       height: height,
       child: Padding(
         padding: const EdgeInsets.all(ParfaitSpacing.xs),
-        child: DockDirectTintScope(
-          directTint: true,
-          child: Row(
-            children: [
-              for (var i = 0; i < count; i++)
-                Expanded(
-                  child: DecoratedBox(
-                    decoration: i == selectedIndex
-                        ? navLensDecoration(context)
-                        : const BoxDecoration(),
-                    child: itemBuilder(i, highlighted: i == selectedIndex),
-                  ),
+        child: Row(
+          children: [
+            for (var i = 0; i < count; i++)
+              Expanded(
+                child: DecoratedBox(
+                  decoration: i == selectedIndex
+                      ? navLensDecoration(context)
+                      : const BoxDecoration(),
+                  child: itemBuilder(i, highlighted: i == selectedIndex),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

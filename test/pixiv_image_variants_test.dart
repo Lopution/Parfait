@@ -249,28 +249,6 @@ void main() {
     expect(demand.wants(b), isTrue);
   });
 
-  testWidgets('a worker image holds its URL in the worker\'s demand', (
-    tester,
-  ) async {
-    const url = 'https://i.pximg.net/hold-worker.jpg';
-    Widget images(int count) => _host(
-      Column(
-        children: [
-          for (var i = 0; i < count; i++)
-            const SizedBox(
-              height: 50,
-              child: PixivImage(url: url, memCacheWidth: 300),
-            ),
-        ],
-      ),
-    );
-    await tester.pumpWidget(images(2));
-    expect(_worker.demand.debugHolds(url), 2);
-
-    await tester.pumpWidget(images(0));
-    expect(_worker.demand.debugHolds(url), 0);
-  });
-
   testWidgets(
     'feed honors explicit decodeWidth and tracks ambient display DPR without viewInsets rebuilds',
     (tester) async {

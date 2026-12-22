@@ -6,6 +6,9 @@
 [![Android 10+](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](#download)
 [![License](https://img.shields.io/github/license/Lopution/Parfait)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/Lopution/Parfait/ci.yml?branch=main&label=CI)](https://github.com/Lopution/Parfait/actions/workflows/ci.yml)
+[![Last commit](https://img.shields.io/github/last-commit/Lopution/Parfait)](https://github.com/Lopution/Parfait/commits/main)
+[![Code size](https://img.shields.io/github/languages/code-size/Lopution/Parfait)](https://github.com/Lopution/Parfait)
+[![Downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FLopution%2FParfait%2Fbadges%2Fdownloads.json)](https://github.com/Lopution/Parfait/releases)
 
 **[⬇️ Download the latest release](https://github.com/Lopution/Parfait/releases/latest)** · **[FAQ](#faq)** · **[Contact](#contact)**
 

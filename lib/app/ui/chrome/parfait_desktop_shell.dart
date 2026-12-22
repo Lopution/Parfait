@@ -18,7 +18,7 @@ class ParfaitDesktopSidebarSurface extends StatelessWidget {
       canvas: SurfaceCanvas.grouped,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.surfaces.pageGrouped,
+          color: colors.sidebarSurface,
           border: BorderDirectional(end: BorderSide(color: colors.divider)),
         ),
         child: child,

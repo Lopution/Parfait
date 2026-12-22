@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import 'package:parfait/app/motion/hero_transition.dart';
+import 'package:parfait/app/navigation/viewer_session.dart';
 import 'package:parfait/app/person_avatar.dart';
 import 'package:parfait/app/pixiv_image.dart';
 import 'package:parfait/app/ui/ui.dart';
@@ -185,11 +186,12 @@ void main() {
     Future<ProviderContainer> pumpWork(
       WidgetTester tester, {
       required String type,
+      int pageCount = 3,
       Size surface = const Size(800, 4000),
     }) async {
       final json = illustJson(
         42,
-        pageCount: 3,
+        pageCount: pageCount,
         type: type,
         withMetaPages: true,
       );
@@ -240,6 +242,93 @@ void main() {
       expect(page(1), findsNothing);
       expect(expand, findsOneWidget);
     });
+
+    testWidgets('a manga set with more than 2 pages opens folded', (
+      tester,
+    ) async {
+      await pumpWork(tester, type: 'manga', pageCount: 3);
+      expect(page(0), findsOneWidget);
+      expect(page(1), findsNothing);
+      expect(find.byKey(const Key('illust-expand-pages')), findsOneWidget);
+    });
+
+    testWidgets('a 2-page manga set stays expanded directly', (tester) async {
+      await pumpWork(tester, type: 'manga', pageCount: 2);
+      expect(page(0), findsOneWidget);
+      expect(page(1), findsOneWidget);
+      expect(find.byKey(const Key('illust-expand-pages')), findsNothing);
+    });
+
+    testWidgets('_DetailFilmstrip has symmetric horizontal padding', (
+      tester,
+    ) async {
+      await pumpWork(
+        tester,
+        type: 'illust',
+        pageCount: 3,
+        surface: const Size(1000, 700),
+      );
+      final strip = find.byKey(const Key('detail-stage-filmstrip'));
+      final stripRect = tester.getRect(strip);
+      final firstRect = tester.getRect(
+        find.byKey(const ValueKey('detail-filmstrip-thumb-0')),
+      );
+      final lastRect = tester.getRect(
+        find.byKey(const ValueKey('detail-filmstrip-thumb-2')),
+      );
+      final leftInset = firstRect.left - stripRect.left;
+      final rightInset = stripRect.right - lastRect.right;
+      expect((leftInset - rightInset).abs(), lessThanOrEqualTo(1.0));
+      expect(leftInset, closeTo(4.0, 1.0));
+    });
+
+    testWidgets(
+      'reportViewerPage syncs two-pane stage and auto-scrolls filmstrip',
+      (tester) async {
+        addTearDown(debugResetViewerSession);
+        await pumpWork(
+          tester,
+          type: 'illust',
+          pageCount: 20,
+          surface: const Size(1000, 700),
+        );
+        final strip = find.byKey(const Key('detail-stage-filmstrip'));
+        final stripScroll = tester.state<ScrollableState>(
+          find.descendant(of: strip, matching: find.byType(Scrollable)),
+        );
+        expect(stripScroll.position.maxScrollExtent, greaterThan(0));
+        expect(stripScroll.position.pixels, 0);
+
+        reportViewerPage(42, 19);
+        await tester.pumpAndSettle();
+        expect(find.text('20 / 20'), findsOneWidget);
+        expect(page(19), findsOneWidget);
+        expect(stripScroll.position.pixels, greaterThan(0));
+        final stripRect = tester.getRect(strip);
+        final lastRect = tester.getRect(
+          find.byKey(const ValueKey('detail-filmstrip-thumb-19')),
+        );
+        expect(lastRect.left, greaterThanOrEqualTo(stripRect.left));
+        expect(lastRect.right, lessThanOrEqualTo(stripRect.right));
+      },
+    );
+
+    testWidgets(
+      'reportViewerPage expands and reveals the reported page on narrow detail',
+      (tester) async {
+        addTearDown(debugResetViewerSession);
+        await pumpWork(
+          tester,
+          type: 'illust',
+          pageCount: 4,
+          surface: const Size(420, 900),
+        );
+        expect(page(2), findsNothing);
+        reportViewerPage(42, 2);
+        await tester.pumpAndSettle();
+        expect(page(2), findsOneWidget);
+      },
+    );
   });
 
   group('Related works (official detail-page section)', () {

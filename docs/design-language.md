@@ -155,7 +155,7 @@ Google 的研究发现，有表现力的设计能让人更快找到关键元素�
 |---|---|
 | 详情页改成 M3 浮动工具栏加独立的收藏 FAB | 试过后否决，保留居中胶囊 |
 | 原始 Material 描边分段按钮 | 全应用禁用（仅 2～4 项紧凑设置允许无描边 `ParfaitSegmented`） |
-| 底栏换成 Material 粉色图标胶囊的原生 `NavigationBar` | 否决；移动端统一为悬浮/贴底中性胶囊栏（默认 `none` 不透明零 `BackdropFilterLayer`，显式开启 `standard`/`ultra` 时启用 `BackdropGroup` 批处理的 GPU 级 `LiquidGlassSurface`）配全格滑动透镜与完整弹性触摸物理，不给图标套粉色块 |
+| 底栏换成 Material 粉色图标胶囊的原生 `NavigationBar` | 否决；移动端统一为悬浮/贴底中性胶囊栏（默认 `none` 不透明零 `BackdropFilterLayer`，显式开启 `standard` 时启用 `BackdropGroup` 批处理的 GPU 级 `LiquidGlassSurface` 柔和磨砂）配双层全格滑动透镜（外层恒空心未选中、仅透镜内层激活态实心与 `1.14×` 位图微放大）与完整弹性触摸物理，不给图标套粉色块；支持「滑动时自动收起悬浮栏」开关 |
 | 惯性滚动改成很快停下的原生手感 | 保留现在的长尾回弹 |
 | 共享轴、缩放、fade-through 页面转场 | 移除，移动端用滑动、桌面端用轻量淡入微移 |
 | 作品上的控件加圆盘底或渐变遮罩 | 否决，会遮挡作品主体（仅个人主页展开态背景横幅上的顶栏返回与菜单按钮例外，使用悬浮中性/液态玻璃圆胶囊以保证任意明亮横幅下的导航可读性，收起至工具栏后自动还原） |
@@ -169,10 +169,10 @@ Google 的研究发现，有表现力的设计能让人更快找到关键元素�
 - **颜色与主题工作室**（`lib/app/ui/tokens/parfait_color_engine.dart`、`lib/features/settings/pages/theme_settings_page.dart`）：6 组精选强调色（默认重新标定的未花樱粉）+ 自定义取色器（网格/光谱/HSV + `#HEX` + 深浅色对比预览）+ 跟随系统颜色，配合 4 种色彩风格（`vivid` 纯中性零偏色基底、`tinted` 严格限制 `HCT C <= 8`、`soft`、`monochrome`）与可选深色纯黑 OLED 基底，全部经求解器强制满足 WCAG AA 对比度，并在主题页顶部提供 9:17 实时交互手机预览（画廊/设置双态实时切换）。设置与「我的」入口图标统一为单色线性图标（`SET-08`），不再使用彩色圆盘底。状态色画在图标上，不画在文字上；提示条用反色表面。
 - **文字**：一套自主字阶（`ParfaitTypography`），用主题文字角色，不在局部另定字号，不内置字体。
 - **间距与圆角**（`ParfaitSpacing`、`ParfaitShape`）：采用 Scheme A 统一令牌，不手填数值；核心卡片、悬浮底板、弹窗、菜单与作品缩略图统一采用硬件 `ClipRSuperellipse` / `RoundedSuperellipseBorder` 连续超椭圆。列表、卡片和设置页的水平边距 16dp，作品网格 8dp。
-- **层次与玻璃**：浅色设置页与「我的」页采用柔和中性灰纸面托起无边框纯白超椭圆卡片；深色与一般页面靠中性表面色阶与 `1dp` `neutralHairline` 区分，深色弹层自动 `+1` 提阶（`SurfaceScope(elevated: true)`）。移动端底部栏、个人主页展开态悬浮胶囊（`floating: true`）与详情页居中操作胶囊默认采用不透明中性浮层（零 `BackdropFilterLayer`）；用户显式开启「玻璃效果」后仅对 `<= 12%` 视口面积悬浮胶囊启用 `LiquidGlassSurface`（`standard` 为柔和模糊，`ultra` 使用 `shaders/liquid_glass.frag` 实现连续超椭圆凸透镜折射与仅限边缘斜面的微弱 RGB 色散，中央核心零循环单采样直出以保持文字锐利；通过 `enabled: !_moving` 在滚动、转场与键盘动效期间即时暂停背景滤镜，静止态以 `BackdropGroup` 批处理 `<= 3` 个离屏层、零每帧 `toImageSync`、零 `ShaderMaskLayer`，紧跟设备原生最高刷新率；无障碍减弱动效、覆盖路由与离屏快照期间自动降级抑制，Hero 飞行避开孤立 `BackdropFilterLayer` 抓拍以杜绝黑边）。作品卡片与缩略图不加阴影、不加静态描边，保持纯净圆角裁切。
+- **层次与玻璃**：浅色设置页与「我的」页采用柔和中性灰纸面托起无边框纯白超椭圆卡片；深色与一般页面靠拉开的四级中性表面色阶与 `1dp` `neutralHairline` 区分，深色弹层自动 `+1` 提阶（`SurfaceScope(elevated: true)`），桌面侧栏与主画布保持克制的色调分离。高交互表单类 `ParfaitSheet` 贴底停靠，不留底部悬浮缝隙；紧凑两段式面板保留悬浮岛到贴底停靠的形态过渡。移动端底部栏、个人主页展开态悬浮胶囊（`floating: true`）与详情页居中操作胶囊默认采用不透明中性浮层（零 `BackdropFilterLayer`）；用户显式开启「液态玻璃（标准）」后仅对 `<= 12%` 视口面积悬浮胶囊启用 `LiquidGlassSurface`（`sigma = 12` 柔和磨砂，滚动期间保持连续渲染、以 `BackdropGroup` 批处理 `<= 3` 个离屏层，路由 push/pop 与 Hero 测量期间通过 `RouteAnimationScope` 以半透底色平滑过渡避免首帧卡顿，覆盖路由与离屏快照期间自动抑制，Hero 飞行避开孤立 `BackdropFilterLayer` 抓拍以杜绝黑边）。作品卡片与缩略图不加阴影、不加静态描边，保持纯净圆角裁切。
 - **图标**：全部图标统一由 `assets/icon.ttf`（`AppIcons` / `UiIcons`）承载，操作和目的地用线性图标，实心图标只表示状态（已开启、已加入），一个图形只对应一个含义。
 - **动效与交互控件**（`lib/app/motion/motion_tokens.dart`、`lib/app/ui/`）：时长令牌按"动的是什么"命名；弹簧分两类，位移类管位置和大小，效果类管透明度和颜色，不能混用。高初速弹簧路由转场（Android/iOS 对等画布跟手侧滑返回与静态虚化长按菜单）、两段悬浮→吸顶 `ParfaitSheet`、液滴展开 `ParfaitMenu`、弹性拉长 `ParfaitSwitch`、断点轨道 `ParfaitSlider`、连续几何变形 `ParfaitSpinner`，以及单树双通道 `DockLensComposite` 滑动透镜。
-- **桌面端与大屏布局**（`lib/app/ui/chrome/parfait_desktop_shell.dart`、`lib/app/layout/`）：五端顶栏统一使用纯净画布基底；600dp 起触控平板将底栏换成可折叠侧栏（在「我的」和「设置」自动收起），PC 桌面端由统一的 `ParfaitDesktopSidebarSurface` 承载常驻 204dp 侧栏、顶部命令栏与各平台原生窗口控制（Windows 自定义非客户区与 Snap、macOS 11+ `.unified` 工具栏红绿灯与优雅退出、Linux 原生标题栏），宽屏「我」与「设置」共享左目录右详情无边框双栏工作区。横向空间足够时详情页分成图片和信息两栏，桌面端还可在弹窗舞台与右侧常驻完整详情分栏之间切换；大窗阅读页子页遵循正文栏宽并与顶栏操作对齐。作品瀑布流按可用宽度自动加列；小说、用户等卡片列表每 400dp 一列，最多三列；纯文字列表限制最大宽度。
+- **桌面端与大屏布局**（`lib/app/ui/chrome/parfait_desktop_shell.dart`、`lib/app/layout/`）：五端顶栏统一使用纯净画布基底；600dp 起触控平板将底栏换成可折叠侧栏（在「我的」和「设置」自动收起），PC 桌面端由统一的 `ParfaitDesktopSidebarSurface` 承载常驻 204dp 侧栏、顶部命令栏与各平台原生窗口控制（Windows 自定义非客户区与 Snap、macOS 11+ `.unified` 工具栏红绿灯与优雅退出、Linux 原生标题栏），宽屏「我」与「设置」共享左目录右详情无边框双栏工作区。横向空间足够时详情页分成图片和信息两栏，桌面端还可在弹窗舞台与右侧常驻完整详情分栏之间切换；大窗阅读页子页遵循正文栏宽并与顶栏操作对齐。无标题居中引导/登录表单在桌面端将返回按钮锚定于窗口左上角，有标题阅读页则保持与正文栏对齐。作品瀑布流按可用宽度自动加列；小说、用户等卡片列表每 400dp 一列，最多三列；纯文字列表限制最大宽度。
 
 ## 六、文案
 
@@ -192,8 +192,8 @@ Google 的研究发现，有表现力的设计能让人更快找到关键元素�
 - **信息流页**：顶栏（需要分类时加标签页）→ 作品瀑布流，下拉刷新。第一次加载用骨架屏，空、失败、到底用统一的状态视图。底栏随用户自己的滚动隐藏。
 - **作品详情**：作品图（共享元素的落点）→ 系列 → 作品信息（标题、日期等事实行、统计、作者整行、简介、标签）→ 评论预览 → 作者的其他作品 → 相关作品。下方各分区滚到时才加载，用同一种分区标题。窄屏底部是居中胶囊、顶栏只有 ⋮；横屏双栏与桌面常驻详情栏则将收藏、下载与 ⋮ 固定在作者栏下方的内联操作行。
 - **管理列表**（历史、屏蔽、下载任务等）：每组一张表面上的行。顶栏的「管理」文字按钮进入多选，多选栏标题只显示数量；桌面端宽屏画廊的多选栏置顶展示。删除先播退出动画再提交，可撤销的给撤销。
-- **设置页**：同一分组放进一张统一的 `SettingsGroup` 卡片，行间以 1dp 细发丝线分隔，不用原生 `Divider`。值的数量决定用哪种行（见原则 8）。每个设置只出现在一个页面，并且能被设置搜索找到；宽屏下由左目录右详情双栏工作区统一承载个人面板与深链设置页。
-- **表单**：字段和保存按钮放在同一张卡片里，保存在卡片末尾。字段用统一的描边样式和浮动标签。
+- **设置页**：同一分组放进一张统一的 `SettingsGroup` 卡片，行间以 1dp 细发丝线分隔，不用原生 `Divider`。值的数量决定用哪种行（见原则 8）。每个设置只出现在一个页面，并且能被设置搜索找到；宽屏下由左目录右详情双栏工作区统一承载个人面板与深链设置页。移动端设置页底部悬浮搜索栏下方垫一层纸面渐变遮罩（paper-fade scrim），避免正文硬切穿过搜索栏底缘。
+- **表单**：字段和保存按钮放在同一张卡片里，保存在卡片末尾。字段用统一的描边样式和外部静态顶置标签（`ParfaitTextField`，不使用浮动标签）。
 - **弹层**：菜单、对话框、底部面板和提示条都走统一入口：点外面关闭，返回先关弹层。
 
 落地：FEED-01、FEED-14、NAV-09、DETAIL-06、DETAIL-15、DETAIL-16、PAGE-11、PAGE-14、LAYOUT-05、MOTION-08、SET-01、SET-05、SET-06、SET-09、THEME-13、FB-01、FB-02、FB-04（[feeds](../.trellis/spec/frontend/feeds.md)、[artwork-detail](../.trellis/spec/frontend/artwork-detail.md)、[pages](../.trellis/spec/frontend/pages.md)、[settings](../.trellis/spec/frontend/settings.md)、[feedback](../.trellis/spec/frontend/feedback.md)）

@@ -120,10 +120,7 @@ pub struct ContinuedFetchTracker {
     current_conn_received: u64,
     continuations: usize,
     away_next: bool,
-    paused: bool,
     closed: bool,
-    last_activity_ms: i64,
-    has_body_attached: bool,
 }
 
 impl ContinuedFetchTracker {
@@ -133,7 +130,6 @@ impl ContinuedFetchTracker {
         content_range: Option<&str>,
         etag: Option<String>,
         config: ContinuedFetchConfig,
-        now_ms: i64,
     ) -> Result<Self, ContinuedFetchError> {
         let range = content_range.and_then(parse_content_range);
         let Some(ContentRange {
@@ -156,10 +152,7 @@ impl ContinuedFetchTracker {
             current_conn_received: 0,
             continuations: 0,
             away_next: false,
-            paused: false,
             closed: false,
-            last_activity_ms: now_ms,
-            has_body_attached: false,
         })
     }
 
@@ -191,24 +184,12 @@ impl ContinuedFetchTracker {
         self.etag.as_deref()
     }
 
-    pub fn mark_body_attached(&mut self, now_ms: i64) {
-        self.has_body_attached = true;
-        self.last_activity_ms = now_ms;
-    }
-
-    pub fn set_paused(&mut self, paused: bool, now_ms: i64) {
-        self.paused = paused;
-        if !paused {
-            self.last_activity_ms = now_ms;
-        }
-    }
-
     pub fn close(&mut self) {
         self.closed = true;
     }
 
     /// Validates and accounts for one received chunk of `len` bytes.
-    pub fn on_chunk(&mut self, len: u64, now_ms: i64) -> ChunkProgress {
+    pub fn on_chunk(&mut self, len: u64) -> ChunkProgress {
         if self.received.saturating_add(len) > self.length {
             self.closed = true;
             return ChunkProgress::Mismatch(format!(
@@ -218,7 +199,6 @@ impl ContinuedFetchTracker {
         }
         self.received += len;
         self.current_conn_received += len;
-        self.last_activity_ms = now_ms;
         ChunkProgress::Continue
     }
 
@@ -232,21 +212,8 @@ impl ContinuedFetchTracker {
         }
     }
 
-    /// Checks whether the active connection has exceeded its headers or body stall budget.
-    pub fn is_stalled(&self, now_ms: i64) -> bool {
-        if self.closed || self.paused || self.continuations >= self.config.max_continuations {
-            return false;
-        }
-        let limit_ms = if self.has_body_attached {
-            self.config.stall_after.as_millis() as i64
-        } else {
-            self.config.headers_stall.as_millis() as i64
-        };
-        now_ms.saturating_sub(self.last_activity_ms) >= limit_ms
-    }
-
     /// Advances state to open the next continuation connection, or reports `Exhausted`.
-    pub fn plan_continuation(&mut self, now_ms: i64) -> NextContinuationPlan {
+    pub fn plan_continuation(&mut self) -> NextContinuationPlan {
         if self.closed || self.continuations >= self.config.max_continuations {
             return NextContinuationPlan::Exhausted;
         }
@@ -255,8 +222,6 @@ impl ContinuedFetchTracker {
         self.away_next = false;
         self.continuations += 1;
         self.current_conn_received = 0;
-        self.has_body_attached = false;
-        self.last_activity_ms = now_ms;
         NextContinuationPlan::Open {
             start_byte: self.from + self.received,
             if_range: self.etag.clone(),
@@ -332,14 +297,12 @@ impl<S: AsyncChunkStream, O: ContinuationOpener<S>> ContinuedFetchStream<S, O> {
         config: ContinuedFetchConfig,
         caller_cancel: CancellationToken,
     ) -> Result<Self, ContinuedFetchError> {
-        let mut tracker = ContinuedFetchTracker::from_first_response(
+        let tracker = ContinuedFetchTracker::from_first_response(
             first.status_code,
             first.content_range.as_deref(),
             first.etag.clone(),
             config,
-            0,
         )?;
-        tracker.mark_body_attached(0);
         Ok(Self {
             tracker,
             opener,
@@ -408,7 +371,7 @@ impl<S: AsyncChunkStream, O: ContinuationOpener<S>> ContinuedFetchStream<S, O> {
                     if chunk.is_empty() {
                         continue;
                     }
-                    match self.tracker.on_chunk(chunk.len() as u64, 0) {
+                    match self.tracker.on_chunk(chunk.len() as u64) {
                         ChunkProgress::Continue => return Ok(Some(chunk)),
                         ChunkProgress::Mismatch(msg) => {
                             self.abort_live();
@@ -453,7 +416,7 @@ impl<S: AsyncChunkStream, O: ContinuationOpener<S>> ContinuedFetchStream<S, O> {
                 start_byte,
                 if_range,
                 elsewhere,
-            } = self.tracker.plan_continuation(0)
+            } = self.tracker.plan_continuation()
             else {
                 self.tracker.close();
                 return Err(last_error);
@@ -488,7 +451,6 @@ impl<S: AsyncChunkStream, O: ContinuationOpener<S>> ContinuedFetchStream<S, O> {
                     .on_continuation_response(resp.status_code, resp.content_range.as_deref())
                 {
                     ContinuationResponseDecision::Accept => {
-                        self.tracker.mark_body_attached(0);
                         self.live_stream = Some(resp.stream);
                         self.live_abort = Some(resp.abort_token);
                         return Ok(());

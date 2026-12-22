@@ -21,6 +21,7 @@ import '../../l10n/context.dart';
 import 'novel_layout.dart';
 import 'novel_reader.dart';
 import 'novel_reader_stage.dart';
+import 'novel_search_sheet.dart';
 import '../../app/ui/ui.dart';
 
 /// Pre-indexed local novel built once off the UI isolate so widget rebuilds
@@ -130,6 +131,15 @@ class LocalNovelReaderPage extends ConsumerWidget {
         novel: loaded.entity,
         infoTooltip: context.l10n.localNovelFileInfo,
         infoSheet: (_) => _LocalNovelInfoSheet(novel: loaded.novel),
+        searchSheet: (sheetContext, handle) => NovelSearchSheet(
+          paragraphs: loaded.entity.paragraphs,
+          onMatchSelected: (match) {
+            final page = handle.layout?.call()?.pageIndexForAnchor(
+              NovelAnchor(paragraphId: match.paragraphId, offset: match.offset),
+            );
+            if (page != null) handle.goToPage?.call(page, animate: false);
+          },
+        ),
         progress: _LocalProgressBinding(
           ProviderScope.containerOf(context, listen: false),
           loaded: loaded,

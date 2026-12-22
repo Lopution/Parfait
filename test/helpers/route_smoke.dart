@@ -254,6 +254,7 @@ const _sectionHints = {
   'recommendationEmptyAuthors',
   'recommendationEmptyDislikes',
   'followSystemColorsUnavailable',
+  'downloadFilterFailed',
 };
 
 /// The app's bars: what a page shows inside them is not its own content.

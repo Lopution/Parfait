@@ -18,13 +18,6 @@ class WindowGeometry {
   Rect get bounds =>
       Rect.fromLTWH(position.dx, position.dy, size.width, size.height);
 
-  WindowGeometry copyWith({Size? size, Offset? position, bool? maximized}) =>
-      WindowGeometry(
-        size: size ?? this.size,
-        position: position ?? this.position,
-        maximized: maximized ?? this.maximized,
-      );
-
   @override
   bool operator ==(Object other) =>
       other is WindowGeometry &&

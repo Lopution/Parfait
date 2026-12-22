@@ -6,8 +6,9 @@ import '../ui/tokens/parfait_spacing.dart';
 /// Zero-`saveLayer` directional edge fade for horizontal or vertical scrollables
 /// (`0` `ShaderMask`, `0` `material_ui`).
 ///
-/// Tracks the enclosed scrollable's `extentBefore` / `extentAfter` and paints
-/// `IgnorePointer` surface-color gradient scrims only at overflowing edges.
+/// Tracks the enclosed scrollable's `extentBefore` / `extentAfter` continuously
+/// across [ParfaitSpacing.xl] (`24dp`) and paints `IgnorePointer`
+/// surface-color gradient scrims with proportional alpha.
 class ScrollEdgeFade extends StatefulWidget {
   const ScrollEdgeFade({
     super.key,
@@ -27,28 +28,36 @@ class ScrollEdgeFade extends StatefulWidget {
   final Color? fadeColor;
 
   static const _defaultFadeExtent = ParfaitSpacing.xxl;
+  static const _fadeDistance = ParfaitSpacing.xl;
+  static const _minDelta = 0.02;
 
   @override
   State<ScrollEdgeFade> createState() => ScrollEdgeFadeState();
 }
 
-const _edgeSlop = 0.5;
+typedef _FadeState = ({double before, double after, bool verticalReversed});
 
 class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
-  late bool _before;
-  late bool _after;
-  var _verticalReversed = false;
+  late final ValueNotifier<_FadeState> _fades = ValueNotifier((
+    before: widget.initialBefore ? 1.0 : 0.0,
+    after: widget.initialAfter ? 1.0 : 0.0,
+    verticalReversed: false,
+  ));
   var _probeScheduled = false;
 
   /// Whether the leading / trailing edge, in reading order, is faded.
   @visibleForTesting
-  (bool, bool) get fades => (_before, _after);
+  (bool, bool) get fades =>
+      (_fades.value.before > 0.0, _fades.value.after > 0.0);
+
+  /// Continuous `[0.0, 1.0]` fade strength of leading / trailing edges.
+  @visibleForTesting
+  (double, double) get fadeStrengths =>
+      (_fades.value.before, _fades.value.after);
 
   @override
   void initState() {
     super.initState();
-    _before = widget.initialBefore;
-    _after = widget.initialAfter;
     _scheduleScrollProbe();
   }
 
@@ -56,11 +65,19 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
   void didUpdateWidget(ScrollEdgeFade oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.axis != widget.axis) {
-      _before = widget.initialBefore;
-      _after = widget.initialAfter;
-      _verticalReversed = false;
+      _fades.value = (
+        before: widget.initialBefore ? 1.0 : 0.0,
+        after: widget.initialAfter ? 1.0 : 0.0,
+        verticalReversed: false,
+      );
     }
     _scheduleScrollProbe();
+  }
+
+  @override
+  void dispose() {
+    _fades.dispose();
+    super.dispose();
   }
 
   void _scheduleScrollProbe() {
@@ -94,14 +111,17 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
       }
       return;
     }
-    if (_before != widget.initialBefore ||
-        _after != widget.initialAfter ||
-        _verticalReversed) {
-      setState(() {
-        _before = widget.initialBefore;
-        _after = widget.initialAfter;
-        _verticalReversed = false;
-      });
+    final nextBefore = widget.initialBefore ? 1.0 : 0.0;
+    final nextAfter = widget.initialAfter ? 1.0 : 0.0;
+    final cur = _fades.value;
+    if (cur.before != nextBefore ||
+        cur.after != nextAfter ||
+        cur.verticalReversed) {
+      _fades.value = (
+        before: nextBefore,
+        after: nextAfter,
+        verticalReversed: false,
+      );
     }
   }
 
@@ -111,29 +131,36 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
     return false;
   }
 
+  static bool _changed(double next, double prev) => next == 0.0 || next == 1.0
+      ? next != prev
+      : (next - prev).abs() >= ScrollEdgeFade._minDelta;
+
   void _updateFromMetrics(ScrollMetrics metrics) {
-    final before = metrics.extentBefore > _edgeSlop;
-    final after = metrics.extentAfter > _edgeSlop;
+    final before = (metrics.extentBefore / ScrollEdgeFade._fadeDistance).clamp(
+      0.0,
+      1.0,
+    );
+    final after = (metrics.extentAfter / ScrollEdgeFade._fadeDistance).clamp(
+      0.0,
+      1.0,
+    );
     final verticalReversed =
         widget.axis == Axis.vertical &&
         metrics.axisDirection == AxisDirection.up;
-    if (before != _before ||
-        after != _after ||
-        verticalReversed != _verticalReversed) {
-      setState(() {
-        _before = before;
-        _after = after;
-        _verticalReversed = verticalReversed;
-      });
+    final cur = _fades.value;
+    if (_changed(before, cur.before) ||
+        _changed(after, cur.after) ||
+        verticalReversed != cur.verticalReversed) {
+      _fades.value = (
+        before: before,
+        after: after,
+        verticalReversed: verticalReversed,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final horizontal = widget.axis == Axis.horizontal;
-    final (startFade, endFade) = horizontal
-        ? (_before, _after)
-        : (_verticalReversed ? (_after, _before) : (_before, _after));
     final fadeExtent = widget.fadeExtent ?? ScrollEdgeFade._defaultFadeExtent;
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) =>
@@ -141,13 +168,27 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
       child: NotificationListener<ScrollUpdateNotification>(
         onNotification: (notification) =>
             _onMetrics(notification.metrics, notification.depth),
-        child: ParfaitEdgeFadeOverlay(
-          axis: widget.axis,
-          fadeStart: startFade,
-          fadeEnd: endFade,
-          fadeExtent: fadeExtent,
-          color: widget.fadeColor,
+        // ParfaitEdgeFadeOverlay keeps Stack mounted around [child] so
+        // edge-fade updates never reparent the scrollable or drop focus.
+        child: ValueListenableBuilder<_FadeState>(
+          valueListenable: _fades,
           child: widget.child,
+          builder: (_, fade, child) {
+            final (
+              start,
+              end,
+            ) = widget.axis == Axis.vertical && fade.verticalReversed
+                ? (fade.after, fade.before)
+                : (fade.before, fade.after);
+            return ParfaitEdgeFadeOverlay(
+              axis: widget.axis,
+              startStrength: start,
+              endStrength: end,
+              fadeExtent: fadeExtent,
+              color: widget.fadeColor,
+              child: child!,
+            );
+          },
         ),
       ),
     );

@@ -164,10 +164,20 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
     final store = ref.read(followStoreProvider.notifier);
     final entry = watchKeyedEntry(store, userId, store.entryOf);
     final followed = entry?.shown ?? false;
+    final pending = entry?.pending;
+    final effectiveRestrict =
+        pending != null &&
+            pending.kind == FollowOperationKind.add &&
+            entry?.wish == true
+        ? pending.restrict
+        : entry?.restrict;
+    final isPrivate = followed && effectiveRestrict == FollowRestrict.private;
     final unsettled = entry?.isUnsettled ?? false;
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final semanticLabel = _text(context, followed ? 'followed' : 'follow');
+    final semanticLabel = isPrivate
+        ? context.l10n.followedPrivately
+        : _text(context, followed ? 'followed' : 'follow');
     final minSize = widget.compact ? const Size(96, 36) : const Size(116, 42);
     final onLongPress = unsettled ? null : () => _showActionsSheet(context);
     final fg = followed ? colors.accentText : colors.onAccent;
@@ -180,66 +190,89 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
       context,
       MotionSpring.effectsFast,
     );
+    const lockSize = 13.0;
+    const lockGap = ParfaitSpacing.xxs;
     final button = LayoutBuilder(
-      builder: (context, constraints) => ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
-        child: Center(
-          widthFactor: 1,
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minWidth: minSize.width,
-              minHeight: minSize.height,
-            ),
-            child: Semantics(
-              container: true,
-              button: true,
-              toggled: followed,
-              label: semanticLabel,
-              onTap: () => _toggle(followed),
-              onLongPress: onLongPress,
-              child: ExcludeSemantics(
-                child: ParfaitSurface(
-                  color: bg,
-                  borderRadius: ParfaitShape.pill,
-                  borderSide: followed
-                      ? BorderSide(color: colors.accentSoftBorder)
-                      : BorderSide.none,
-                  child: ParfaitTappable(
-                    onTap: () => _toggle(followed),
-                    onLongPress: onLongPress,
+      builder: (context, constraints) {
+        final contentWidth = constraints.maxWidth - 2 * _labelPadding;
+        final showLock =
+            isPrivate &&
+            (!constraints.maxWidth.isFinite ||
+                contentWidth >= lockSize + lockGap + 48);
+        final label = FitLabel(
+          semanticLabel,
+          fit: LabelFit.group(
+            labels: [semanticLabel],
+            style: LabelFit.paintedStyle(context, labelStyle),
+            textScaler: MediaQuery.textScalerOf(context),
+            textDirection: Directionality.of(context),
+            slotWidth: showLock
+                ? contentWidth - lockSize - lockGap
+                : contentWidth,
+            locale: Localizations.maybeLocaleOf(context),
+          ),
+        );
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: ParfaitSpacing.touchMin),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: minSize.width,
+                minHeight: minSize.height,
+              ),
+              child: Semantics(
+                container: true,
+                button: true,
+                toggled: followed,
+                label: semanticLabel,
+                onTap: () => _toggle(followed),
+                onLongPress: onLongPress,
+                child: ExcludeSemantics(
+                  child: ParfaitSurface(
+                    color: bg,
                     borderRadius: ParfaitShape.pill,
-                    hoverColor: colors.hoverOverlay,
-                    highlightColor: colors.pressOverlay,
-                    focusRingColor: colors.focusRing,
-                    minSize: minSize,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: _labelPadding,
-                      ),
-                      child: Center(
-                        widthFactor: 1,
-                        heightFactor: 1,
-                        child: AnimatedSwitcher(
-                          duration: labelFade,
-                          switchInCurve: labelCurve,
-                          child: DefaultTextStyle.merge(
-                            key: ValueKey(followed),
-                            style: labelStyle,
-                            child: FitLabel(
-                              semanticLabel,
-                              fit: LabelFit.group(
-                                labels: [semanticLabel],
-                                style: LabelFit.paintedStyle(
-                                  context,
-                                  labelStyle,
-                                ),
-                                textScaler: MediaQuery.textScalerOf(context),
-                                textDirection: Directionality.of(context),
-                                slotWidth:
-                                    constraints.maxWidth - 2 * _labelPadding,
-                                locale: Localizations.maybeLocaleOf(context),
-                              ),
+                    borderSide: followed
+                        ? BorderSide(color: colors.accentSoftBorder)
+                        : BorderSide.none,
+                    child: ParfaitTappable(
+                      onTap: () => _toggle(followed),
+                      onLongPress: onLongPress,
+                      borderRadius: ParfaitShape.pill,
+                      hoverColor: colors.hoverOverlay,
+                      highlightColor: colors.pressOverlay,
+                      focusRingColor: colors.focusRing,
+                      minSize: minSize,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: _labelPadding,
+                        ),
+                        child: Center(
+                          widthFactor: 1,
+                          heightFactor: 1,
+                          child: AnimatedSwitcher(
+                            duration: labelFade,
+                            switchInCurve: labelCurve,
+                            child: DefaultTextStyle.merge(
+                              key: ValueKey((followed, isPrivate)),
+                              style: labelStyle,
+                              child: showLock
+                                  ? Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          AppIcons.lock,
+                                          size: lockSize,
+                                          color: fg,
+                                        ),
+                                        const SizedBox(width: lockGap),
+                                        constraints.maxWidth.isFinite
+                                            ? Flexible(child: label)
+                                            : label,
+                                      ],
+                                    )
+                                  : label,
                             ),
                           ),
                         ),
@@ -250,8 +283,8 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
     return PressScale(
       scale: MotionTokens.pillPressScale,

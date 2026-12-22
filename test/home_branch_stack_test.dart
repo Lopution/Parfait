@@ -12,13 +12,16 @@ import 'package:parfait/app/navigation/forward_history.dart';
 import 'package:parfait/app/navigation/home_shell_metrics.dart';
 import 'package:parfait/app/navigation/keyboard_back.dart';
 import 'package:parfait/app/touch_exploration_scope.dart';
+import 'package:parfait/app/widgets/app_snack_bar.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/app/widgets/fit_label.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/app/widgets/func_bottom_nav_surface.dart';
 import 'package:parfait/app/widgets/home_branch_stack.dart';
+import 'package:parfait/app/widgets/prompt_host.dart';
 import 'package:parfait/app/widgets/shell_rail.dart';
 import 'package:parfait/app/ui/chrome/parfait_tab_bar.dart';
+import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/ui/glass/liquid_glass_surface.dart';
 import 'package:parfait/app/ui/theme/glass_scope.dart';
 import 'package:parfait/app/widgets/tab_swipe_switcher.dart';
@@ -670,6 +673,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(nav).dy, closeTo(shownTop, 0.5));
 
+      // Disabling autoHideFloatingChrome reveals a hidden bar immediately and
+      // keeps it pinned during subsequent downward drags.
+      await tester.drag(settingsList, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(nav).dy, greaterThanOrEqualTo(_shortHeight));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomeBranchStack)),
+      );
+      await container
+          .read(settingsProvider.notifier)
+          .patch((s) => s.copyWith(autoHideFloatingChrome: false));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(nav).dy, closeTo(shownTop, 0.5));
+      await tester.drag(settingsList, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(nav).dy, closeTo(shownTop, 0.5));
+
       // BranchRootScaffold filters inactive branches, and TabSwipeSwitcher /
       // reTapScrollToTop invoke revealBottomBar on the active branch root.
       var revealed = 0;
@@ -943,6 +963,17 @@ void main() {
         expect(bannerRect.top, greaterThanOrEqualTo(topBarRect.bottom));
         expect(bannerRect.bottom, lessThanOrEqualTo(navRect.top));
 
+        final dismiss = showAppSnackBar(tester.element(banner), 'Undo action');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(
+          tester.getRect(find.byKey(PromptHost.promptKey)).bottom,
+          lessThanOrEqualTo(tester.getRect(banner).top),
+        );
+        dismiss();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+
         await tester.tap(banner);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
@@ -951,5 +982,237 @@ void main() {
         semantics.dispose();
       }
     },
+  );
+
+  testWidgets(
+    'FuncBottomNavDock keeps outside icons outlined in dual-layer lens, commits upward drift taps, and scrubs ~20deg drags',
+    (tester) async {
+      int? selected = 0;
+      var calls = 0;
+      var scrubbed = false;
+      int? pendingTarget;
+      StateSetter? setDockState;
+
+      Widget buildDock({
+        GlassMaterialMode glassMode = GlassMaterialMode.none,
+        bool reduceMotion = false,
+      }) => localizedApp(
+        home: MotionScope(
+          reduce: reduceMotion,
+          child: GlassScope(
+            mode: glassMode,
+            child: LiquidGlassHost(
+              child: Scaffold(
+                body: StatefulBuilder(
+                  builder: (context, setState) {
+                    setDockState = setState;
+                    return Center(
+                      child: SizedBox(
+                        width: 350,
+                        child: FuncBottomNavDock(
+                          floating: true,
+                          height: 60,
+                          count: 5,
+                          selectedIndex: selected,
+                          onSelected: (_) => calls++,
+                          onLensScrub: (v) {
+                            if (v != null) scrubbed = true;
+                          },
+                          onLensScrubEnd: (target) {
+                            pendingTarget = target;
+                            return target != null;
+                          },
+                          itemBuilder: (i, highlighted, _) => FuncBottomNavItem(
+                            icon: AppIcons.home,
+                            selectedIcon: AppIcons.homeFilled,
+                            label: 'T$i',
+                            selected: highlighted,
+                            ambientStyle: const TextStyle(),
+                            labelFit: LabelFit.none,
+                            onTap: () {},
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildDock());
+      final dockRect = tester.getRect(find.byType(FuncBottomNavDock));
+      final lensFinder = find.byKey(const ValueKey('nav-sliding-lens'));
+
+      // (a) Dual-layer DockLensComposite keeps outside icons strictly outlined
+      // while the inside lens renders filled active icons; delayed selectedIndex
+      // update keeps the lens anchored until settled.
+      final scrub = await tester.startGesture(
+        Offset(dockRect.left + 35, dockRect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 8));
+      for (var i = 0; i < 16; i++) {
+        await scrub.moveBy(const Offset(13, 0));
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      final midIcons = tester
+          .widgetList<Icon>(find.byType(Icon))
+          .map((i) => i.icon)
+          .toList();
+      expect(midIcons.take(5), everyElement(AppIcons.home));
+      expect(midIcons.skip(5), everyElement(AppIcons.homeFilled));
+      await scrub.up();
+      await tester.pump(const Duration(milliseconds: 8));
+      final target = pendingTarget!;
+      expect(target, greaterThanOrEqualTo(3));
+      expect(selected, 0);
+      expect(lensFinder, findsOneWidget);
+      setDockState!(() => selected = target);
+      await tester.pumpAndSettle();
+      expect(find.byType(Icon), findsNWidgets(5));
+      expect(
+        tester.widget<Icon>(find.byType(Icon).at(target)).icon,
+        AppIcons.homeFilled,
+      );
+      expect(
+        tester.widget<Text>(find.text('T$target')).style?.fontWeight,
+        FontWeight.w600,
+      );
+
+      // (a2) Standard glass and reduceMotion avoid dock swell jumps (MOTION-02).
+      await tester.pumpWidget(
+        buildDock(glassMode: GlassMaterialMode.standard, reduceMotion: true),
+      );
+      final rmPress = await tester.startGesture(
+        Offset(dockRect.left + 35, dockRect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      final surface = tester.widget<FuncBottomNavSurface>(
+        find.byType(FuncBottomNavSurface),
+      );
+      expect(surface.swell?.value, 0.0);
+      await rmPress.up();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(buildDock());
+
+      // (b) selectedIndex == null press+release keeps lens visible without flashing off.
+      setDockState!(() => selected = null);
+      await tester.pumpAndSettle();
+      expect(lensFinder, findsNothing);
+      calls = 0;
+      final nullTap = await tester.startGesture(
+        Offset(dockRect.left + 105, dockRect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(lensFinder, findsOneWidget);
+      await nullTap.up();
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(lensFinder, findsOneWidget);
+      expect(calls, 1);
+      await tester.pumpAndSettle();
+      expect(lensFinder, findsNothing);
+
+      // (c) Tapping a different tab and swiping up off the bar still commits
+      // that tab on release without engaging horizontal branch scrubbing.
+      setDockState!(() => selected = 1);
+      await tester.pumpAndSettle();
+      calls = 0;
+      scrubbed = false;
+      final upDrift = await tester.startGesture(
+        Offset(dockRect.left + 245, dockRect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 8));
+      for (var i = 0; i < 6; i++) {
+        await upDrift.moveBy(const Offset(2, -12));
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      await upDrift.up();
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(scrubbed, isFalse);
+
+      // (d) ~20deg diagonal horizontal drag still engages scrubbing cleanly.
+      scrubbed = false;
+      final diagScrub = await tester.startGesture(
+        Offset(dockRect.left + 35, dockRect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 8));
+      for (var i = 0; i < 6; i++) {
+        await diagScrub.moveBy(const Offset(6, -2.2));
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      expect(scrubbed, isTrue);
+      await diagScrub.up();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'desktop rail highlights downloads and bookmarks across branch and overlay routes',
+    (tester) async {
+      final router = await _pumpHome(
+        tester,
+        width: 1280,
+        height: 800,
+        desktopCommandBar: true,
+      );
+      ShellRail railWidget() =>
+          tester.widget<ShellRail>(find.byType(ShellRail, skipOffstage: false));
+
+      router.go('/recommended/downloads');
+      await tester.pumpAndSettle();
+      expect(railWidget().downloadsSelected, isTrue);
+      expect(railWidget().bookmarksSelected, isFalse);
+
+      router.go('/recommended/me?tab=bookmarks');
+      await tester.pumpAndSettle();
+      expect(railWidget().bookmarksSelected, isTrue);
+      expect(railWidget().downloadsSelected, isFalse);
+
+      router.go('/recommended/reverse-image');
+      await tester.pumpAndSettle();
+      expect(find.byType(ShellRail), findsOneWidget);
+      expect(railWidget().bookmarksSelected, isFalse);
+      expect(railWidget().downloadsSelected, isFalse);
+
+      unawaited(router.push<void>('/downloads'));
+      await tester.pumpAndSettle();
+      expect(railWidget().downloadsSelected, isTrue);
+      expect(railWidget().selectedIndex, isNull);
+      router.pop();
+      await tester.pumpAndSettle();
+
+      unawaited(router.push<void>('/me?tab=following'));
+      await tester.pumpAndSettle();
+      expect(railWidget().bookmarksSelected, isFalse);
+      expect(railWidget().selectedIndex, isNull);
+      router.pop();
+      await tester.pumpAndSettle();
+
+      router.go('/settings/all');
+      await tester.pumpAndSettle();
+      expect(railWidget().settingsSelected, isTrue);
+
+      unawaited(router.push<void>('/downloads'));
+      await tester.pumpAndSettle();
+      expect(railWidget().downloadsSelected, isTrue);
+      expect(railWidget().settingsSelected, isFalse);
+      expect(railWidget().selectedIndex, isNull);
+
+      unawaited(router.push<void>('/downloads/illust/1'));
+      await tester.pumpAndSettle();
+      expect(railWidget().downloadsSelected, isTrue);
+      expect(railWidget().settingsSelected, isFalse);
+      expect(railWidget().selectedIndex, isNull);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(railWidget().settingsSelected, isTrue);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 }

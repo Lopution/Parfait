@@ -19,7 +19,6 @@ class FakeTransport implements DownloadTransport {
   final responses = <ScriptedResponse>[];
   final openedUrls = <Uri>[];
   final openedHeaders = <Map<String, String>>[];
-  final activeResponses = <_FakeResponse>[];
 
   @override
   Future<DownloadResponse> open(
@@ -29,9 +28,7 @@ class FakeTransport implements DownloadTransport {
   }) async {
     openedUrls.add(url);
     openedHeaders.add(Map.of(headers));
-    final response = _FakeResponse(responses.removeAt(0), cancelToken);
-    activeResponses.add(response);
-    return response;
+    return _FakeResponse(responses.removeAt(0), cancelToken);
   }
 }
 

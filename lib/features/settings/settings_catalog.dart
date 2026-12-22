@@ -127,7 +127,7 @@ enum Setting implements SettingsEntry {
   glassMaterial(
     SettingsPageRef.theme,
     'themeGlassMaterial',
-    optionKeys: ['themeGlassNone', 'themeGlassStandard', 'themeGlassUltra'],
+    optionKeys: ['themeGlassNone', 'themeGlassStandard'],
   ),
   tabTransition(
     SettingsPageRef.theme,
@@ -141,6 +141,7 @@ enum Setting implements SettingsEntry {
   followSystemColors(SettingsPageRef.theme, 'followSystemColors'),
   pureBlackDarkMode(SettingsPageRef.theme, 'pureBlackDarkMode'),
   floatingBottomBar(SettingsPageRef.theme, 'floatingBottomBar'),
+  autoHideFloatingChrome(SettingsPageRef.theme, 'autoHideFloatingChrome'),
   appLanguage(SettingsPageRef.language, null),
   translationProvider(
     SettingsPageRef.translate,

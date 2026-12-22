@@ -8,11 +8,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/format/app_format.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/layout/input_modality.dart';
+import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/home_shell_metrics.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/entity_row.dart';
+import '../../app/widgets/feed/feed_selection.dart';
 import '../../app/widgets/feed/illust_card.dart';
 import '../../app/widgets/selectable_tile.dart';
 import '../../core/entity/illust_entity.dart';
@@ -280,6 +282,28 @@ class _HistorySnapshotTile extends StatelessWidget {
               ),
       ),
     );
+    final Widget coverWithBadge;
+    if (badgeIcon == null) {
+      coverWithBadge = cover;
+    } else {
+      final occupied = FeedSelectionCornerScope.topStartOccupiedOf(context);
+      final (d, c) = MotionTokens.springCurve(
+        context,
+        MotionSpring.spatialFast,
+      );
+      coverWithBadge = Stack(
+        children: [
+          cover,
+          AnimatedPositionedDirectional(
+            start: occupied ? 38 : 7,
+            top: 7,
+            duration: d,
+            curve: c,
+            child: EntityBadge(icon: badgeIcon),
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -297,19 +321,7 @@ class _HistorySnapshotTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (badgeIcon == null)
-                    cover
-                  else
-                    Stack(
-                      children: [
-                        cover,
-                        PositionedDirectional(
-                          start: 7,
-                          top: 7,
-                          child: EntityBadge(icon: badgeIcon),
-                        ),
-                      ],
-                    ),
+                  coverWithBadge,
                   Padding(
                     padding: _titlePadding,
                     child: Text(

@@ -101,7 +101,6 @@ void main() {
 
     test('flow-rebuild verbs', () {
       expect(zh.loginRestart, '重新登录');
-      expect(zh.reauthRequired, contains('重新登录'));
       expect(zh.loginPageClosed, contains('重新打开'));
       expect(zh.loginWebView2Missing, contains('重新打开'));
     });

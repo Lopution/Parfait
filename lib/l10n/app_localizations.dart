@@ -576,12 +576,6 @@ abstract class AppLocalizations {
   /// **'网络'**
   String get networkSettings;
 
-  /// No description provided for @networkMode.
-  ///
-  /// In zh, this message translates to:
-  /// **'Pixiv 官方网络兼容'**
-  String get networkMode;
-
   /// No description provided for @networkModeListTitle.
   ///
   /// In zh, this message translates to:
@@ -767,12 +761,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'前置主机名无效'**
   String get networkEchHostInvalid;
-
-  /// No description provided for @networkProbe.
-  ///
-  /// In zh, this message translates to:
-  /// **'分层连通性探测'**
-  String get networkProbe;
 
   /// No description provided for @networkProbeTitle.
   ///
@@ -1056,6 +1044,18 @@ abstract class AppLocalizations {
   /// **'移动端底栏以悬浮胶囊呈现'**
   String get floatingBottomBarHint;
 
+  /// No description provided for @autoHideFloatingChrome.
+  ///
+  /// In zh, this message translates to:
+  /// **'滑动时自动收起悬浮栏'**
+  String get autoHideFloatingChrome;
+
+  /// No description provided for @autoHideFloatingChromeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'向下滚动时收起底栏与详情页底部操作胶囊，关闭后常驻显示'**
+  String get autoHideFloatingChromeHint;
+
   /// No description provided for @languageSettings.
   ///
   /// In zh, this message translates to:
@@ -1205,12 +1205,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'账号 ID'**
   String get accountId;
-
-  /// No description provided for @reauthRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'需要重新登录'**
-  String get reauthRequired;
 
   /// No description provided for @accountReadFailed.
   ///
@@ -2188,12 +2182,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'系列名'**
   String get namingSampleSeries;
-
-  /// No description provided for @notConfigured.
-  ///
-  /// In zh, this message translates to:
-  /// **'未配置'**
-  String get notConfigured;
 
   /// No description provided for @translateGoogle.
   ///
@@ -7115,12 +7103,6 @@ abstract class AppLocalizations {
   /// **'标准'**
   String get themeGlassStandard;
 
-  /// No description provided for @themeGlassUltra.
-  ///
-  /// In zh, this message translates to:
-  /// **'折射'**
-  String get themeGlassUltra;
-
   /// No description provided for @themeTabTransition.
   ///
   /// In zh, this message translates to:
@@ -7498,6 +7480,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'明度'**
   String get themeCustomColorBrightness;
+
+  /// No description provided for @followedPrivately.
+  ///
+  /// In zh, this message translates to:
+  /// **'私密关注中'**
+  String get followedPrivately;
+
+  /// No description provided for @novelReadingMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'阅读方式'**
+  String get novelReadingMode;
+
+  /// No description provided for @novelReaderTheme.
+  ///
+  /// In zh, this message translates to:
+  /// **'阅读主题'**
+  String get novelReaderTheme;
+
+  /// No description provided for @novelProgressRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回原位'**
+  String get novelProgressRestore;
+
+  /// No description provided for @novelSearchTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索正文'**
+  String get novelSearchTooltip;
+
+  /// No description provided for @novelSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入关键词查找'**
+  String get novelSearchHint;
+
+  /// No description provided for @novelSearchMatches.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {count} 处匹配'**
+  String novelSearchMatches(int count);
 }
 
 class _AppLocalizationsDelegate

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,7 @@ import '../../l10n/context.dart';
 import '../../l10n/lookup.dart';
 import '../haptics/app_haptics.dart';
 import '../motion/app_overlays.dart';
+import '../motion/motion_tokens.dart';
 import '../motion/spring_size.dart';
 import '../motion/state_fade.dart';
 import 'fit_label.dart';
@@ -90,6 +92,9 @@ class _RankingCategorySheetState<M extends RankingCategory>
   /// The arrangement on screen. Each edit shows here first and is saved
   /// at once; a failed save puts the saved one back.
   late Arrangement<M> _draft = ref.read(widget.catalog.arrangementProvider);
+  M? _dragging;
+  M? _lastTickTarget;
+  Arrangement<M>? _beforeDrag;
 
   RankingSheetPage<M>? get _page => widget.page;
 
@@ -232,13 +237,15 @@ class _RankingCategorySheetState<M extends RankingCategory>
                 color: footerColor,
                 child: SafeArea(
                   top: false,
-                  child: pointer
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: ParfaitSpacing.xl,
-                            vertical: ParfaitSpacing.sm,
-                          ),
-                          child: OverflowBar(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: pointer
+                          ? ParfaitSpacing.xl
+                          : ParfaitSpacing.md,
+                      vertical: pointer ? ParfaitSpacing.sm : ParfaitSpacing.xs,
+                    ),
+                    child: pointer
+                        ? OverflowBar(
                             alignment: MainAxisAlignment.end,
                             spacing: ParfaitSpacing.sm,
                             overflowSpacing: ParfaitSpacing.sm,
@@ -250,18 +257,12 @@ class _RankingCategorySheetState<M extends RankingCategory>
                                 child: Text(l10n.rankingEditDone),
                               ),
                             ],
-                          ),
-                        )
-                      : Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: ParfaitSpacing.md,
-                            vertical: ParfaitSpacing.xs,
-                          ),
-                          child: Align(
+                          )
+                        : Align(
                             alignment: AlignmentDirectional.centerStart,
                             child: restoreButton,
                           ),
-                        ),
+                  ),
                 ),
               ),
             ],
@@ -274,24 +275,22 @@ class _RankingCategorySheetState<M extends RankingCategory>
   Widget _browser(BuildContext context, RankingSheetPage<M> page) {
     final l10n = context.l10n;
     final tabs = page.tabs();
+    const rowPad = EdgeInsets.symmetric(
+      horizontal: ParfaitSpacing.xl,
+      vertical: ParfaitSpacing.md,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ParfaitRow(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: ParfaitSpacing.xl,
-            vertical: ParfaitSpacing.md,
-          ),
+          contentPadding: rowPad,
           leading: Icon(page.switchIcon),
           title: Text(page.switchLabel),
           trailing: const Icon(UiIcons.chevronRight),
           onTap: () => _closeThen(page.onSwitch),
         ),
         ParfaitRow(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: ParfaitSpacing.xl,
-            vertical: ParfaitSpacing.md,
-          ),
+          contentPadding: rowPad,
           leading: const Icon(AppIcons.calendar),
           title: Text(l10n.rankingPickDate),
           subtitle: Text(page.dateLabel),
@@ -340,17 +339,8 @@ class _RankingCategorySheetState<M extends RankingCategory>
           modes: draft.shown,
           labelsToFit: all,
           iconCount: draft.canHide ? 2 : 1,
-          tileBuilder: (mode, size) => _ShownTile<M>(
-            mode: mode,
-            size: size,
-            label: _label(context, mode),
-            blocked: blocked(mode),
-            arrangement: draft,
-            onReorder: (next) => setState(() => _draft = next),
-            onDragEnd: () => _save(_draft),
-            onHide: draft.canHide ? () => _save(draft.hide(mode)) : null,
-            onMove: (next) => _save(next),
-          ),
+          tileBuilder: (mode, size) =>
+              _shownTile(context, mode, size, blocked(mode)),
         ),
         _sectionLabel(context, l10n.arrangementHidden),
         if (draft.hidden.isEmpty)
@@ -383,6 +373,175 @@ class _RankingCategorySheetState<M extends RankingCategory>
             ),
           ),
       ],
+    );
+  }
+
+  /// Shown category tile: explicit leading handle drags immediately, trailing ×
+  /// hides without accidental tile-tap hides, screen readers keep move actions.
+  Widget _shownTile(BuildContext context, M mode, Size size, bool blocked) {
+    final l10n = context.l10n;
+    final parfait = ParfaitTheme.of(context);
+    final colors = parfait.colors;
+    final draft = _draft;
+    final label = _label(context, mode);
+    final (dur, curve) = MotionTokens.springCurve(
+      context,
+      MotionSpring.spatialFast,
+    );
+    final fg = blocked
+        ? colors.textPrimary.withValues(alpha: 0.38)
+        : colors.textPrimary;
+    final index = draft.shown.indexOf(mode);
+    final last = draft.shown.length - 1;
+    final isDragging = _dragging == mode;
+    final onHide = draft.canHide ? () => _save(_draft.hide(mode)) : null;
+    final rawStyle = _CategoryTile._style(context);
+    final scaler = _CategoryTile._fitScaler(
+      context,
+      label: label,
+      style: LabelFit.paintedStyle(context, rawStyle),
+      tileWidth: size.width,
+      iconCount: onHide != null ? 2 : 1,
+    );
+    final grip = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: ParfaitSpacing.xxs,
+        vertical: ParfaitSpacing.xs,
+      ),
+      child: Icon(
+        UiIcons.dragHandle,
+        size: _CategoryTile._shownIconSize,
+        color: fg,
+      ),
+    );
+    final feedback = TweenAnimationBuilder<double>(
+      tween: Tween(begin: 1.0, end: 1.04),
+      duration: dur,
+      curve: curve,
+      builder: (_, s, c) => Transform.scale(scale: s, child: c),
+      child: ParfaitSurface(
+        level: SurfaceLevel.floating,
+        borderRadius: ParfaitShape.control,
+        shadows: parfait.isDark
+            ? ParfaitElevation.floatingDark
+            : ParfaitElevation.floatingLight,
+        child: SizedBox.fromSize(
+          size: size,
+          child: _CategoryTile(
+            label: label,
+            tileWidth: size.width,
+            blocked: blocked,
+            leadingIcon: UiIcons.dragHandle,
+          ),
+        ),
+      ),
+    );
+    final row = Semantics(
+      hint: blocked ? l10n.rankingBlocked : null,
+      customSemanticsActions: {
+        if (index > 0)
+          CustomSemanticsAction(label: l10n.rankingMoveEarlier): () =>
+              _save(_draft.reorder(index, index - 1)),
+        if (index < last)
+          CustomSemanticsAction(label: l10n.rankingMoveLater): () =>
+              _save(_draft.reorder(index, index + 1)),
+      },
+      child: Row(
+        children: [
+          Draggable<M>(
+            data: mode,
+            onDragStarted: () {
+              AppHaptics.select();
+              _beforeDrag = _draft;
+              setState(() => _dragging = mode);
+            },
+            onDragEnd: (_) async {
+              _lastTickTarget = null;
+              final before = _beforeDrag;
+              _beforeDrag = null;
+              if (mounted && _dragging == mode) {
+                setState(() => _dragging = null);
+              }
+              if (before != null && !listEquals(_draft.shown, before.shown)) {
+                await _save(_draft);
+              }
+            },
+            feedback: feedback,
+            childWhenDragging: grip,
+            child: MouseRegion(cursor: SystemMouseCursors.grab, child: grip),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                textScaler: scaler,
+                style: rawStyle.copyWith(color: fg),
+              ),
+            ),
+          ),
+          if (onHide != null)
+            ParfaitTappable(
+              semanticLabel: l10n.rankingHideCategory,
+              borderRadius: ParfaitShape.pill,
+              onTap: onHide,
+              child: SizedBox(
+                width: 32,
+                height: 44,
+                child: Icon(
+                  UiIcons.close,
+                  size: _CategoryTile._shownIconSize,
+                  color: fg,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    final inset = SurfaceScope.resolveSurface(
+      context,
+      level: SurfaceLevel.inset,
+    );
+    return DragTarget<M>(
+      onWillAcceptWithDetails: (d) {
+        if (!_draft.shown.contains(d.data) || d.data == mode) return false;
+        if (_lastTickTarget != mode) {
+          _lastTickTarget = mode;
+          AppHaptics.select();
+        }
+        return true;
+      },
+      onLeave: (_) {
+        if (_lastTickTarget == mode) _lastTickTarget = null;
+      },
+      onAcceptWithDetails: (d) {
+        _lastTickTarget = null;
+        final from = _draft.shown.indexOf(d.data);
+        final to = _draft.shown.indexOf(mode);
+        if (from >= 0 && to >= 0 && d.data != mode) {
+          setState(() => _draft = _draft.reorder(from, to));
+        }
+      },
+      builder: (_, c, _) {
+        final hovered = c.isNotEmpty;
+        return AnimatedScale(
+          scale: isDragging ? 0.96 : (hovered ? 1.03 : 1.0),
+          duration: dur,
+          curve: curve,
+          child: ParfaitSurface(
+            color: hovered ? colors.accentSoft : inset,
+            borderRadius: ParfaitShape.control,
+            borderSide: BorderSide(
+              color: hovered ? colors.accentGraphic : colors.neutralHairline,
+              width: hovered ? 1.5 : 1.0,
+            ),
+            clipContent: true,
+            padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xxs),
+            child: row,
+          ),
+        );
+      },
     );
   }
 }
@@ -580,6 +739,14 @@ class _CategoryTile extends StatelessWidget {
     return (oneLineFloor - fixed) * _minSingleLineScale + fixed;
   }
 
+  static TextPainter _painter(BuildContext c, {int? maxLines}) => TextPainter(
+    textDirection: Directionality.of(c),
+    textScaler: MediaQuery.textScalerOf(c),
+    textAlign: TextAlign.center,
+    locale: Localizations.maybeLocaleOf(c),
+    maxLines: maxLines,
+  );
+
   /// Gentle single-line [TextScaler] when [label] overflows [tileWidth] by at
   /// most ~12% (preserving one-line layout for `"+ マンガ・ウィークリー"` and
   /// wide 3-column modals), falling back to wrapping on narrow/1.3x sheets.
@@ -595,16 +762,11 @@ class _CategoryTile extends StatelessWidget {
       0.0,
       tileWidth - _padding.horizontal - _iconsWidth(iconCount),
     );
-    final painter = TextPainter(
-      text: TextSpan(text: label, style: style),
-      textDirection: Directionality.of(context),
-      textScaler: base,
-      textAlign: TextAlign.center,
-      locale: Localizations.maybeLocaleOf(context),
-      maxLines: 1,
-    )..layout();
-    final textWidth = painter.width;
-    painter.dispose();
+    final p = _painter(context, maxLines: 1)
+      ..text = TextSpan(text: label, style: style)
+      ..layout();
+    final textWidth = p.width;
+    p.dispose();
     if (textWidth <= available || textWidth <= 0 || available <= 0) return base;
     final factor = (available - 1.0) / textWidth;
     if (factor < _minSingleLineScale) return base;
@@ -619,17 +781,12 @@ class _CategoryTile extends StatelessWidget {
     required int iconCount,
   }) {
     final style = LabelFit.paintedStyle(context, _style(context));
-    final painter = TextPainter(
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      textAlign: TextAlign.center,
-      locale: Localizations.maybeLocaleOf(context),
-      maxLines: 1,
-    );
+    final painter = _painter(context, maxLines: 1);
     var widest = 0.0;
     for (final label in labels) {
-      painter.text = TextSpan(text: label, style: style);
-      painter.layout();
+      painter
+        ..text = TextSpan(text: label, style: style)
+        ..layout();
       widest = math.max(widest, painter.width);
     }
     painter.dispose();
@@ -649,11 +806,7 @@ class _CategoryTile extends StatelessWidget {
     required int iconCount,
   }) {
     final style = LabelFit.paintedStyle(context, _style(context));
-    final painter = TextPainter(
-      textDirection: Directionality.of(context),
-      textAlign: TextAlign.center,
-      locale: Localizations.maybeLocaleOf(context),
-    );
+    final painter = _painter(context);
     final maxWidth = math.max(
       1.0,
       tileWidth - _padding.horizontal - _iconsWidth(iconCount),
@@ -740,148 +893,6 @@ class _CategoryTile extends StatelessWidget {
                 style: rawStyle.copyWith(color: foreground),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Shown category tile: explicit leading handle drags immediately, trailing ×
-/// hides without accidental tile-tap hides, screen readers keep move actions.
-class _ShownTile<M extends RankingCategory> extends StatelessWidget {
-  const _ShownTile({
-    required this.mode,
-    required this.size,
-    required this.label,
-    required this.blocked,
-    required this.arrangement,
-    required this.onReorder,
-    required this.onDragEnd,
-    required this.onHide,
-    required this.onMove,
-  });
-
-  final M mode;
-  final Size size;
-  final String label;
-  final bool blocked;
-  final Arrangement<M> arrangement;
-  final ValueChanged<Arrangement<M>> onReorder;
-  final VoidCallback onDragEnd;
-  final VoidCallback? onHide;
-  final ValueChanged<Arrangement<M>> onMove;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final parfait = ParfaitTheme.of(context);
-    final colors = parfait.colors;
-    final foreground = blocked
-        ? colors.textPrimary.withValues(alpha: 0.38)
-        : colors.textPrimary;
-    final index = arrangement.shown.indexOf(mode);
-    final last = arrangement.shown.length - 1;
-    final rawStyle = _CategoryTile._style(context);
-    final scaler = _CategoryTile._fitScaler(
-      context,
-      label: label,
-      style: LabelFit.paintedStyle(context, rawStyle),
-      tileWidth: size.width,
-      iconCount: onHide != null ? 2 : 1,
-    );
-    final grip = Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: ParfaitSpacing.xxs,
-        vertical: ParfaitSpacing.xs,
-      ),
-      child: Icon(
-        UiIcons.dragHandle,
-        size: _CategoryTile._shownIconSize,
-        color: foreground,
-      ),
-    );
-    final handle = Draggable<M>(
-      data: mode,
-      onDragStarted: AppHaptics.select,
-      onDragEnd: (_) => onDragEnd(),
-      feedback: ParfaitSurface(
-        level: SurfaceLevel.floating,
-        borderRadius: ParfaitShape.control,
-        shadows: parfait.isDark
-            ? ParfaitElevation.floatingDark
-            : ParfaitElevation.floatingLight,
-        child: SizedBox.fromSize(
-          size: size,
-          child: _CategoryTile(
-            label: label,
-            tileWidth: size.width,
-            blocked: blocked,
-            leadingIcon: UiIcons.dragHandle,
-          ),
-        ),
-      ),
-      childWhenDragging: Opacity(opacity: 0.35, child: grip),
-      child: MouseRegion(cursor: SystemMouseCursors.grab, child: grip),
-    );
-    return DragTarget<M>(
-      onWillAcceptWithDetails: (details) {
-        final from = arrangement.shown.indexOf(details.data);
-        if (from < 0 || details.data == mode) return false;
-        onReorder(arrangement.reorder(from, index));
-        return false;
-      },
-      builder: (context, _, _) => Semantics(
-        hint: blocked ? l10n.rankingBlocked : null,
-        customSemanticsActions: {
-          if (index > 0)
-            CustomSemanticsAction(label: l10n.rankingMoveEarlier): () =>
-                onMove(arrangement.reorder(index, index - 1)),
-          if (index < last)
-            CustomSemanticsAction(label: l10n.rankingMoveLater): () =>
-                onMove(arrangement.reorder(index, index + 1)),
-        },
-        child: ParfaitSurface(
-          color: SurfaceScope.resolveSurface(
-            context,
-            level: SurfaceLevel.inset,
-          ),
-          borderRadius: ParfaitShape.control,
-          borderSide: BorderSide(color: colors.neutralHairline),
-          clipContent: true,
-          padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xxs),
-          child: Row(
-            children: [
-              handle,
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: ParfaitSpacing.sm,
-                  ),
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    textScaler: scaler,
-                    style: rawStyle.copyWith(color: foreground),
-                  ),
-                ),
-              ),
-              if (onHide != null)
-                ParfaitTappable(
-                  semanticLabel: l10n.rankingHideCategory,
-                  borderRadius: ParfaitShape.pill,
-                  onTap: onHide,
-                  child: SizedBox(
-                    width: 32,
-                    height: 44,
-                    child: Icon(
-                      UiIcons.close,
-                      size: _CategoryTile._shownIconSize,
-                      color: foreground,
-                    ),
-                  ),
-                ),
-            ],
           ),
         ),
       ),

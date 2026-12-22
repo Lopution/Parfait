@@ -160,15 +160,6 @@ class DefaultParfaitTabController extends StatefulWidget {
       .dependOnInheritedWidgetOfExactType<_DefaultParfaitTabControllerScope>()
       ?.controller;
 
-  static ParfaitTabController of(BuildContext context) {
-    final controller = maybeOf(context);
-    assert(
-      controller != null,
-      'No DefaultParfaitTabController found in context',
-    );
-    return controller!;
-  }
-
   @override
   State<DefaultParfaitTabController> createState() =>
       _DefaultParfaitTabControllerState();

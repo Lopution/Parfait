@@ -40,10 +40,8 @@ export 'src/rust/api/auth.dart'
         TransferFfiError,
         authIsAuthFailure,
         authParsePixivAccountCallback,
-        authPkceComputeChallenge,
         authTransferCreateEnvelope,
         authTransferEncodeEnvelope,
-        authTransferIsBareRefreshToken,
         authTransferParseEnvelope,
         authTransferParseInput;
 export 'src/rust/api/image_pipeline.dart'
@@ -74,7 +72,6 @@ export 'src/rust/api/media.dart'
         mediaGifFinish;
 export 'src/rust/api/net.dart'
     show
-        ContentRangeDto,
         DnsAnswerDto,
         DnsFfiError,
         DnsFfiErrorKind,
@@ -101,8 +98,7 @@ export 'src/rust/api/net.dart'
         netImageRouteScoresServesRanges,
         netImageRouteScoresSnapshot,
         netIsLocalNetworkIp,
-        netIsPublicNetworkIp,
-        netParseContentRange;
+        netIsPublicNetworkIp;
 export 'src/rust/api/transport.dart'
     show
         NativeCancelToken,
@@ -160,8 +156,6 @@ export 'src/rust/api/recommend.dart'
     show
         RecActionHeadEvidenceDto,
         RecActionPredictionsDto,
-        RecBuildProfileAndSkipInputDto,
-        RecBuildProfileInputDto,
         RecBuildSkipInputDto,
         RecCandidateSourceDto,
         RecCandidateWorkDto,
@@ -170,9 +164,6 @@ export 'src/rust/api/recommend.dart'
         RecImpressionDto,
         RecMuteFilterDto,
         RecNegativeSkipEvidenceDto,
-        RecPredictInputDto,
-        RecPredictOutputDto,
-        RecProfileAndSkipOutputDto,
         RecRankInputDto,
         RecRankOutputDto,
         RecRankedAuthorDto,
@@ -180,35 +171,15 @@ export 'src/rust/api/recommend.dart'
         RecReasonKindDto,
         RecScoredCandidateRefDto,
         RecSeedCandidateDto,
-        RecSignalDto,
-        RecSignalKindDto,
-        RecSoftDislikeDto,
-        RecSoftDislikeKindDto,
-        RecSuppressionDto,
-        RecSuppressionKindDto,
-        RecTagDisplayDto,
         RecTagFoldDto,
         RecTasteProfileDto,
         RecWorkSubtypeDto,
         RecommendFfiError,
-        recommendApplyAuthorDiversity,
-        recommendApplyOonMultiplier,
-        recommendBuildProfileAndSkip,
-        recommendBuildProfileAndSkipAsync,
         recommendBuildSkipEvidence,
         recommendBuildSkipEvidenceAsync,
-        recommendBuildTagAliasMap,
-        recommendBuildTasteProfile,
-        recommendBuildTasteProfileAsync,
         recommendDwellWeightForDurationMs,
-        recommendExtractRareWorkTags,
-        recommendIsGenericStopTag,
-        recommendPredictActionProbabilities,
         recommendRankCandidates,
-        recommendRankCandidatesAsync,
-        recommendRecencyDecayMicros,
-        recommendSelectDiverseAuthorSeeds,
-        recommendTagSpecificityMultiplier;
+        recommendRankCandidatesAsync;
 export 'src/rust/api/storage.dart'
     show
         NativeStorageDb,
@@ -242,8 +213,6 @@ export 'src/rust/api/ugoira.dart'
         UgoiraZipEntryDto,
         ugoiraArchiveEntries,
         ugoiraDisposeArchive,
-        ugoiraInflateCapped,
-        ugoiraInspectFrame,
         ugoiraOpenBytesSync,
         ugoiraOpenFile,
         ugoiraParseFrameHeader,

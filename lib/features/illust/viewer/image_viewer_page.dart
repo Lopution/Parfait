@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -39,7 +38,6 @@ import '../../../l10n/lookup.dart';
 import '../../../app/widgets/artwork_controls.dart';
 import '../../../app/widgets/author_row.dart';
 import '../../../app/widgets/author_summary.dart';
-import '../../../app/widgets/entity_row.dart' show EntityBadge;
 import '../../../app/widgets/tag_chips.dart' show TagChip, TagChips;
 import '../../../app/widgets/feed/feed_states.dart' show FeedLoading;
 import '../../../app/widgets/errors/error_details.dart';
@@ -48,6 +46,7 @@ import '../../../app/window/desktop_title_bar.dart';
 import '../../../l10n/context.dart';
 import '../../../app/ui/ui.dart';
 import '../detail/widgets/detail_page_counter.dart' show PageCountPill;
+import '../detail/widgets/page_jump_grid.dart' show PageJumpGrid;
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 
@@ -155,6 +154,9 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
 
   /// Set as a drag-to-dismiss pops the route; read by [_ExitSlide].
   bool _dismissedByDrag = false;
+  bool _popAfterZoom = false;
+
+  static const double _initialScaleTolerance = 1.02;
 
   /// The page controller currently being zoom-animated and the tween
   /// driving it (focal zoom → Matrix4, not a scalar scale).
@@ -346,6 +348,11 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     super.dispose();
   }
 
+  void _reportActivePage([int? page]) {
+    final id = _viewer.entity?.id;
+    if (id != null) reportViewerPage(id, page ?? _activePage);
+  }
+
   void _onPageChanged() {
     final page = _pageController.page?.round() ?? _activePage;
     if (page != _activePage) {
@@ -355,6 +362,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
         _activePage = page;
         _transformationFor(_activePage).addListener(_onTransformed);
       });
+      _reportActivePage(page);
       _viewer.onPageChanged?.call(page);
       _prefetchNeighbours(page);
     }
@@ -552,6 +560,14 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
         status == AnimationStatus.dismissed) {
       final page = _zoomTargetPage;
       if (page != null) _targetZoomMatrices.remove(page);
+      if (status == AnimationStatus.completed && _popAfterZoom) {
+        _popAfterZoom = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+            Navigator.of(context).pop<void>();
+          }
+        });
+      }
     }
   }
 
@@ -564,7 +580,15 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     final target = _transformationFor(_activePage);
     final zoomed = target.value.getMaxScaleOnAxis() >= 1.5;
     final focal = _doubleTapFocal ?? _stageSize().center(Offset.zero);
-    _animateZoom(target, zoomed ? Matrix4.identity() : _focalZoom(focal, 2.5));
+    final end = zoomed ? Matrix4.identity() : _focalZoom(focal, 2.5);
+    if (!zoomed) {
+      clampViewerZoomTranslation(
+        end,
+        _stageSize(),
+        _aspectRatioFor(_activePage),
+      );
+    }
+    _animateZoom(target, end);
   }
 
   Matrix4 _focalZoom(Offset focal, double scale) => Matrix4.identity()
@@ -573,6 +597,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     ..translateByDouble(-focal.dx, -focal.dy, 0, 1);
 
   void _stopZoomAnimation([int? page]) {
+    _popAfterZoom = false;
     if (page != null) _targetZoomMatrices.remove(page);
     if (page != null && _zoomTargetPage != page) return;
     _zoomController.stop();
@@ -581,8 +606,15 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     _zoomTween = null;
   }
 
-  void _animateZoom(TransformationController target, Matrix4 end) {
-    final duration = MotionTokens.resolve(context, MotionTokens.spatial);
+  void _animateZoom(
+    TransformationController target,
+    Matrix4 end, {
+    Duration? durationOverride,
+    bool popOnComplete = false,
+  }) {
+    _popAfterZoom = popOnComplete;
+    final duration =
+        durationOverride ?? MotionTokens.resolve(context, MotionTokens.spatial);
     if (duration == Duration.zero) {
       _stopZoomAnimation();
       _targetZoomMatrices.remove(_activePage);
@@ -659,9 +691,11 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
       builder: (sheetContext) {
         sheetRoute ??= ModalRoute.of(sheetContext) as TransitionRoute<int>?;
         return SafeArea(
-          child: _PageJumpGrid(
+          child: PageJumpGrid(
             count: _pageCount,
             current: _activePage,
+            keyPrefix: 'viewer-jump-page',
+            activeBorderColor: ParfaitTheme.colorsOf(sheetContext).accentFill,
             // The square tier when the work is known; a cold deep link only
             // has the viewer URLs, decoded at the cell size.
             thumbnailFor: (page) =>
@@ -675,6 +709,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     await sheetRoute?.completed;
     if (!mounted) return;
     _pageController.jumpToPage(page);
+    _reportActivePage(page);
   }
 
   /// A turned phone (wide but short) keeps the bottom sheet: a docked
@@ -708,55 +743,20 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
         context: context,
         width: 380,
         showDragHandle: !useWideOverlay(context),
-        builder: (sheetContext) {
-          final l10n = context.l10n;
-          // Same date treatment as the detail page's InfoBlock: the ISO
-          // createDate goes through the locale format instead of leaking
-          // the raw wire string into the sheet.
-          final createDate = DateTime.tryParse(entity.createDate ?? '');
-          final dateText = createDate == null
-              ? null
-              : AppFormat.date(context, createDate);
-          return SafeArea(
-            top: useWideOverlay(sheetContext),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ParfaitRow(
-                    title: Text(entity.title),
-                    subtitle: Text(
-                      '${entity.user.name}'
-                      '${dateText == null ? '' : ' · $dateText'}'
-                      ' · #${entity.id} · '
-                      '${l10n.illustPagesTotal(entity.pageCount)}',
-                    ),
-                  ),
-                  const ParfaitDivider(),
-                  ParfaitRow(
-                    leading: const Icon(AppIcons.download),
-                    title: Text(l10n.downloadAll),
-                    onTap: () {
-                      Navigator.of(sheetContext).pop();
-                      unawaited(_downloadAll(entity));
-                    },
-                  ),
-                  ParfaitRow(
-                    leading: const Icon(AppIcons.externalLink),
-                    title: Text(l10n.viewerOpenDetail),
-                    onTap: () {
-                      Navigator.of(sheetContext).pop();
-                      // The viewer is opened from this work's detail page;
-                      // closing it reveals the existing detail route below.
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+        builder: (sheetContext) => buildImageViewerInfoSheet(
+          context,
+          entity: entity,
+          useWideTopInset: useWideOverlay(sheetContext),
+          onDownloadAll: () {
+            Navigator.of(sheetContext).pop();
+            unawaited(_downloadAll(entity));
+          },
+          onOpenDetail: () {
+            _reportActivePage();
+            Navigator.of(sheetContext).pop();
+            Navigator.of(context).pop();
+          },
+        ),
       ),
     );
   }
@@ -811,37 +811,106 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     return _transformations.putIfAbsent(page, TransformationController.new);
   }
 
-  bool get _activeZoomed =>
-      (_transformationFor(_activePage).value.getMaxScaleOnAxis()) >
-      1.0 + precisionErrorTolerance;
+  bool get _isAtInitialScale =>
+      _transformationFor(_activePage).value.getMaxScaleOnAxis() <=
+      _initialScaleTolerance;
+
+  bool get _activeZoomed => !_isAtInitialScale;
+
+  double? _aspectRatioFor(int page) {
+    final entity = _viewer.entity;
+    if (entity == null) return null;
+    if (page > 0) {
+      if (page >= entity.metaPages.length) return null;
+      final meta = entity.metaPages[page];
+      final w = meta.width;
+      final h = meta.height;
+      return w != null && h != null && w > 0 && h > 0 ? w / h : null;
+    }
+    final w = entity.pageWidthAt(page);
+    final h = entity.pageHeightAt(page);
+    return w > 0 && h > 0 ? w / h : null;
+  }
+
+  bool _canStartDismiss(double dy) {
+    if (_isAtInitialScale) return true;
+    return canStartZoomedViewerDismiss(
+      matrix: _transformationFor(_activePage).value,
+      viewport: _stageSize(),
+      aspectRatio: _aspectRatioFor(_activePage),
+      dy: dy,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     String text(String key) => l10nLookup(context.l10n, key);
     final entity = _viewer.entity;
     if (entity != null) _ensureDownloadListener();
-    // The save action mirrors the detail-page badge semantics through the
-    // same controller: in-flight disables the button, done/error keep
-    // visible state.
     final saveState = entity == null
         ? null
         : ref
               .watch(illustDownloadControllerProvider)
               .stateFor(entity.id, _activePage);
     final wideInfoOpen = _wideInfoPanelOpen(context);
-    // The fullscreen viewer deliberately keeps an opaque black canvas so
-    // artwork and its white chrome match the replica surface.
+    final motionEnabled = MotionTokens.enabled(context);
+    final showPointerNav =
+        _pageCount > 1 &&
+        (InputModalityScope.maybeOf(context) ??
+                defaultInputModalityFor(ParfaitTheme.of(context).platform)) ==
+            InputModality.pointer;
+    final hud = RepaintBoundary(
+      child: Stack(
+        children: [
+          if (showPointerNav) ...[
+            ViewerPageNavButton(
+              key: const Key('viewer-prev-page'),
+              visible: _chromeVisible && _activePage > 0,
+              alignment: AlignmentDirectional.centerStart,
+              icon: UiIcons.chevronLeft,
+              tooltip: context.l10n.viewerPreviousPage,
+              onPressed: _pageBackward,
+            ),
+            ViewerPageNavButton(
+              key: const Key('viewer-next-page'),
+              visible: _chromeVisible && _activePage + 1 < _pageCount,
+              alignment: AlignmentDirectional.centerEnd,
+              icon: UiIcons.chevronRight,
+              tooltip: context.l10n.viewerNextPage,
+              onPressed: _pageForward,
+            ),
+          ],
+          ViewerChromeEdgeBar(
+            visible: _chromeVisible,
+            edge: ViewerChromeEdge.top,
+            child: _buildViewerTopBar(
+              context,
+              pageCount: _pageCount,
+              activePage: _activePage,
+              onBack: _imperativePop,
+              onOpenPageSheet: _openPageSheet,
+            ),
+          ),
+          ViewerChromeEdgeBar(
+            visible: _chromeVisible,
+            edge: ViewerChromeEdge.bottom,
+            child: _buildBottomBar(context, saveState),
+          ),
+        ],
+      ),
+    );
     return PopScope<void>(
-      // Close an open wide info panel first, then unzoom, before popping the
-      // viewer route. Hidden chrome remains a view state, not a back gate.
-      canPop: !wideInfoOpen && !_activeZoomed,
+      canPop: !wideInfoOpen && _isAtInitialScale,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop || !mounted) return;
+        if (didPop) {
+          _reportActivePage();
+          return;
+        }
+        if (!mounted) return;
         if (_wideInfoPanelOpen(context)) {
           setState(() => _infoPanelOpen = false);
           return;
         }
-        // System back while zoomed: reset to fit and stay on the route.
         _resetZoom();
       },
       child: CallbackShortcuts(
@@ -849,158 +918,125 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
         child: Focus(
           autofocus: true,
           child: _ExitSlide(
-            // A drag-to-dismiss on the entry page shrinks the image back
-            // into the detail page; from any other page the stage leaves
-            // downward. Back and the back gesture fade the viewer out.
             slidesOut: () =>
                 _dismissedByDrag &&
                 _viewer.heroTagForPage?.call(_activePage) == null,
-            child: DragToDismiss(
-              enabled: !_activeZoomed,
-              allowPointer: (event) => event.pointer != _scrubPointer,
-              onDismissed: () {
-                _dismissedByDrag = true;
-                Navigator.of(context).pop<void>();
-              },
-              // The stage is always black; pin light bar icons while the
-              // viewer is mounted so the clock stays readable after exiting
-              // immersive mode (the AnnotatedRegion restores the ambient
-              // style on pop).
-              child: FuncSystemBars(
-                background: Brightness.dark,
-                child: ParfaitScaffold(
-                  // primary: false — the media fills the whole screen edge to
-                  // edge; each chrome bar SafeAreas its own controls.
-                  primary: false,
-                  backgroundColor: const Color(0xFF000000),
-                  body: Row(
-                    children: [
-                      Expanded(
-                        child: MouseRegion(
-                          key: _stageKey,
-                          onEnter: _handlePointerMoveOrEnter,
-                          onHover: _handlePointerMoveOrEnter,
-                          onExit: _handlePointerExit,
-                          child: Stack(
-                            children: [
-                              Positioned.fill(
-                                // A status has nothing to zoom and keeps its exits:
-                                // outside the stage's taps, its retry answers at
-                                // once instead of after the double-tap timeout.
-                                child: _pageCount == 0
-                                    ? _viewer.loading
-                                          ? const FeedLoading()
-                                          : _viewer.failure != null
-                                          ? _viewer.failure!
-                                          : Center(
-                                              child: Text(
-                                                text('viewerNoImages'),
-                                                style: const TextStyle(
-                                                  color: Color(0xFFFFFFFF),
-                                                ),
-                                              ),
-                                            )
-                                    : GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        // Tap toggles chrome; double-tap runs the
-                                        // zoom cycle. One detector registers both
-                                        // so the framework arena does the
-                                        // ~kDoubleTapTimeout disambiguation (risks
-                                        // R1 — no custom timer).
-                                        onTap: _toggleChrome,
-                                        onDoubleTapDown: (details) =>
-                                            _doubleTapFocal =
-                                                details.localPosition,
-                                        onDoubleTap: _onDoubleTap,
-                                        onSecondaryTapUp: (details) =>
-                                            _openContextMenu(
-                                              details,
-                                              saveState,
-                                            ),
-                                        child:
-                                            // The paging slop: a drag leaning towards
-                                            // vertical dismisses instead of paging.
-                                            PagingSlop(
-                                              child: PageView.builder(
-                                                controller: _pageController,
-                                                physics: _activeZoomed
-                                                    ? const NeverScrollableScrollPhysics()
-                                                    : const PageSnapPhysics(),
-                                                itemCount: _pageCount,
-                                                itemBuilder: (context, page) =>
-                                                    PagingSlopPage(
-                                                      // Unzoomed, the image's pan must
-                                                      // not tie with the pager; zoomed,
-                                                      // the pager is off.
-                                                      restore: _isZoomed(page),
-                                                      child: _buildPage(
-                                                        context,
-                                                        page,
-                                                      ),
-                                                    ),
-                                              ),
-                                            ),
+            child: FuncSystemBars(
+              background: Brightness.dark,
+              child: ParfaitScaffold(
+                primary: false,
+                backgroundColor: const Color(0x00000000),
+                body: Row(
+                  children: [
+                    Expanded(
+                      child: MouseRegion(
+                        key: _stageKey,
+                        onEnter: _handlePointerMoveOrEnter,
+                        onHover: _handlePointerMoveOrEnter,
+                        onExit: _handlePointerExit,
+                        child: DragToDismiss(
+                          enabled: true,
+                          allowUpward: true,
+                          allowPointer: (event) =>
+                              event.pointer != _scrubPointer,
+                          canStartDismiss: _canStartDismiss,
+                          resetVelocityOnStart: _activeZoomed,
+                          onDismissed: () {
+                            _reportActivePage();
+                            _dismissedByDrag = true;
+                            Navigator.of(context).pop<void>();
+                          },
+                          backdropBuilder: (context, progress, content) {
+                            final backdropOpacity = motionEnabled
+                                ? (1 - progress * 0.85).clamp(0.0, 1.0)
+                                : 1.0;
+                            final hudOpacity = (1 - progress * 3).clamp(
+                              0.0,
+                              1.0,
+                            );
+                            return Stack(
+                              children: [
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: Opacity(
+                                      opacity: backdropOpacity,
+                                      alwaysIncludeSemantics: true,
+                                      child: const ColoredBox(
+                                        color: Color(0xFF000000),
                                       ),
-                              ),
-                              if (_pageCount > 1 &&
-                                  (InputModalityScope.maybeOf(context) ??
-                                          defaultInputModalityFor(
-                                            ParfaitTheme.of(context).platform,
-                                          )) ==
-                                      InputModality.pointer) ...[
-                                _ViewerPageNavButton(
-                                  key: const Key('viewer-prev-page'),
-                                  visible: _chromeVisible && _activePage > 0,
-                                  alignment: AlignmentDirectional.centerStart,
-                                  icon: UiIcons.chevronLeft,
-                                  tooltip: context.l10n.viewerPreviousPage,
-                                  onPressed: _pageBackward,
+                                    ),
+                                  ),
                                 ),
-                                _ViewerPageNavButton(
-                                  key: const Key('viewer-next-page'),
-                                  visible:
-                                      _chromeVisible &&
-                                      _activePage + 1 < _pageCount,
-                                  alignment: AlignmentDirectional.centerEnd,
-                                  icon: UiIcons.chevronRight,
-                                  tooltip: context.l10n.viewerNextPage,
-                                  onPressed: _pageForward,
+                                Positioned.fill(child: content),
+                                Positioned.fill(
+                                  child: Opacity(
+                                    opacity: motionEnabled ? hudOpacity : 1.0,
+                                    alwaysIncludeSemantics: true,
+                                    child: hud,
+                                  ),
                                 ),
                               ],
-                              _ChromeEdgeBar(
-                                visible: _chromeVisible,
-                                edge: _ChromeEdge.top,
-                                child: _buildTopBar(context),
-                              ),
-                              _ChromeEdgeBar(
-                                visible: _chromeVisible,
-                                edge: _ChromeEdge.bottom,
-                                child: _buildBottomBar(context, saveState),
-                              ),
-                            ],
+                            );
+                          },
+                          child: _pageCount == 0
+                              ? _viewer.loading
+                                    ? const FeedLoading()
+                                    : _viewer.failure != null
+                                    ? _viewer.failure!
+                                    : Center(
+                                        child: Text(
+                                          text('viewerNoImages'),
+                                          style: const TextStyle(
+                                            color: Color(0xFFFFFFFF),
+                                          ),
+                                        ),
+                                      )
+                              : GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: _toggleChrome,
+                                  onDoubleTapDown: (details) =>
+                                      _doubleTapFocal = details.localPosition,
+                                  onDoubleTap: _onDoubleTap,
+                                  onSecondaryTapUp: (details) =>
+                                      _openContextMenu(details, saveState),
+                                  child: PagingSlop(
+                                    child: PageView.builder(
+                                      controller: _pageController,
+                                      physics: _isAtInitialScale
+                                          ? const PageSnapPhysics()
+                                          : const NeverScrollableScrollPhysics(),
+                                      itemCount: _pageCount,
+                                      itemBuilder: (context, page) =>
+                                          PagingSlopPage(
+                                            restore: _isZoomed(page),
+                                            child: _buildPage(context, page),
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                    if (_isWideInfoLayout(context) && entity != null)
+                      _ViewerInfoPanelSlot(
+                        open: _infoPanelOpen,
+                        child: _ViewerInfoPanel(
+                          entity: entity,
+                          onClose: () => setState(() => _infoPanelOpen = false),
+                          onSaveAll: () => unawaited(_downloadAll(entity)),
+                          onOpenDetail: () {
+                            _reportActivePage();
+                            Navigator.of(context).pop<void>();
+                          },
+                          onOpenAuthor: () => _openFromInfoPanel(
+                            (ctx) => openUser(ctx, entity.user.id),
+                          ),
+                          onOpenTag: (tag) => _openFromInfoPanel(
+                            (ctx) => openTagSearch(ctx, tag),
                           ),
                         ),
                       ),
-                      if (_isWideInfoLayout(context) && entity != null)
-                        _ViewerInfoPanelSlot(
-                          open: _infoPanelOpen,
-                          child: _ViewerInfoPanel(
-                            entity: entity,
-                            onClose: () =>
-                                setState(() => _infoPanelOpen = false),
-                            onSaveAll: () => unawaited(_downloadAll(entity)),
-                            onOpenDetail: () =>
-                                Navigator.of(context).pop<void>(),
-                            onOpenAuthor: () => _openFromInfoPanel(
-                              (ctx) => openUser(ctx, entity.user.id),
-                            ),
-                            onOpenTag: (tag) => _openFromInfoPanel(
-                              (ctx) => openTagSearch(ctx, tag),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -1028,12 +1064,16 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
 
   void _pageForward() {
     if (_activePage + 1 >= _pageCount) return;
-    turnPage(context, _pageController, _activePage + 1);
+    final target = _activePage + 1;
+    _reportActivePage(target);
+    turnPage(context, _pageController, target);
   }
 
   void _pageBackward() {
     if (_activePage <= 0) return;
-    turnPage(context, _pageController, _activePage - 1);
+    final target = _activePage - 1;
+    _reportActivePage(target);
+    turnPage(context, _pageController, target);
   }
 
   void _zoomIn() => _zoomBy(1.25);
@@ -1060,14 +1100,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
       return;
     }
     final end = _focalZoom(focal, next / scale)..multiply(base);
-    final size = _stageSize();
-    if (next > 1.0) {
-      end.setEntry(0, 3, end.entry(0, 3).clamp(size.width * (1 - next), 0.0));
-      end.setEntry(1, 3, end.entry(1, 3).clamp(size.height * (1 - next), 0.0));
-    } else {
-      end.setEntry(0, 3, size.width * (1 - next) / 2);
-      end.setEntry(1, 3, size.height * (1 - next) / 2);
-    }
+    clampViewerZoomTranslation(end, _stageSize(), _aspectRatioFor(_activePage));
     _animateZoom(target, end);
   }
 
@@ -1080,19 +1113,33 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
   }
 
   /// Imperative pop — explicit exits (back button, Esc/Backspace) always
-  /// leave. PopScope's `canPop` is only re-registered on rebuild, so when a
-  /// zoom is still active we snap the transform back to fit and pop on the
-  /// next frame — one frame's delay beats re-arming the gate machinery.
+  /// leave. When zoomed past initial tolerance, smoothly reset zoom to
+  /// identity before popping so the Hero exit never snaps from a zoomed rect.
   void _imperativePop() {
+    if (_popAfterZoom) return;
+    _reportActivePage();
     _targetZoomMatrices.clear();
-    if (!_activeZoomed) {
+    if (_isAtInitialScale) {
       Navigator.of(context).pop<void>();
       return;
     }
-    _transformationFor(_activePage).value = Matrix4.identity();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).pop<void>();
-    });
+    final target = _transformationFor(_activePage);
+    final duration = MotionTokens.resolve(context, MotionTokens.stateFade);
+    if (duration == Duration.zero) {
+      target.value = Matrix4.identity();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+          Navigator.of(context).pop<void>();
+        }
+      });
+      return;
+    }
+    _animateZoom(
+      target,
+      Matrix4.identity(),
+      durationOverride: duration,
+      popOnComplete: true,
+    );
   }
 
   void _saveActivePageIfAny() {
@@ -1245,60 +1292,6 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     );
   }
 
-  /// Top chrome: back affordance + the `n / total` counter, the viewer's
-  /// only page counter. Tapping it opens the thumbnail jump sheet.
-  Widget _buildTopBar(BuildContext context) {
-    final leadingInset =
-        DesktopChromeMetrics.maybeOf(context)?.leadingInset ?? 0;
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: EdgeInsetsDirectional.only(
-          start: leadingInset > 0 ? 0 : ParfaitSpacing.sm,
-          end: ParfaitSpacing.sm,
-        ),
-        child: Row(
-          children: [
-            if (leadingInset > 0) SizedBox(width: leadingInset),
-            // Imperative pop: explicit exits never route through the
-            // system-back intercept chain (W1 split).
-            ArtworkControls.pill(
-              context: context,
-              darkSurface: true,
-              child: ParfaitBackButton(
-                color: ParfaitTheme.colorsOf(context).onImageControl,
-                onPressed: _imperativePop,
-              ),
-            ),
-            const Spacer(),
-            // Empty state honesty: no misleading "1 / 0" counter.
-            if (_pageCount > 0)
-              ParfaitTappable(
-                key: const Key('viewer-page-counter'),
-                borderRadius: ParfaitShape.pill,
-                minSize: const Size.square(ParfaitSpacing.touchMin),
-                onTap: _openPageSheet,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: ParfaitSpacing.sm,
-                  ),
-                  child: Center(
-                    child: ParfaitTooltip(
-                      message: context.l10n.viewerJumpToPage,
-                      child: PageCountPill(
-                        page: _activePage,
-                        count: _pageCount,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// Bottom chrome: fit / save / share / info in a floating dark capsule.
   Widget _buildBottomBar(BuildContext context, IllustPageSaveState? saveState) {
     final entity = _viewer.entity;
@@ -1381,7 +1374,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
                                   UiIcons.checkCircle,
                                 IllustPageSaveState.error =>
                                   UiIcons.errorOutline,
-                                _ => AppIcons.download,
+                                _ => AppIcons.save,
                               },
                         iconWidget: saveState == IllustPageSaveState.downloading
                             ? const ParfaitSpinner(
@@ -1422,103 +1415,5 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
 
   bool _isZoomed(int page) =>
       _transformationFor(page).value.getMaxScaleOnAxis() >
-      1.0 + precisionErrorTolerance;
-}
-
-class _ViewerInfoPanelSlot extends StatefulWidget {
-  const _ViewerInfoPanelSlot({required this.open, required this.child});
-
-  final bool open;
-  final Widget child;
-
-  @override
-  State<_ViewerInfoPanelSlot> createState() => _ViewerInfoPanelSlotState();
-}
-
-class _ViewerInfoPanelSlotState extends State<_ViewerInfoPanelSlot>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final CurvedAnimation _curve;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(vsync: this, value: widget.open ? 1 : 0)
-      ..addStatusListener(_onStatus);
-    _curve = CurvedAnimation(
-      parent: _controller,
-      curve: MotionTokens.chromeCurve,
-      reverseCurve: MotionTokens.chromeCurve.flipped,
-    );
-  }
-
-  void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && mounted) {
-      setState(() {});
-    }
-  }
-
-  bool _syncInstantDuration() {
-    final d = MotionTokens.resolve(context, MotionTokens.chrome);
-    _controller
-      ..duration = d
-      ..reverseDuration = d;
-    if (d != Duration.zero) return false;
-    _controller.value = widget.open ? 1 : 0;
-    return true;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncInstantDuration();
-  }
-
-  @override
-  void didUpdateWidget(covariant _ViewerInfoPanelSlot oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.open == widget.open || _syncInstantDuration()) return;
-    unawaited(widget.open ? _controller.forward() : _controller.reverse());
-  }
-
-  @override
-  void dispose() {
-    _curve.dispose();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!widget.open && _controller.isDismissed) {
-      return const SizedBox.shrink();
-    }
-    return ExcludeSemantics(
-      excluding: !widget.open,
-      child: ExcludeFocus(
-        excluding: !widget.open,
-        child: IgnorePointer(
-          ignoring: !widget.open,
-          child: ClipRect(
-            child: AnimatedBuilder(
-              animation: _curve,
-              builder: (context, child) {
-                final t = _curve.value.clamp(0.0, 1.0);
-                return Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  widthFactor: t,
-                  child: Opacity(
-                    opacity: t,
-                    alwaysIncludeSemantics: true,
-                    child: child,
-                  ),
-                );
-              },
-              child: widget.child,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+      _initialScaleTolerance;
 }

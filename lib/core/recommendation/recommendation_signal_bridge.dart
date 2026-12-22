@@ -201,21 +201,6 @@ class RecommendationSignalBridge {
     );
   }
 
-  /// Clears all watch-later signals for [accountId].
-  void recordWatchLaterCleared(String accountId) {
-    if (_disposed) return;
-    unawaited(
-      _safeWrite(
-        'watch-later-clear',
-        () => _repository.removeSignalsByKind(
-          accountId: accountId,
-          contentType: RecommendationContentType.illust,
-          signalKind: RecommendationSignalKind.watchLater,
-        ),
-      ),
-    );
-  }
-
   /// Records a user-initiated download for [entity] under the usable account
   /// captured synchronously before any async boundary.
   void recordDownloadSubmitted(IllustEntity entity, {String? accountId}) {

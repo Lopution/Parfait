@@ -2,9 +2,10 @@ import 'package:flutter/widgets.dart';
 
 import 'motion_tokens.dart';
 
-/// Spring slide + fade transition shared by modal dialogs.
-/// Pure translation keeps the OpacityLayer's pixel size constant across frames
-/// (ScaleTransition inside FadeTransition misses Impeller's render-target pool).
+/// Spring scale + slide + fade transition shared by modal dialogs.
+/// Placing ScaleTransition outside FadeTransition keeps the OpacityLayer's
+/// pixel size constant across frames (avoiding Impeller render-target pool
+/// misses).
 Widget buildDialogSpringTransition(
   BuildContext context,
   Animation<double> animation,
@@ -14,19 +15,29 @@ Widget buildDialogSpringTransition(
     context,
     MotionSpring.spatialFast,
   );
-  final curve = animation.status == AnimationStatus.reverse
+  final isReverse = animation.status == AnimationStatus.reverse;
+  final motionCurve = isReverse ? Curves.easeInCubic : enter;
+  final fadeCurve = isReverse
       ? Curves.easeInCubic
-      : enter;
-  return FadeTransition(
-    opacity: animation.drive(CurveTween(curve: MotionTokens.stateFadeCurve)),
+      : const Interval(0.0, 0.7, curve: MotionTokens.stateFadeCurve);
+  return ScaleTransition(
+    scale: animation.drive(
+      Tween<double>(
+        begin: 0.94,
+        end: 1.0,
+      ).chain(CurveTween(curve: motionCurve)),
+    ),
     child: SlideTransition(
       position: animation.drive(
         Tween<Offset>(
           begin: const Offset(0, 0.04),
           end: Offset.zero,
-        ).chain(CurveTween(curve: curve)),
+        ).chain(CurveTween(curve: motionCurve)),
       ),
-      child: child,
+      child: FadeTransition(
+        opacity: animation.drive(CurveTween(curve: fadeCurve)),
+        child: child,
+      ),
     ),
   );
 }
@@ -48,7 +59,7 @@ Widget buildPopoverSpringScale(
   return ScaleTransition(
     alignment: alignment,
     scale: animation.drive(
-      Tween<double>(begin: 0.86, end: 1.0).chain(CurveTween(curve: curve)),
+      Tween<double>(begin: 0.58, end: 1.0).chain(CurveTween(curve: curve)),
     ),
     child: child,
   );

@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -15,7 +13,6 @@ import 'fake_account.dart';
 /// adapter can be verified against real wire requests.
 class CardApiFixture {
   final List<Uri> posts = [];
-  final List<Map<String, String>> postBodies = [];
 
   /// One-time migration payload for `/v1/mute/list`; tests override to seed
   /// server-side muted tags/users (real Pixiv nested schema).
@@ -33,13 +30,6 @@ class CardApiFixture {
         return jsonResponse(muteList);
       }
       posts.add(request.url);
-      Map<String, String> fields;
-      try {
-        fields = (jsonDecode(request.body) as Map).cast<String, String>();
-      } on FormatException {
-        fields = Uri.splitQueryString(request.body);
-      }
-      postBodies.add(fields);
       return jsonResponse({'message': '', 'is_success': true});
     });
   }

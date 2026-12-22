@@ -5,6 +5,9 @@ on:
     branches: [main, dev]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -16,6 +19,11 @@ jobs:
     # because the ruleset requires it — a workflow-level paths-ignore would
     # leave the required check pending forever and block merges.
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # dorny/paths-filter reads PR changed files via API on pull_request.
+      pull-requests: read
     outputs:
       build: ${{ steps.filter.outputs.build }}
       android: ${{ steps.filter.outputs.android }}
@@ -26,6 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
@@ -91,6 +100,7 @@ jobs:
     # checks, so every merge to main was already analyzed on the exact tree.
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,6 +109,7 @@ jobs:
           # base branch fetched later may have moved), and on dev it is
           # the commit before the merge.
           fetch-depth: 2
+          persist-credentials: false
       - run: python3 tool/check_spec.py --self-test
       - run: python3 tool/check_spec.py
       - run: python3 tool/check_repo_invariants.py --self-test
@@ -164,8 +175,11 @@ jobs:
       (github.event_name == 'pull_request' || github.ref == 'refs/heads/dev') &&
       needs.changes.outputs.icons == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify generated icon font and AppIcons
         run: |
           python3 -m venv "$RUNNER_TEMP/icons-venv"
@@ -179,11 +193,13 @@ jobs:
     # and checksum, which Dependabot does not bump: update them by hand.
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # HEAD^1..HEAD (or before..HEAD on dev) reaches every added commit.
           fetch-depth: 0
+          persist-credentials: false
       - name: Install actionlint and gitleaks
         env:
           ACTIONLINT_VERSION: "1.7.12"
@@ -225,6 +241,7 @@ jobs:
     # covered by the strict PR ruleset, and push to dev runs test-dev below.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       # Let all shards finish so one failure does not hide the others'.
       fail-fast: false
@@ -235,12 +252,17 @@ jobs:
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Pick this shard's test files
+        env:
+          TOTAL_SHARDS: ${{ strategy.job-total }}
+          SHARD_INDEX: ${{ matrix.shard }}
         run: |
-          python3 tool/test_shards.py --shards ${{ strategy.job-total }} \
+          python3 tool/test_shards.py --shards "$TOTAL_SHARDS" \
             --exclude-tag matrix --check
-          python3 tool/test_shards.py --shards ${{ strategy.job-total }} \
-            --exclude-tag matrix --index ${{ matrix.shard }} \
+          python3 tool/test_shards.py --shards "$TOTAL_SHARDS" \
+            --exclude-tag matrix --index "$SHARD_INDEX" \
             > "$RUNNER_TEMP/shard-files.txt"
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
@@ -269,10 +291,12 @@ jobs:
     # sharded suite (including locale_layout) runs on the dev -> main PR.
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Select affected tests for dev push
         id: select
         env:
@@ -355,6 +379,7 @@ jobs:
     needs: [changes, analyze, test, workflows-and-secrets, icons-check]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Require analyze, all test shards and the scans to succeed
         env:
@@ -393,8 +418,11 @@ jobs:
       needs.changes.outputs.android == 'true' &&
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
@@ -445,7 +473,7 @@ jobs:
 
       - name: Verify split APK signatures
         run: |
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
           test -x "$APKSIGNER" || { echo "::error::apksigner not found"; exit 1; }
           for APK in \
             build/app/outputs/flutter-apk/app-arm64-v8a-github-release.apk \
@@ -498,11 +526,17 @@ jobs:
         with:
           name: github-analyze-size
           path: build/analyze-size/github
+          retention-days: 14
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: github-release-symbols
           path: build/symbols/github
+          retention-days: 14
+
+      - name: Remove temporary release keystore
+        if: always()
+        run: rm -f ~/.pixivfunc-release/pixivfunc-release.jks
 
   android-size:
     # Secrets-free size gate, only for PRs from forks: they cannot read the
@@ -516,8 +550,11 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
@@ -569,8 +606,11 @@ jobs:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.plugin == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.47.9"
@@ -582,6 +622,7 @@ jobs:
         with:
           workspaces: rust
           shared-key: host-test
+          save-if: "false"
       - run: flutter pub get --enforce-lockfile
         working-directory: plugins/parfait_native
       - run: flutter test
@@ -597,8 +638,11 @@ jobs:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
@@ -626,9 +670,12 @@ jobs:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.deps == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: "3.47.9"
@@ -640,7 +687,7 @@ jobs:
           mkdir -p deps-report
           flutter pub outdated > deps-report/root-pub-outdated.txt 2>&1 || true
           (cd plugins/parfait_native && flutter pub outdated) > deps-report/plugin-pub-outdated.txt 2>&1 || true
-          (cd rust && cargo update --dry-run) > deps-report/cargo-update-dry-run.txt 2>&1
+          (cd rust && cargo update --dry-run) > deps-report/cargo-update-dry-run.txt 2>&1 || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deps-report

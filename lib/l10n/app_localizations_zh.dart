@@ -264,9 +264,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get networkSettings => '网络';
 
   @override
-  String get networkMode => 'Pixiv 官方网络兼容';
-
-  @override
   String get networkModeListTitle => '网络模式';
 
   @override
@@ -366,9 +363,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get networkEchHostInvalid => '前置主机名无效';
-
-  @override
-  String get networkProbe => '分层连通性探测';
 
   @override
   String get networkProbeTitle => '分层连通性探测';
@@ -512,6 +506,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get floatingBottomBarHint => '移动端底栏以悬浮胶囊呈现';
 
   @override
+  String get autoHideFloatingChrome => '滑动时自动收起悬浮栏';
+
+  @override
+  String get autoHideFloatingChromeHint => '向下滚动时收起底栏与详情页底部操作胶囊，关闭后常驻显示';
+
+  @override
   String get languageSettings => '语言';
 
   @override
@@ -587,9 +587,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountId => '账号 ID';
-
-  @override
-  String get reauthRequired => '需要重新登录';
 
   @override
   String get accountReadFailed => '读取账号状态失败';
@@ -1107,9 +1104,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get namingSampleSeries => '系列名';
-
-  @override
-  String get notConfigured => '未配置';
 
   @override
   String get translateGoogle => 'Google Translate';
@@ -3748,9 +3742,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get themeGlassStandard => '标准';
 
   @override
-  String get themeGlassUltra => '折射';
-
-  @override
   String get themeTabTransition => '标签切换动效';
 
   @override
@@ -3941,4 +3932,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get themeCustomColorBrightness => '明度';
+
+  @override
+  String get followedPrivately => '私密关注中';
+
+  @override
+  String get novelReadingMode => '阅读方式';
+
+  @override
+  String get novelReaderTheme => '阅读主题';
+
+  @override
+  String get novelProgressRestore => '返回原位';
+
+  @override
+  String get novelSearchTooltip => '搜索正文';
+
+  @override
+  String get novelSearchHint => '输入关键词查找';
+
+  @override
+  String novelSearchMatches(int count) {
+    return '共 $count 处匹配';
+  }
 }

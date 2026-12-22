@@ -12,13 +12,8 @@ enum AccentPalette {
   monochrome,
   custom;
 
-  static AccentPalette tryFromName(Object? value) {
-    if (value is! String) return AccentPalette.sakura;
-    for (final preset in values) {
-      if (preset.name == value) return preset;
-    }
-    return AccentPalette.sakura;
-  }
+  static AccentPalette tryFromName(Object? value) =>
+      value is String ? (values.asNameMap()[value] ?? sakura) : sakura;
 }
 
 /// Surface and chroma styling applied by `ParfaitColorEngine`.
@@ -36,28 +31,21 @@ enum ThemeColorStyle {
   /// High-contrast monochrome ink accent on neutral surfaces.
   monochrome;
 
-  static ThemeColorStyle tryFromName(Object? value) {
-    if (value is! String) return ThemeColorStyle.vivid;
-    for (final style in values) {
-      if (style.name == value) return style;
-    }
-    return ThemeColorStyle.vivid;
-  }
+  static ThemeColorStyle tryFromName(Object? value) =>
+      value is String ? (values.asNameMap()[value] ?? vivid) : vivid;
 }
 
 /// Floating chrome translucency tier (`M4`, defaults to [none]).
 enum GlassMaterialMode {
   none,
-  standard,
-  ultra;
+  standard;
 
-  static GlassMaterialMode tryFromName(Object? value) {
-    if (value is! String) return GlassMaterialMode.none;
-    for (final mode in values) {
-      if (mode.name == value) return mode;
-    }
-    return GlassMaterialMode.none;
-  }
+  static GlassMaterialMode tryFromName(Object? value) => switch (value) {
+    // Legacy backups/prefs storing retired 'ultra' fall back to standard frost (PREF-01).
+    'ultra' => standard,
+    final String name => values.asNameMap()[name] ?? none,
+    _ => none,
+  };
 }
 
 /// Home branch switch transition style (`M4`, defaults to [slide]).
@@ -66,13 +54,8 @@ enum TabTransitionStyle {
   fade,
   none;
 
-  static TabTransitionStyle tryFromName(Object? value) {
-    if (value is! String) return TabTransitionStyle.slide;
-    for (final style in values) {
-      if (style.name == value) return style;
-    }
-    return TabTransitionStyle.slide;
-  }
+  static TabTransitionStyle tryFromName(Object? value) =>
+      value is String ? (values.asNameMap()[value] ?? slide) : slide;
 }
 
 /// Immutable bundle of non-secret appearance settings serialized as flat

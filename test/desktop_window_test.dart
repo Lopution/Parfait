@@ -14,7 +14,6 @@ import 'package:parfait/app/window/desktop_title_bar.dart';
 import 'package:parfait/app/window/desktop_window.dart';
 import 'package:parfait/core/platform/desktop_tray.dart';
 import 'package:parfait/core/platform/desktop_window_channel.dart';
-import 'package:parfait/core/platform/platform_caps.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/l10n/app_localizations_delegates.dart';
 import 'package:screen_retriever/screen_retriever.dart';
@@ -457,15 +456,6 @@ void main() {
         expect(detectLinuxWaylandFromEnv({}), isFalse);
       },
     );
-
-    test('PlatformCaps enables inbound URI intents on desktop targets', () {
-      expect(
-        const PlatformCaps(isWindows: true).supportsInboundIntents,
-        isTrue,
-      );
-      expect(const PlatformCaps(isMacOS: true).supportsInboundIntents, isTrue);
-      expect(const PlatformCaps(isLinux: true).supportsInboundIntents, isTrue);
-    });
   });
 
   group('DesktopWindowFrame and single-button chrome', () {

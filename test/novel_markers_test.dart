@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
-import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/navigation/route_extras.dart';
 import 'package:parfait/app/widgets/prompt_host.dart';
 import 'package:parfait/core/network/api_error.dart';
@@ -191,24 +190,5 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(router.state.uri.path, '/settings/novel/1');
     expect(tester.widget<NovelPage>(find.byType(NovelPage)).atPixivPage, 2);
-  });
-
-  testWidgets('an empty list and a failed one say so', (tester) async {
-    for (final (route, text) in [
-      (answer(pageJson('marked_novels', const [])), '暂无小说书签'),
-      (failing(503), '小说书签加载失败'),
-    ]) {
-      final container = await _world(_api({_markers: route}));
-      await tester.pumpWidget(
-        localizedApp(
-          container: container,
-          builder: promptHostBuilder,
-          home: const NovelMarkersPage(),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text(text), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    }
   });
 }

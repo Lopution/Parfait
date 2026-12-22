@@ -30,6 +30,7 @@ class AppSettings {
     this.followSystemColors = false,
     this.pureBlackDarkMode = false,
     this.floatingBottomBar = true,
+    this.autoHideFloatingChrome = true,
     this.appearance = ThemeAppearanceSettings.defaults,
     this.imageSource = defaultImageSource,
     this.customImageSource,
@@ -138,6 +139,10 @@ class AppSettings {
   /// Whether the mobile bottom navigation floats as a pill island (`true`)
   /// or docks flush to the bottom edge (`false`).
   final bool floatingBottomBar;
+
+  /// Whether floating bottom bars (`FuncShellBottomNav` and `DetailActionBar`)
+  /// slide away while scrolling down (`true`) or stay pinned (`false`).
+  final bool autoHideFloatingChrome;
 
   /// Palette, color style, glass tier, and tab transition settings.
   final ThemeAppearanceSettings appearance;
@@ -343,6 +348,10 @@ class AppSettings {
       floatingBottomBar: _bool(
         json['floatingBottomBar'],
         base.floatingBottomBar,
+      ),
+      autoHideFloatingChrome: _bool(
+        json['autoHideFloatingChrome'],
+        base.autoHideFloatingChrome,
       ),
       imageSource: source is String && ImageMirror.isValidSource(source)
           ? source
@@ -565,13 +574,6 @@ class AppSettings {
       TranslationProvider.fromCode(translateIndex) ??
       TranslationProvider.disabled;
 
-  // Descriptive aliases used by consumers; beta56-compatible field names
-  // remain the canonical public storage contract above.
-  bool get localHistoryEnabled => enableHistory;
-  bool get pixivHistoryEnabled => enablePixivHistory;
-  bool get blockR18 => enableLocalBlockR18;
-  bool get blockAI => enableLocalBlockAI;
-
   static const _unset = Object();
 
   AppSettings copyWith({
@@ -581,6 +583,7 @@ class AppSettings {
     bool? followSystemColors,
     bool? pureBlackDarkMode,
     bool? floatingBottomBar,
+    bool? autoHideFloatingChrome,
     ThemeAppearanceSettings? appearance,
     String? imageSource,
     Object? customImageSource = _unset,
@@ -650,6 +653,8 @@ class AppSettings {
       followSystemColors: followSystemColors ?? this.followSystemColors,
       pureBlackDarkMode: pureBlackDarkMode ?? this.pureBlackDarkMode,
       floatingBottomBar: floatingBottomBar ?? this.floatingBottomBar,
+      autoHideFloatingChrome:
+          autoHideFloatingChrome ?? this.autoHideFloatingChrome,
       appearance: appearance ?? this.appearance,
       imageSource: imageSource != null && ImageMirror.isValidSource(imageSource)
           ? imageSource

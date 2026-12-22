@@ -143,13 +143,6 @@ impl ParfaitNetworkPolicy {
     }
 
     #[cfg(feature = "test-roots")]
-    pub fn set_extra_roots_der(&self, roots: Vec<Vec<u8>>) {
-        let mut st = self.lock_state();
-        st.extra_roots_der = roots;
-        st.forget_routes();
-    }
-
-    #[cfg(feature = "test-roots")]
     pub fn set_test_tls_loopback(&self, port: Option<u16>, roots: Vec<Vec<u8>>) {
         let mut st = self.lock_state();
         st.test_tls_port_override = port;

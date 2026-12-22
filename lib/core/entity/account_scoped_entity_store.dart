@@ -41,6 +41,4 @@ abstract class AccountScopedEntityStore<T> extends Notifier<Map<int, T>> {
     }
     state = next;
   }
-
-  void clear() => state = {};
 }

@@ -301,9 +301,6 @@ class NovelPageLine {
 
   NovelAnchor get startAnchor =>
       NovelAnchor(paragraphId: paragraphId, offset: startOffset);
-
-  NovelAnchor get endAnchor =>
-      NovelAnchor(paragraphId: paragraphId, offset: endOffset);
 }
 
 /// Why a page begins where it does.
@@ -577,46 +574,6 @@ class NovelLayoutEngine {
   /// nothing but the new ones.
   Object? _measureSignature;
   final Map<Object, List<_MeasuredLine>> _measured = {};
-
-  NovelLayout layout({
-    required List<NovelParagraph> paragraphs,
-    required String contentVersion,
-    required Size viewport,
-    required NovelLayoutStyle style,
-    required Color textColor,
-    required Brightness brightness,
-    TextDirection textDirection = TextDirection.ltr,
-    TextScaler textScaler = TextScaler.noScaling,
-    NovelLayoutBudget budget = const NovelLayoutBudget(),
-    NovelLayoutProgressCallback? onProgress,
-  }) {
-    final key = _key(
-      contentVersion: contentVersion,
-      viewport: viewport,
-      style: style,
-      brightness: brightness,
-      textDirection: textDirection,
-      textScaler: textScaler,
-    );
-    final cached = cache.get(key);
-    if (cached != null) {
-      onProgress?.call(_completeProgress(paragraphs, cached));
-      return cached;
-    }
-    final result = _build(
-      paragraphs: paragraphs,
-      contentVersion: contentVersion,
-      key: key,
-      style: style,
-      textColor: textColor,
-      textDirection: textDirection,
-      cancelled: () => false,
-      budget: budget,
-      onProgress: onProgress,
-    );
-    cache.put(key, result);
-    return result;
-  }
 
   /// [translations] (paragraph id → translation; an empty one shows
   /// nothing) lays each translation out under its paragraph; [titleBlock]
@@ -1093,71 +1050,6 @@ class NovelLayoutEngine {
       style: style,
       budget: budget,
       cancelled: () => cancelToken?.isCancelled ?? false,
-    );
-    _reportProgress(
-      onProgress,
-      processedParagraphs: paragraphs.length,
-      totalParagraphs: paragraphs.length,
-      measuredLines: lines.length,
-      pages: result.pages.length,
-      isComplete: true,
-    );
-    return result;
-  }
-
-  NovelLayout _build({
-    required List<NovelParagraph> paragraphs,
-    required String contentVersion,
-    required NovelLayoutKey key,
-    required NovelLayoutStyle style,
-    required Color textColor,
-    required TextDirection textDirection,
-    required bool Function() cancelled,
-    required NovelLayoutBudget budget,
-    required NovelLayoutProgressCallback? onProgress,
-  }) {
-    _checkBudget(paragraphs, budget);
-    final lines = <_MeasuredLine>[];
-    if (paragraphs.isEmpty) {
-      lines.add(_MeasuredLine.empty());
-    } else {
-      final measure = _Measure(
-        signature: _signature(contentVersion, key, style),
-        maxWidth: _maxWidth(key.viewport, style),
-        style: style,
-        textColor: textColor,
-        textDirection: textDirection,
-        textScaler: key.textScaler,
-      );
-      for (var index = 0; index < paragraphs.length; index++) {
-        if (cancelled()) throw const ApiCancelled();
-        lines.addAll(_measureCached(measure, paragraphs[index], index));
-        if (lines.length > budget.maxLines) {
-          throw NovelLayoutBudgetExceeded(
-            budgetName: 'maxLines',
-            actual: lines.length,
-            limit: budget.maxLines,
-          );
-        }
-        if ((index + 1) % budget.chunkParagraphs == 0 ||
-            index == paragraphs.length - 1) {
-          _reportProgress(
-            onProgress,
-            processedParagraphs: index + 1,
-            totalParagraphs: paragraphs.length,
-            measuredLines: lines.length,
-            pages: 0,
-          );
-        }
-      }
-    }
-    final result = _paginate(
-      lines: lines,
-      paragraphs: paragraphs,
-      key: key,
-      style: style,
-      budget: budget,
-      cancelled: cancelled,
     );
     _reportProgress(
       onProgress,

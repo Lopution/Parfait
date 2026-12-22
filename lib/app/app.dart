@@ -52,7 +52,6 @@ import 'navigation/keyboard_back.dart';
 import 'navigation/routes.dart';
 import 'startup_gate.dart';
 import 'theme/system_colors.dart';
-import 'ui/glass/liquid_glass_surface.dart';
 import 'ui/theme/glass_scope.dart';
 import 'ui/theme/material_host_adapter.dart';
 import 'ui/theme/parfait_theme_data.dart';
@@ -262,11 +261,6 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
       }),
     );
     ref.watch(accountLifecycleWiringProvider);
-    ref.listen<GlassMaterialMode>(glassMaterialModeProvider, (_, next) {
-      if (next == GlassMaterialMode.ultra) {
-        unawaited(LiquidGlassSurface.warmUpShader());
-      }
-    });
     final themeMode = switch (ref.watch(appThemeModeProvider)) {
       AppThemeMode.light => ThemeMode.light,
       AppThemeMode.dark => ThemeMode.dark,
@@ -333,9 +327,6 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
       );
       warmDb(ref.read(historyDatabaseProvider).database, 'history');
       warmDb(ref.read(watchLaterDatabaseProvider).database, 'watchlater');
-      if (value.appearance.glassMode == GlassMaterialMode.ultra) {
-        unawaited(LiquidGlassSurface.warmUpShader());
-      }
       // Defer one-time legacy WebView cookie retirement until after the first
       // frame so CookieManager never blocks Android cold start (~67 ms).
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -601,7 +592,6 @@ class _AppChromeState extends ConsumerState<AppChrome> {
     return DesktopWorkspaceTabsScope(
       controller: _workspaceTabs,
       child: DesktopMenuBar(
-        settings: widget.settings,
         router: widget.router,
         destinations: shownDestinations,
         child: ValueListenableBuilder<bool>(

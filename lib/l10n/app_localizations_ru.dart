@@ -274,9 +274,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get networkSettings => 'Сеть';
 
   @override
-  String get networkMode => 'Совместимость с официальной сетью Pixiv';
-
-  @override
   String get networkModeListTitle => 'Режим сети';
 
   @override
@@ -380,9 +377,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get networkEchHostInvalid => 'Неверное имя фронт-хоста';
-
-  @override
-  String get networkProbe => 'Многоуровневый зонд связи';
 
   @override
   String get networkProbeTitle => 'Многоуровневый зонд связи';
@@ -538,6 +532,13 @@ class AppLocalizationsRu extends AppLocalizations {
       'Отображать нижнюю панель в виде парящей капсулы';
 
   @override
+  String get autoHideFloatingChrome => 'Скрывать панели при прокрутке';
+
+  @override
+  String get autoHideFloatingChromeHint =>
+      'Скрывать нижнюю панель и капсулу действий в деталях при прокрутке';
+
+  @override
   String get languageSettings => 'Язык';
 
   @override
@@ -613,9 +614,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get accountId => 'ID аккаунта';
-
-  @override
-  String get reauthRequired => 'Требуется повторный вход';
 
   @override
   String get accountReadFailed => 'Не удалось прочитать состояние аккаунта';
@@ -1147,9 +1145,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get namingSampleSeries => 'Серия';
-
-  @override
-  String get notConfigured => 'Не настроено';
 
   @override
   String get translateGoogle => 'Google Translate';
@@ -3869,9 +3864,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get themeGlassStandard => 'Станд.';
 
   @override
-  String get themeGlassUltra => 'Ультра';
-
-  @override
   String get themeTabTransition => 'Переход вкладок';
 
   @override
@@ -4067,4 +4059,27 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get themeCustomColorBrightness => 'Яркость';
+
+  @override
+  String get followedPrivately => 'Скрытая подписка';
+
+  @override
+  String get novelReadingMode => 'Режим чтения';
+
+  @override
+  String get novelReaderTheme => 'Тема';
+
+  @override
+  String get novelProgressRestore => 'Вернуться';
+
+  @override
+  String get novelSearchTooltip => 'Поиск по тексту';
+
+  @override
+  String get novelSearchHint => 'Найти в тексте';
+
+  @override
+  String novelSearchMatches(int count) {
+    return 'Совпадений: $count';
+  }
 }

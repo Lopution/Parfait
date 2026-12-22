@@ -208,9 +208,6 @@ impl FrontDiscoveryRules {
     /// Cap on exponential backoff doublings (`6h << 3 = 48h`).
     pub const MAX_WAIT_DOUBLINGS: u32 = 3;
 
-    /// Cooldown before a rejected front may be sampled again (24 h).
-    pub const REJECT_FOR: Duration = Duration::from_secs(24 * 3600);
-
     /// Validity interval for a front's colo label before re-reading (24 h).
     pub const LABEL_FOR: Duration = Duration::from_secs(24 * 3600);
 

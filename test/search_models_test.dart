@@ -260,7 +260,6 @@ void main() {
       const NovelSearchQuery(keyword: ''),
       const UserSearchQuery(keyword: ' '),
     ]) {
-      expect(query.isEmpty, isTrue);
       expect(query.toQuery, throwsFormatException, reason: '${query.type}');
     }
   });

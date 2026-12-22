@@ -13,6 +13,7 @@ import '../../system_ui.dart';
 import '../../window/desktop_command_bar_scope.dart'
     show DesktopCommandBarScope;
 import '../controls/parfait_button.dart';
+import '../overlays/parfait_sheet.dart';
 import '../primitives/parfait_tappable.dart';
 import '../primitives/parfait_tooltip.dart';
 import '../theme/parfait_theme_data.dart';
@@ -208,8 +209,10 @@ class ScrollEdgeShadow extends StatelessWidget {
 /// Supports:
 /// - Unified `48dp` compact height across Android and iOS (or `52dp` flat
 ///   desktop/embedded workspace header).
-/// - Optional collapsible **Large Display Title** (`26sp` bold -> `17sp`) for
-///   dashboard, settings, and management pages (`largeTitle: true`).
+/// - Optional collapsible **Large Display Title** (`24sp` bold, `22sp` inline
+///   with actions -> `18sp` inline / `20sp` collapsing row revealing compact
+///   `16sp` title) for dashboard, settings, and management pages
+///   (`largeTitle: true`).
 /// - Optional floating circular / merged pill action clusters
 ///   (`floatingActions: true`).
 /// - Immersive over-artwork transparency transition ([immersion]), Hero chrome
@@ -231,7 +234,6 @@ class ParfaitTopBar extends StatefulWidget
     this.contentWidth,
     this.notificationPredicate = defaultScrollNotificationPredicate,
     this.immersion,
-    this.overArtwork = true,
     this.entrance,
     this.largeTitle = false,
     this.floatingActions = false,
@@ -250,12 +252,12 @@ class ParfaitTopBar extends StatefulWidget
   final double? contentWidth;
   final ScrollNotificationPredicate notificationPredicate;
   final ValueListenable<double>? immersion;
-  final bool overArtwork;
   final Animation<double>? entrance;
 
-  /// When true on non-desktop, non-immersed pages, expands an extra display
-  /// title row (`26sp` bold) at rest and smoothly collapses into the compact
-  /// `17sp` toolbar title as the page scrolls.
+  /// When true on non-desktop, non-immersed pages, expands a display title
+  /// (`24sp` bold, or `22sp` inline with actions) at rest and smoothly
+  /// collapses into the compact toolbar title (`18sp` inline, or shrinking the
+  /// second row from `24sp` to `20sp` while revealing `16sp`) on scroll.
   final bool largeTitle;
 
   /// Wraps leading back and 2+ trailing actions in floating circular /
@@ -366,7 +368,8 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
   }
 
   void _handleScrollNotification(ScrollNotification notification) {
-    if (notification is! ScrollUpdateNotification ||
+    if ((notification is! ScrollUpdateNotification &&
+            notification is! ScrollMetricsNotification) ||
         !widget.notificationPredicate(notification)) {
       return;
     }
@@ -381,11 +384,13 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         ? m.extentAfter
         : m.extentBefore;
     final raw = (extent / ParfaitTopBar._largeTitleExtraHeight).clamp(0.0, 1.0);
-    // Quantize to 4 discrete steps (0, 0.25, 0.5, 0.75, 1.0) so scrolling
-    // populates at most 5 glyph sizes while always committing endpoints.
-    final quantized = raw <= 0 || raw >= 1 ? raw : (raw * 4).round() / 4.0;
-    if (quantized != _largeTitleCollapse.value) {
-      _largeTitleCollapse.value = quantized;
+    // Commit exact endpoints immediately and suppress sub-0.005 jitter while
+    // keeping collapse continuous.
+    final current = _largeTitleCollapse.value;
+    if (raw == 0.0 || raw == 1.0
+        ? raw != current
+        : (raw - current).abs() >= 0.005) {
+      _largeTitleCollapse.value = raw;
     }
   }
 
@@ -490,6 +495,11 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       fontWeight: FontWeight.w700,
       color: foreground,
     );
+    final expandedSize = largeTitleStyle.fontSize!;
+    final inlineCompactStyle = titleStyle.copyWith(fontSize: 18);
+    final inlineCompactScale = inlineCompactStyle.fontSize! / expandedSize;
+    final twoRowCompactScale =
+        largeTitleStyle.copyWith(fontSize: 20).fontSize! / expandedSize;
     final namesRoute = switch (FormFactor.targetPlatformOf(context)) {
       TargetPlatform.iOS || TargetPlatform.macOS => null,
       _ => true,
@@ -537,31 +547,86 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         ? startInset
         : (leading != null ? ParfaitSpacing.xs : 0.0);
 
-    Widget collapsingTitle(TextStyle expanded, TextStyle collapsed) =>
-        ValueListenableBuilder<double>(
-          valueListenable: _largeTitleCollapse,
-          builder: (_, collapse, _) => Semantics(
-            header: true,
-            namesRoute: namesRoute,
-            child: DefaultTextStyle.merge(
-              style: TextStyle.lerp(expanded, collapsed, collapse)!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              child: widget.title!,
-            ),
-          ),
+    // Scale a fixed base TextStyle while scrolling so fractional CJK sizes
+    // never churn the rasterizer atlas, then settle onto crisp [compact] at 1.
+    Widget collapsingTitle(
+      TextStyle expanded,
+      TextStyle compact,
+      double targetScale,
+    ) => ValueListenableBuilder<double>(
+      valueListenable: _largeTitleCollapse,
+      child: Semantics(
+        header: true,
+        namesRoute: namesRoute,
+        child: widget.title!,
+      ),
+      builder: (_, collapse, c) {
+        final t = collapse.clamp(0.0, 1.0);
+        final settled = t >= 1.0;
+        final styled = DefaultTextStyle.merge(
+          style: settled ? compact : expanded,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          child: c!,
         );
+        return settled
+            ? styled
+            : Transform.scale(
+                alignment: AlignmentDirectional.centerStart,
+                scale: 1.0 + (targetScale - 1.0) * t,
+                child: styled,
+              );
+      },
+    );
 
     Widget titleSlot(Widget headerTitle) => inlineLargeTitle
-        ? collapsingTitle(largeTitleStyle, titleStyle.copyWith(fontSize: 18))
+        ? collapsingTitle(
+            largeTitleStyle,
+            inlineCompactStyle,
+            inlineCompactScale,
+          )
         : twoRowLargeTitle
-        ? const SizedBox.shrink()
+        ? ValueListenableBuilder<double>(
+            valueListenable: _largeTitleCollapse,
+            child: headerTitle,
+            builder: (_, collapse, c) {
+              final t = collapse.clamp(0.0, 1.0);
+              return Opacity(
+                opacity: t,
+                alwaysIncludeSemantics: true,
+                child: ExcludeSemantics(
+                  excluding: t < 0.5,
+                  child: Transform.translate(
+                    offset: Offset(0, ParfaitSpacing.sm * (1.0 - t)),
+                    child: c,
+                  ),
+                ),
+              );
+            },
+          )
         : widget.immersion == null
         ? headerTitle
         : ValueListenableBuilder<double>(
             valueListenable: widget.immersion!,
             child: headerTitle,
             builder: (_, v, c) => Opacity(opacity: v.clamp(0.0, 1.0), child: c),
+          );
+
+    final reduceMotion = !MotionTokens.enabled(context);
+    final fadeUnderSheet =
+        !reduceMotion &&
+        !embedded &&
+        context.findAncestorWidgetOfExactType<ParfaitSheet>() == null;
+    Widget coverFade(Widget child) => !fadeUnderSheet
+        ? child
+        : ValueListenableBuilder<double>(
+            valueListenable: ParfaitSheet.coverProgress,
+            child: child,
+            builder: (_, cover, c) => Opacity(
+              opacity: (1.0 - cover).clamp(0.0, 1.0),
+              alwaysIncludeSemantics: true,
+              child: c,
+            ),
           );
 
     final toolbarRow = ConstrainedBox(
@@ -575,7 +640,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
           data: IconThemeData(color: foreground),
           child: Row(
             children: [
-              ?leading,
+              if (leading != null) coverFade(leading),
               if (headerTitle != null)
                 Expanded(
                   child: Padding(
@@ -588,7 +653,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
               if (trailingWidget != null) ...[
                 if (widget.floatingActions)
                   const SizedBox(width: ParfaitSpacing.xs),
-                trailingWidget,
+                coverFade(trailingWidget),
               ],
             ],
           ),
@@ -602,21 +667,55 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       children: [
         SizedBox(height: topPadding),
         toolbarRow,
+        // Keep two-row large-title layout height fixed so child scroll never
+        // triggers Column relayout bounce, 2x scroll jumps, or extendBody gaps.
         if (twoRowLargeTitle)
           SizedBox(
             height: ParfaitTopBar._largeRowHeight(textScaler),
-            child: Padding(
-              padding: EdgeInsetsDirectional.only(
-                start: math.max(0.0, startInset) + ParfaitSpacing.lg,
-                end: endPadding + ParfaitSpacing.sm,
-              ),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: collapsingTitle(
-                  largeTitleStyle,
-                  largeTitleStyle.copyWith(fontSize: 20),
+            child: ValueListenableBuilder<double>(
+              valueListenable: _largeTitleCollapse,
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(
+                  start: math.max(0.0, startInset) + ParfaitSpacing.lg,
+                  end: endPadding + ParfaitSpacing.sm,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Semantics(
+                    header: true,
+                    namesRoute: namesRoute,
+                    child: DefaultTextStyle.merge(
+                      style: largeTitleStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      child: widget.title!,
+                    ),
+                  ),
                 ),
               ),
+              builder: (_, collapse, c) {
+                final t = collapse.clamp(0.0, 1.0);
+                final scale = 1.0 + (twoRowCompactScale - 1.0) * t;
+                return Opacity(
+                  opacity: (1.0 - t).clamp(0.0, 1.0),
+                  alwaysIncludeSemantics: true,
+                  child: ExcludeSemantics(
+                    excluding: t >= 0.5,
+                    child: Transform(
+                      alignment: AlignmentDirectional.centerStart,
+                      transform: Matrix4.identity()
+                        ..translateByDouble(
+                          0.0,
+                          -ParfaitSpacing.sm * t,
+                          0.0,
+                          1.0,
+                        )
+                        ..scaleByDouble(scale, scale, 1.0, 1.0),
+                      child: c,
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         if (!widget.tabsBesideTitle && widget.bottom != null) widget.bottom!,

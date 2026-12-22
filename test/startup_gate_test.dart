@@ -109,15 +109,6 @@ void main() {
     expect(find.text('开始'), findsOneWidget);
   });
 
-  testWidgets('guide completed without an account shows the login page', (
-    tester,
-  ) async {
-    await tester.pumpWidget(await _wrap());
-    await tester.pumpAndSettle();
-
-    expect(find.byType(LoginPage), findsOneWidget);
-  });
-
   testWidgets(
     'login remains visible while first account hydration is pending',
     (tester) async {

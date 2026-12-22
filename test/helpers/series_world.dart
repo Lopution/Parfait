@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -44,16 +42,11 @@ class SeriesFixture {
   /// requested one — the feed must reject the cursor before page two.
   int? mismatchedSeriesId;
 
-  /// When set, every series request awaits it — holds a feed's initial
-  /// load in flight.
-  Completer<void>? pendingFetch;
-
   /// Replaces the series detail's short default caption.
   String? caption;
 
   http.Client client() => MockClient((request) async {
     requests.add(request.url);
-    await pendingFetch?.future;
     switch (request.url.path) {
       case '/v1/illust/series':
         final seriesId = int.parse(

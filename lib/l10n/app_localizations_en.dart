@@ -275,9 +275,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get networkSettings => 'Network';
 
   @override
-  String get networkMode => 'Pixiv official network compatibility';
-
-  @override
   String get networkModeListTitle => 'Network mode';
 
   @override
@@ -381,9 +378,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get networkEchHostInvalid => 'Invalid front host name';
-
-  @override
-  String get networkProbe => 'Layered connectivity probe';
 
   @override
   String get networkProbeTitle => 'Network probe';
@@ -539,6 +533,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Float the mobile navigation bar as a pill';
 
   @override
+  String get autoHideFloatingChrome => 'Auto-hide floating bars';
+
+  @override
+  String get autoHideFloatingChromeHint =>
+      'Hide the bottom bar and detail action pill while scrolling';
+
+  @override
   String get languageSettings => 'Language';
 
   @override
@@ -614,9 +615,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountId => 'Account ID';
-
-  @override
-  String get reauthRequired => 'Re-authentication required';
 
   @override
   String get accountReadFailed => 'Failed to read account state';
@@ -1148,9 +1146,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get namingSampleSeries => 'Series';
-
-  @override
-  String get notConfigured => 'Not configured';
 
   @override
   String get translateGoogle => 'Google Translate';
@@ -3883,9 +3878,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themeGlassStandard => 'Standard';
 
   @override
-  String get themeGlassUltra => 'Ultra';
-
-  @override
   String get themeTabTransition => 'Tab Transition';
 
   @override
@@ -4084,4 +4076,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get themeCustomColorBrightness => 'Brightness';
+
+  @override
+  String get followedPrivately => 'Following privately';
+
+  @override
+  String get novelReadingMode => 'Reading mode';
+
+  @override
+  String get novelReaderTheme => 'Theme';
+
+  @override
+  String get novelProgressRestore => 'Return';
+
+  @override
+  String get novelSearchTooltip => 'Search text';
+
+  @override
+  String get novelSearchHint => 'Search in novel';
+
+  @override
+  String novelSearchMatches(int count) {
+    return '$count matches';
+  }
 }

@@ -108,7 +108,6 @@ abstract final class MotionTokens {
   /// a 0.8→1 fast-out-slow-in scale. The exit reverses both over [fast]
   /// rather than Compose's 75ms fade, which read as no animation on device.
   static const promptEnter = Duration(milliseconds: 150);
-  static const promptEnterScale = 0.8;
   static const promptScaleCurve = Curves.fastOutSlowIn;
 
   /// Card press feedback: rest scale while pressed (the motion is the

@@ -1,12 +1,13 @@
 import 'package:flutter/widgets.dart';
 
+import '../../../app/format/app_format.dart';
+import '../../../app/haptics/app_haptics.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
-import '../../../app/ui/controls/parfait_button.dart';
-import '../../../app/ui/tokens/parfait_spacing.dart';
+import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/feed/feed_states.dart';
-import '../../../app/widgets/filter_menu_button.dart';
+import '../../../app/widgets/scroll_edge_fade.dart';
 import '../../../core/download/download_manager.dart';
 import '../../../core/download/download_task.dart';
 import '../../../l10n/context.dart';
@@ -61,71 +62,119 @@ Widget buildDownloadTasksOverflowMenu(
   onSelected: (_, action) => action(),
 );
 
-/// Top filter & bulk retry-failed frame wrapping the task list or filter-empty
-/// state on [DownloadTasksPage].
+/// Top counted filter tabs & bulk retry-failed action wrapping the task list
+/// or filter-empty state on [DownloadTasksPage].
 class DownloadTasksFilterFrame extends StatelessWidget {
   const DownloadTasksFilterFrame({
     super.key,
     required this.filter,
+    required this.counts,
     required this.onFilterChanged,
-    required this.failedCount,
     required this.onRetryAllFailed,
     required this.isEmpty,
     required this.child,
   });
 
   final DownloadTaskFilter filter;
+  final Map<DownloadTaskFilter, int> counts;
   final ValueChanged<DownloadTaskFilter> onFilterChanged;
-  final int failedCount;
   final VoidCallback onRetryAllFailed;
   final bool isEmpty;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
+    final failedCount = counts[DownloadTaskFilter.failed] ?? 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            ParfaitSpacing.lg,
-            ParfaitSpacing.sm,
-            ParfaitSpacing.lg,
-            ParfaitSpacing.xs,
-          ),
-          child: Wrap(
-            spacing: ParfaitSpacing.sm,
-            runSpacing: ParfaitSpacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              FilterMenuButton<DownloadTaskFilter>(
-                label: downloadFilterLabel(context, filter),
-                value: filter,
-                onChanged: onFilterChanged,
-                options: [
-                  for (final option in DownloadTaskFilter.values)
-                    AppMenuEntry(
-                      value: option,
-                      label: downloadFilterLabel(context, option),
-                    ),
-                ],
-              ),
-              if (failedCount > 0)
-                ParfaitButton.tonal(
-                  icon: UiIcons.refresh,
-                  compact: true,
-                  onPressed: onRetryAllFailed,
-                  child: Text(context.l10n.downloadRetryAllFailed),
-                ),
-            ],
+        ScrollEdgeFade(
+          axis: Axis.horizontal,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(
+              ParfaitSpacing.lg,
+              ParfaitSpacing.sm,
+              ParfaitSpacing.lg,
+              ParfaitSpacing.xs,
+            ),
+            child: Row(
+              spacing: ParfaitSpacing.sm,
+              children: [
+                for (final option in DownloadTaskFilter.values)
+                  _buildFilterTab(context, option, theme),
+              ],
+            ),
           ),
         ),
+        if (failedCount > 0)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              ParfaitSpacing.lg,
+              0,
+              ParfaitSpacing.lg,
+              ParfaitSpacing.xs,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ParfaitButton.tonal(
+                icon: UiIcons.refresh,
+                compact: true,
+                onPressed: onRetryAllFailed,
+                child: Text(context.l10n.downloadRetryAllFailed),
+              ),
+            ),
+          ),
+        if (isEmpty) ParfaitDivider(thickness: 1, color: colors.divider),
         Expanded(
           child: isEmpty
               ? FeedEmpty(title: context.l10n.downloadFilterEmpty)
               : child,
         ),
       ],
+    );
+  }
+
+  Widget _buildFilterTab(
+    BuildContext context,
+    DownloadTaskFilter option,
+    ParfaitThemeData theme,
+  ) {
+    final selected = option == filter;
+    final count = counts[option] ?? 0;
+    final countColor = selected
+        ? theme.colors.accentText
+        : theme.colors.textSecondary;
+    return ParfaitChip(
+      key: ValueKey('download-filter-${option.name}'),
+      selected: selected,
+      emitHaptics: false,
+      onSelected: (_) {
+        if (selected) return;
+        AppHaptics.select();
+        onFilterChanged(option);
+      },
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: ParfaitSpacing.xs,
+        children: [
+          Text(
+            downloadFilterLabel(context, option),
+            maxLines: 1,
+            softWrap: false,
+          ),
+          Text(
+            AppFormat.count(context, count),
+            maxLines: 1,
+            softWrap: false,
+            style: theme.typography.labelSmall
+                .copyWith(color: countColor)
+                .tabular,
+          ),
+        ],
+      ),
     );
   }
 }

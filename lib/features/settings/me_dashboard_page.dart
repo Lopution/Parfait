@@ -308,22 +308,31 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
       child: MasterDetailWorkspace(
         key: const ValueKey('me-wide-dashboard'),
         title: Text(context.l10n.homeMe),
-        masterTop: MeCompactAccountHeader(
-          account: state?.current,
-          detail: detail,
-        ),
-        masterBody: settingsScrollList(
-          topPadding: ParfaitSpacing.xs,
-          children: [
-            _MeNavGroups(
-              signedIn: signedIn,
+        masterTop: SurfaceScope(
+          canvas: SurfaceCanvas.grouped,
+          child: Padding(
+            padding: const EdgeInsets.only(top: ParfaitSpacing.xs),
+            child: MeCompactAccountHeader(
+              account: state?.current,
               detail: detail,
-              selected: effectiveSection,
-              includeSettingsEntries: !desktopOwned,
-              includeRailShortcuts: !hideRailShortcuts,
-              onSelectSection: _selectSection,
             ),
-          ],
+          ),
+        ),
+        masterBody: SurfaceScope(
+          canvas: SurfaceCanvas.grouped,
+          child: settingsScrollList(
+            topPadding: ParfaitSpacing.xs,
+            children: [
+              _MeNavGroups(
+                signedIn: signedIn,
+                detail: detail,
+                selected: effectiveSection,
+                includeSettingsEntries: !desktopOwned,
+                includeRailShortcuts: !hideRailShortcuts,
+                onSelectSection: _selectSection,
+              ),
+            ],
+          ),
         ),
         detail: SettingsDetailScope(
           onPush: (location) =>

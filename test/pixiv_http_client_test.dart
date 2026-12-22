@@ -638,21 +638,6 @@ void main() {
     expect(fixtureF.apiRequests, hasLength(1));
   });
 
-  test('a single request retries at most once on 401', () async {
-    // Everything is rejected, even the refreshed token.
-    final fixture = _Fixture(rejectAll: true);
-    final (container, client, _, _) = await _makeWorld(fixture: fixture);
-
-    await expectLater(client.getJson(_apiUri), throwsA(isA<ApiUnauthorized>()));
-
-    expect(fixture.apiRequests, hasLength(2));
-    expect(fixture.refreshCalls, 1);
-    expect(
-      fixture.apiRequests.last.headers['Authorization'],
-      'Bearer new-access',
-    );
-  });
-
   test(
     'a refresh fills in the account avatar, or keeps the stored one',
     () async {

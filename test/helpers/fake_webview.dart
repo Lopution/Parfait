@@ -41,6 +41,16 @@ class FakeInAppWebViewController extends PlatformInAppWebViewController {
   final loadedUrls = <String>[];
   var reloadCount = 0;
   var stopCount = 0;
+  var canGoBackValue = false;
+  var goBackCount = 0;
+
+  @override
+  Future<bool> canGoBack() async => canGoBackValue;
+
+  @override
+  Future<void> goBack() async {
+    goBackCount++;
+  }
 
   @override
   Future<void> loadUrl({

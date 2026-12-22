@@ -4,10 +4,10 @@ use std::fmt;
 
 use flutter_rust_bridge::frb;
 use parfait_core::auth::oauth::is_auth_failure;
-use parfait_core::auth::pkce::{compute_challenge, parse_pixiv_account_callback, PixivCallback};
+use parfait_core::auth::pkce::{parse_pixiv_account_callback, PixivCallback};
 use parfait_core::auth::transfer::{
-    is_bare_pixiv_refresh_token, parse_transfer_input, ParsedTransferInput, TransferAccountPayload,
-    TransferEnvelope, TransferError,
+    parse_transfer_input, ParsedTransferInput, TransferAccountPayload, TransferEnvelope,
+    TransferError,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,11 +122,6 @@ impl From<TransferError> for TransferFfiError {
 }
 
 #[frb(sync)]
-pub fn auth_pkce_compute_challenge(verifier: String) -> String {
-    compute_challenge(&verifier)
-}
-
-#[frb(sync)]
 pub fn auth_parse_pixiv_account_callback(raw_uri: String) -> PixivCallbackDto {
     match parse_pixiv_account_callback(&raw_uri) {
         PixivCallback::Code { code, state } => PixivCallbackDto {
@@ -193,11 +188,6 @@ pub fn auth_transfer_parse_envelope(
     TransferEnvelope::parse(&encoded)
         .map(Into::into)
         .map_err(Into::into)
-}
-
-#[frb(sync)]
-pub fn auth_transfer_is_bare_refresh_token(raw: String) -> bool {
-    is_bare_pixiv_refresh_token(&raw)
 }
 
 #[frb(sync)]

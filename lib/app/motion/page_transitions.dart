@@ -248,7 +248,7 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
 }
 
 /// Captures its child via `toImageSync` capped at `1.5x` DPR without altering
-/// descendant [MediaQuery] DPR (7x fewer pixels on 4x screens).
+/// descendant [MediaQuery] DPR (~7x fewer pixels on 4x screens).
 class CappedSnapshotWidget extends SingleChildRenderObjectWidget {
   const CappedSnapshotWidget({
     super.key,

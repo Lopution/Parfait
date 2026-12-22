@@ -37,7 +37,12 @@ class _MiddleClickRegionState extends State<MiddleClickRegion> {
       onPointerUp: (event) {
         if (_middlePointer == event.pointer) {
           _middlePointer = null;
-          handler();
+          final box = context.findRenderObject();
+          if (box is RenderBox &&
+              box.hasSize &&
+              (Offset.zero & box.size).contains(event.localPosition)) {
+            handler();
+          }
         }
       },
       onPointerCancel: (event) {

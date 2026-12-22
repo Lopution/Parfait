@@ -78,7 +78,6 @@ void main() {
           false,
           true,
           true,
-          true,
         ),
         (
           PlatformCaps(isIOS: true),
@@ -88,7 +87,6 @@ void main() {
           false,
           true,
           false,
-          true,
           true,
           false,
         ),
@@ -102,7 +100,6 @@ void main() {
           false,
           true,
           false,
-          false,
         ),
         (
           PlatformCaps(isMacOS: true),
@@ -111,7 +108,6 @@ void main() {
           true,
           false,
           false,
-          true,
           true,
           true,
           false,
@@ -126,7 +122,6 @@ void main() {
           false,
           false,
           false,
-          false,
         ),
       ];
       for (final c in matrix) {
@@ -136,14 +131,9 @@ void main() {
         expect(caps.isDesktop, c.$4);
         expect(caps.supportsMediaStore, c.$5);
         expect(caps.supportsPhotoLibrary, c.$6);
-        expect(caps.supportsHaptics, c.$2);
-        expect(caps.supportsWindowManager, c.$4);
-        expect(caps.supportsSystemTray, c.$4);
-        expect(caps.supportsSingleInstance, c.$4);
         expect(caps.supportsSecurityScopedBookmarks, c.$7);
         expect(caps.supportsInAppWebView, c.$8);
-        expect(caps.supportsCustomSchemeCallback, c.$9);
-        expect(caps.supportsSelfUpdater, c.$10);
+        expect(caps.supportsSelfUpdater, c.$9);
         expect(caps.supportsInboundIntents, isTrue);
       }
     });
@@ -154,40 +144,14 @@ void main() {
             customPath,
             dynamicColor,
             highRefresh,
-            appExit,
-            appleMod,
-            shortcut,
+            appleShortcuts,
           )
           in [
-            (
-              TargetPlatform.android,
-              true,
-              true,
-              true,
-              false,
-              'Ctrl',
-              'Ctrl+Shift+K',
-            ),
-            (TargetPlatform.iOS, false, false, false, false, '⌘', '⇧⌘K'),
-            (TargetPlatform.macOS, true, true, false, true, '⌘', '⇧⌘K'),
-            (
-              TargetPlatform.windows,
-              true,
-              true,
-              false,
-              true,
-              'Ctrl',
-              'Ctrl+Shift+K',
-            ),
-            (
-              TargetPlatform.linux,
-              true,
-              true,
-              false,
-              true,
-              'Ctrl',
-              'Ctrl+Shift+K',
-            ),
+            (TargetPlatform.android, true, true, true, false),
+            (TargetPlatform.iOS, false, false, false, true),
+            (TargetPlatform.macOS, true, true, false, true),
+            (TargetPlatform.windows, true, true, false, false),
+            (TargetPlatform.linux, true, true, false, false),
           ]) {
         final caps = PlatformCaps.fromTargetPlatform(platform);
         expect(caps.targetPlatform, platform);
@@ -196,18 +160,11 @@ void main() {
         expect(caps.supportsDynamicColor, dynamicColor);
         expect(caps.supportsHighRefreshToggle, highRefresh);
         expect(caps.supportsAndroidUpdateChannel, highRefresh);
-        expect(caps.supportsAppExit, appExit);
         expect(
           caps.supportsMobileMotionSettings,
           platform == TargetPlatform.android || platform == TargetPlatform.iOS,
         );
-        expect(caps.usesAppleShortcuts, appleMod == '⌘');
-        expect(caps.primaryModifierSymbol, appleMod);
-        expect(caps.formatShortcut('K', shift: true), shortcut);
-        expect(
-          caps.formatShortcut('K', alt: true),
-          appleMod == '⌘' ? '⌥⌘K' : 'Ctrl+Alt+K',
-        );
+        expect(caps.usesAppleShortcuts, appleShortcuts);
       }
       final webAndroid = PlatformCaps.fromTargetPlatform(
         TargetPlatform.android,
@@ -218,7 +175,6 @@ void main() {
       expect(webAndroid.isMobile, isFalse);
       expect(webAndroid.supportsHighRefreshToggle, isFalse);
       expect(webAndroid.supportsCustomDownloadPath, isFalse);
-      expect(webAndroid.supportsAppExit, isFalse);
 
       final webDesktop = PlatformCaps.fromTargetPlatform(
         TargetPlatform.windows,
@@ -227,8 +183,6 @@ void main() {
       expect(webDesktop.isWeb, isTrue);
       expect(webDesktop.isWindows, isFalse);
       expect(webDesktop.isDesktop, isFalse);
-      expect(webDesktop.supportsSystemTray, isFalse);
-      expect(webDesktop.supportsWindowManager, isFalse);
     });
   });
 
@@ -244,7 +198,7 @@ void main() {
 
     test('other verbs fail loudly', () {
       expect(
-        () => const UnsupportedUpdatePlatform().deleteApk('x'),
+        () => const UnsupportedUpdatePlatform().installApk('x'),
         throwsA(isA<UpdatePlatformException>()),
       );
     });
@@ -454,11 +408,6 @@ void main() {
         expect(await clipboard.read(), isNull);
       },
     );
-
-    test('capabilities report no sensitive-mark support', () async {
-      final caps = await FlutterTransferClipboard().capabilities();
-      expect(caps.sensitiveMarkSupported, isFalse);
-    });
   });
 
   group('reverse-image external result allowlist', () {

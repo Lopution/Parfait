@@ -269,9 +269,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get networkSettings => 'ネットワーク';
 
   @override
-  String get networkMode => 'Pixiv公式ネットワーク互換';
-
-  @override
   String get networkModeListTitle => 'ネットワークモード';
 
   @override
@@ -373,9 +370,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get networkEchHostInvalid => 'フロントホスト名が無効です';
-
-  @override
-  String get networkProbe => '階層接続プローブ';
 
   @override
   String get networkProbeTitle => '階層接続プローブ';
@@ -526,6 +520,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get floatingBottomBarHint => 'モバイルの下部バーをカプセル状に浮かせて表示します';
 
   @override
+  String get autoHideFloatingChrome => 'スクロール時にフローティングバーを隠す';
+
+  @override
+  String get autoHideFloatingChromeHint => 'スクロール中にボトムバーと詳細の操作カプセルを自動で隠します';
+
+  @override
   String get languageSettings => '言語';
 
   @override
@@ -601,9 +601,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get accountId => 'アカウント ID';
-
-  @override
-  String get reauthRequired => '再ログインが必要です';
 
   @override
   String get accountReadFailed => 'アカウント状態を読み込めませんでした';
@@ -1123,9 +1120,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get namingSampleSeries => 'シリーズ名';
-
-  @override
-  String get notConfigured => '未設定';
 
   @override
   String get translateGoogle => 'Google Translate';
@@ -3781,9 +3775,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get themeGlassStandard => '標準';
 
   @override
-  String get themeGlassUltra => 'ウルトラ';
-
-  @override
   String get themeTabTransition => 'タブ切替効果';
 
   @override
@@ -3975,4 +3966,27 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get themeCustomColorBrightness => '明度';
+
+  @override
+  String get followedPrivately => '非公開フォロー中';
+
+  @override
+  String get novelReadingMode => '閲覧モード';
+
+  @override
+  String get novelReaderTheme => 'テーマ';
+
+  @override
+  String get novelProgressRestore => '元の位置へ';
+
+  @override
+  String get novelSearchTooltip => '本文を検索';
+
+  @override
+  String get novelSearchHint => 'キーワードで検索';
+
+  @override
+  String novelSearchMatches(int count) {
+    return '$count 件一致';
+  }
 }
