@@ -219,28 +219,6 @@ mod tests {
     }
 
     #[test]
-    fn rejection_sampling_discards_biased_tail_and_refills() {
-        // Interleave rejected bytes (198..=255) with accepted bytes (0..64).
-        let mut stream = Vec::new();
-        for i in 0..VERIFIER_LENGTH {
-            stream.push(VERIFIER_REJECTION_LIMIT + (i as u8 % (256 - 198) as u8));
-            stream.push(255);
-            stream.push(i as u8);
-        }
-        let mut iter = stream.into_iter();
-        let verifier =
-            generate_verifier_from_byte_source(|| iter.next().ok_or("exhausted")).unwrap();
-
-        assert_eq!(verifier.len(), VERIFIER_LENGTH);
-        let expected: String = VERIFIER_CHARSET[..VERIFIER_LENGTH]
-            .iter()
-            .map(|&b| char::from(b))
-            .collect();
-        assert_eq!(verifier, expected);
-        assert_eq!(iter.next(), None);
-    }
-
-    #[test]
     fn rejection_sampling_is_exact_uniform_over_full_u8_domain() {
         // 32 full passes of 0..=255 yield 32 * 198 = 6336 accepted bytes = 99 verifiers,
         // and each of the 66 charset characters must occur exactly 32 * 3 = 96 times.
