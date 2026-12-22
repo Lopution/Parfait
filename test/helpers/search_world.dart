@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
-import 'package:http/http.dart' as http;
 import 'package:parfait/app/navigation/route_extras.dart';
 import 'package:parfait/app/navigation/route_query_codecs.dart';
 import 'package:parfait/app/navigation/route_search_facade.dart';
@@ -18,11 +17,10 @@ import 'illust_fixtures.dart';
 import 'stub_router.dart';
 
 /// The App API's search endpoints. Every search answers [illusts] or
-/// [novels] (App API JSON) as its one page, and no users; [requests] logs
-/// each search from the wire. Trending tags answer [trendingTagCount] tags
-/// (at least two), or [trendingTagNames], the first with work 901 as its
-/// picture; autocomplete answers [autocomplete]'s suggestions for the word
-/// sent.
+/// [novels] (App API JSON) as its one page, and no users. Trending tags
+/// answer [trendingTagCount] tags (at least two), or [trendingTagNames], the
+/// first with work 901 as its picture; autocomplete answers [autocomplete]'s
+/// suggestions for the word sent.
 class SearchApi {
   SearchApi({
     this.autocomplete,
@@ -33,11 +31,6 @@ class SearchApi {
   final Future<List<SearchSuggestion>> Function(String word)? autocomplete;
   final int trendingTagCount;
   final List<String>? trendingTagNames;
-  final requests = <http.Request>[];
-
-  /// When set, every search answer waits on it — holds a result page's
-  /// initial load in flight.
-  Completer<void>? pendingFetch;
   List<Map<String, dynamic>> illusts = const [];
   List<Map<String, dynamic>> novels = const [];
 
@@ -48,11 +41,7 @@ class SearchApi {
   Completer<void>? trendingGate;
 
   ApiRoute _search(String key, List<Object?> Function() items) =>
-      (request) async {
-        requests.add(request);
-        await pendingFetch?.future;
-        return jsonResponse(pageJson(key, items()));
-      };
+      (_) => jsonResponse(pageJson(key, items()));
 
   ApiRoute _trending(String kind) => (request) async {
     trendingRequests.add(kind);

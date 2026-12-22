@@ -13,7 +13,6 @@ class RecordingShareService implements ShareService {
   final List<({List<XFile> files, String? subject, String? text, Rect? origin})>
   fileShares = [];
   ShareOutcome outcome = ShareOutcome.openedSheet;
-  Object? fileShareError;
 
   SharePayload? get lastPayload => payloads.lastOrNull;
   Rect? get lastOrigin => origins.lastOrNull;
@@ -41,6 +40,5 @@ class RecordingShareService implements ShareService {
       text: text,
       origin: sharePositionOrigin,
     ));
-    if (fileShareError case final error?) throw error;
   }
 }

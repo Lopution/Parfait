@@ -25,7 +25,6 @@ Future<(ProviderContainer, FakeTransport, MemorySinkFactory)> makeWorld({
   List<Override> extraOverrides = const [],
   Completer<void>? detailGate,
   List<int>? relatedLog,
-  Completer<void>? relatedGate,
   bool relatedEndless = false,
   Duration? progressThrottle,
   Map<int, List<Map<String, dynamic>>>? commentOverrides,
@@ -73,7 +72,6 @@ Future<(ProviderContainer, FakeTransport, MemorySinkFactory)> makeWorld({
       if (request.url.path == '/v2/illust/related') {
         final id = int.parse(request.url.queryParameters['illust_id']!);
         relatedLog?.add(id);
-        await relatedGate?.future;
         // Endless: a fresh offset every page, as pixiv's cursors carry.
         return okJson({
           'illusts': relatedOverrides?[id] ?? [],
