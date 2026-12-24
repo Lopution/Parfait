@@ -1,0 +1,1034 @@
+#!/usr/bin/env python3
+"""Parfait --profile Performance Lab Orchestrator (Android KVM AVD, isolated port 5556).
+
+Runs realistic stress CUJs, long-session drift, and worst-case Glass+A11y stress
+matrices against a real compiled `--profile` AOT APK (`tool/perf/parfait_perf_main.dart`),
+collects FrameTiming (Hitch Time Ratio ms/s, UI/Raster P50-P99/Max, Jitter,
+Input-to-First-Frame), Layer-Tree structural bills, VM Service CPU & Timeline
+profiles, and Android gfxinfo/Perfetto diagnostics.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import math
+import os
+import re
+import shutil
+import socket
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from perf_server import PerfBrokerServer
+
+def _resolve_sdk_bin(name: str, rel_subpath: str) -> str:
+    found = shutil.which(name)
+    if found:
+        return found
+    for env_key in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        root = os.environ.get(env_key)
+        if root:
+            cand = Path(root) / rel_subpath
+            if cand.is_file():
+                return str(cand)
+    return name
+
+
+def _resolve_flutter_bin() -> str:
+    found = shutil.which("flutter")
+    if found:
+        return found
+    root = os.environ.get("FLUTTER_ROOT")
+    if root:
+        cand = Path(root) / "bin" / "flutter"
+        if cand.is_file():
+            return str(cand)
+    return "flutter"
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ARTIFACTS_DIR = REPO_ROOT / ".dart_tool" / "parfait_perf" / "reports"
+ADB_BIN = _resolve_sdk_bin("adb", "platform-tools/adb")
+EMULATOR_BIN = _resolve_sdk_bin("emulator", "emulator/emulator")
+FLUTTER_BIN = _resolve_flutter_bin()
+DEFAULT_AVD = "parfait_api35"
+DEFAULT_PORT = 5556
+ANDROID_PKG = "io.github.lopution.parfait.dev"
+ANDROID_ACTIVITY = f"{ANDROID_PKG}/io.github.lopution.parfait.MainActivity"
+PROFILE_APK = REPO_ROOT / "build" / "app" / "outputs" / "flutter-apk" / "app-github-profile.apk"
+FIXED_BROKER_PORT = 18499
+FIXED_BROKER_TOKEN = "parfait-perf-lab-local-loopback-token-0123456789"
+
+
+def _adb(args: list[str], *, serial: str, timeout: float = 30.0, check: bool = False) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [ADB_BIN, "-s", serial, *args],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+        check=check,
+    )
+
+
+def _find_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def ensure_isolated_avd(avd_name: str, port: int, timeout: float = 90.0) -> tuple[str, subprocess.Popen[Any] | None]:
+    serial = f"emulator-{port}"
+    st = _adb(["get-state"], serial=serial, timeout=5.0)
+    if st.returncode == 0 and st.stdout.strip() == "device":
+        bc = _adb(["shell", "getprop", "sys.boot_completed"], serial=serial, timeout=5.0).stdout.strip()
+        if bc == "1":
+            print(f"[avd] Reusing already-running isolated AVD {serial}", flush=True)
+            return serial, None
+
+    log_path = Path(tempfile.gettempdir()) / f"parfait_perf_avd_{port}.log"
+    with log_path.open("wb") as log_fp:
+        proc = subprocess.Popen(
+            [
+                EMULATOR_BIN,
+                "-avd", avd_name,
+                "-port", str(port),
+                "-no-window",
+                "-no-audio",
+                "-no-boot-anim",
+                "-no-snapshot-save",
+                "-gpu", "swiftshader_indirect",
+                "-cores", "4",
+                "-memory", "3072",
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=log_fp,
+            stderr=subprocess.STDOUT,
+        )
+    print(f"[avd] Booting {avd_name} headlessly on {serial} (pid={proc.pid})...", flush=True)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            tail = log_path.read_text(errors="replace")[-1500:]
+            raise RuntimeError(f"AVD {serial} exited prematurely ({proc.returncode}):\n{tail}")
+        st = _adb(["get-state"], serial=serial, timeout=5.0)
+        if st.returncode == 0 and st.stdout.strip() == "device":
+            bc = _adb(["shell", "getprop", "sys.boot_completed"], serial=serial, timeout=5.0).stdout.strip()
+            if bc == "1":
+                _adb(["shell", "wm", "dismiss-keyguard"], serial=serial)
+                _adb(["shell", "settings", "put", "system", "screen_off_timeout", "1800000"], serial=serial)
+                _adb(["shell", "input", "keyevent", "82"], serial=serial)
+                print(f"[avd] {serial} booted and ready.", flush=True)
+                return serial, proc
+        time.sleep(1.5)
+    proc.terminate()
+    raise TimeoutError(f"Timed out waiting for {serial} to boot")
+
+
+def build_profile_apk(*, broker_port: int, token: str) -> Path:
+    env = os.environ.copy()
+    extra_dirs = [str(Path(p).parent) for p in (FLUTTER_BIN, ADB_BIN) if "/" in p]
+    if extra_dirs:
+        env["PATH"] = ":".join([*extra_dirs, env.get("PATH", "")])
+    origin = f"http://10.0.2.2:{broker_port}"
+    flutter_cmd = [
+        FLUTTER_BIN,
+        "build",
+        "apk",
+        "--profile",
+        "--flavor", "github",
+        "-t", "tool/perf/parfait_perf_main.dart",
+        "--target-platform", "android-x64",
+        "--dart-define=PARFAIT_DEV_APP_ID=true",
+        "--dart-define=PARFAIT_DEV_PROFILE_NAME=perf_lab",
+        "--dart-define=PARFAIT_DEV_SOURCE=loopback",
+        f"--dart-define=PARFAIT_DEV_LOOPBACK_URL={origin}",
+        f"--dart-define=PARFAIT_WORKBENCH_URL={origin}",
+        f"--dart-define=PARFAIT_WORKBENCH_TOKEN={token}",
+    ]
+    cmd = flutter_cmd
+    if shutil.which("systemd-run"):
+        probe = subprocess.run(
+            ["systemd-run", "--scope", "--quiet", "-p", "MemoryMax=6G", "true"],
+            capture_output=True,
+            check=False,
+        )
+        if probe.returncode == 0:
+            cmd = ["systemd-run", "--scope", "--quiet", "-p", "MemoryMax=6G", "-p", "MemorySwapMax=0", *flutter_cmd]
+    print("[build] Building Android x64 --profile APK (parfait_perf_main.dart)...", flush=True)
+    t0 = time.monotonic()
+    res = subprocess.run(cmd, cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=600.0)
+    if res.returncode != 0:
+        raise RuntimeError(f"Profile APK build failed:\n{res.stdout[-2000:]}\n{res.stderr[-2000:]}")
+    print(f"[build] Profile APK built in {time.monotonic() - t0:.1f}s -> {PROFILE_APK}", flush=True)
+    return PROFILE_APK
+
+
+class VmServiceClient:
+    """Minimal zero-dependency HTTP JSON-RPC client for Dart VM Service (--profile)."""
+
+    def __init__(self, base_http_url: str) -> None:
+        self.base = base_http_url.rstrip("/")
+        self.isolate_id: str | None = None
+
+    def call(self, method: str, params: dict[str, Any] | None = None, timeout: float = 15.0) -> dict[str, Any]:
+        qs = urllib.parse.urlencode(params or {})
+        url = f"{self.base}/{method}" + (f"?{qs}" if qs else "")
+        req = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if "error" in data:
+            raise RuntimeError(f"VM Service {method} error: {data['error']}")
+        return data.get("result") or {}
+
+    def connect(self) -> bool:
+        try:
+            vm = self.call("getVM", timeout=6.0)
+            isolates = vm.get("isolates") or []
+            for iso in isolates:
+                if "main" in str(iso.get("name", "")):
+                    self.isolate_id = str(iso["id"])
+                    break
+            if self.isolate_id is None and isolates:
+                self.isolate_id = str(isolates[0]["id"])
+            # Enable Dart + Embedder + GC + Isolate timeline streams for deep root-cause attribution
+            try:
+                self.call("setVMTimelineFlags", {"recordedStreams": '["Dart","Embedder","GC","Isolate"]'})
+            except Exception:
+                pass
+            return self.isolate_id is not None
+        except Exception as exc:
+            print(f"[vm] VM Service attach skipped: {exc}", flush=True)
+            return False
+
+    def clear_timeline(self) -> None:
+        if not self.isolate_id:
+            return
+        try:
+            self.call("clearVMTimeline", timeout=5.0)
+        except Exception:
+            pass
+
+    def clear_cpu_samples(self) -> None:
+        if not self.isolate_id:
+            return
+        try:
+            self.call("clearCpuSamples", {"isolateId": self.isolate_id}, timeout=5.0)
+        except Exception:
+            pass
+
+    def summarize_timeline_and_cpu(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"timelineTop": [], "cpuTop": [], "gcCount": 0, "gcTotalMs": 0.0}
+        if not self.isolate_id:
+            return out
+        # 1. Timeline phase aggregation
+        try:
+            tl = self.call("getVMTimeline", timeout=20.0)
+            events = tl.get("traceEvents") or []
+            # Pair B/E events and collect X (complete) events
+            stacks: dict[tuple[int, int, str], list[int]] = collections.defaultdict(list)
+            durations: dict[str, list[float]] = collections.defaultdict(list)
+            gc_durations: list[float] = []
+            for ev in events:
+                ph = ev.get("ph")
+                name = str(ev.get("name") or "")
+                cat = str(ev.get("cat") or "")
+                ts = ev.get("ts")
+                if not isinstance(ts, (int, float)):
+                    continue
+                if ph == "X" and isinstance(ev.get("dur"), (int, float)):
+                    dur_ms = float(ev["dur"]) / 1000.0
+                    durations[f"{cat}:{name}"].append(dur_ms)
+                    if cat == "GC" or "GC" in name:
+                        gc_durations.append(dur_ms)
+                elif ph == "B":
+                    key = (int(ev.get("pid") or 0), int(ev.get("tid") or 0), name)
+                    stacks[key].append(int(ts))
+                elif ph == "E":
+                    key = (int(ev.get("pid") or 0), int(ev.get("tid") or 0), name)
+                    if stacks[key]:
+                        start_ts = stacks[key].pop()
+                        dur_ms = (int(ts) - start_ts) / 1000.0
+                        if 0 <= dur_ms < 60_000:
+                            durations[f"{cat}:{name}"].append(dur_ms)
+                            if cat == "GC" or "GC" in name:
+                                gc_durations.append(dur_ms)
+
+            rows = []
+            for k, vals in durations.items():
+                if k.startswith("Dart:CUJ:"):
+                    continue
+                vals.sort()
+                tot = sum(vals)
+                if tot < 1.0:
+                    continue
+                rows.append({
+                    "event": k,
+                    "count": len(vals),
+                    "totalMs": round(tot, 2),
+                    "p95Ms": round(_percentile(vals, 95), 2),
+                    "maxMs": round(vals[-1], 2),
+                })
+            rows.sort(key=lambda r: r["totalMs"], reverse=True)
+            out["timelineTop"] = rows[:35]
+            out["gcCount"] = len(gc_durations)
+            out["gcTotalMs"] = round(sum(gc_durations), 2)
+        except Exception as exc:
+            out["timelineError"] = str(exc)
+
+        # 2. CPU Samples aggregation (exclusive + inclusive hot functions)
+        try:
+            now_us = int((self.call("getVMTimelineMicros", timeout=5.0)).get("timestamp") or 0)
+            origin_us = max(0, now_us - 30_000_000)
+            cpu = self.call(
+                "getCpuSamples",
+                {"isolateId": self.isolate_id, "timeOriginMicros": origin_us, "timeExtentMicros": 30_000_000},
+                timeout=20.0,
+            )
+            funcs = cpu.get("functions") or []
+            samples = cpu.get("samples") or []
+            total_samples = len(samples)
+            if total_samples > 0 and funcs:
+                excl: collections.Counter[int] = collections.Counter()
+                incl: collections.Counter[int] = collections.Counter()
+                for s in samples:
+                    stack = s.get("stack") or []
+                    if not stack:
+                        continue
+                    excl[int(stack[0])] += 1
+                    for fid in set(int(x) for x in stack):
+                        incl[fid] += 1
+                top_funcs = []
+                for fid, cnt in excl.most_common(25):
+                    f = funcs[fid] if 0 <= fid < len(funcs) else {}
+                    fn_obj = f.get("function") or {}
+                    name = str(fn_obj.get("name") or f.get("name") or "?")
+                    owner = fn_obj.get("owner") or {}
+                    owner_name = str(owner.get("name") or "")
+                    loc = fn_obj.get("location") or {}
+                    script = (loc.get("script") or {}).get("uri") or ""
+                    top_funcs.append({
+                        "fn": f"{owner_name}.{name}" if owner_name else name,
+                        "script": str(script).replace("package:parfait/", ""),
+                        "exclPct": round(cnt * 100.0 / total_samples, 2),
+                        "inclPct": round(incl[fid] * 100.0 / total_samples, 2),
+                        "samples": cnt,
+                    })
+                out["cpuSampleCount"] = total_samples
+                out["cpuTop"] = top_funcs[:20]
+        except Exception as exc:
+            out["cpuError"] = str(exc)
+        return out
+
+
+def _run_diagnose_suite(
+    args: argparse.Namespace,
+    srv: PerfBrokerServer,
+    cid: str,
+    vm: VmServiceClient | None,
+    serial: str,
+    k_cpu: float,
+    cmd: Any,
+) -> dict[str, Any]:
+    """Deep per-Widget Build / per-RenderObject Layout+Paint / CPU / Layer owner attribution."""
+    print("[diag] Running deep attribution pass (CPU profiler + per-Widget/RO timeline + Layer owners)...", flush=True)
+    diag: dict[str, Any] = {"layerOwners": {}, "profiles": {}}
+
+    # 1. Feed scroll diagnosis
+    cmd("navigate", {"path": "/recommended"})
+    time.sleep(0.8)
+    diag["layerOwners"]["recommended"] = cmd("dumpLayerOwners")
+    cmd("setProfileFlags", {"builds": True, "layouts": True, "paints": True})
+    diag["profiles"]["feed_scroll"] = run_cuj(srv, cid, vm, serial, "diag_feed_scroll", k_cpu, lambda: (
+        cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 700, "seed": 2}),
+        cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "seed": 11}),
+        time.sleep(0.4),
+        cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "seed": 12}),
+        time.sleep(0.4),
+    ))
+    cmd("setProfileFlags", {"builds": False, "layouts": False, "paints": False})
+
+    # 2. Detail + Pager diagnosis
+    card = cmd("findCard", {"index": 0})
+    if card.get("found"):
+        cmd("injectGesture", {"kind": "tap", "x": card["x"], "y": card["y"]})
+    else:
+        cmd("navigate", {"path": "/recommended/illust/900001", "push": True})
+    time.sleep(0.9)
+    diag["layerOwners"]["detail"] = cmd("dumpLayerOwners")
+    cmd("setProfileFlags", {"builds": True, "layouts": True, "paints": True})
+    diag["profiles"]["detail_pager"] = run_cuj(srv, cid, vm, serial, "diag_detail_pager", k_cpu, lambda: (
+        cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 600, "seed": 51}),
+        cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200}),
+        time.sleep(0.6),
+        cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200}),
+        time.sleep(0.6),
+    ))
+    cmd("setProfileFlags", {"builds": False, "layouts": False, "paints": False})
+    cmd("pop")
+    time.sleep(0.4)
+
+    # 3. Branch switch diagnosis (the 221ms spike!)
+    cmd("setProfileFlags", {"builds": True, "layouts": True, "paints": True})
+    diag["profiles"]["branch_switch"] = run_cuj(srv, cid, vm, serial, "diag_branch_switch", k_cpu, lambda: (
+        cmd("navigate", {"path": "/ranking"}),
+        time.sleep(0.45),
+        cmd("navigate", {"path": "/new"}),
+        time.sleep(0.45),
+        cmd("navigate", {"path": "/search"}),
+        time.sleep(0.45),
+        cmd("navigate", {"path": "/settings"}),
+        time.sleep(0.45),
+        cmd("navigate", {"path": "/recommended"}),
+        time.sleep(0.45),
+    ))
+    cmd("setProfileFlags", {"builds": False, "layouts": False, "paints": False})
+    diag["layerOwners"]["settings_or_recommended"] = cmd("dumpLayerOwners")
+
+    # 4. Author Profile nested scroll diagnosis (24ms P95 layout!)
+    cmd("navigate", {"path": "/recommended/user/910001", "push": True})
+    time.sleep(0.8)
+    diag["layerOwners"]["profile"] = cmd("dumpLayerOwners")
+    cmd("setProfileFlags", {"builds": True, "layouts": True, "paints": True})
+    diag["profiles"]["profile_scroll"] = run_cuj(srv, cid, vm, serial, "diag_profile_scroll", k_cpu, lambda: (
+        cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 800, "seed": 81}),
+        cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 150, "seed": 82}),
+        time.sleep(0.4),
+        cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200}),
+        time.sleep(0.4),
+    ))
+    cmd("setProfileFlags", {"builds": False, "layouts": False, "paints": False})
+
+    out_path = ARTIFACTS_DIR / f"{args.label}_diagnose.json"
+    out_path.write_text(json.dumps(diag, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"[diag] Deep diagnostic report written to {out_path}", flush=True)
+    return diag
+
+
+def _percentile(sorted_vals: list[float], pct: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    if len(sorted_vals) == 1:
+        return float(sorted_vals[0])
+    k = (len(sorted_vals) - 1) * (pct / 100.0)
+    f = math.floor(k)
+    c = math.ceil(k)
+    if f == c:
+        return float(sorted_vals[int(k)])
+    return float(sorted_vals[f] * (c - k) + sorted_vals[c] * (k - f))
+
+
+def analyze_cuj_result(raw: dict[str, Any], *, k_cpu: float) -> dict[str, Any]:
+    frames = raw.get("frames") or []
+    dur_ms = max(1.0, float(raw.get("durationMs") or 1.0))
+    dur_s = dur_ms / 1000.0
+    builds = sorted(f["b"] / 1000.0 for f in frames)
+    rasters = sorted(f["r"] / 1000.0 for f in frames)
+    totals = sorted(f["t"] / 1000.0 for f in frames)
+    input_ms = sorted(u / 1000.0 for u in (raw.get("inputLatenciesUs") or []))
+
+    # Estimate mainstream 120Hz phone UI build time by scaling AVD CPU build times by k_cpu.
+    est_phone_builds = [b * k_cpu for b in builds]
+
+    # Apple Hitch Time Ratio (ms/s): sum of overtime past frame budget divided by duration_sec.
+    def hitch_stats(vals_ms: list[float], budget_ms: float) -> dict[str, Any]:
+        hitch_total = 0.0
+        jank_count = 0
+        severe_count = 0
+        frozen_count = 0
+        cur_streak = 0
+        max_streak = 0
+        for v in vals_ms:
+            if v > budget_ms:
+                hitch_total += (v - budget_ms)
+                jank_count += 1
+                cur_streak += 1
+                if cur_streak > max_streak:
+                    max_streak = cur_streak
+            else:
+                cur_streak = 0
+            if v > budget_ms * 2.0:
+                severe_count += 1
+            if v > 700.0:
+                frozen_count += 1
+        return {
+            "hitchMsPerSec": round(hitch_total / dur_s, 2),
+            "jankFrames": jank_count,
+            "jankPct": round(jank_count * 100.0 / max(1, len(vals_ms)), 2),
+            "severeFrames": severe_count,
+            "frozenFrames": frozen_count,
+            "maxConsecutiveJank": max_streak,
+        }
+
+    # Unsorted chronological frame-to-frame delta jitter (ms) on vsync intervals
+    vsync_starts = [f["s"] for f in frames if f.get("s", 0) > 0]
+    intervals = [
+        (vsync_starts[i] - vsync_starts[i - 1]) / 1000.0
+        for i in range(1, len(vsync_starts))
+        if 0 < (vsync_starts[i] - vsync_starts[i - 1]) < 500_000
+    ]
+    jitter_ms = round(statistics.pstdev(intervals), 2) if len(intervals) >= 2 else 0.0
+
+    # Preserve chronological order for consecutive jank streaks
+    chrono_builds = [f["b"] / 1000.0 for f in frames]
+    chrono_est_phone_builds = [b * k_cpu for b in chrono_builds]
+    chrono_rasters = [f["r"] / 1000.0 for f in frames]
+
+    # Worst 5 UI build frames
+    worst_ui = sorted(
+        (
+            {
+                "frameIdx": idx,
+                "buildMs": round(f["b"] / 1000.0, 2),
+                "estPhoneBuildMs": round((f["b"] / 1000.0) * k_cpu, 2),
+                "rasterMs": round(f["r"] / 1000.0, 2),
+                "totalMs": round(f["t"] / 1000.0, 2),
+            }
+            for idx, f in enumerate(frames)
+        ),
+        key=lambda item: item["buildMs"],
+        reverse=True,
+    )[:5]
+
+    return {
+        "cuj": raw.get("cuj"),
+        "durationMs": round(dur_ms, 1),
+        "frameCount": len(frames),
+        "uiBuildMs": {
+            "p50": round(_percentile(builds, 50), 2),
+            "p90": round(_percentile(builds, 90), 2),
+            "p95": round(_percentile(builds, 95), 2),
+            "p99": round(_percentile(builds, 99), 2),
+            "max": round(builds[-1], 2) if builds else 0.0,
+        },
+        "estMainstreamPhoneUiMs": {
+            "kCpu": round(k_cpu, 2),
+            "p50": round(_percentile(est_phone_builds, 50), 2),
+            "p95": round(_percentile(est_phone_builds, 95), 2),
+            "p99": round(_percentile(est_phone_builds, 99), 2),
+            "max": round(est_phone_builds[-1], 2) if est_phone_builds else 0.0,
+            "hitch120Hz": hitch_stats(chrono_est_phone_builds, 8.33),
+            "hitch60Hz": hitch_stats(chrono_est_phone_builds, 16.67),
+        },
+        "avdRawUiHitch120Hz": hitch_stats(chrono_builds, 8.33),
+        "rasterMs": {
+            "p50": round(_percentile(rasters, 50), 2),
+            "p95": round(_percentile(rasters, 95), 2),
+            "p99": round(_percentile(rasters, 99), 2),
+            "max": round(rasters[-1], 2) if rasters else 0.0,
+            "note": "SwiftShader Vulkan CPU raster — use for relative A/B regression + structural layer bill",
+            "hitch60Hz": hitch_stats(chrono_rasters, 16.67),
+        },
+        "totalSpanMs": {
+            "p50": round(_percentile(totals, 50), 2),
+            "p95": round(_percentile(totals, 95), 2),
+            "p99": round(_percentile(totals, 99), 2),
+            "max": round(totals[-1], 2) if totals else 0.0,
+        },
+        "frameIntervalJitterMs": jitter_ms,
+        "inputToFirstFrameMs": {
+            "samples": len(input_ms),
+            "p50": round(_percentile(input_ms, 50), 2),
+            "p95": round(_percentile(input_ms, 95), 2),
+            "max": round(input_ms[-1], 2) if input_ms else 0.0,
+        },
+        "layers": {
+            "samples": raw.get("layerSamples", 0),
+            "peak": raw.get("layerPeak") or {},
+            "avg": {k: round(float(v), 2) for k, v in (raw.get("layerAvg") or {}).items()},
+            "dynamicOffscreenFrames": raw.get("dynamicOffscreenFrames", 0),
+        },
+        "memory": {
+            "rssStartMb": round(((raw.get("startEnv") or {}).get("rssBytes") or 0) / (1024 * 1024), 1),
+            "rssEndMb": round(((raw.get("endEnv") or {}).get("rssBytes") or 0) / (1024 * 1024), 1),
+            "imageCacheStartMb": round(((raw.get("startEnv") or {}).get("imageCacheBytes") or 0) / (1024 * 1024), 2),
+            "imageCacheEndMb": round(((raw.get("endEnv") or {}).get("imageCacheBytes") or 0) / (1024 * 1024), 2),
+            "elementsStart": (raw.get("startEnv") or {}).get("elements", 0),
+            "elementsEnd": (raw.get("endEnv") or {}).get("elements", 0),
+            "errorsEnd": (raw.get("endEnv") or {}).get("errorCount", 0),
+        },
+        "worstUiFrames": worst_ui,
+    }
+
+
+def _gfxinfo_summary(serial: str) -> dict[str, Any]:
+    out = _adb(["shell", "dumpsys", "gfxinfo", ANDROID_PKG], serial=serial, timeout=10.0).stdout
+    res: dict[str, Any] = {}
+    for pat, key in [
+        (r"Total frames rendered:\s*(\d+)", "totalFrames"),
+        (r"Janky frames:\s*(\d+)\s*\(([\d.]+)%\)", "jankyFrames"),
+        (r"50th percentile:\s*(\d+)ms", "p50Ms"),
+        (r"90th percentile:\s*(\d+)ms", "p90Ms"),
+        (r"95th percentile:\s*(\d+)ms", "p95Ms"),
+        (r"99th percentile:\s*(\d+)ms", "p99Ms"),
+    ]:
+        m = re.search(pat, out)
+        if m:
+            res[key] = int(m.group(1))
+            if key == "jankyFrames" and m.lastindex and m.lastindex >= 2:
+                res["jankyPct"] = float(m.group(2))
+    return res
+
+
+def run_cuj(
+    broker: PerfBrokerServer,
+    cid: str,
+    vm: VmServiceClient | None,
+    serial: str,
+    name: str,
+    k_cpu: float,
+    action: Any,
+) -> dict[str, Any]:
+    print(f"  -> Running {name} ...", flush=True)
+    _adb(["shell", "dumpsys", "gfxinfo", ANDROID_PKG, "reset"], serial=serial)
+    if vm:
+        vm.clear_timeline()
+        vm.clear_cpu_samples()
+    broker.broker.send_command(cid, "perfStart", {"cuj": name})
+    try:
+        action()
+    finally:
+        raw = broker.broker.send_command(cid, "perfStop", {})
+    summary = analyze_cuj_result(raw, k_cpu=k_cpu)
+    summary["androidGfxinfo"] = _gfxinfo_summary(serial)
+    if vm:
+        summary["vmProfile"] = vm.summarize_timeline_and_cpu()
+    est = summary["estMainstreamPhoneUiMs"]
+    ly = summary["layers"]["peak"]
+    print(
+        f"     frames={summary['frameCount']} "
+        f"ui(raw P95={summary['uiBuildMs']['p95']}ms max={summary['uiBuildMs']['max']}ms | "
+        f"est120Hz P95={est['p95']}ms max={est['max']}ms hitch={est['hitch120Hz']['hitchMsPerSec']}ms/s) "
+        f"raster(P95={summary['rasterMs']['p95']}ms) "
+        f"inLat(P95={summary['inputToFirstFrameMs']['p95']}ms) "
+        f"layers(op={ly.get('opacity',0)} bf={ly.get('backdrop',0)} sm={ly.get('shaderMask',0)} cp={ly.get('clipPath',0)} dyn={summary['layers']['dynamicOffscreenFrames']})",
+        flush=True,
+    )
+    return summary
+
+
+def run_suite(args: argparse.Namespace) -> dict[str, Any]:
+    ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+    serial, avd_proc = ensure_isolated_avd(args.avd, args.avd_port)
+    vm_fwd_port: int | None = None
+    try:
+        if not args.no_build or not PROFILE_APK.is_file():
+            build_profile_apk(broker_port=FIXED_BROKER_PORT, token=FIXED_BROKER_TOKEN)
+
+        inst = _adb(["install", "-r", "-d", str(PROFILE_APK)], serial=serial, timeout=90.0)
+        if inst.returncode != 0:
+            raise RuntimeError(f"adb install failed: {inst.stdout}\n{inst.stderr}")
+
+        with PerfBrokerServer(
+            port=FIXED_BROKER_PORT,
+            network_profile=args.network_profile,
+            token=FIXED_BROKER_TOKEN,
+        ) as srv:
+            print(f"[broker] Stress gateway ready on 127.0.0.1:{srv.port} (profile={args.network_profile})", flush=True)
+
+            _adb(["shell", "am", "force-stop", ANDROID_PKG], serial=serial)
+            _adb(["shell", "pm", "clear", ANDROID_PKG], serial=serial)
+            start_cmd = ["shell", "am", "start", "-n", ANDROID_ACTIVITY]
+            if args.diagnose:
+                start_cmd.extend(["--ez", "enable-dart-profiling", "true"])
+            _adb(start_cmd, serial=serial, check=True)
+
+            cid = srv.broker.wait_for_client(platform_prefix="android", timeout=60.0)
+            print(f"[app] Connected perf client: {cid}", flush=True)
+
+            # Attach VM Service for --profile CPU + Timeline root-cause extraction
+            vm: VmServiceClient | None = None
+            vm_info = srv.broker.send_command(cid, "getVmInfo", {})
+            raw_uri = vm_info.get("serverUri")
+            if isinstance(raw_uri, str) and raw_uri:
+                parsed = urllib.parse.urlsplit(raw_uri)
+                if parsed.port:
+                    vm_fwd_port = _find_free_port()
+                    _adb(["forward", f"tcp:{vm_fwd_port}", f"tcp:{parsed.port}"], serial=serial)
+                    local_vm_url = f"http://127.0.0.1:{vm_fwd_port}{parsed.path}"
+                    client = VmServiceClient(local_vm_url)
+                    if client.connect():
+                        vm = client
+                        print(f"[vm] Attached Dart VM Service at {local_vm_url}", flush=True)
+
+            # Step 0: Sign in + seed 400 SQLite history records (mutes auto-import 150 tags + 50 users)
+            srv.broker.send_command(cid, "loopbackSignIn", {})
+            time.sleep(1.5)
+            seed_res = srv.broker.send_command(cid, "seedHistory", {"count": 400}, timeout=60.0)
+            print(f"[seed] Seeded {seed_res.get('seeded')} SQLite history rows in {seed_res.get('elapsedMs')}ms", flush=True)
+
+            # Step 1: Deterministic CPU speed calibration (3 runs, take median)
+            cal_runs = [srv.broker.send_command(cid, "calibrateCpu", {}) for _ in range(3)]
+            med_total = statistics.median(float(r["totalMs"]) for r in cal_runs)
+            med_json = statistics.median(float(r["jsonMs"]) for r in cal_runs)
+            med_layout = statistics.median(float(r["layoutMs"]) for r in cal_runs)
+            med_img = statistics.median(float(r["imgMs"]) for r in cal_runs)
+            # Reference mainstream 2026 mid-high phone (Snapdragon 7+ Gen 3 / 8s Gen 3 / Dimensity 8300)
+            # conservative single-thread Dart AOT target (~95ms for 25x60-illust JSON + 120 CJK layouts + 800x800 upload).
+            ref_mainstream_ms = 95.0
+            k_cpu = max(1.0, min(4.0, ref_mainstream_ms / max(10.0, med_total)))
+            print(
+                f"[cal] CPU bench median={med_total:.1f}ms (json={med_json:.1f} layout={med_layout:.1f} img={med_img:.1f}) "
+                f"-> estimated mainstream-phone scale factor K_cpu={k_cpu:.2f}x",
+                flush=True,
+            )
+
+            def cmd(t: str, a: dict[str, Any] | None = None, timeout: float = 40.0) -> dict[str, Any]:
+                return srv.broker.send_command(cid, t, a or {}, timeout=timeout)
+
+            if args.diagnose:
+                return _run_diagnose_suite(args, srv, cid, vm, serial, k_cpu, cmd)
+
+            cujs: list[dict[str, Any]] = []
+
+            # CUJ 1: Cold-cache feed arrival & first scroll (evict memory image cache first)
+            cmd("clearImageCache")
+            cmd("navigate", {"path": "/recommended"})
+            time.sleep(0.3)
+            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_01_feed_cold_arrival", k_cpu, lambda: (
+                time.sleep(1.4),
+                cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 950, "seed": 1}),
+                time.sleep(0.3),
+            )))
+
+            # CUJ 2: Feed slow thumb tracking + diagonal arc flings across 6+ pages (LoadMore + concurrent decodes)
+            def _cuj_feed_scroll() -> None:
+                cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 1000, "arcPx": 18, "seed": 2})
+                time.sleep(0.15)
+                for i in range(5):
+                    cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "arcPx": 26, "seed": 10 + i})
+                    time.sleep(0.45)
+                cmd("injectGesture", {"kind": "slow_thumb_drag", "y0r": 0.30, "y1r": 0.72, "durationMs": 900, "arcPx": -16, "seed": 9})
+                time.sleep(0.3)
+
+            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_02_feed_slow_and_diagonal_flings", k_cpu, _cuj_feed_scroll))
+
+            # CUJ 3: Violent mid-flight fling catch & reversal loops
+            def _cuj_interrupt_flings() -> None:
+                for i in range(4):
+                    cmd("injectGesture", {"kind": "interrupt_fling_reversal", "catchAfterMs": 170 + i * 25})
+                    time.sleep(0.35)
+
+            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_03_feed_interrupt_reversal", k_cpu, _cuj_interrupt_flings))
+
+            # CUJ 4: Card tap -> Hero flight -> mid-flight abort back + full enter/settle/pop
+            cmd("navigate", {"path": "/recommended"})
+            time.sleep(0.6)
+
+            def _cuj_hero_enter_abort() -> None:
+                for idx in range(4):
+                    card = cmd("findCard", {"index": idx % 3})
+                    if card.get("found"):
+                        cmd("injectGesture", {"kind": "tap", "x": card["x"], "y": card["y"]})
+                        if idx < 2:
+                            # Mid-flight abort (135ms into Hero transition!)
+                            time.sleep(0.135)
+                            cmd("pop")
+                            time.sleep(0.45)
+                        else:
+                            # Settle then pop
+                            time.sleep(0.85)
+                            cmd("pop")
+                            time.sleep(0.55)
+
+            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_04_hero_enter_and_midflight_abort", k_cpu, _cuj_hero_enter_abort))
+
+            # CUJ 5: Detail vertical scroll (info/tags/comments/related) + horizontal pager swipes (single + 30P manga + 60f Ugoira)
+            cmd("navigate", {"path": "/recommended"})
+            time.sleep(0.5)
+            card0 = cmd("findCard", {"index": 0})
+            if card0.get("found"):
+                cmd("injectGesture", {"kind": "tap", "x": card0["x"], "y": card0["y"]})
+            else:
+                cmd("navigate", {"path": "/recommended/illust/900001", "push": True})
+            time.sleep(0.8)
+
+            def _cuj_detail_and_pager() -> None:
+                # Scroll down through info, tags, comments, related works
+                cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 900, "seed": 51})
+                cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 160, "seed": 52})
+                time.sleep(0.45)
+                cmd("injectGesture", {"kind": "diagonal_fling", "up": False, "durationMs": 160, "seed": 53})
+                time.sleep(0.45)
+                # Aborted horizontal swipe then 4 consecutive pager swipes (hits 30P manga & 60-frame ugoira!)
+                cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "abort": True})
+                time.sleep(0.25)
+                for _ in range(4):
+                    cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200})
+                    time.sleep(0.65)
+                cmd("injectGesture", {"kind": "horizontal_swipe", "left": False, "durationMs": 200})
+                time.sleep(0.5)
+
+            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_05_detail_scroll_and_pager_ugoira", k_cpu, _cuj_detail_and_pager))
+            cmd("pop")
+            time.sleep(0.4)
+
+            # CUJ 6: Full-screen ImageViewer pinch zoom (previewDecodeWidth -> full original upgrade) + DragToDismiss
+            cmd("navigate", {"path": "/recommended/illust/900001", "push": True})
+            time.sleep(0.75)
+
+            def _cuj_viewer_zoom_dismiss() -> None:
+                # Tap top artwork area to open ImageViewer
+                cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.34})
+                time.sleep(0.65)
+                # Dual-finger pinch zoom > 1.8x to trigger full-res original decode upgrade
+                cmd("injectGesture", {"kind": "pinch_zoom"})
+                time.sleep(0.7)
+                # Pan while zoomed
+                cmd("injectGesture", {"kind": "slow_thumb_drag", "x0r": 0.65, "y0r": 0.55, "x1r": 0.35, "y1r": 0.42, "durationMs": 550})
+                time.sleep(0.35)
+                # Double-tap reset or pop cleanly
+                cmd("pop")
+                time.sleep(0.45)
+
+            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_06_viewer_pinch_zoom_and_exit", k_cpu, _cuj_viewer_zoom_dismiss))
+            cmd("pop")
+            time.sleep(0.35)
+
+            # CUJ 7: Rapid 5-branch switching + horizontal top-tab swipes
+            def _cuj_branch_and_tabs() -> None:
+                for path in ("/ranking", "/new", "/search", "/settings", "/recommended", "/ranking", "/recommended"):
+                    cmd("navigate", {"path": path})
+                    time.sleep(0.35)
+                    if path in ("/ranking", "/new", "/recommended"):
+                        cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "abort": True})
+                        time.sleep(0.18)
+                        cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 190})
+                        time.sleep(0.35)
+
+            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_07_branch_and_tab_rapid_switch", k_cpu, _cuj_branch_and_tabs))
+
+            # CUJ 8: Author profile NestedScrollView header collapse/expand + tab switch
+            cmd("navigate", {"path": "/recommended/user/910001", "push": True})
+            time.sleep(0.8)
+
+            def _cuj_profile_nested() -> None:
+                cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 950, "seed": 81})
+                cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 150, "seed": 82})
+                time.sleep(0.4)
+                cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200})
+                time.sleep(0.45)
+                cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200})
+                time.sleep(0.45)
+                cmd("injectGesture", {"kind": "diagonal_fling", "up": False, "durationMs": 160, "seed": 83})
+                time.sleep(0.45)
+
+            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_08_profile_nested_scroll_and_tabs", k_cpu, _cuj_profile_nested))
+            cmd("pop")
+            time.sleep(0.35)
+
+            # CUJ 9: 50,000-character multilingual Novel reader + chrome toggle
+            cmd("navigate", {"path": "/recommended/novel/800001", "push": True})
+            time.sleep(1.1)
+
+            def _cuj_novel_reader() -> None:
+                for i in range(4):
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 800, "seed": 90 + i})
+                    time.sleep(0.25)
+                # Tap center to toggle reader chrome
+                cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.5})
+                time.sleep(0.4)
+                cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.5})
+                time.sleep(0.4)
+
+            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_09_novel_50k_reader_and_chrome", k_cpu, _cuj_novel_reader))
+            cmd("pop")
+            time.sleep(0.35)
+
+            # CUJ 10: Long-session continuous state-growth + dwell-ambush (StillWork collision) + deep route stack
+            cmd("navigate", {"path": "/recommended"})
+            time.sleep(0.4)
+
+            def _cuj_long_session() -> None:
+                # Round 1..2: deep dive Home -> Detail -> Author -> Detail -> Back -> Switch -> Dwell 2.1s -> Ambush Fling
+                for rnd in range(2):
+                    cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "seed": 110 + rnd})
+                    time.sleep(0.35)
+                    cmd("navigate", {"path": f"/recommended/illust/{900001 + rnd * 5}", "push": True})
+                    time.sleep(0.55)
+                    cmd("navigate", {"path": f"/recommended/user/{910001 + rnd}", "push": True})
+                    time.sleep(0.55)
+                    cmd("navigate", {"path": f"/recommended/illust/{900004 + rnd * 5}", "push": True})
+                    time.sleep(0.55)
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 700, "seed": 120 + rnd})
+                    cmd("pop")
+                    time.sleep(0.25)
+                    cmd("pop")
+                    time.sleep(0.25)
+                    cmd("pop")
+                    time.sleep(0.25)
+                    # Dwell 2.1s so StillWork/prewarm wakes up, then immediately ambush with violent reversal fling!
+                    time.sleep(2.1)
+                    cmd("injectGesture", {"kind": "interrupt_fling_reversal", "catchAfterMs": 180})
+                    time.sleep(0.3)
+
+            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_10_long_session_deep_stack_ambush", k_cpu, _cuj_long_session))
+
+            # CUJ 11: Worst-case real-user Stress Matrix (GlassMaterialMode.standard + Accessibility Semantics ON + Dark mode)
+            print("[stress] Enabling GlassMaterialMode.standard + active Accessibility Semantics + Dark mode...", flush=True)
+            cmd("configurePerf", {"glassMode": "standard", "darkMode": True, "accessibilitySemantics": True, "hideMuted": False})
+            cmd("navigate", {"path": "/recommended"})
+            time.sleep(0.7)
+
+            def _cuj_stress_glass_a11y() -> None:
+                cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 950, "arcPx": 20, "seed": 140})
+                for i in range(4):
+                    cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "arcPx": 24, "seed": 141 + i})
+                    time.sleep(0.35)
+                card = cmd("findCard", {"index": 0})
+                if card.get("found"):
+                    cmd("injectGesture", {"kind": "tap", "x": card["x"], "y": card["y"]})
+                    time.sleep(0.14)
+                    cmd("pop")
+                    time.sleep(0.45)
+                cmd("navigate", {"path": "/ranking"})
+                time.sleep(0.35)
+                cmd("navigate", {"path": "/recommended"})
+                time.sleep(0.35)
+
+            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_11_stress_glass_a11y_combo", k_cpu, _cuj_stress_glass_a11y))
+
+            # Reset stress flags
+            cmd("configurePerf", {"glassMode": "none", "accessibilitySemantics": False})
+
+            report = {
+                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                "label": args.label,
+                "networkProfile": args.network_profile,
+                "avd": {"name": args.avd, "serial": serial},
+                "calibration": {
+                    "medianTotalMs": round(med_total, 2),
+                    "medianJsonMs": round(med_json, 2),
+                    "medianLayoutMs": round(med_layout, 2),
+                    "medianImgMs": round(med_img, 2),
+                    "refMainstreamPhoneMs": ref_mainstream_ms,
+                    "kCpu": round(k_cpu, 2),
+                },
+                "gatewayStats": dict(srv.broker.gateway_stats),
+                "cujs": cujs,
+            }
+            out_path = ARTIFACTS_DIR / f"{args.label}.json"
+            out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+            md_path = ARTIFACTS_DIR / f"{args.label}.md"
+            md_path.write_text(render_markdown(report), encoding="utf-8")
+            print(f"\n[done] Report saved:\n  JSON: {out_path}\n  MD:   {md_path}", flush=True)
+            return report
+    finally:
+        if vm_fwd_port is not None:
+            _adb(["forward", "--remove", f"tcp:{vm_fwd_port}"], serial=serial)
+        if avd_proc is not None and not args.keep_avd:
+            _adb(["emu", "kill"], serial=serial)
+            time.sleep(1.5)
+            if avd_proc.poll() is None:
+                avd_proc.terminate()
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    cal = report["calibration"]
+    lines = [
+        f"# Parfait `--profile` Performance Report ({report['label']})",
+        "",
+        f"- **Timestamp:** {report['timestamp']} | **Network:** `{report['networkProfile']}` | **AVD:** `{report['avd']['serial']}`",
+        f"- **CPU Calibration:** median `{cal['medianTotalMs']} ms` (json `{cal['medianJsonMs']}`, layout `{cal['medianLayoutMs']}`, img `{cal['medianImgMs']}`) → `K_cpu = {cal['kCpu']}x` (mainstream 120Hz phone target: UI ≤ 8.33ms, Hitch ≤ 10 ms/s)",
+        f"- **Gateway Traffic:** {report['gatewayStats']}",
+        "",
+        "| CUJ | Frames | Raw UI P95 / Max (ms) | Est. 120Hz UI P95 / Max (ms) | Est. 120Hz Hitch (ms/s) | Raster P95 (ms) | Input Lat P95 (ms) | Layers Peak (op/bf/sm/cp, dyn) | RSS End (MB) |",
+        "|---|---:|---:|---:|---:|---:|---:|---|---:|",
+    ]
+    for c in report["cujs"]:
+        ui = c["uiBuildMs"]
+        est = c["estMainstreamPhoneUiMs"]
+        hitch = est["hitch120Hz"]["hitchMsPerSec"]
+        ly = c["layers"]["peak"]
+        dyn = c["layers"]["dynamicOffscreenFrames"]
+        ly_s = f"{ly.get('opacity',0)}/{ly.get('backdrop',0)}/{ly.get('shaderMask',0)}/{ly.get('clipPath',0)}, d={dyn}"
+        lines.append(
+            f"| `{c['cuj']}` | {c['frameCount']} | {ui['p95']} / {ui['max']} | "
+            f"{est['p95']} / {est['max']} | **{hitch}** | {c['rasterMs']['p95']} | "
+            f"{c['inputToFirstFrameMs']['p95']} | {ly_s} | {c['memory']['rssEndMb']} |"
+        )
+    lines.append("")
+    lines.append("## Top VM Timeline & CPU Hotspots")
+    for c in report["cujs"]:
+        vp = c.get("vmProfile") or {}
+        tl = vp.get("timelineTop") or []
+        cpu = vp.get("cpuTop") or []
+        if not tl and not cpu:
+            continue
+        lines.append(f"\n### `{c['cuj']}` (GC: {vp.get('gcCount', 0)} / {vp.get('gcTotalMs', 0)} ms)")
+        if tl:
+            lines.append("- **Timeline Top 6:** " + ", ".join(
+                f"`{r['event']}`={r['totalMs']}ms (n={r['count']}, max={r['maxMs']}ms)" for r in tl[:6]
+            ))
+        if cpu:
+            lines.append("- **CPU Top 6:** " + ", ".join(
+                f"`{r['fn']}` {r['exclPct']}% (incl {r['inclPct']}%)" for r in cpu[:6]
+            ))
+    return "\n".join(lines) + "\n"
+
+
+def compare_reports(before_path: Path, after_path: Path) -> str:
+    b = json.loads(before_path.read_text(encoding="utf-8"))
+    a = json.loads(after_path.read_text(encoding="utf-8"))
+    b_map = {c["cuj"]: c for c in b["cujs"]}
+    lines = [
+        f"# A/B Performance Diff: `{b['label']}` → `{a['label']}`",
+        "",
+        "| CUJ | Raw UI P95 (ms) | Raw UI Max (ms) | Est. 120Hz Hitch (ms/s) | Raster P95 (ms) | Layers Peak (op/bf/sm/cp) |",
+        "|---|---:|---:|---:|---:|---|",
+    ]
+    for c in a["cujs"]:
+        cid = c["cuj"]
+        old = b_map.get(cid)
+        if not old:
+            continue
+        def fmt_delta(ov: float, nv: float) -> str:
+            diff = nv - ov
+            pct = (diff / ov * 100.0) if ov > 0 else 0.0
+            sign = "+" if diff > 0 else ""
+            return f"{ov} → **{nv}** ({sign}{pct:.1f}%)"
+        oly = old["layers"]["peak"]
+        nly = c["layers"]["peak"]
+        lines.append(
+            f"| `{cid}` | {fmt_delta(old['uiBuildMs']['p95'], c['uiBuildMs']['p95'])} | "
+            f"{fmt_delta(old['uiBuildMs']['max'], c['uiBuildMs']['max'])} | "
+            f"{fmt_delta(old['estMainstreamPhoneUiMs']['hitch120Hz']['hitchMsPerSec'], c['estMainstreamPhoneUiMs']['hitch120Hz']['hitchMsPerSec'])} | "
+            f"{fmt_delta(old['rasterMs']['p95'], c['rasterMs']['p95'])} | "
+            f"{oly.get('opacity',0)}/{oly.get('backdrop',0)}/{oly.get('shaderMask',0)}/{oly.get('clipPath',0)} → "
+            f"{nly.get('opacity',0)}/{nly.get('backdrop',0)}/{nly.get('shaderMask',0)}/{nly.get('clipPath',0)} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Parfait --profile Performance Lab")
+    parser.add_argument("--label", default="baseline", help="Report label")
+    parser.add_argument("--avd", default=DEFAULT_AVD)
+    parser.add_argument("--avd-port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--network-profile", choices=("realistic_mobile", "fast"), default="realistic_mobile")
+    parser.add_argument("--no-build", action="store_true", help="Reuse existing profile APK")
+    parser.add_argument("--keep-avd", action="store_true", help="Leave isolated AVD running for rapid A/B iterations")
+    parser.add_argument("--diagnose", action="store_true", help="Run deep per-Widget/RenderObject/CPU/Layer diagnostic pass on top hotspots")
+    parser.add_argument("--compare", nargs=2, metavar=("BEFORE_JSON", "AFTER_JSON"), help="Diff two JSON reports")
+    args = parser.parse_args(argv)
+    if args.compare:
+        print(compare_reports(Path(args.compare[0]), Path(args.compare[1])))
+        return 0
+    run_suite(args)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
