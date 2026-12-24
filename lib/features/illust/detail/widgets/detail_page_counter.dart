@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../../../app/ui/ui.dart';
 
 import '../../../../app/motion/app_overlays.dart';
+import '../../../../app/motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../../../app/motion/motion_tokens.dart';
 import '../../../../app/motion/reveal.dart';
 import '../../../../app/navigation/route_animation.dart';
@@ -150,7 +151,7 @@ class _DetailPageCounterState extends State<DetailPageCounter>
           ignoring: !_visible,
           child: ExcludeSemantics(
             excluding: !_visible,
-            child: FadeTransition(
+            child: DirectFadeTransition(
               opacity: _fade,
               // ExcludeSemantics owns the hidden state, so the label is
               // there from the first frame of the fade-in.

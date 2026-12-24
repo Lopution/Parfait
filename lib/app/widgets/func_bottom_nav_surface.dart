@@ -117,6 +117,7 @@ class FuncBottomNavDock extends StatefulWidget {
     required this.floating,
     required this.height,
     required this.count,
+    this.contentKey,
     required this.selectedIndex,
     required this.onSelected,
     required this.itemBuilder,
@@ -127,6 +128,7 @@ class FuncBottomNavDock extends StatefulWidget {
   final bool floating;
   final double height;
   final int count;
+  final Object? contentKey;
   final int? selectedIndex;
   final ValueChanged<int> onSelected;
 
@@ -490,7 +492,11 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
           dark,
           activeColor,
           widget.count,
+          widget.contentKey,
+          direction,
+          Localizations.maybeLocaleOf(context),
           MediaQuery.textScalerOf(context),
+          MediaQuery.boldTextOf(context),
         );
 
         Widget buildRow(int? highlightedSlot, {bool allHighlighted = false}) =>

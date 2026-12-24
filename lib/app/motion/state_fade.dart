@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../navigation/route_animation.dart';
+import 'hero_chrome.dart' show DirectFadeTransition;
 import 'motion_tokens.dart';
 
 /// Fades a screen state in over the [MotionSpring.effectsFast] spring when
@@ -125,7 +126,7 @@ class _StateFadeState extends State<StateFade>
           alwaysIncludeSemantics: true,
           sliver: widget.child,
         )
-      : FadeTransition(
+      : DirectFadeTransition(
           opacity: _opacity,
           alwaysIncludeSemantics: true,
           child: widget.child,

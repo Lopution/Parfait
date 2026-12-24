@@ -76,9 +76,8 @@ class _LoadMoreListenerState extends State<LoadMoreListener> {
     _check(position);
   }
 
-  bool _onScroll(ScrollNotification notification) {
-    if (notification is ScrollUpdateNotification &&
-        _note(notification.depth, notification.context)) {
+  bool _onScroll(ScrollUpdateNotification notification) {
+    if (_note(notification.depth, notification.context)) {
       _check(notification.metrics);
     }
     return false;
@@ -110,7 +109,7 @@ class _LoadMoreListenerState extends State<LoadMoreListener> {
   Widget build(BuildContext context) =>
       NotificationListener<ScrollMetricsNotification>(
         onNotification: _onMetrics,
-        child: NotificationListener<ScrollNotification>(
+        child: NotificationListener<ScrollUpdateNotification>(
           onNotification: _onScroll,
           child: widget.child,
         ),

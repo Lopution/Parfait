@@ -275,29 +275,41 @@ class LiftableBar extends StatefulWidget {
     return EdgeInsets.fromLTRB(left, top, right, bottom);
   }
 
+  static Iterable<
+    ({_LiftableBarState state, RenderRepaintBoundary ro, Rect rect})
+  >
+  _floatingBarsOf(List<Route<dynamic>> routes) sync* {
+    for (final route in routes) {
+      for (final state in _byRoute[route] ?? const <_LiftableBarState>{}) {
+        if (!state.widget.floating) continue;
+        final ro = state._boundaryKey.currentContext?.findRenderObject();
+        if (ro is! RenderRepaintBoundary ||
+            !ro.attached ||
+            !ro.hasSize ||
+            ro.size.width < 1 ||
+            ro.size.height < 1) {
+          continue;
+        }
+        final rect = MatrixUtils.transformRect(
+          ro.getTransformTo(null),
+          Offset.zero & ro.size,
+        );
+        yield (state: state, ro: ro, rect: rect);
+      }
+    }
+  }
+
   /// Screen-space geometry and decoration metadata of the active floating bar
   /// on [routes], used when active `BackdropFilterLayer` glass must be sampled
   /// from the already-composited screen layer and clipped to the capsule shape.
   static ({Rect rect, BorderRadius? borderRadius, List<BoxShadow> shadows})?
   describeFloatingIn(List<Route<dynamic>> routes) {
-    for (final route in routes) {
-      for (final state in _byRoute[route] ?? const <_LiftableBarState>{}) {
-        if (!state.widget.floating) continue;
-        final ro = state._boundaryKey.currentContext?.findRenderObject();
-        if (ro is! RenderRepaintBoundary || !ro.attached || !ro.hasSize) {
-          continue;
-        }
-        if (ro.size.width < 1 || ro.size.height < 1) continue;
-        final rect = MatrixUtils.transformRect(
-          ro.getTransformTo(null),
-          Offset.zero & ro.size,
-        );
-        return (
-          rect: rect,
-          borderRadius: state.widget.floatingBorderRadius,
-          shadows: state.widget.floatingShadows,
-        );
-      }
+    for (final bar in _floatingBarsOf(routes)) {
+      return (
+        rect: bar.rect,
+        borderRadius: bar.state.widget.floatingBorderRadius,
+        shadows: bar.state.widget.floatingShadows,
+      );
     }
     return null;
   }
@@ -394,47 +406,29 @@ class LiftableBar extends StatefulWidget {
     Rect band,
     double pixelRatio,
   ) {
-    for (final route in routes) {
-      for (final state in _byRoute[route] ?? const <_LiftableBarState>{}) {
-        if (!state.widget.floating) continue;
-        final ro = state._boundaryKey.currentContext?.findRenderObject();
-        if (ro is! RenderRepaintBoundary || !ro.attached || !ro.hasSize) {
-          continue;
-        }
-        if (ro.size.width < 1 || ro.size.height < 1) continue;
-        // RenderRepaintBoundary.layer is @protected; read the already-composited
-        // layer directly so bar capture never triggers a repaint.
-        // ignore: invalid_use_of_protected_member
-        final layer = ro.layer;
-        if (layer is! OffsetLayer) continue;
-        // Isolated RepaintBoundary capture of an active BackdropFilterLayer
-        // has no backdrop behind it and would paint black edges; fall back to
-        // the clipped capsule screen capture in _LiftedBars instead.
-        if (_containsBackdropFilter(layer)) continue;
-        try {
-          final pad = _shadowOutset(state.widget.floatingShadows);
-          final localBounds = Rect.fromLTRB(
-            -pad.left,
-            -pad.top,
-            ro.size.width + pad.right,
-            ro.size.height + pad.bottom,
-          );
-          final image = layer.toImageSync(localBounds, pixelRatio: pixelRatio);
-          final surfaceRect = MatrixUtils.transformRect(
-            ro.getTransformTo(null),
-            Offset.zero & ro.size,
-          );
-          final rect = Rect.fromLTRB(
-            surfaceRect.left - pad.left,
-            surfaceRect.top - pad.top,
-            surfaceRect.right + pad.right,
-            surfaceRect.bottom + pad.bottom,
-          );
-          return (rect: rect, image: image);
-        } catch (_) {
-          continue;
-        }
-      }
+    for (final (:state, :ro, :rect) in _floatingBarsOf(routes)) {
+      // Read the already-composited layer directly without triggering repaint.
+      // ignore: invalid_use_of_protected_member
+      final layer = ro.layer;
+      if (layer is! OffsetLayer || _containsBackdropFilter(layer)) continue;
+      try {
+        final pad = _shadowOutset(state.widget.floatingShadows);
+        final localBounds = Rect.fromLTRB(
+          -pad.left,
+          -pad.top,
+          ro.size.width + pad.right,
+          ro.size.height + pad.bottom,
+        );
+        return (
+          rect: Rect.fromLTRB(
+            rect.left - pad.left,
+            rect.top - pad.top,
+            rect.right + pad.right,
+            rect.bottom + pad.bottom,
+          ),
+          image: layer.toImageSync(localBounds, pixelRatio: pixelRatio),
+        );
+      } catch (_) {}
     }
     return null;
   }

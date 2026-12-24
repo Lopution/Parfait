@@ -74,7 +74,7 @@ class _LiftedBars {
       for (final route in routes) ...LiftableShadow.castOn(route),
     ];
     final dpr = MediaQuery.devicePixelRatioOf(card);
-    final cappedDpr = math.min(dpr, 2.0);
+    final cappedDpr = math.min(dpr, 1.5);
     final captured = <_LiftedBar>[];
     var liftedFloating = false;
     for (final (:rect, :up) in bands) {
@@ -178,14 +178,14 @@ class _LiftedBars {
     // ignore: invalid_use_of_protected_member
     final layer = node.layer;
     if (layer is! OffsetLayer) return null;
-    // The root layer is in physical pixels; cap capture to <= 2.0 logical DPR
-    // so 4x phones rasterize 4x fewer pixels on the Hero takeoff frame.
+    // The root layer is in physical pixels; cap capture to <= 1.5 logical DPR
+    // so sliding bars rasterize fewer pixels on the Hero takeoff frame.
     final dpr = MediaQuery.devicePixelRatioOf(card);
     final toPhysical = node.configuration.toMatrix();
     return (
       layer: layer,
       toLayer: (rect) => MatrixUtils.transformRect(toPhysical, rect),
-      pixelRatio: dpr > 2.0 ? 2.0 / dpr : 1.0,
+      pixelRatio: dpr > 1.5 ? 1.5 / dpr : 1.0,
     );
   }
 
@@ -202,7 +202,7 @@ class _LiftedBars {
     return (
       layer: layer,
       toLayer: (rect) => rect.shift(-origin),
-      pixelRatio: math.min(MediaQuery.devicePixelRatioOf(card), 2.0),
+      pixelRatio: math.min(MediaQuery.devicePixelRatioOf(card), 1.5),
     );
   }
 }

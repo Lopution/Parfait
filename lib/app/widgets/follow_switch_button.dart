@@ -14,6 +14,7 @@ import '../icons/app_icons.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/content_widths.dart';
 import '../motion/app_overlays.dart';
+import '../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../motion/motion_tokens.dart';
 import '../motion/press_scale.dart';
 import '../motion/spring_pop.dart';
@@ -254,6 +255,7 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
                           child: AnimatedSwitcher(
                             duration: labelFade,
                             switchInCurve: labelCurve,
+                            transitionBuilder: DirectFadeTransition.builder,
                             child: DefaultTextStyle.merge(
                               key: ValueKey((followed, isPrivate)),
                               style: labelStyle,

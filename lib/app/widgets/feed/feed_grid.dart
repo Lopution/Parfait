@@ -320,6 +320,7 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
       int index,
       double width, {
       double? heightRatio,
+      bool provideExtent = false,
     }) {
       if (widget.warmTexts != null) _warmup.built(context, index);
       final ids = widget.itemIds;
@@ -336,11 +337,20 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
           entityId != null) {
         card = FeedSelectableCardDecorator(entityId: entityId, child: card);
       }
-      return FeedItemExtent(
-        width: width,
-        heightRatio: heightRatio,
-        child: TickerPartition(key: ValueKey(id), child: card),
+      // Keep the widget returned to SliverChildBuilderDelegate unkeyed
+      // (FEED-04): a top-level ValueKey makes SliverChildBuilderDelegate wrap
+      // the slot in _SaltedValueKey, which triggers flutter_staggered_grid_view
+      // 0.7.0's null crossAxisIndex crash on partial replacement when scrolled.
+      final partitioned = TickerPartition(
+        child: KeyedSubtree(key: ValueKey(id), child: card),
       );
+      return provideExtent || heightRatio != null
+          ? FeedItemExtent(
+              width: width,
+              heightRatio: heightRatio,
+              child: partitioned,
+            )
+          : partitioned;
     }
 
     Widget buildMasonry({
@@ -353,22 +363,27 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
     }) => SliverPadding(
       padding: resolvedPadding,
       sliver: SliverCacheRamp(
-        // Key by column count so cross-column resizes mount a fresh
-        // SliverMasonryGrid instead of hitting flutter_staggered_grid_view
-        // 0.7.0's in-place relayout bug (trailing child with null
-        // layoutOffset / out-of-range crossAxisIndex).
-        sliver: SliverMasonryGrid(
-          key: ValueKey(gridKey),
-          gridDelegate: SliverSimpleGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-          ),
-          mainAxisSpacing: widget.mainAxisSpacing,
-          crossAxisSpacing: widget.crossAxisSpacing,
-          delegate: SliverChildBuilderDelegate(
-            (context, localIndex) =>
-                buildItem(context, sourceIndex(localIndex), columnWidth),
-            childCount: count,
-            addAutomaticKeepAlives: false,
+        // Publish column width once above the masonry grid instead of wrapping
+        // every card in its own InheritedWidget + PersistentHashMap copy.
+        sliver: FeedItemExtent(
+          width: columnWidth,
+          // Key by column count so cross-column resizes mount a fresh
+          // SliverMasonryGrid instead of hitting flutter_staggered_grid_view
+          // 0.7.0's in-place relayout bug (trailing child with null
+          // layoutOffset / out-of-range crossAxisIndex).
+          child: SliverMasonryGrid(
+            key: ValueKey(gridKey),
+            gridDelegate: SliverSimpleGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+            ),
+            mainAxisSpacing: widget.mainAxisSpacing,
+            crossAxisSpacing: widget.crossAxisSpacing,
+            delegate: SliverChildBuilderDelegate(
+              (context, localIndex) =>
+                  buildItem(context, sourceIndex(localIndex), columnWidth),
+              childCount: count,
+              addAutomaticKeepAlives: false,
+            ),
           ),
         ),
       ),
@@ -450,8 +465,13 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
               context,
               crossAxisExtent,
               pad,
-              (index, width, {heightRatio}) =>
-                  buildItem(context, index, width, heightRatio: heightRatio),
+              (index, width, {heightRatio}) => buildItem(
+                context,
+                index,
+                width,
+                heightRatio: heightRatio,
+                provideExtent: true,
+              ),
             );
             final restCount = widget.itemCount - leadingCount;
             grid = SliverMainAxisGroup(

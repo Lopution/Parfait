@@ -133,8 +133,8 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
       return;
     }
     if (_imageInfo == null && _imageStream == null) return;
-    // Wait past active transitions (and frame-1 CappedSnapshotWidget capture)
-    // so outgoing branches never rebuild mid-slide before unpinning VRAM.
+    // Wait past active transitions so outgoing branches never rebuild
+    // mid-slide before unpinning VRAM.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || tickersEnabled || token != _releaseToken) return;
       if (AppRootPipelineOwner.isMotionActive) {

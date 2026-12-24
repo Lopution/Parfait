@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/layout/input_modality.dart';
+import 'package:parfait/app/motion/hero_chrome.dart' show DirectFadeTransition;
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/feed/feed_selection.dart';
 import 'package:parfait/app/widgets/feed/illust_card.dart';
@@ -362,8 +363,10 @@ void main() {
 
       expect(bar, findsOneWidget);
       expect(tester.getSize(bar).height, activeHeight);
-      final fade = tester.widget<FadeTransition>(
-        find.ancestor(of: bar, matching: find.byType(FadeTransition)).first,
+      final fade = tester.widget<DirectFadeTransition>(
+        find
+            .ancestor(of: bar, matching: find.byType(DirectFadeTransition))
+            .first,
       );
       expect(fade.alwaysIncludeSemantics, isTrue);
       expect(fade.opacity.value, greaterThan(0));

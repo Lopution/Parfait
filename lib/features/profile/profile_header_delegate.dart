@@ -11,21 +11,21 @@ import '../../app/layout/app_breakpoints.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
+import '../../app/motion/hero_chrome.dart' show DirectOpacity;
 import '../../app/motion/hero_transition.dart' show LiftableBar;
+import '../../app/navigation/home_shell_metrics.dart' show HomeShellChrome;
 import '../../app/system_ui.dart';
 import '../../app/ui/ui.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../core/user/follow_models.dart';
 import '../../core/user/user_entity.dart';
-import '../../app/widgets/ambient_wash.dart';
-import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/follow_switch_button.dart';
 import '../../core/log.dart';
 import '../../l10n/context.dart';
 import 'banner_sample.dart';
 import 'profile_statistics.dart';
+import 'profile_wide_header.dart';
 import '../../app/icons/app_icons.dart';
-import '../../app/icons/ui_icons.dart';
 
 /// Pure geometry snapshot used by [ReplicaProfileHeaderDelegate] and tests.
 @immutable
@@ -169,6 +169,10 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   static const double _toolbarHeight = 56.0;
 
+  Widget? _bgCache;
+  (double, bool, Object, Widget)? _idCache;
+  (bool, bool, Widget)? _menuCache;
+
   @override
   double get minExtent => _toolbarHeight + topInset;
 
@@ -202,63 +206,6 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
     return null;
   }
 
-  List<AppMenuEntry<ValueChanged<BuildContext>>> _menuEntries(
-    BuildContext context, {
-    required bool includePrimary,
-  }) {
-    final l10n = context.l10n;
-    return [
-      if (includePrimary)
-        AppMenuEntry(
-          value: onShare,
-          label: l10n.profileShare,
-          icon: AppIcons.share,
-        ),
-      if (includePrimary && isMe && onEditProfile != null)
-        AppMenuEntry(
-          value: (_) => onEditProfile!(),
-          label: l10n.profileEditTitle,
-          icon: AppIcons.edit,
-        ),
-      if (includePrimary && !isMe && onToggleFollow != null)
-        AppMenuEntry(
-          value: (_) => onToggleFollow!(),
-          label: isFollowed ? l10n.unfollow : l10n.follow,
-          icon: AppIcons.follow,
-        ),
-      if (!isMe && onFollowPrivately != null)
-        AppMenuEntry(
-          value: (_) => onFollowPrivately!(),
-          label: !isFollowed
-              ? l10n.followPrivately
-              : switch (followRestrict) {
-                  FollowRestrict.private => l10n.followSwitchToPublic,
-                  FollowRestrict.public => l10n.followSwitchToPrivate,
-                  null => l10n.followSwitchVisibility,
-                },
-          icon: AppIcons.lock,
-        ),
-      if (onDownloadAll != null)
-        AppMenuEntry(
-          value: (_) => onDownloadAll!(),
-          label: l10n.downloadAuthorWorks,
-          icon: AppIcons.download,
-        ),
-      if (onCopyLink != null)
-        AppMenuEntry(
-          value: (_) => onCopyLink!(),
-          label: l10n.copyLink,
-          icon: AppIcons.copy,
-        ),
-      if (!isMe && onToggleMute != null)
-        AppMenuEntry(
-          value: (_) => onToggleMute!(),
-          label: isMuted ? l10n.unmuteAuthor : l10n.muteAuthor,
-          icon: isMuted ? AppIcons.userOffFilled : AppIcons.userOff,
-        ),
-    ];
-  }
-
   @override
   Widget build(
     BuildContext context,
@@ -274,12 +221,55 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
       ),
     );
     final colors = ParfaitTheme.of(context).colors;
-    final menuEntries = _menuEntries(
-      context,
-      includePrimary: geometry.nameRowUnderToolbar,
-    );
+    final l10n = context.l10n;
     final hasCover = user.backgroundImageUrl != null;
+    final overArtwork = hasCover && geometry.bannerBehindToolbar;
+    final includePrimary = geometry.nameRowUnderToolbar;
+    final mc = _menuCache;
+    final menuButton =
+        mc != null && mc.$1 == includePrimary && mc.$2 == overArtwork
+        ? mc.$3
+        : (_menuCache = (
+            includePrimary,
+            overArtwork,
+            ProfileSecondaryMenuButton(
+              isMe: isMe,
+              isFollowed: isFollowed,
+              followRestrict: followRestrict,
+              includePrimary: includePrimary,
+              floatingAnchor: overArtwork,
+              onShare: onShare,
+              onEditProfile: onEditProfile,
+              onToggleFollow: onToggleFollow,
+              onFollowPrivately: onFollowPrivately,
+              onDownloadAll: onDownloadAll,
+              onCopyLink: onCopyLink,
+              isMuted: isMuted,
+              onToggleMute: onToggleMute,
+            ),
+          )).$3;
     final bannerHeight = topInset + _toolbarHeight + geometry.bannerBelow;
+    final background = _bgCache ??= ProfileBannerBackground(user: user);
+    final id = _idCache;
+    final identity =
+        id != null &&
+            id.$1 == bannerHeight &&
+            id.$2 == geometry.shortWindow &&
+            identical(id.$3, l10n)
+        ? id.$4
+        : (_idCache = (
+            bannerHeight,
+            geometry.shortWindow,
+            l10n,
+            _ExpandedIdentity(
+              user: user,
+              bannerHeight: bannerHeight,
+              shortWindow: geometry.shortWindow,
+              onShare: onShare,
+              mainAction: _buildMainAction(context),
+              stats: stats,
+            ),
+          )).$4;
     // Layered header, bottom to top: banner → identity (clipped below the
     // toolbar) → fading toolbar surface → collapsed title → persistent
     // back/overflow controls.
@@ -289,7 +279,6 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
     // the status bar icons that contrast with the cover under it. A
     // cover-less surfaceContainerHigh band and the collapsed toolbar both
     // take the normal surface treatment.
-    final overArtwork = hasCover && geometry.bannerBehindToolbar;
     return LiftableBar(
       child: _CoverSystemBars(
         coverUrl: user.backgroundImageUrl,
@@ -299,143 +288,112 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
         // rows from shrinkOffset down.
         statusBarTop: shrinkOffset,
         statusBarBottom: shrinkOffset + topInset,
-        child: Opacity(
+        child: DirectOpacity(
           // First frame only: the delegate still holds the estimate extent
           // while the real identity height is being measured.
           opacity: expandedExtent == null ? 0 : 1,
           child: ColoredBox(
             color: colors.surfaces.pageGallery,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return Stack(
-                  fit: StackFit.expand,
-                  clipBehavior: Clip.hardEdge,
-                  children: [
-                    // 1. Banner band: cover image, or a surfaceContainerHigh
-                    // strip so the header separates from the page colour;
-                    // either fades into the page at its bottom.
-                    Positioned(
-                      top: geometry.contentOffset,
-                      left: 0,
-                      right: 0,
-                      height: bannerHeight,
-                      child: _ProfileBackground(user: user),
-                    ),
-                    // 2. Identity block at natural height, clipped below the
-                    // toolbar's bottom edge so avatar and text never enter
-                    // the toolbar. Stays mounted (Offstage) when collapsed so
-                    // the measurement keeps reporting.
-                    Positioned(
-                      top: minExtent,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: ClipRect(
-                        child: OverflowBox(
-                          minHeight: 0,
-                          maxHeight: double.infinity,
-                          alignment: Alignment.topCenter,
-                          child: Transform.translate(
-                            offset: Offset(
-                              0,
-                              geometry.contentOffset - minExtent,
-                            ),
-                            child: Offstage(
-                              offstage: geometry.isFullyCollapsed,
-                              child: _ReportSize(
-                                onSize: (size) =>
-                                    onExpandedExtentMeasured(size.height),
-                                child: _ExpandedIdentity(
-                                  user: user,
-                                  bannerHeight: bannerHeight,
-                                  shortWindow: geometry.shortWindow,
-                                  onShare: onShare,
-                                  mainAction: _buildMainAction(context),
-                                  stats: stats,
-                                ),
-                              ),
-                            ),
+            child: Stack(
+              fit: StackFit.expand,
+              clipBehavior: Clip.hardEdge,
+              children: [
+                // 1. Banner band: cover image, or a surfaceContainerHigh
+                // strip so the header separates from the page colour;
+                // either fades into the page at its bottom.
+                Positioned(
+                  top: geometry.contentOffset,
+                  left: 0,
+                  right: 0,
+                  height: bannerHeight,
+                  child: background,
+                ),
+                // 2. Identity block at natural height, clipped below the
+                // toolbar's bottom edge so avatar and text never enter
+                // the toolbar. Stays mounted (Offstage) when collapsed so
+                // the measurement keeps reporting.
+                Positioned(
+                  top: minExtent,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: ClipRect(
+                    child: OverflowBox(
+                      minHeight: 0,
+                      maxHeight: double.infinity,
+                      alignment: Alignment.topCenter,
+                      child: Transform.translate(
+                        offset: Offset(0, geometry.contentOffset - minExtent),
+                        child: Offstage(
+                          offstage: geometry.isFullyCollapsed,
+                          child: _ReportSize(
+                            onSize: (size) =>
+                                onExpandedExtentMeasured(size.height),
+                            child: identity,
                           ),
                         ),
                       ),
                     ),
-                    // 3. Toolbar surface fading in as the banner leaves.
-                    // Modulate fill alpha directly instead of wrapping in
-                    // `Opacity` (avoids an offscreen saveLayer every frame).
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
+                  ),
+                ),
+                // 3. Toolbar surface fading in as the banner leaves.
+                // Modulate fill alpha directly instead of wrapping in
+                // `Opacity` (avoids an offscreen saveLayer every frame).
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: minExtent,
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: colors.surfaces.pageGallery.withValues(
+                        alpha:
+                            colors.surfaces.pageGallery.a *
+                            geometry.toolbarOpacity,
+                      ),
+                    ),
+                  ),
+                ),
+                // 4. Collapsed toolbar title mounts only at full collapse.
+                if (geometry.isFullyCollapsed)
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: SizedBox(
+                      // The status-bar inset belongs above the actual
+                      // 56dp toolbar controls. This keeps pinned chrome
+                      // out of the system UI, which edge-to-edge
+                      // (enforced from targetSdk 35) draws under.
                       height: minExtent,
-                      child: IgnorePointer(
-                        child: ColoredBox(
-                          color: colors.surfaces.pageGallery.withValues(
-                            alpha:
-                                colors.surfaces.pageGallery.a *
-                                geometry.toolbarOpacity,
-                          ),
-                        ),
-                      ),
-                    ),
-                    // 4. Collapsed toolbar title mounts only at full collapse.
-                    if (geometry.isFullyCollapsed)
-                      Align(
-                        alignment: Alignment.topCenter,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: topInset),
                         child: SizedBox(
-                          // The status-bar inset belongs above the actual
-                          // 56dp toolbar controls. This keeps pinned chrome
-                          // out of the system UI, which edge-to-edge
-                          // (enforced from targetSdk 35) draws under.
-                          height: minExtent,
-                          child: Padding(
-                            padding: EdgeInsets.only(top: topInset),
-                            child: SizedBox(
-                              height: _toolbarHeight,
-                              child: _CollapsedProfile(user: user),
-                            ),
-                          ),
+                          height: _toolbarHeight,
+                          child: _CollapsedProfile(user: user),
                         ),
                       ),
-                    // 5. Persistent controls: mounted and tappable through
-                    // the whole collapse interval. They switch to the
-                    // image-overlay affordance only while real artwork still
-                    // sits behind them (`overArtwork`).
-                    PositionedDirectional(
-                      top: topInset + ParfaitSpacing.xs,
-                      end: ParfaitSpacing.sm,
-                      // Each action shows once at a time: the name row's
-                      // share and main action join the menu only when the
-                      // row goes under the toolbar.
-                      child: menuEntries.isEmpty
-                          ? const SizedBox.shrink()
-                          : AppMenuButton<ValueChanged<BuildContext>>(
-                              onSelected: (anchorContext, run) =>
-                                  run(anchorContext),
-                              // Only the anchor stands on artwork; matches
-                              // [_HeaderBackButton]'s floating glass chrome.
-                              anchorBuilder: overArtwork
-                                  ? (context, toggle) =>
-                                        ParfaitButton.iconCircle(
-                                          floating: true,
-                                          tooltip: context.l10n.showMenuTooltip,
-                                          icon: UiIcons.more,
-                                          onPressed: toggle,
-                                        )
-                                  : null,
-                              entries: menuEntries,
-                            ),
                     ),
-                    // One persistent back button for both header states —
-                    // stays mounted through the pop animation instead of
-                    // being unmounted by a canPop flip (P3/P4).
-                    PositionedDirectional(
-                      top: topInset + ParfaitSpacing.xs,
-                      start: ParfaitSpacing.sm,
-                      child: _HeaderBackButton(overArtwork: overArtwork),
-                    ),
-                  ],
-                );
-              },
+                  ),
+                // 5. Persistent controls: mounted and tappable through
+                // the whole collapse interval. They switch to the
+                // image-overlay affordance only while real artwork still
+                // sits behind them (`overArtwork`).
+                PositionedDirectional(
+                  top: topInset + ParfaitSpacing.xs,
+                  end: ParfaitSpacing.sm,
+                  // Each action shows once at a time: the name row's
+                  // share and main action join the menu only when the
+                  // row goes under the toolbar.
+                  child: menuButton,
+                ),
+                // One persistent back button for both header states —
+                // stays mounted through the pop animation instead of
+                // being unmounted by a canPop flip (P3/P4).
+                PositionedDirectional(
+                  top: topInset + ParfaitSpacing.xs,
+                  start: ParfaitSpacing.sm,
+                  child: _HeaderBackButton(overArtwork: overArtwork),
+                ),
+              ],
             ),
           ),
         ),
@@ -565,94 +523,19 @@ class _CoverSystemBarsState extends State<_CoverSystemBars> {
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final sample = _sample;
-    // One tree shape in every state, so the header below never remounts.
-    return LayoutBuilder(
-      builder: (context, constraints) => FuncSystemBars(
-        background: !widget.overArtwork || sample == null
-            ? theme.brightness
-            : sample.brightnessUnder(
-                box: Size(constraints.maxWidth, widget.bannerHeight),
-                top: widget.statusBarTop,
-                bottom: widget.statusBarBottom,
-                underlay: theme.colors.surfaces.pageGallery,
-              ),
-        child: widget.child,
-      ),
-    );
-  }
-}
-
-/// Profile background banner shared by the collapsible sliver header and the
-/// wide two-pane artist sidebar.
-class ProfileBannerBackground extends StatelessWidget {
-  const ProfileBannerBackground({super.key, required this.user});
-
-  final UserEntity user;
-
-  @override
-  Widget build(BuildContext context) => _ProfileBackground(user: user);
-}
-
-/// Banner artwork band. Its lower part fades into the page surface, so the
-/// banner has no hard edge under the avatar and the identity block. No
-/// text is painted over the image, and the overlay controls carry their
-/// own filled background.
-class _ProfileBackground extends StatelessWidget {
-  const _ProfileBackground({required this.user});
-
-  /// Height of the fade at the banner's bottom: most of the band below
-  /// the toolbar.
-  static const fadeHeight = 64.0;
-
-  final UserEntity user;
-
-  @override
-  Widget build(BuildContext context) {
-    final surfaces = ParfaitTheme.of(context).colors.surfaces;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        switch ((user.backgroundImageUrl, user.profileImageUrl)) {
-          (final cover?, _) => PixivImage.detail(
-            cover,
-            fit: BoxFit.cover,
-            // Background images have widely varying aspect ratios;
-            // anchoring to the top keeps the main subject visible when the
-            // header crops the lower part of a tall image.
-            alignment: Alignment.topCenter,
-          ),
-          // No cover uploaded: the avatar's ambient light (THEME-19). It is
-          // opaque, so it still hides the feed items scrolling underneath
-          // (the tab strip below is opaque, so that seam is covered too).
-          (null, final avatar?) => AmbientWash(
-            image: PixivImage.providerFor(context, avatar, decodeWidth: 96),
-          ),
-          // Nothing to light the band: a lighter opaque container
-          // separates it from the page colour (THEME-07, THEME-19).
-          (null, null) => ColoredBox(color: surfaces.inset),
-        },
-        Positioned(
-          key: const ValueKey('profile-banner-fade'),
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: fadeHeight,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    surfaces.pageGallery.withValues(alpha: 0),
-                    surfaces.pageGallery,
-                  ],
-                ),
-              ),
+    final width = HomeShellChrome.contentSizeOf(context).width;
+    // Avoid wrapping [widget.child] in a LayoutBuilder, which rebuilt the
+    // entire profile header inside layout on every scroll pixel.
+    return FuncSystemBars(
+      background: !widget.overArtwork || sample == null
+          ? theme.brightness
+          : sample.brightnessUnder(
+              box: Size(width, widget.bannerHeight),
+              top: widget.statusBarTop,
+              bottom: widget.statusBarBottom,
+              underlay: theme.colors.surfaces.pageGallery,
             ),
-          ),
-        ),
-      ],
+      child: widget.child,
     );
   }
 }
@@ -988,13 +871,11 @@ class _HeaderBackButtonState extends State<_HeaderBackButton> {
             !EmbeddedHeaderScope.isActiveOf(context))) {
       return const SizedBox.shrink();
     }
-    final tooltip = context.l10n.backButtonTooltip;
-    final button = ParfaitBackButton(
-      tooltip: tooltip,
+    return ParfaitBackButton(
+      tooltip: context.l10n.backButtonTooltip,
       floating: widget.overArtwork,
       onPressed: () => Navigator.of(context).maybePop(),
     );
-    return button;
   }
 }
 
@@ -1002,10 +883,11 @@ class _HeaderBackButtonState extends State<_HeaderBackButton> {
 /// [MediaQuery.textScalerOf] so labels stay unclipped at 1.5x–2.0x.
 double profileTabBarHeight(BuildContext context, {double base = 56.0}) {
   final style = ParfaitTheme.typographyOf(context).titleSmall;
-  final scaledLine =
-      MediaQuery.textScalerOf(context).scale(style.fontSize ?? 14.5) *
-      (style.height ?? 1.3);
-  return math.max(base, (scaledLine + ParfaitSpacing.xl).ceilToDouble());
+  final s = MediaQuery.textScalerOf(context).scale(style.fontSize ?? 14.5);
+  return math.max(
+    base,
+    (s * (style.height ?? 1.3) + ParfaitSpacing.xl).ceilToDouble(),
+  );
 }
 
 /// Pinned profile tab bar: one tab per work type the user has, then the

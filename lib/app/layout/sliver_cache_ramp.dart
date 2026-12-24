@@ -5,6 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/platform/app_root_pipeline_owner.dart';
+
 /// Builds the cache area of [sliver] past what it has built a step a frame:
 /// the visible part always in full, then at most [RenderSliverCacheRamp.step]
 /// of the viewport more per frame until the scroll view's cache extent is
@@ -49,9 +51,16 @@ class RenderSliverCacheRamp extends RenderProxySliver {
     final cacheStart = constraints.scrollOffset + constraints.cacheOrigin;
     final visibleEnd =
         constraints.scrollOffset + constraints.remainingPaintExtent;
-    final reach =
-        math.max(_builtEnd ?? visibleEnd, visibleEnd) +
-        constraints.viewportMainAxisExtent * step;
+    // During active fast flings, when the viewport has already scrolled past
+    // the previously built edge, build only what is newly visible in this
+    // frame instead of stacking another +0.25 viewport of cache cards on top
+    // of the same layout pass.
+    final fastCatchUp =
+        AppRootPipelineOwner.isMotionActive &&
+        _builtEnd != null &&
+        visibleEnd > _builtEnd!;
+    final extra = fastCatchUp ? 0.0 : constraints.viewportMainAxisExtent * step;
+    final reach = math.max(_builtEnd ?? visibleEnd, visibleEnd) + extra;
     final cache = math.min(
       constraints.remainingCacheExtent,
       reach - cacheStart,

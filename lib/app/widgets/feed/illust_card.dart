@@ -176,10 +176,7 @@ class _IllustCardBody extends ConsumerWidget {
   VoidCallback? get onLongPress => card.onLongPress;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      SelectionContainer.disabled(child: _buildColumn(context, ref));
-
-  Widget _buildColumn(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) {
     Widget body(double width) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -190,9 +187,12 @@ class _IllustCardBody extends ConsumerWidget {
       ],
     );
     final width = FeedItemExtent.maybeOf(context);
-    return width != null
+    final column = width != null
         ? body(width)
         : LayoutBuilder(builder: (_, c) => body(c.maxWidth));
+    return SelectionContainer.maybeOf(context) == null
+        ? column
+        : SelectionContainer.disabled(child: column);
   }
 
   Widget _buildPreviewWithWidth(
@@ -528,12 +528,14 @@ class _IllustCardBody extends ConsumerWidget {
                 ),
             ],
           );
-    final host = MutedCoverHost(
-      mutedLabel: mutedLabel,
-      image: image,
-      child: revealed,
+    final box = SizedBox.fromSize(
+      size: size,
+      child: MutedCoverHost(
+        mutedLabel: mutedLabel,
+        image: image,
+        child: revealed,
+      ),
     );
-    final box = SizedBox.fromSize(size: size, child: host);
     return isPointer ? _HoverLayer(muted: mutedLabel != null, child: box) : box;
   }
 
@@ -607,7 +609,7 @@ class _IllustCardBody extends ConsumerWidget {
     final lines = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final (t, style) in [
+        for (final (t, s) in [
           (entity.title, IllustCard._titleStyle(context)),
           (entity.user.name, IllustCard._authorStyle(context)),
         ])
@@ -616,27 +618,27 @@ class _IllustCardBody extends ConsumerWidget {
             locale: contentLocale(context, t),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: style,
+            style: s,
           ),
       ],
     );
-    final text = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ExcludeSemantics(
-          child: label == null || stack
-              ? lines
-              : Row(
-                  children: [
-                    label,
-                    const SizedBox(width: ParfaitSpacing.sm),
-                    Expanded(child: lines),
-                  ],
-                ),
-        ),
-        ?meta,
-      ],
+    final excluded = ExcludeSemantics(
+      child: label == null || stack
+          ? lines
+          : Row(
+              spacing: ParfaitSpacing.sm,
+              children: [
+                label,
+                Expanded(child: lines),
+              ],
+            ),
     );
+    final text = meta == null
+        ? excluded
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [excluded, meta!],
+          );
     final top = Row(
       children: [
         const SizedBox(width: IllustCard.textIndent),
@@ -795,48 +797,43 @@ class _CardFocus extends StatefulWidget {
 
 class _CardFocusState extends State<_CardFocus> {
   var _focused = false;
-  late final Map<Type, Action<Intent>> _actions = <Type, Action<Intent>>{
-    ActivateIntent: CallbackAction<ActivateIntent>(
-      onInvoke: (_) {
-        widget.onActivate();
-        return null;
-      },
-    ),
-    _CardMenuIntent: CallbackAction<_CardMenuIntent>(
-      onInvoke: (_) {
-        widget.onMenu();
-        return null;
-      },
-    ),
+  CallbackAction<T> _act<T extends Intent>(VoidCallback fn) =>
+      CallbackAction<T>(
+        onInvoke: (_) {
+          fn();
+          return null;
+        },
+      );
+  late final Map<Type, Action<Intent>> _actions = {
+    ActivateIntent: _act<ActivateIntent>(() => widget.onActivate()),
+    _CardMenuIntent: _act<_CardMenuIntent>(() => widget.onMenu()),
   };
 
   @override
-  Widget build(BuildContext context) {
-    return FocusableActionDetector(
-      onShowFocusHighlight: (show) => setState(() => _focused = show),
-      shortcuts: const <ShortcutActivator, Intent>{
-        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.contextMenu): _CardMenuIntent(),
-        SingleActivator(LogicalKeyboardKey.f10, shift: true): _CardMenuIntent(),
-      },
-      actions: _actions,
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: _focused
-            ? BoxDecoration(
-                border: Border.all(
-                  color: ParfaitTheme.colorsOf(context).focusRing,
-                  width: 2,
-                ),
-                borderRadius: ParfaitShape.artwork,
-              )
-            : const BoxDecoration(),
-        child: widget.child,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => FocusableActionDetector(
+    onShowFocusHighlight: (show) => setState(() => _focused = show),
+    shortcuts: const <ShortcutActivator, Intent>{
+      SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+      SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+      SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      SingleActivator(LogicalKeyboardKey.contextMenu): _CardMenuIntent(),
+      SingleActivator(LogicalKeyboardKey.f10, shift: true): _CardMenuIntent(),
+    },
+    actions: _actions,
+    child: DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: _focused
+          ? BoxDecoration(
+              border: Border.all(
+                color: ParfaitTheme.colorsOf(context).focusRing,
+                width: 2,
+              ),
+              borderRadius: ParfaitShape.artwork,
+            )
+          : const BoxDecoration(),
+      child: widget.child,
+    ),
+  );
 }
 
 /// The keyboard's menu key and Shift+F10: the card's long press.

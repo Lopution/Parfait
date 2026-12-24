@@ -8,6 +8,7 @@ import '../../../app/haptics/app_haptics.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import '../../../app/layout/app_breakpoints.dart';
+import '../../../app/motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../../app/motion/motion_tokens.dart';
 import '../../../app/motion/scroll_hide.dart';
 import '../../../app/motion/state_fade.dart';
@@ -753,7 +754,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
       child: DetailKeyboardShortcuts(
         entity: entity,
         activePage: () => _scroll.imageIndex,
-        child: FadeTransition(
+        child: DirectFadeTransition(
           key: const ValueKey('detail-layout-fade'),
           opacity: _layoutFadeOpacity,
           child: layoutBody,

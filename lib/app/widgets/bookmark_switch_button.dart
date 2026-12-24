@@ -23,7 +23,6 @@ import '../motion/spring_pop.dart';
 import '../ui/ui.dart';
 import '../widgets/errors/error_details.dart';
 import '../../l10n/context.dart';
-import '../../l10n/lookup.dart';
 import 'bookmark_work_tags_section.dart';
 import 'confirm_dialog.dart';
 import 'display_actions.dart';
@@ -31,9 +30,6 @@ import 'keyed_store_subscription.dart';
 import 'settings/settings_control.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
-
-String _bookmarkText(BuildContext context, String key) =>
-    l10nLookup(context.l10n, key);
 
 /// Toggles the bookmark of [key]. The heart flips on this frame
 /// (optimistic), so the haptic plays now too: add → success, remove →
@@ -113,6 +109,7 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
   );
 
   (AnimationController, AnimationController) _ensureControllers() {
+    final created = _pop == null || _burst == null;
     final pop = _pop ??= _popProxy.parent = AnimationController.unbounded(
       vsync: this,
       value: 1,
@@ -121,6 +118,7 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
       vsync: this,
       value: 1,
     );
+    if (created && mounted) setState(() {});
     return (pop, burst);
   }
 
@@ -213,11 +211,9 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
     final entry = watchKeyedEntry(store, _key, store.entryOf);
     final bookmarked = entry?.shown ?? false;
     final unsettled = entry?.isUnsettled ?? false;
-    final semanticLabel = context.l10n.labelValue(
-      _bookmarkText(
-        context,
-        widget.isNovel ? 'bookmarkNovel' : 'bookmarkIllust',
-      ),
+    final l10n = context.l10n;
+    final semanticLabel = l10n.labelValue(
+      widget.isNovel ? l10n.bookmarkNovel : l10n.bookmarkIllust,
       widget.title,
     );
 
@@ -254,16 +250,17 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
       clipBehavior: Clip.none,
       alignment: Alignment.center,
       children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: CustomPaint(
-              painter: _BurstPainter(
-                progress: _burstProxy,
-                colors: [colors.bookmarked, colors.accentGraphic],
+        if (_burst != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _BurstPainter(
+                  progress: _burstProxy,
+                  colors: [colors.bookmarked, colors.accentGraphic],
+                ),
               ),
             ),
           ),
-        ),
         ScaleTransition(scale: _popProxy, child: icon),
       ],
     );
@@ -620,10 +617,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
     final pointer = usePointerOverlay(context);
     final sheetTitle = widget.initiallyBookmarked
         ? l10n.bookmarkEditTitle
-        : _bookmarkText(
-            context,
-            widget.isNovel ? 'bookmarkNovel' : 'bookmarkIllust',
-          );
+        : (widget.isNovel ? l10n.bookmarkNovel : l10n.bookmarkIllust);
     final cancelButton = ParfaitButton.tonal(
       onPressed: () => unawaited(_attemptClose()),
       child: Text(l10n.cancel),

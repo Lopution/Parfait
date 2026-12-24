@@ -252,10 +252,7 @@ class _RenderDockLensComposite extends RenderBox
     double dpr,
   ) {
     final compositingChanged = showLens != _showLens;
-    final stripInvalid =
-        (!showLens && _cachedStrip != null) ||
-        contentVersion != _contentVersion ||
-        dpr != _dpr;
+    final stripInvalid = contentVersion != _contentVersion || dpr != _dpr;
     if (!compositingChanged &&
         lensRect == _lensRect &&
         magnify == _magnify &&
@@ -327,7 +324,6 @@ class _RenderDockLensComposite extends RenderBox
   void _clearLayers() {
     _outsideClip.layer = null;
     _insideClip.layer = null;
-    _clearStrip();
   }
 
   @override
@@ -339,6 +335,7 @@ class _RenderDockLensComposite extends RenderBox
   @override
   void dispose() {
     _clearLayers();
+    _clearStrip();
     super.dispose();
   }
 
@@ -422,7 +419,6 @@ class _RenderDockLensComposite extends RenderBox
     }
 
     final magnify = _magnify.clamp(1.0, 1.25);
-    if (magnify <= 1.002) _clearStrip();
     final captured = magnify > 1.002 ? _ensureStripSnapshot(active) : null;
     _insideClip.layer = context.pushClipRSuperellipse(
       needsCompositing,

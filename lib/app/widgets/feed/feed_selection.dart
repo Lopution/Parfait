@@ -14,6 +14,7 @@ import '../../haptics/app_haptics.dart';
 import '../../layout/app_breakpoints.dart';
 import '../../layout/input_modality.dart';
 import '../../motion/app_overlays.dart';
+import '../../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../motion/motion_tokens.dart';
 import '../../motion/spring_size.dart';
 import '../../navigation/home_shell_metrics.dart';
@@ -485,7 +486,7 @@ class FeedBatchActionBar extends ConsumerWidget {
         duration: MotionTokens.resolve(context, MotionTokens.chrome),
         switchInCurve: MotionTokens.chromeCurve,
         switchOutCurve: MotionTokens.chromeCurve,
-        transitionBuilder: (child, animation) => FadeTransition(
+        transitionBuilder: (child, animation) => DirectFadeTransition(
           opacity: animation,
           alwaysIncludeSemantics: true,
           child: child,

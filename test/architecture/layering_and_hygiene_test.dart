@@ -92,7 +92,7 @@ const _grandfatheredFileLineCaps = <String, int>{
   'lib/features/novel/novel_layout.dart': 1617,
   'lib/features/novel/novel_reader.dart': 1224,
   'lib/features/novel/novel_reader_stage.dart': 1094,
-  'lib/features/profile/profile_header_delegate.dart': 1115,
+  'lib/features/profile/profile_header_delegate.dart': 995,
   'lib/features/profile/user_page.dart': 1082,
   'lib/features/search/search_filter_sheet.dart': 833,
   'lib/features/settings/settings_page.dart': 930,
@@ -105,7 +105,7 @@ const _grandfatheredLibraryLineCaps = <String, int>{
   'lib/features/illust/viewer/image_viewer_page.dart': 2018,
   'lib/features/novel/novel_reader.dart': 1708,
   'lib/features/novel/novel_reader_stage.dart': 1777,
-  'lib/features/profile/user_page.dart': 1297,
+  'lib/features/profile/user_page.dart': 1292,
 };
 
 final _partOfRegExp = RegExp(r'^\s*part\s+of\b', multiLine: true);

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/haptics/app_haptics.dart';
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/motion/drag_to_dismiss.dart';
+import 'package:parfait/app/motion/hero_chrome.dart' show DirectFadeTransition;
 import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/motion/press_scale.dart';
 import 'package:parfait/app/motion/removal.dart';
@@ -313,11 +314,11 @@ void main() {
             )
             .first,
       );
-      final fade = tester.widget<FadeTransition>(
+      final fade = tester.widget<DirectFadeTransition>(
         find
             .ancestor(
               of: find.byIcon(icon),
-              matching: find.byType(FadeTransition),
+              matching: find.byType(DirectFadeTransition),
             )
             .first,
       );
@@ -556,11 +557,11 @@ void main() {
     );
 
     double opacity(WidgetTester tester, String text) => tester
-        .widget<FadeTransition>(
+        .widget<DirectFadeTransition>(
           find
               .ancestor(
                 of: find.text(text),
-                matching: find.byType(FadeTransition),
+                matching: find.byType(DirectFadeTransition),
               )
               .first,
         )

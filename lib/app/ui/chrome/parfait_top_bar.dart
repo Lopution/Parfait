@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../../l10n/context.dart';
 import '../../icons/ui_icons.dart';
 import '../../layout/form_factor.dart';
+import '../../motion/hero_chrome.dart' show DirectFadeTransition, DirectOpacity;
 import '../../motion/hero_transition.dart'
     show HeroChrome, LiftableBar, LiftableShadow;
 import '../../motion/motion_tokens.dart';
@@ -403,6 +404,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       duration: MotionTokens.resolve(context, MotionTokens.chrome),
       switchInCurve: MotionTokens.chromeCurve,
       switchOutCurve: MotionTokens.chromeCurve,
+      transitionBuilder: DirectFadeTransition.builder,
       child: KeyedSubtree(
         key: ValueKey(widget.backgroundColor),
         child: LayoutBuilder(
@@ -591,7 +593,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
             child: headerTitle,
             builder: (_, collapse, c) {
               final t = collapse.clamp(0.0, 1.0);
-              return Opacity(
+              return DirectOpacity(
                 opacity: t,
                 alwaysIncludeSemantics: true,
                 child: ExcludeSemantics(
@@ -609,7 +611,8 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         : ValueListenableBuilder<double>(
             valueListenable: widget.immersion!,
             child: headerTitle,
-            builder: (_, v, c) => Opacity(opacity: v.clamp(0.0, 1.0), child: c),
+            builder: (_, v, c) =>
+                DirectOpacity(opacity: v.clamp(0.0, 1.0), child: c!),
           );
 
     final reduceMotion = !MotionTokens.enabled(context);
@@ -622,10 +625,10 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         : ValueListenableBuilder<double>(
             valueListenable: ParfaitSheet.coverProgress,
             child: child,
-            builder: (_, cover, c) => Opacity(
+            builder: (_, cover, c) => DirectOpacity(
               opacity: (1.0 - cover).clamp(0.0, 1.0),
               alwaysIncludeSemantics: true,
-              child: c,
+              child: c!,
             ),
           );
 
@@ -696,7 +699,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
               builder: (_, collapse, c) {
                 final t = collapse.clamp(0.0, 1.0);
                 final scale = 1.0 + (twoRowCompactScale - 1.0) * t;
-                return Opacity(
+                return DirectOpacity(
                   opacity: (1.0 - t).clamp(0.0, 1.0),
                   alwaysIncludeSemantics: true,
                   child: ExcludeSemantics(
@@ -765,7 +768,10 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         ? barBody
         : HeroChrome(
             holdable: () => !widget.occludesContent,
-            child: FadeTransition(opacity: widget.entrance!, child: barBody),
+            child: DirectFadeTransition(
+              opacity: widget.entrance!,
+              child: barBody,
+            ),
           );
   }
 }
