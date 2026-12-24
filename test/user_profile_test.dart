@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:parfait/app/ui/ui.dart';
 
 import 'package:easy_refresh/easy_refresh.dart';
+import 'package:flutter/rendering.dart' show ClipRectLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,8 @@ import 'package:parfait/core/user/user_store.dart';
 import 'package:parfait/features/profile/profile_header_delegate.dart';
 import 'package:parfait/features/profile/profile_novel_feed.dart';
 import 'package:parfait/features/profile/profile_skeleton.dart';
+import 'package:parfait/features/profile/profile_wide_header.dart'
+    show ProfileMinHeightTabBox;
 import 'package:parfait/features/profile/user_page.dart';
 
 import 'helpers/api_responses.dart';
@@ -510,6 +513,48 @@ void main() {
         }
         await tester.pumpWidget(const SizedBox());
       }
+    },
+  );
+
+  testWidgets(
+    'ProfileMinHeightTabBox enforces minHeight without per-height rebuilds or idle clipping',
+    (tester) async {
+      var builds = 0;
+      final childKey = GlobalKey();
+      final child = RepaintBoundary(
+        child: Builder(
+          key: childKey,
+          builder: (_) {
+            builds++;
+            return const SizedBox.expand();
+          },
+        ),
+      );
+      Widget host(double h) => Center(
+        child: SizedBox(
+          width: 300,
+          height: h,
+          child: ProfileMinHeightTabBox(child: child),
+        ),
+      );
+
+      await tester.pumpWidget(host(300));
+      expect(builds, 1);
+      expect(tester.getSize(find.byKey(childKey)).height, 300);
+      expect(tester.layers.whereType<ClipRectLayer>(), isEmpty);
+
+      await tester.pumpWidget(host(220));
+      expect(builds, 1);
+      expect(tester.getSize(find.byKey(childKey)).height, 220);
+      expect(tester.layers.whereType<ClipRectLayer>(), isEmpty);
+
+      await tester.pumpWidget(host(100));
+      expect(builds, 1);
+      expect(
+        tester.getSize(find.byKey(childKey)).height,
+        ProfileMinHeightTabBox.minHeight,
+      );
+      expect(tester.layers.whereType<ClipRectLayer>(), isNotEmpty);
     },
   );
 }

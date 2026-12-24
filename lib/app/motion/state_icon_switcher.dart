@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'hero_chrome.dart' show DirectFadeTransition;
 import 'motion_tokens.dart';
 import 'spring_pop.dart';
 
@@ -48,7 +49,7 @@ class _StateIconSwitcherState extends State<StateIconSwitcher> {
       child: AnimatedSwitcher(
         duration: duration,
         switchInCurve: curve,
-        transitionBuilder: (child, animation) => FadeTransition(
+        transitionBuilder: (child, animation) => DirectFadeTransition(
           opacity: animation,
           child: AnimatedBuilder(
             animation: animation,

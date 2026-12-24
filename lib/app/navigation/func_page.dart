@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../layout/keyboard_inset_hold.dart';
+import '../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../motion/hero_transition.dart'
     show HeroBarsCover, HeroLiftHole, HeroPageCover;
 import '../motion/motion_tokens.dart';
@@ -579,7 +580,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
                   supportsCanvasDismiss: canvasDismiss,
                 )
               : boundedOverlay
-              ? FadeTransition(
+              ? DirectFadeTransition(
                   opacity: popGestureInProgress
                       ? kAlwaysCompleteAnimation
                       : _desktopMotion,
@@ -628,7 +629,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
     final hole = HeroLiftHole(animation: controller!, child: child);
     final fullDuringPop = !supportsCanvasDismiss && popGestureInProgress;
     if (!_backdrop || boundedOverlay) {
-      return FadeTransition(
+      return DirectFadeTransition(
         opacity: fullDuringPop
             ? kAlwaysCompleteAnimation
             : (boundedOverlay ? _boundedOverlayFade : _contentFade),
@@ -663,7 +664,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
         Positioned.fill(
           child: HeroBarsCover(route: this, color: pageColor),
         ),
-        FadeTransition(
+        DirectFadeTransition(
           opacity: layer,
           alwaysIncludeSemantics: true,
           child: hole,

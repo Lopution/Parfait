@@ -14,8 +14,8 @@ import '../../core/settings/settings_controller.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../ui/ui.dart';
+import '../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../motion/motion_tokens.dart';
-import '../motion/page_transitions.dart' show CappedSnapshotWidget;
 import '../motion/scroll_hide.dart';
 import '../motion/still_work.dart';
 import '../motion/swipe_paging.dart';
@@ -65,8 +65,6 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   late final _switch = AnimationController(vsync: this, value: 1);
   late final _navVisibility = AnimationController(vsync: this, value: 1);
   late final _railOpen = AnimationController(vsync: this);
-  final _switchSnapshot = SnapshotController(),
-      _idleSnapshot = SnapshotController();
   final _reTap = ReTapChannel(), _scrollHide = ScrollHideTracker();
   final _navBarVisibleExtent = ValueNotifier(0.0),
       _railExtent = ValueNotifier(0.0);
@@ -280,29 +278,15 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     final duration = _switchDuration(context, rail: _hasRail(context));
     if (duration == Duration.zero) {
       _outgoing = null;
-      _switchSnapshot.allowSnapshotting = false;
       _switch.value = 1;
       return;
     }
-    // Reset before deferring so rapid back-to-back switches never inherit a
-    // live `allowSnapshotting == true` from an interrupted switch on frame 0.
-    _switchSnapshot.allowSnapshotting = false;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          generation != _switchGeneration ||
-          _outgoing == null ||
-          !_switch.isAnimating) {
-        return;
-      }
-      _switchSnapshot.allowSnapshotting = true;
-    });
     final releaseSemantics = AppRootPipelineOwner.holdSemantics();
     _switch
       ..duration = duration
       ..forward(from: 0).whenCompleteOrCancel(() {
         releaseSemantics();
         if (!mounted || generation != _switchGeneration) return;
-        _switchSnapshot.allowSnapshotting = false;
         setState(() => _outgoing = null);
       });
   }
@@ -316,8 +300,6 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     _reTap.dispose();
     _swipe.dispose();
     _switch.dispose();
-    _switchSnapshot.dispose();
-    _idleSnapshot.dispose();
     _navVisibility.dispose();
     _navBarVisibleExtent.dispose();
     _railOpen.dispose();
@@ -594,7 +576,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
           enabled: i == _current || swiping,
           child: HeroMode(
             enabled: i == _current,
-            child: FadeTransition(
+            child: DirectFadeTransition(
               opacity: _animOf(i, _inFade, _outFade, kAlwaysCompleteAnimation),
               child: IgnorePointer(
                 ignoring: i != _current,
@@ -606,10 +588,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
                       position: _animOf(i, _inSlide, _outSlide, _still),
                       child: LiquidGlassSuppressionScope(
                         suppressed: i == _outgoing,
-                        child: CappedSnapshotWidget(
-                          controller: i == _outgoing
-                              ? _switchSnapshot
-                              : _idleSnapshot,
+                        child: RepaintBoundary(
                           child: _mounted.contains(i)
                               ? HomeShellBranchScope(
                                   branchIndex: i,

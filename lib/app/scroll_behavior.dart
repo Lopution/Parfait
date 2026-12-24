@@ -244,12 +244,8 @@ class _ScrollSemanticsHoldState extends State<ScrollSemanticsHold> {
   ScrollPosition? _position;
   VoidCallback? _release;
 
-  bool _onNotification(ScrollNotification notification) {
-    if (notification is! ScrollStartNotification ||
-        notification.depth != 0 ||
-        _release != null) {
-      return false;
-    }
+  bool _onNotification(ScrollStartNotification notification) {
+    if (notification.depth != 0 || _release != null) return false;
     // The notification comes from inside the scrollable; this widget sits
     // above its scope.
     final scrollable = notification.context
@@ -299,7 +295,7 @@ class _ScrollSemanticsHoldState extends State<ScrollSemanticsHold> {
 
   @override
   Widget build(BuildContext context) =>
-      NotificationListener<ScrollNotification>(
+      NotificationListener<ScrollStartNotification>(
         onNotification: _onNotification,
         child: widget.child,
       );

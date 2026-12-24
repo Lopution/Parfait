@@ -259,6 +259,9 @@ class FeedTextWindow {
   /// Line counts of the queued items not built yet, in item order.
   final _ahead = Queue<int>();
   int _aheadTexts = 0;
+  BuildContext? _hostContext;
+  bool _waitingMotion = false;
+  bool _fillPending = false;
 
   /// Follows a feed of [count] items whose first is [head]. A different
   /// head or fewer items is a replaced feed (a refresh), which starts over.
@@ -276,6 +279,7 @@ class FeedTextWindow {
       _next = 0;
       _head = head;
     }
+    _hostContext = context;
     _count = count;
     _texts = texts;
     _fill(context);
@@ -291,12 +295,41 @@ class FeedTextWindow {
     _built = index;
     _next = math.max(_next, index + 1);
     _warmup.dropThrough(index);
-    _fill(context);
+    _fill(_hostContext ?? context);
+  }
+
+  void _setMotionWait(bool on) {
+    if (_waitingMotion == on) return;
+    (_waitingMotion = on)
+        ? AppRootPipelineOwner.addMotionListener(_onMotionSettled)
+        : AppRootPipelineOwner.removeMotionListener(_onMotionSettled);
+  }
+
+  void _onMotionSettled() {
+    if (AppRootPipelineOwner.isMotionActive) return;
+    _setMotionWait(false);
+    if (_fillPending) return;
+    _fillPending = true;
+    // Defer to post-frame so finalizeTree has unmounted any deactivated host
+    // before reading InheritedWidgets on [_hostContext].
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fillPending = false;
+      final ctx = _hostContext;
+      if (ctx != null && ctx.mounted) _fill(ctx);
+    });
   }
 
   void _fill(BuildContext context) {
     final texts = _texts;
     if (texts == null || _next >= _count || _aheadTexts >= maxTexts) return;
+    // Skip synchronous WarmText/TextStyle.merge construction inside
+    // SliverMasonryGrid.performLayout during active flings — FeedTextWarmup
+    // pauses while motion is active anyway, so queuing mid-fling only burns
+    // layout time and creates GC garbage dropped 2 frames later.
+    if (AppRootPipelineOwner.isMotionActive) {
+      _setMotionWait(true);
+      return;
+    }
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
     while (_next < _count && _aheadTexts < maxTexts) {
@@ -313,5 +346,9 @@ class FeedTextWindow {
     }
   }
 
-  void dispose() => _warmup.dispose();
+  void dispose() {
+    _setMotionWait(false);
+    _hostContext = null;
+    _warmup.dispose();
+  }
 }

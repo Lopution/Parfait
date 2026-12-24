@@ -13,6 +13,7 @@ import 'package:parfait/app/layout/deferred_cache_scroll_view.dart';
 import 'package:parfait/app/layout/keyboard_inset_hold.dart';
 import 'package:parfait/app/layout/window_layout_spec.dart';
 import 'package:parfait/app/motion/app_overlays.dart';
+import 'package:parfait/app/motion/hero_chrome.dart' show DirectOpacity;
 import 'package:parfait/app/motion/liftable_chrome.dart';
 import 'package:parfait/app/navigation/route_animation.dart';
 import 'package:parfait/app/scroll_behavior.dart';
@@ -1381,7 +1382,8 @@ void main() {
       Finder anc<T extends Widget>(int i) => find
           .ancestor(of: find.text('Settings').at(i), matching: find.byType(T))
           .first;
-      double op(int i) => tester.widget<Opacity>(anc<Opacity>(i)).opacity;
+      double op(int i) =>
+          tester.widget<DirectOpacity>(anc<DirectOpacity>(i)).opacity;
       final h0 = tester.getSize(find.byType(ParfaitTopBar)).height;
       final fade = tester.state<ScrollEdgeFadeState>(
         find.byType(ScrollEdgeFade),

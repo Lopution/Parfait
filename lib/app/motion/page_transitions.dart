@@ -1,8 +1,4 @@
-import 'dart:math' as math;
-import 'dart:ui' as ui;
-
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/platform/app_root_pipeline_owner.dart';
@@ -96,8 +92,8 @@ class _Run {
 }
 
 /// Transition-window guard shared by every route transition: wraps the route
-/// content in a [RoutePopSnapshot] through [transition], so the transform
-/// (the slide) moves the captured texture when the route leaves the stage. Pages stay
+/// content in a [RoutePopSnapshot] through [transition], keeping the leaving
+/// subtree composited inside a `RepaintBoundary` without synchronous readbacks. Pages stay
 /// live while they animate: tickers are never paused by the transition
 /// itself (the Overlay still stops a fully covered route's tickers).
 class FuncTransitionGuard extends StatelessWidget {
@@ -129,19 +125,10 @@ class FuncTransitionGuard extends StatelessWidget {
   }
 }
 
-/// Keeps the exiting route's subtree frozen into a capped-DPR raster texture
-/// while popping so Impeller moves a single textured quad instead of
-/// re-rasterizing the departing widget tree every frame:
-///
-/// - entering (own [animation] forward): always live — icons, bookmark
-///   state and image fades keep updating during the push;
-/// - exiting (own [animation] reverse): one capped-DPR texture captured one
-///   frame after pop starts (after Hero placeholder swap lands);
-/// - covered ([secondaryAnimation] forward) and revealed ([secondaryAnimation]
-///   reverse): live inside its [RepaintBoundary], so a push or pop pays at
-///   most one cheap snapshot instead of two full-screen captures.
-///
-/// The live subtree stays mounted throughout.
+/// Holds platform semantics flushes during route transitions and isolates the
+/// route subtree inside a [RepaintBoundary] so the slide transform translates
+/// the existing composited layer without synchronous `toImageSync` stalls on
+/// Impeller (`DoMakeRasterSnapshot` blocked the UI thread for >150 ms).
 class RoutePopSnapshot extends StatefulWidget {
   const RoutePopSnapshot({
     super.key,
@@ -163,18 +150,10 @@ class RoutePopSnapshot extends StatefulWidget {
 }
 
 class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
-  final _controller = SnapshotController();
-
   VoidCallback? _releaseSemantics;
-  bool _captureScheduled = false;
-  int _captureToken = 0;
 
   bool get _animating =>
       widget.animation.isAnimating || widget.secondaryAnimation.isAnimating;
-
-  bool get _popping =>
-      widget.animation.isAnimating &&
-      widget.animation.status == AnimationStatus.reverse;
 
   @override
   void initState() {
@@ -203,33 +182,10 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
     widget.animation.removeStatusListener(_sync);
     widget.secondaryAnimation.removeStatusListener(_sync);
     _holdSemantics(false);
-    _controller.dispose();
     super.dispose();
   }
 
-  void _sync([AnimationStatus? _]) {
-    _holdSemantics(_animating);
-    if (!_popping) {
-      _captureScheduled = false;
-      _captureToken++;
-      _controller.allowSnapshotting = false;
-      return;
-    }
-    if (_controller.allowSnapshotting || _captureScheduled) return;
-    // Defer snapshotting by one frame for the exiting route so HeroController's
-    // post-frame placeholder swap lands first (no double image).
-    _captureScheduled = true;
-    final token = ++_captureToken;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (token != _captureToken) return;
-      _captureScheduled = false;
-      if (mounted && _popping) {
-        _controller
-          ..clear()
-          ..allowSnapshotting = true;
-      }
-    });
-  }
+  void _sync([AnimationStatus? _]) => _holdSemantics(_animating);
 
   void _holdSemantics(bool active) {
     if (active) {
@@ -241,130 +197,7 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
   }
 
   @override
-  Widget build(BuildContext context) => CappedSnapshotWidget(
-    controller: _controller,
-    child: RepaintBoundary(child: widget.child),
-  );
-}
-
-/// Captures its child via `toImageSync` capped at `1.5x` DPR without altering
-/// descendant [MediaQuery] DPR (~7x fewer pixels on 4x screens).
-class CappedSnapshotWidget extends SingleChildRenderObjectWidget {
-  const CappedSnapshotWidget({
-    super.key,
-    required this.controller,
-    required super.child,
-  });
-
-  final SnapshotController controller;
-
-  static double _capDpr(BuildContext context) =>
-      math.min(MediaQuery.devicePixelRatioOf(context), 1.5);
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderCappedSnapshot(controller, _capDpr(context));
-
-  @override
-  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
-      (renderObject as _RenderCappedSnapshot).update(
-        controller,
-        _capDpr(context),
-      );
-}
-
-class _RenderCappedSnapshot extends RenderProxyBox {
-  _RenderCappedSnapshot(this._controller, this._dpr);
-
-  SnapshotController _controller;
-  double _dpr;
-  ui.Image? _raster;
-  Size _rasterSize = Size.zero;
-  bool _disabled = false;
-
-  void update(SnapshotController controller, double dpr) {
-    final swapped = !identical(_controller, controller);
-    if (swapped) {
-      if (attached) _controller.removeListener(_onChange);
-      _controller = controller;
-      if (attached) _controller.addListener(_onChange);
-    }
-    if (swapped || _dpr != dpr) {
-      _dpr = dpr;
-      _onChange();
-    }
-  }
-
-  void _clear() {
-    _raster?.dispose();
-    _raster = null;
-    _rasterSize = Size.zero;
-  }
-
-  void _onChange() {
-    _disabled = false;
-    _clear();
-    markNeedsPaint();
-  }
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    _controller.addListener(_onChange);
-  }
-
-  @override
-  void detach() {
-    _disabled = false;
-    _controller.removeListener(_onChange);
-    _clear();
-    super.detach();
-  }
-
-  @override
-  void dispose() {
-    _controller.removeListener(_onChange);
-    _clear();
-    super.dispose();
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (size.isEmpty || !_controller.allowSnapshotting || _disabled) {
-      _clear();
-      if (!size.isEmpty) super.paint(context, offset);
-      return;
-    }
-    final expectedSize = size * _dpr;
-    if (_raster != null && _rasterSize != expectedSize) _clear();
-    var image = _raster;
-    if (image == null) {
-      final layer = OffsetLayer();
-      try {
-        final ctx = PaintingContext(layer, Offset.zero & size);
-        super.paint(ctx, Offset.zero);
-        // Matches Flutter's RenderSnapshotWidget before calling toImageSync.
-        // ignore: invalid_use_of_protected_member
-        ctx.stopRecordingIfNeeded();
-        image = _raster = layer.supportsRasterization()
-            ? layer.toImageSync(Offset.zero & size, pixelRatio: _dpr)
-            : null;
-        _rasterSize = image == null ? Size.zero : size * _dpr;
-      } finally {
-        layer.dispose();
-      }
-      if (image == null) {
-        _disabled = true;
-        return super.paint(context, offset);
-      }
-    }
-    context.canvas.drawImageRect(
-      image,
-      Offset.zero & _rasterSize,
-      offset & size,
-      Paint()..filterQuality = FilterQuality.low,
-    );
-  }
+  Widget build(BuildContext context) => RepaintBoundary(child: widget.child);
 }
 
 /// Mobile route push/pop transition shared by both Android and iOS (`0`

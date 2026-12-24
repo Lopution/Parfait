@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 
+import 'hero_chrome.dart' show DirectOpacity;
 import 'motion_tokens.dart';
 
 /// M3-style press feedback: the child scales to [MotionTokens.pressScale]
@@ -210,7 +211,7 @@ class _PressScaleState extends State<PressScale>
       onPointerMove: _onPointerMove,
       onPointerUp: _release,
       onPointerCancel: _release,
-      child: Opacity(
+      child: DirectOpacity(
         opacity: reducedPressed ? 0.84 : 1.0,
         child: ScaleTransition(scale: _proxy, child: widget.child),
       ),

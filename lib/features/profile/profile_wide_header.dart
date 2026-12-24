@@ -1,12 +1,16 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/icons/app_icons.dart';
+import '../../app/icons/ui_icons.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/motion/hero_transition.dart' show LiftableBar;
 import '../../app/person_avatar.dart';
+import '../../app/pixiv_image.dart';
 import '../../app/ui/ui.dart';
+import '../../app/widgets/ambient_wash.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
@@ -14,11 +18,10 @@ import '../../app/widgets/expandable_text.dart';
 import '../../core/user/follow_models.dart';
 import '../../core/user/user_entity.dart';
 import '../../l10n/context.dart';
-import 'profile_header_delegate.dart';
 import 'profile_statistics.dart';
 
 /// Overflow menu for secondary (and optionally collapsed primary) profile
-/// actions rendered on wide-layout toolbars.
+/// actions shared by narrow and wide profile headers.
 class ProfileSecondaryMenuButton extends StatelessWidget {
   const ProfileSecondaryMenuButton({
     super.key,
@@ -26,6 +29,7 @@ class ProfileSecondaryMenuButton extends StatelessWidget {
     this.isFollowed = false,
     this.followRestrict,
     this.includePrimary = false,
+    this.floatingAnchor = false,
     this.onShare,
     this.onEditProfile,
     this.onToggleFollow,
@@ -40,6 +44,7 @@ class ProfileSecondaryMenuButton extends StatelessWidget {
   final bool isFollowed;
   final FollowRestrict? followRestrict;
   final bool includePrimary;
+  final bool floatingAnchor;
   final ValueChanged<BuildContext>? onShare;
   final VoidCallback? onEditProfile;
   final VoidCallback? onToggleFollow;
@@ -52,60 +57,113 @@ class ProfileSecondaryMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    AppMenuEntry<ValueChanged<BuildContext>> item(
+      ValueChanged<BuildContext> onRun,
+      String label,
+      IconData icon,
+    ) => AppMenuEntry(value: onRun, label: label, icon: icon);
     final entries = <AppMenuEntry<ValueChanged<BuildContext>>>[
       if (includePrimary && onShare != null)
-        AppMenuEntry(
-          value: onShare!,
-          label: l10n.profileShare,
-          icon: AppIcons.share,
-        ),
+        item(onShare!, l10n.profileShare, AppIcons.share),
       if (includePrimary && isMe && onEditProfile != null)
-        AppMenuEntry(
-          value: (_) => onEditProfile!(),
-          label: l10n.profileEditTitle,
-          icon: AppIcons.edit,
-        ),
+        item((_) => onEditProfile!(), l10n.profileEditTitle, AppIcons.edit),
       if (includePrimary && !isMe && onToggleFollow != null)
-        AppMenuEntry(
-          value: (_) => onToggleFollow!(),
-          label: isFollowed ? l10n.unfollow : l10n.follow,
-          icon: AppIcons.follow,
+        item(
+          (_) => onToggleFollow!(),
+          isFollowed ? l10n.unfollow : l10n.follow,
+          AppIcons.follow,
         ),
       if (!isMe && onFollowPrivately != null)
-        AppMenuEntry(
-          value: (_) => onFollowPrivately!(),
-          label: !isFollowed
+        item(
+          (_) => onFollowPrivately!(),
+          !isFollowed
               ? l10n.followPrivately
               : switch (followRestrict) {
                   FollowRestrict.private => l10n.followSwitchToPublic,
                   FollowRestrict.public => l10n.followSwitchToPrivate,
                   null => l10n.followSwitchVisibility,
                 },
-          icon: AppIcons.lock,
+          AppIcons.lock,
         ),
       if (onDownloadAll != null)
-        AppMenuEntry(
-          value: (_) => onDownloadAll!(),
-          label: l10n.downloadAuthorWorks,
-          icon: AppIcons.download,
+        item(
+          (_) => onDownloadAll!(),
+          l10n.downloadAuthorWorks,
+          AppIcons.download,
         ),
       if (onCopyLink != null)
-        AppMenuEntry(
-          value: (_) => onCopyLink!(),
-          label: l10n.copyLink,
-          icon: AppIcons.copy,
-        ),
+        item((_) => onCopyLink!(), l10n.copyLink, AppIcons.copy),
       if (!isMe && onToggleMute != null)
-        AppMenuEntry(
-          value: (_) => onToggleMute!(),
-          label: isMuted ? l10n.unmuteAuthor : l10n.muteAuthor,
-          icon: isMuted ? AppIcons.userOffFilled : AppIcons.userOff,
+        item(
+          (_) => onToggleMute!(),
+          isMuted ? l10n.unmuteAuthor : l10n.muteAuthor,
+          isMuted ? AppIcons.userOffFilled : AppIcons.userOff,
         ),
     ];
     if (entries.isEmpty) return const SizedBox.shrink();
     return AppMenuButton<ValueChanged<BuildContext>>(
       onSelected: (anchorContext, run) => run(anchorContext),
+      anchorBuilder: floatingAnchor
+          ? (context, toggle) => ParfaitButton.iconCircle(
+              floating: true,
+              tooltip: context.l10n.showMenuTooltip,
+              icon: UiIcons.more,
+              onPressed: toggle,
+            )
+          : null,
       entries: entries,
+    );
+  }
+}
+
+/// Profile background banner shared by the collapsible sliver header and the
+/// wide two-pane artist sidebar.
+class ProfileBannerBackground extends StatelessWidget {
+  const ProfileBannerBackground({super.key, required this.user});
+
+  static const fadeHeight = 64.0;
+
+  final UserEntity user;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = ParfaitTheme.of(context).colors.surfaces;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        switch ((user.backgroundImageUrl, user.profileImageUrl)) {
+          (final cover?, _) => PixivImage.detail(
+            cover,
+            fit: BoxFit.cover,
+            alignment: Alignment.topCenter,
+          ),
+          (null, final avatar?) => AmbientWash(
+            image: PixivImage.providerFor(context, avatar, decodeWidth: 96),
+          ),
+          (null, null) => ColoredBox(color: surfaces.inset),
+        },
+        Positioned(
+          key: const ValueKey('profile-banner-fade'),
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: fadeHeight,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    surfaces.pageGallery.withValues(alpha: 0),
+                    surfaces.pageGallery,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -497,4 +555,64 @@ class WideProfileTabsDelegate extends SliverPersistentHeaderDelegate {
       oldDelegate.selectedTabKey != selectedTabKey ||
       oldDelegate.hairline != hairline ||
       oldDelegate.tabBarHeight != tabBarHeight;
+}
+
+/// Lays a profile tab body out at least [minHeight] tall without per-scroll
+/// `LayoutBuilder` rebuilds, clipping only when tighter than [minHeight].
+class ProfileMinHeightTabBox extends SingleChildRenderObjectWidget {
+  const ProfileMinHeightTabBox({super.key, required super.child});
+
+  static const double minHeight = 160;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderProfileMinHeightTabBox();
+}
+
+class _RenderProfileMinHeightTabBox extends RenderProxyBox {
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) =>
+      constraints.biggest;
+
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+    final h = ProfileMinHeightTabBox.minHeight;
+    child?.layout(
+      constraints.maxHeight < h
+          ? constraints.copyWith(minHeight: h, maxHeight: h)
+          : constraints,
+      parentUsesSize: true,
+    );
+  }
+
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) =>
+      (this.child?.size.height ?? 0) > size.height ? Offset.zero & size : null;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final c = child;
+    if (c == null) return;
+    if (c.size.height <= size.height) {
+      _clip.layer = null;
+      context.paintChild(c, offset);
+    } else {
+      _clip.layer = context.pushClipRect(
+        needsCompositing,
+        offset,
+        Offset.zero & size,
+        super.paint,
+        oldLayer: _clip.layer,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
 }

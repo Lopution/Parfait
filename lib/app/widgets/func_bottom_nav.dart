@@ -257,6 +257,10 @@ class FuncBottomNav extends StatelessWidget {
                     floating: floating,
                     height: _height,
                     count: destinations.length,
+                    contentKey: Object.hashAll([
+                      for (final d in destinations)
+                        (d.label, d.icon, d.selectedIcon),
+                    ]),
                     selectedIndex: selectedIndex,
                     onSelected: onSelected,
                     onLensScrub: onLensScrub,

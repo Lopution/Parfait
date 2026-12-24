@@ -1,9 +1,12 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show OpacityLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/motion/app_overlays.dart';
+import 'package:parfait/app/motion/hero_chrome.dart'
+    show DirectFadeTransition, DirectOpacity;
 import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/motion/press_scale.dart';
 import 'package:parfait/app/ui/ui.dart';
@@ -463,10 +466,10 @@ void main() {
             matching: find.byType(ScaleTransition),
           ),
         );
-        final opacity = tester.widget<Opacity>(
+        final opacity = tester.widget<DirectOpacity>(
           find.descendant(
             of: find.byType(PressScale),
-            matching: find.byType(Opacity),
+            matching: find.byType(DirectOpacity),
           ),
         );
         expect(scale.scale.value, 1.0);
@@ -475,10 +478,10 @@ void main() {
         await tester.pump();
         expect(
           tester
-              .widget<Opacity>(
+              .widget<DirectOpacity>(
                 find.descendant(
                   of: find.byType(PressScale),
-                  matching: find.byType(Opacity),
+                  matching: find.byType(DirectOpacity),
                 ),
               )
               .opacity,
@@ -728,6 +731,78 @@ void main() {
         (tester.widget<AnimatedAlign>(thumbAlign).alignment as Alignment).x,
         closeTo(1.0, 0.01),
       );
+    },
+  );
+
+  testWidgets(
+    'DirectOpacity, DirectFadeTransition, and resting PressScale emit zero OpacityLayer at rest',
+    (tester) async {
+      Iterable<int?> opacityAlphas() =>
+          tester.layers.whereType<OpacityLayer>().map((l) => l.alpha);
+
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: DirectOpacity(opacity: 1.0, child: Text('full')),
+        ),
+      );
+      expect(opacityAlphas(), isEmpty);
+
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: DirectOpacity(opacity: 0.5, child: Text('half')),
+        ),
+      );
+      expect(opacityAlphas(), [128]);
+
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: DirectOpacity(opacity: 0.0, child: Text('hidden')),
+        ),
+      );
+      expect(opacityAlphas(), isEmpty);
+      expect(
+        tester
+            .renderObject(find.byType(DirectOpacity))
+            .paintsChild(tester.renderObject(find.text('hidden'))),
+        isFalse,
+      );
+
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: DirectFadeTransition(
+            opacity: AlwaysStoppedAnimation<double>(1.0),
+            child: Text('settled'),
+          ),
+        ),
+      );
+      expect(opacityAlphas(), isEmpty);
+
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: DirectFadeTransition(
+            opacity: AlwaysStoppedAnimation<double>(0.5),
+            child: Text('mid'),
+          ),
+        ),
+      );
+      expect(opacityAlphas(), [128]);
+
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: MotionScope(
+            reduce: false,
+            child: PressScale(child: SizedBox(width: 80, height: 40)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(opacityAlphas(), isEmpty);
     },
   );
 }
