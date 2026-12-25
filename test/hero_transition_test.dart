@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart'
+    show ClipRectLayer, ContainerLayer, Layer, OffsetLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -354,6 +356,67 @@ void main() {
         ),
       );
       expect(vertical.lerp(0.5)!.center, const Offset(200, 400));
+    },
+  );
+
+  testWidgets(
+    'Hero shuttle clip aligns to global screen rect at non-zero offset',
+    (tester) async {
+      setViewSize(tester, const Size(390, 844));
+      final host = await pumpHeroNavigator(
+        tester,
+        firstChild: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.only(left: 120, top: 180),
+            child: _hero('clip-offset', width: 100, height: 100),
+          ),
+        ),
+      );
+      unawaited(
+        host.nav.push(
+          FuncPage<void>(
+            sharedElement: true,
+            child: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.only(left: 60, top: 200),
+                child: _hero('clip-offset', width: 220, height: 220),
+              ),
+            ),
+          ).createRoute(host.root),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final shuttle = find.byKey(const ValueKey('illust-hero-shuttle'));
+      expect(shuttle, findsOneWidget);
+      final globalOrigin = tester
+          .renderObject<RenderBox>(shuttle)
+          .localToGlobal(Offset.zero);
+      expect(globalOrigin.dx, greaterThan(0));
+      expect(globalOrigin.dy, greaterThan(0));
+
+      final viewSize = tester.view.physicalSize / tester.view.devicePixelRatio;
+      final globalClips = <Rect>[];
+      void collect(Layer layer, Offset origin) {
+        final next = layer is OffsetLayer ? origin + layer.offset : origin;
+        if (layer is ClipRectLayer && layer.clipRect != null) {
+          final r = layer.clipRect!.shift(origin);
+          if (r.height > 0 && r.height < viewSize.height) globalClips.add(r);
+        }
+        if (layer is ContainerLayer) {
+          for (var c = layer.firstChild; c != null; c = c.nextSibling) {
+            collect(c, next);
+          }
+        }
+      }
+
+      collect(tester.binding.renderViews.first.debugLayer!, Offset.zero);
+      expect(globalClips, isNotEmpty);
+      expect(globalClips.first.left, closeTo(0, 0.01));
+      expect(globalClips.first.top, closeTo(0, 0.01));
+      expect(globalClips.first.right, closeTo(viewSize.width, 0.01));
+      await tester.pumpAndSettle();
     },
   );
 }

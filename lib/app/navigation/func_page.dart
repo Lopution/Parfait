@@ -234,19 +234,14 @@ class _FuncPageRoute<T> extends PageRoute<T> {
     reverseCurve: MotionTokens.sharedElementBackdropOut,
   );
 
-  bool _backdropFull = false;
+  /// Combines [_backdropFade] with interactive drag transparency so dragging
+  /// a shared-element detail route reveals the underlying page smoothly and
+  /// hands off to reverse playback without snapping opaque.
   late final Animation<double> _interactiveBackdropFade = _CombinedAnimation(
     _backdropFade,
     _canvasBackdropFactor,
     _backdropFade,
-    () {
-      final r = _backdropFade.value;
-      final rev = controller!.status == AnimationStatus.reverse;
-      _backdropFull = r >= 0.999 || (_backdropFull && rev);
-      return ((_backdropFull && rev && _contentFade.value > 0 ? 1.0 : r) *
-              _canvasBackdropFactor.value)
-          .clamp(0.0, 1.0);
-    },
+    () => (_backdropFade.value * _canvasBackdropFactor.value).clamp(0.0, 1.0),
   );
 
   /// A shared-element page's content: over its background, or over the

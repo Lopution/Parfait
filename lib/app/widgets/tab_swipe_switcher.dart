@@ -286,19 +286,26 @@ class _TabSlideStackState extends State<TabSlideStack> {
               null => null,
             },
             valueListenable: _active[i],
-            child: SlideTransition(
-              position: _TabSlideOffset(
-                _animation ?? kAlwaysDismissedAnimation,
-                () =>
-                    Offset(rtl ? -_slotGeometry(i).$2 : _slotGeometry(i).$2, 0),
-              ),
-              child: RepaintBoundary(child: widget.children[i]),
-            ),
+            child: RepaintBoundary(child: widget.children[i]),
             builder: (_, isActive, inner) => Offstage(
               offstage: !isActive,
               child: TickerMode(
                 enabled: isActive,
-                child: FrozenWhileHidden.when(hidden: !isActive, child: inner!),
+                child: FrozenWhileHidden.when(
+                  hidden: !isActive,
+                  child: SlideTransition(
+                    position: isActive
+                        ? _TabSlideOffset(
+                            _animation ?? kAlwaysDismissedAnimation,
+                            () => Offset(
+                              rtl ? -_slotGeometry(i).$2 : _slotGeometry(i).$2,
+                              0,
+                            ),
+                          )
+                        : const AlwaysStoppedAnimation(Offset.zero),
+                    child: inner!,
+                  ),
+                ),
               ),
             ),
           ),

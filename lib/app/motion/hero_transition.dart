@@ -242,25 +242,22 @@ Widget illustHeroFlightShuttleBuilder(
   final floatingBottom =
       homeContext != null &&
       LiftableBar.hasFloating(_LiftedBars._routesAround(homeContext));
-  (Rect?, Rect?) endpoint(BuildContext ctx, bool isHome) {
-    if (size.isEmpty) return (null, null);
+  Rect? endpoint(BuildContext ctx, bool isHome) {
+    if (size.isEmpty) return null;
     Rect? fb;
     Rect getFb() => fb ??= _fallbackHeroEndpoint(flightContext, ctx, size);
-    return (
-      _heroMeasuredViewport(
-            flightContext,
-            ctx,
-            size,
-            isHome: isHome,
-            chrome: getFb,
-          ) ??
-          getFb(),
-      fb,
-    );
+    return _heroMeasuredViewport(
+          flightContext,
+          ctx,
+          size,
+          isHome: isHome,
+          chrome: getFb,
+        ) ??
+        getFb();
   }
 
-  final (from, _) = endpoint(fromHeroContext, fromHome);
-  final (to, _) = endpoint(toHeroContext, toHome);
+  final from = endpoint(fromHeroContext, fromHome);
+  final to = endpoint(toHeroContext, toHome);
   final fromBox = _heroScreenRect(fromHeroContext)?.size;
   final toBox = _heroScreenRect(toHeroContext)?.size;
   final cardIsFrom = identical(cardContext, fromHeroContext);
@@ -1086,7 +1083,7 @@ class _RenderHeroShuttle extends RenderBox
     if (art == null || size.isEmpty) return _clearClips();
     final s = _read(size);
     final bounds = Offset.zero & size;
-    final clip = s.clip.shift(offset - localToGlobal(Offset.zero));
+    final clip = s.clip.shift(-localToGlobal(Offset.zero));
     if (clip.isEmpty) {
       _clearClips();
     } else {
