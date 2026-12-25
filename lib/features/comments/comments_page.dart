@@ -344,11 +344,13 @@ class _CommentFeedView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(commentFeedProvider(query));
-    final comments = ref.watch(
-      commentStoreProvider.select(
-        (store) => StoredEntities(store.entities, store.idsFor(query)).items,
-      ),
-    );
+    final comments = ref
+        .watch(
+          commentStoreProvider.select(
+            (store) => StoredEntities(store.entities, store.idsFor(query)),
+          ),
+        )
+        .items;
     return async.when(
       loading: () => _withHeader(const FeedLoading()),
       error: (error, _) => _withHeader(
