@@ -53,6 +53,17 @@ Future<void> toggleBookmark(BuildContext context, BookmarkKey key) async {
   }
 }
 
+String _bookmarkActionLabel(
+  BuildContext context,
+  bool bookmarked,
+  bool isNovel,
+) {
+  final l10n = context.l10n;
+  return bookmarked
+      ? l10n.bookmarkEditTitle
+      : (isNovel ? l10n.bookmarkNovel : l10n.bookmarkIllust);
+}
+
 /// Peak overshoot of the heart pop above its rest scale of 1.
 const _heartPopPeak = 0.25;
 
@@ -99,7 +110,6 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
   /// Lazily allocated on first user toggle so scrolling feed cards carry zero
   /// animation controllers or tickers at rest; proxies keep the tree stable.
   final _popProxy = ProxyAnimation(kAlwaysCompleteAnimation);
-  final _burstProxy = ProxyAnimation(kAlwaysCompleteAnimation);
   AnimationController? _pop;
   AnimationController? _burst;
 
@@ -114,10 +124,7 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
       vsync: this,
       value: 1,
     );
-    final burst = _burst ??= _burstProxy.parent = AnimationController(
-      vsync: this,
-      value: 1,
-    );
+    final burst = _burst ??= AnimationController(vsync: this, value: 1);
     if (created && mounted) setState(() {});
     return (pop, burst);
   }
@@ -135,7 +142,6 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
   @override
   void dispose() {
     _popProxy.parent = null;
-    _burstProxy.parent = null;
     _pop?.dispose();
     _burst?.dispose();
     super.dispose();
@@ -168,25 +174,26 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
   }
 
   void _popIfAdded(bool added, BookmarkKey key) {
-    if (!added || !mounted || key != _key) return;
-    _kickHeart(
-      MotionTokens.spring(context, MotionSpring.expressiveSpatialFast),
-      _heartPopPeak,
-      isAdd: true,
-    );
+    if (added && mounted && key == _key) {
+      _kickHeart(
+        MotionTokens.spring(context, MotionSpring.expressiveSpatialFast),
+        _heartPopPeak,
+        isAdd: true,
+      );
+    }
   }
-
-  void _dip() => _kickHeart(
-    MotionTokens.spring(context, MotionSpring.spatialFast),
-    _heartDipDepth,
-    isAdd: false,
-  );
 
   void _toggle() {
     final key = _key;
     final shown =
         ref.read(bookmarkStoreProvider.notifier).entryOf(key)?.shown ?? false;
-    shown ? _dip() : _popIfAdded(true, key);
+    shown
+        ? _kickHeart(
+            MotionTokens.spring(context, MotionSpring.spatialFast),
+            _heartDipDepth,
+            isAdd: false,
+          )
+        : _popIfAdded(true, key);
     unawaited(toggleBookmark(context, key));
   }
 
@@ -231,11 +238,11 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
               actions: [
                 DisplayAction(
                   icon: bookmarked ? AppIcons.edit : AppIcons.watchLaterAdd,
-                  label: bookmarked
-                      ? context.l10n.bookmarkEditTitle
-                      : widget.isNovel
-                      ? context.l10n.bookmarkNovel
-                      : context.l10n.bookmarkIllust,
+                  label: _bookmarkActionLabel(
+                    context,
+                    bookmarked,
+                    widget.isNovel,
+                  ),
                   onSelected: onLongPress,
                 ),
               ],
@@ -250,12 +257,12 @@ class _BookmarkSwitchButtonState extends ConsumerState<BookmarkSwitchButton>
       clipBehavior: Clip.none,
       alignment: Alignment.center,
       children: [
-        if (_burst != null)
+        if (_burst case final burst?)
           Positioned.fill(
             child: IgnorePointer(
               child: CustomPaint(
                 painter: _BurstPainter(
-                  progress: _burstProxy,
+                  progress: burst,
                   colors: [colors.bookmarked, colors.accentGraphic],
                 ),
               ),
@@ -472,14 +479,29 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
     if (leave && mounted) Navigator.of(context).pop();
   }
 
+  List<String> _withTag(String raw) {
+    final tag = raw.trim();
+    if (tag.isEmpty ||
+        _tags.contains(tag) ||
+        _tags.length >= kMaxBookmarkTags) {
+      return _tags;
+    }
+    return [..._tags, tag];
+  }
+
+  void _close() => unawaited(_attemptClose());
+
+  void _failSubmit(Object error) {
+    if (mounted) {
+      setState(() {
+        _submitting = false;
+        _submitError = error;
+      });
+    }
+  }
+
   Future<void> _confirm() async {
-    final pending = _tagInput.text.trim();
-    final tags =
-        (pending.isEmpty ||
-            _tags.contains(pending) ||
-            _tags.length >= kMaxBookmarkTags)
-        ? _tags
-        : [..._tags, pending];
+    final tags = _withTag(_tagInput.text);
     // The sheet may close during the submit: everything after the await
     // goes through objects read before it.
     final store = ref.read(bookmarkStoreProvider.notifier);
@@ -499,12 +521,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
     } on Object catch (error) {
       // Thrown before the store even saw the op (e.g. no session): same
       // keep-open + inline-error handling as a store-level failure.
-      if (mounted) {
-        setState(() {
-          _submitting = false;
-          _submitError = error;
-        });
-      }
+      _failSubmit(error);
       return;
     }
     final entry = store.entryOf(widget.bookmarkKey);
@@ -529,10 +546,7 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
     if (error != null) {
       // Non-connectivity failure: keep the sheet open, keep the draft
       // untouched, show the error inline (D6).
-      setState(() {
-        _submitting = false;
-        _submitError = error;
-      });
+      _failSubmit(error);
       return;
     }
     // Committed, or a connectivity failure already queued for replay —
@@ -544,24 +558,14 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
   }
 
   void _addTag(String raw) {
-    final tag = raw.trim();
-    if (tag.isEmpty ||
-        _tags.contains(tag) ||
-        _tags.length >= kMaxBookmarkTags) {
-      return;
-    }
-    setState(() => _tags = [..._tags, tag]);
+    final next = _withTag(raw);
+    if (identical(next, _tags)) return;
+    setState(() => _tags = next);
     _tagInput.clear();
   }
 
-  void _removeTag(String tag) {
-    setState(
-      () => _tags = [
-        for (final item in _tags)
-          if (item != tag) item,
-      ],
-    );
-  }
+  void _removeTag(String tag) =>
+      setState(() => _tags = _tags.where((item) => item != tag).toList());
 
   @override
   Widget build(BuildContext context) {
@@ -607,270 +611,242 @@ class _BookmarkEditSheetState extends ConsumerState<_BookmarkEditSheet> {
     final contentMaxWidth = MediaQuery.widthOf(context) >= AppBreakpoints.large
         ? ContentWidths.form
         : double.infinity;
-    // The modal route does not consume viewInsets: the sheet lifts above
-    // the IME via a transparent bottom margin and its height band is
-    // measured against the remaining visible height, so the field and the
-    // confirm row stay reachable instead of sliding under the keyboard.
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final availableHeight = MediaQuery.heightOf(context) - keyboardInset;
     final desktop = useWideOverlay(context);
     final pointer = usePointerOverlay(context);
-    final sheetTitle = widget.initiallyBookmarked
-        ? l10n.bookmarkEditTitle
-        : (widget.isNovel ? l10n.bookmarkNovel : l10n.bookmarkIllust);
+    final sheetTitle = Text(
+      _bookmarkActionLabel(context, widget.initiallyBookmarked, widget.isNovel),
+      style: parfait.typography.titleLarge.copyWith(
+        fontWeight: FontWeight.bold,
+        color: pColors.textPrimary,
+      ),
+    );
     final cancelButton = ParfaitButton.tonal(
-      onPressed: () => unawaited(_attemptClose()),
+      onPressed: _close,
       child: Text(l10n.cancel),
     );
-    // Disabled until the existing bookmark's detail has prefilled: confirming
-    // earlier would overwrite a private/tagged bookmark with the default
-    // public+empty-tags values. Also disabled while a submit is in flight to
-    // dedupe taps.
     final confirmButton = ParfaitButton.primary(
       loading: _submitting,
-      onPressed: (awaitingPrefill || _submitting)
+      onPressed: awaitingPrefill || _submitting
           ? null
           : () => unawaited(_confirm()),
       child: Text(l10n.save),
     );
-    final Widget sheet = Align(
-      // heightFactor shrink-wraps vertically: a bare Center would expand to
-      // the sheet slot's max height. On expanded surfaces the form column
-      // caps at ContentWidths.form and stays centered (parent §5.5).
-      alignment: Alignment.topCenter,
-      heightFactor: 1.0,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: contentMaxWidth),
-        child: Padding(
-          padding: desktop
-              ? EdgeInsets.zero
-              : EdgeInsets.only(bottom: keyboardInset),
-          child: SafeArea(
-            top: false,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: availableHeight * 0.35,
-                maxHeight: availableHeight * 0.75,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (desktop)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        ParfaitSpacing.xl,
-                        ParfaitSpacing.md,
-                        ParfaitSpacing.sm,
-                        ParfaitSpacing.xs,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
+    return PopScope(
+      canPop: _closableFreely,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: 1.0,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: contentMaxWidth),
+          child: Padding(
+            padding: desktop
+                ? EdgeInsets.zero
+                : EdgeInsets.only(bottom: keyboardInset),
+            child: SafeArea(
+              top: false,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: availableHeight * 0.35,
+                  maxHeight: availableHeight * 0.75,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (desktop)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          ParfaitSpacing.xl,
+                          ParfaitSpacing.md,
+                          ParfaitSpacing.sm,
+                          ParfaitSpacing.xs,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(child: sheetTitle),
+                            ParfaitButton.iconCircle(
+                              tooltip:
+                                  context.maybeL10n?.closeButtonTooltip ??
+                                  'closeButtonTooltip',
+                              onPressed: _close,
+                              icon: UiIcons.close,
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      const SizedBox(height: ParfaitSpacing.lg),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: ParfaitSpacing.xl,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (!desktop) ...[
                               sheetTitle,
-                              style: parfait.typography.titleLarge.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: pColors.textPrimary,
+                              const SizedBox(height: ParfaitSpacing.sm),
+                            ],
+                            Text(
+                              widget.title,
+                              style: parfait.typography.titleMedium,
+                            ),
+                            Text(
+                              '${widget.bookmarkKey.id}',
+                              style: parfait.typography.bodySmall,
+                            ),
+                            const SizedBox(height: ParfaitSpacing.lg),
+                            SettingsControl(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(l10n.restrictPrivate),
+                              value: _restrict == BookmarkRestrict.private,
+                              // The whole edit area is inert while an existing
+                              // bookmark's detail has not loaded (including
+                              // failed-awaiting-retry): the tag editor is
+                              // replaced by the spinner/retry row and the
+                              // switch locks too — a pre-prefill restrict
+                              // change would dirty the draft so a retried
+                              // prefill skipped restoring persisted tags.
+                              onChanged: awaitingPrefill
+                                  ? null
+                                  : (private) => setState(
+                                      () => _restrict = private
+                                          ? BookmarkRestrict.private
+                                          : BookmarkRestrict.public,
+                                    ),
+                            ),
+                            const SizedBox(height: ParfaitSpacing.lg),
+                            Text(
+                              l10n.bookmarkTags,
+                              style: parfait.typography.bodyMedium,
+                            ),
+                            const SizedBox(height: ParfaitSpacing.sm),
+                            if (awaitingPrefill)
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  vertical: prefillFailed
+                                      ? ParfaitSpacing.sm
+                                      : ParfaitSpacing.md,
+                                ),
+                                child: prefillFailed
+                                    ? Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              l10n.bookmarkTagsLoadFailed,
+                                              style: parfait
+                                                  .typography
+                                                  .bodySmall
+                                                  .copyWith(
+                                                    color: pColors.danger,
+                                                  ),
+                                            ),
+                                          ),
+                                          ParfaitButton.quiet(
+                                            onPressed: () => ref.invalidate(
+                                              bookmarkDetailProvider(
+                                                widget.bookmarkKey,
+                                              ),
+                                            ),
+                                            child: Text(l10n.retry),
+                                          ),
+                                        ],
+                                      )
+                                    : const Center(
+                                        child: ParfaitSpinner(
+                                          size: 24,
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                              )
+                            else
+                              BookmarkTagEditorBody(
+                                selectedTags: _tags,
+                                tagInput: _tagInput,
+                                workTags: _workTags,
+                                suggestions: suggestions,
+                                onAddTag: _addTag,
+                                onRemoveTag: _removeTag,
                               ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: ParfaitSpacing.lg),
+                    Reveal(
+                      child: switch (_submitError) {
+                        null => null,
+                        final error => Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            ParfaitSpacing.xl,
+                            0,
+                            ParfaitSpacing.xl,
+                            ParfaitSpacing.md,
+                          ),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  l10n.errorWithReason(
+                                    l10n.bookmarkOperationFailed,
+                                    errorCategoryText(
+                                      context,
+                                      categorizeError(error),
+                                    ),
+                                  ),
+                                  style: parfait.typography.bodySmall.copyWith(
+                                    color: pColors.danger,
+                                  ),
+                                ),
+                                FailureReport(
+                                  action: l10n.bookmarkOperationFailed,
+                                  error: error,
+                                ),
+                              ],
                             ),
                           ),
-                          ParfaitButton.iconCircle(
-                            tooltip:
-                                (context.maybeL10n?.closeButtonTooltip ??
-                                'closeButtonTooltip'),
-                            onPressed: () => unawaited(_attemptClose()),
-                            icon: UiIcons.close,
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    const SizedBox(height: ParfaitSpacing.lg),
-                  // Everything above the confirm row scrolls: at a large
-                  // font with the keyboard up, the header and switch alone
-                  // outgrow the sheet.
-                  Flexible(
-                    child: SingleChildScrollView(
+                        ),
+                      },
+                    ),
+                    Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: ParfaitSpacing.xl,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (!desktop) ...[
-                            Text(
-                              sheetTitle,
-                              style: parfait.typography.titleLarge.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: pColors.textPrimary,
+                      child: pointer
+                          ? SizedBox(
+                              width: double.infinity,
+                              child: OverflowBar(
+                                alignment: MainAxisAlignment.end,
+                                spacing: ParfaitSpacing.sm,
+                                overflowSpacing: ParfaitSpacing.sm,
+                                overflowAlignment: OverflowBarAlignment.end,
+                                children: [cancelButton, confirmButton],
                               ),
+                            )
+                          : Row(
+                              children: [
+                                Expanded(child: cancelButton),
+                                const SizedBox(width: ParfaitSpacing.md),
+                                Expanded(child: confirmButton),
+                              ],
                             ),
-                            const SizedBox(height: ParfaitSpacing.sm),
-                          ],
-                          Text(
-                            widget.title,
-                            style: parfait.typography.titleMedium,
-                          ),
-                          Text(
-                            '${widget.bookmarkKey.id}',
-                            style: parfait.typography.bodySmall,
-                          ),
-                          const SizedBox(height: ParfaitSpacing.lg),
-                          SettingsControl(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(l10n.restrictPrivate),
-                            value: _restrict == BookmarkRestrict.private,
-                            // The whole edit area is inert while an existing
-                            // bookmark's detail has not loaded (including
-                            // failed-awaiting-retry): the tag editor is
-                            // replaced by the spinner/retry row and the
-                            // switch locks too — a pre-prefill restrict
-                            // change would dirty the draft so a retried
-                            // prefill skipped restoring persisted tags.
-                            onChanged: awaitingPrefill
-                                ? null
-                                : (private) => setState(
-                                    () => _restrict = private
-                                        ? BookmarkRestrict.private
-                                        : BookmarkRestrict.public,
-                                  ),
-                          ),
-                          const SizedBox(height: ParfaitSpacing.lg),
-                          Text(
-                            l10n.bookmarkTags,
-                            style: parfait.typography.bodyMedium,
-                          ),
-                          const SizedBox(height: ParfaitSpacing.sm),
-                          if (awaitingPrefill)
-                            if (prefillFailed)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: ParfaitSpacing.sm,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        l10n.bookmarkTagsLoadFailed,
-                                        style: parfait.typography.bodySmall
-                                            .copyWith(color: pColors.danger),
-                                      ),
-                                    ),
-                                    ParfaitButton.quiet(
-                                      onPressed: () => ref.invalidate(
-                                        bookmarkDetailProvider(
-                                          widget.bookmarkKey,
-                                        ),
-                                      ),
-                                      child: Text(l10n.retry),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else
-                              const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  vertical: ParfaitSpacing.md,
-                                ),
-                                child: Center(
-                                  child: ParfaitSpinner(
-                                    size: 24,
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                              )
-                          else
-                            BookmarkTagEditorBody(
-                              selectedTags: _tags,
-                              tagInput: _tagInput,
-                              workTags: _workTags,
-                              suggestions: suggestions,
-                              onAddTag: _addTag,
-                              onRemoveTag: _removeTag,
-                            ),
-                        ],
-                      ),
                     ),
-                  ),
-                  const SizedBox(height: ParfaitSpacing.lg),
-                  Reveal(
-                    child: switch (_submitError) {
-                      null => null,
-                      final error => Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          ParfaitSpacing.xl,
-                          0,
-                          ParfaitSpacing.xl,
-                          ParfaitSpacing.md,
-                        ),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                l10n.errorWithReason(
-                                  l10n.bookmarkOperationFailed,
-                                  errorCategoryText(
-                                    context,
-                                    categorizeError(error),
-                                  ),
-                                ),
-                                style: parfait.typography.bodySmall.copyWith(
-                                  color: pColors.danger,
-                                ),
-                              ),
-                              FailureReport(
-                                action: l10n.bookmarkOperationFailed,
-                                error: error,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    },
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: ParfaitSpacing.xl,
-                    ),
-                    child: pointer
-                        ? SizedBox(
-                            width: double.infinity,
-                            child: OverflowBar(
-                              alignment: MainAxisAlignment.end,
-                              spacing: ParfaitSpacing.sm,
-                              overflowSpacing: ParfaitSpacing.sm,
-                              overflowAlignment: OverflowBarAlignment.end,
-                              children: [cancelButton, confirmButton],
-                            ),
-                          )
-                        : Row(
-                            children: [
-                              Expanded(child: cancelButton),
-                              const SizedBox(width: ParfaitSpacing.md),
-                              Expanded(child: confirmButton),
-                            ],
-                          ),
-                  ),
-                  const SizedBox(height: ParfaitSpacing.lg),
-                ],
+                    const SizedBox(height: ParfaitSpacing.lg),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    );
-    return PopScope(
-      canPop: _closableFreely,
-      onPopInvokedWithResult: (didPop, _) {
-        // Only maybePop paths (system back, barrier tap, sheet swipe-to-dismiss)
-        // deliver didPop:false here; our own Navigator.pop() calls bypass the
-        // scope, so confirmed closes cannot recurse back in.
-        if (!didPop) unawaited(_attemptClose());
-      },
-      child: sheet,
     );
   }
 }

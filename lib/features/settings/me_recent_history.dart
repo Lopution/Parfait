@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
-import '../../app/motion/hero_chrome.dart' show DirectOpacity;
 import '../../app/motion/hero_transition.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/route_facade.dart';

@@ -393,7 +393,7 @@ class _DetailImagePagerState extends State<DetailImagePager>
       bottom: ParfaitSpacing.md,
       child: IgnorePointer(
         ignoring: !_hovered,
-        child: AnimatedOpacity(
+        child: DirectAnimatedOpacity(
           opacity: _hovered ? 1.0 : 0.0,
           duration: MotionTokens.resolve(context, MotionTokens.stateFade),
           curve: MotionTokens.stateFadeCurve,

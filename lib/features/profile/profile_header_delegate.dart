@@ -11,7 +11,6 @@ import '../../app/layout/app_breakpoints.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/person_avatar.dart';
 import '../../app/pixiv_image.dart';
-import '../../app/motion/hero_chrome.dart' show DirectOpacity;
 import '../../app/motion/hero_transition.dart' show LiftableBar;
 import '../../app/navigation/home_shell_metrics.dart' show HomeShellChrome;
 import '../../app/system_ui.dart';
@@ -172,6 +171,7 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
   Widget? _bgCache;
   (double, bool, Object, Widget)? _idCache;
   (bool, bool, Widget)? _menuCache;
+  (bool, Widget)? _backCache;
 
   @override
   double get minExtent => _toolbarHeight + topInset;
@@ -248,8 +248,16 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
               onToggleMute: onToggleMute,
             ),
           )).$3;
+    final backButton = _backCache?.$1 == overArtwork
+        ? _backCache!.$2
+        : (_backCache = (
+            overArtwork,
+            _HeaderBackButton(overArtwork: overArtwork),
+          )).$2;
     final bannerHeight = topInset + _toolbarHeight + geometry.bannerBelow;
-    final background = _bgCache ??= ProfileBannerBackground(user: user);
+    final background = _bgCache ??= RepaintBoundary(
+      child: ProfileBannerBackground(user: user),
+    );
     final id = _idCache;
     final identity =
         id != null &&
@@ -261,13 +269,15 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
             bannerHeight,
             geometry.shortWindow,
             l10n,
-            _ExpandedIdentity(
-              user: user,
-              bannerHeight: bannerHeight,
-              shortWindow: geometry.shortWindow,
-              onShare: onShare,
-              mainAction: _buildMainAction(context),
-              stats: stats,
+            RepaintBoundary(
+              child: _ExpandedIdentity(
+                user: user,
+                bannerHeight: bannerHeight,
+                shortWindow: geometry.shortWindow,
+                onShare: onShare,
+                mainAction: _buildMainAction(context),
+                stats: stats,
+              ),
             ),
           )).$4;
     // Layered header, bottom to top: banner → identity (clipped below the
@@ -285,115 +295,108 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
         overArtwork: overArtwork,
         bannerHeight: bannerHeight,
         // The banner scrolls up with the content: the status bar covers its
-        // rows from shrinkOffset down.
-        statusBarTop: shrinkOffset,
-        statusBarBottom: shrinkOffset + topInset,
-        child: DirectOpacity(
-          // First frame only: the delegate still holds the estimate extent
-          // while the real identity height is being measured.
-          opacity: expandedExtent == null ? 0 : 1,
-          child: ColoredBox(
-            color: colors.surfaces.pageGallery,
-            child: Stack(
-              fit: StackFit.expand,
-              clipBehavior: Clip.hardEdge,
-              children: [
-                // 1. Banner band: cover image, or a surfaceContainerHigh
-                // strip so the header separates from the page colour;
-                // either fades into the page at its bottom.
-                Positioned(
-                  top: geometry.contentOffset,
-                  left: 0,
-                  right: 0,
-                  height: bannerHeight,
-                  child: background,
-                ),
-                // 2. Identity block at natural height, clipped below the
-                // toolbar's bottom edge so avatar and text never enter
-                // the toolbar. Stays mounted (Offstage) when collapsed so
-                // the measurement keeps reporting.
-                Positioned(
-                  top: minExtent,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: ClipRect(
-                    child: OverflowBox(
-                      minHeight: 0,
-                      maxHeight: double.infinity,
-                      alignment: Alignment.topCenter,
-                      child: Transform.translate(
-                        offset: Offset(0, geometry.contentOffset - minExtent),
-                        child: Offstage(
-                          offstage: geometry.isFullyCollapsed,
-                          child: _ReportSize(
-                            onSize: (size) =>
-                                onExpandedExtentMeasured(size.height),
-                            child: identity,
+        // rows from shrinkOffset down. Keep coordinates stable once the cover
+        // leaves so _CoverSystemBars skips pointless updates while collapsed.
+        statusBarTop: overArtwork ? shrinkOffset : 0,
+        statusBarBottom: overArtwork ? shrinkOffset + topInset : 0,
+        child: RepaintBoundary(
+          child: DirectOpacity(
+            // First frame only: the delegate still holds the estimate extent
+            // while the real identity height is being measured.
+            opacity: expandedExtent == null ? 0 : 1,
+            child: ColoredBox(
+              color: colors.surfaces.pageGallery,
+              child: Stack(
+                fit: StackFit.expand,
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  // 1. Banner band translated on the compositor without marking
+                  // the Stack dirty for layout on every scroll pixel.
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: bannerHeight,
+                    child: Transform.translate(
+                      offset: Offset(0, geometry.contentOffset),
+                      child: background,
+                    ),
+                  ),
+                  // 2. Identity block at natural height, clipped below the
+                  // toolbar's bottom edge so avatar and text never enter
+                  // the toolbar. Stays mounted (Offstage) when collapsed so
+                  // the measurement keeps reporting.
+                  Positioned(
+                    top: minExtent,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: ClipRect(
+                      child: OverflowBox(
+                        minHeight: 0,
+                        maxHeight: double.infinity,
+                        alignment: Alignment.topCenter,
+                        child: Transform.translate(
+                          offset: Offset(0, geometry.contentOffset - minExtent),
+                          child: Offstage(
+                            offstage: geometry.isFullyCollapsed,
+                            child: _ReportSize(
+                              onSize: (size) =>
+                                  onExpandedExtentMeasured(size.height),
+                              child: identity,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                // 3. Toolbar surface fading in as the banner leaves.
-                // Modulate fill alpha directly instead of wrapping in
-                // `Opacity` (avoids an offscreen saveLayer every frame).
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: minExtent,
-                  child: IgnorePointer(
-                    child: ColoredBox(
-                      color: colors.surfaces.pageGallery.withValues(
-                        alpha:
-                            colors.surfaces.pageGallery.a *
-                            geometry.toolbarOpacity,
-                      ),
-                    ),
-                  ),
-                ),
-                // 4. Collapsed toolbar title mounts only at full collapse.
-                if (geometry.isFullyCollapsed)
-                  Align(
-                    alignment: Alignment.topCenter,
-                    child: SizedBox(
-                      // The status-bar inset belongs above the actual
-                      // 56dp toolbar controls. This keeps pinned chrome
-                      // out of the system UI, which edge-to-edge
-                      // (enforced from targetSdk 35) draws under.
-                      height: minExtent,
-                      child: Padding(
-                        padding: EdgeInsets.only(top: topInset),
-                        child: SizedBox(
-                          height: _toolbarHeight,
-                          child: _CollapsedProfile(user: user),
+                  // 3. Toolbar surface fading in as the banner leaves.
+                  // Modulate fill alpha directly instead of wrapping in
+                  // `Opacity` (avoids an offscreen saveLayer every frame).
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: minExtent,
+                    child: IgnorePointer(
+                      child: ColoredBox(
+                        color: colors.surfaces.pageGallery.withValues(
+                          alpha:
+                              colors.surfaces.pageGallery.a *
+                              geometry.toolbarOpacity,
                         ),
                       ),
                     ),
                   ),
-                // 5. Persistent controls: mounted and tappable through
-                // the whole collapse interval. They switch to the
-                // image-overlay affordance only while real artwork still
-                // sits behind them (`overArtwork`).
-                PositionedDirectional(
-                  top: topInset + ParfaitSpacing.xs,
-                  end: ParfaitSpacing.sm,
-                  // Each action shows once at a time: the name row's
-                  // share and main action join the menu only when the
-                  // row goes under the toolbar.
-                  child: menuButton,
-                ),
-                // One persistent back button for both header states —
-                // stays mounted through the pop animation instead of
-                // being unmounted by a canPop flip (P3/P4).
-                PositionedDirectional(
-                  top: topInset + ParfaitSpacing.xs,
-                  start: ParfaitSpacing.sm,
-                  child: _HeaderBackButton(overArtwork: overArtwork),
-                ),
-              ],
+                  // 4. Collapsed toolbar title mounts only at full collapse.
+                  if (geometry.isFullyCollapsed)
+                    Positioned(
+                      top: topInset,
+                      left: 0,
+                      right: 0,
+                      height: _toolbarHeight,
+                      child: _CollapsedProfile(user: user),
+                    ),
+                  // 5. Persistent controls: mounted and tappable through
+                  // the whole collapse interval. They switch to the
+                  // image-overlay affordance only while real artwork still
+                  // sits behind them (`overArtwork`).
+                  PositionedDirectional(
+                    top: topInset + ParfaitSpacing.xs,
+                    end: ParfaitSpacing.sm,
+                    // Each action shows once at a time: the name row's
+                    // share and main action join the menu only when the
+                    // row goes under the toolbar.
+                    child: menuButton,
+                  ),
+                  // Persistent back button stays mounted through pop (P3/P4).
+                  PositionedDirectional(
+                    top: topInset + ParfaitSpacing.xs,
+                    start: ParfaitSpacing.sm,
+                    child: backButton,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -402,25 +405,24 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
   }
 
   @override
-  bool shouldRebuild(covariant ReplicaProfileHeaderDelegate oldDelegate) {
-    return oldDelegate.user != user ||
-        oldDelegate.isMe != isMe ||
-        oldDelegate.selectedTabIndex != selectedTabIndex ||
-        oldDelegate.onEditProfile != onEditProfile ||
-        oldDelegate.isFollowed != isFollowed ||
-        oldDelegate.followRestrict != followRestrict ||
-        oldDelegate.onToggleFollow != onToggleFollow ||
-        oldDelegate.onFollowPrivately != onFollowPrivately ||
-        oldDelegate.onCopyLink != onCopyLink ||
-        oldDelegate.onDownloadAll != onDownloadAll ||
-        oldDelegate.isMuted != isMuted ||
-        oldDelegate.onToggleMute != onToggleMute ||
-        oldDelegate.onShare != onShare ||
-        !listEquals(oldDelegate.stats, stats) ||
-        oldDelegate.expandedExtent != expandedExtent ||
-        oldDelegate.onExpandedExtentMeasured != onExpandedExtentMeasured ||
-        oldDelegate.topInset != topInset;
-  }
+  bool shouldRebuild(covariant ReplicaProfileHeaderDelegate oldDelegate) =>
+      oldDelegate.user != user ||
+      oldDelegate.isMe != isMe ||
+      oldDelegate.selectedTabIndex != selectedTabIndex ||
+      oldDelegate.onEditProfile != onEditProfile ||
+      oldDelegate.isFollowed != isFollowed ||
+      oldDelegate.followRestrict != followRestrict ||
+      oldDelegate.onToggleFollow != onToggleFollow ||
+      oldDelegate.onFollowPrivately != onFollowPrivately ||
+      oldDelegate.onCopyLink != onCopyLink ||
+      oldDelegate.onDownloadAll != onDownloadAll ||
+      oldDelegate.isMuted != isMuted ||
+      oldDelegate.onToggleMute != onToggleMute ||
+      oldDelegate.onShare != onShare ||
+      !listEquals(oldDelegate.stats, stats) ||
+      oldDelegate.expandedExtent != expandedExtent ||
+      oldDelegate.onExpandedExtentMeasured != onExpandedExtentMeasured ||
+      oldDelegate.topInset != topInset;
 }
 
 /// The status bar style over the profile header. While the cover sits under
@@ -890,6 +892,19 @@ double profileTabBarHeight(BuildContext context, {double base = 56.0}) {
   );
 }
 
+/// Scroll behavior enabling touch, mouse, and trackpad drag on profile tabs.
+ScrollBehavior profileTabDragBehavior(BuildContext context) {
+  final base = ScrollConfiguration.of(context);
+  return base.copyWith(
+    dragDevices: {
+      ...base.dragDevices,
+      PointerDeviceKind.touch,
+      PointerDeviceKind.mouse,
+      PointerDeviceKind.trackpad,
+    },
+  );
+}
+
 /// Pinned profile tab bar: one tab per work type the user has, then the
 /// profile's other tabs.
 class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
@@ -911,6 +926,7 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
   final double tabBarHeight;
 
   static const double _toolbarHeight = 56.0;
+  Widget? _cached;
 
   @override
   double get minExtent => tabBarHeight;
@@ -918,54 +934,51 @@ class ReplicaProfileTabsDelegate extends SliverPersistentHeaderDelegate {
   @override
   double get maxExtent => minExtent;
 
+  // RenderSliverPinnedPersistentHeader calls build on every pixel as
+  // shrinkOffset crosses 0..minExtent even when minExtent == maxExtent; caching
+  // a Builder lets Flutter short-circuit updateChild in O(1) while still
+  // propagating theme and ScrollConfiguration updates naturally.
   @override
   Widget build(
     BuildContext context,
     double shrinkOffset,
     bool overlapsContent,
-  ) {
-    final colors = ParfaitTheme.of(context).colors;
-    final scrollBehavior = ScrollConfiguration.of(context);
-    final tabDragBehavior = scrollBehavior.copyWith(
-      dragDevices: {
-        ...scrollBehavior.dragDevices,
-        PointerDeviceKind.touch,
-        PointerDeviceKind.mouse,
-        PointerDeviceKind.trackpad,
-      },
-    );
-    return LiftableBar(
-      child: ScrollEdgeShadow(
-        visible: scrolled,
-        child: ColoredBox(
-          key: const ValueKey('profile-tabs'),
-          color: colors.surfaces.pageGallery,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: scrolled
-                  ? null
-                  : Border(bottom: BorderSide(color: colors.neutralHairline)),
-            ),
-            child: SafeArea(
-              top: false,
-              bottom: false,
-              child: SizedBox(
-                height: minExtent,
-                child: ScrollConfiguration(
-                  behavior: tabDragBehavior,
-                  child: ParfaitTabBar(
-                    controller: controller,
-                    onTap: onTabTap,
-                    labels: labels,
+  ) => _cached ??= Builder(
+    builder: (context) {
+      final colors = ParfaitTheme.of(context).colors;
+      return LiftableBar(
+        child: ScrollEdgeShadow(
+          visible: scrolled,
+          child: ColoredBox(
+            key: const ValueKey('profile-tabs'),
+            color: colors.surfaces.pageGallery,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: scrolled
+                    ? null
+                    : Border(bottom: BorderSide(color: colors.neutralHairline)),
+              ),
+              child: SafeArea(
+                top: false,
+                bottom: false,
+                child: SizedBox(
+                  height: minExtent,
+                  child: ScrollConfiguration(
+                    behavior: profileTabDragBehavior(context),
+                    child: ParfaitTabBar(
+                      controller: controller,
+                      onTap: onTabTap,
+                      labels: labels,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 
   @override
   bool shouldRebuild(covariant ReplicaProfileTabsDelegate oldDelegate) =>

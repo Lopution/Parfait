@@ -14,7 +14,6 @@ import '../../core/settings/settings_controller.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../ui/ui.dart';
-import '../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../motion/motion_tokens.dart';
 import '../motion/scroll_hide.dart';
 import '../motion/still_work.dart';
@@ -89,6 +88,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       _outFade = kAlwaysCompleteAnimation;
   DesktopRailSection _lastRailSection = DesktopRailSection.none;
   late final ProviderContainer _container;
+  bool _autoHideChrome = true;
 
   bool get _hasSwipe =>
       _swipe.value != null || _swipeLo != null || _swipeHi != null;
@@ -101,6 +101,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     _mounted.add(_current);
     scheduleStillWork();
     _container = ProviderScope.containerOf(context, listen: false);
+    _autoHideChrome = ref.read(autoHideFloatingChromeProvider);
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -459,9 +460,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       mounted ? slideChrome(context, _navVisibility, hidden: false) : null;
 
   bool _onBranchRootScroll(ScrollNotification notification) {
-    if (_touchExploration || !ref.read(autoHideFloatingChromeProvider)) {
-      return false;
-    }
+    if (_touchExploration || !_autoHideChrome) return false;
     final hide = _scrollHide.update(
       notification,
       _navVisibility,
@@ -568,11 +567,11 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 
   Widget _buildBranch(int i) {
     final swiping = i == _swipeLo || i == _swipeHi;
-    return _swipeSlide(
-      i,
-      Offstage(
-        offstage: i != _current && i != _outgoing && !swiping,
-        child: TickerMode(
+    return Offstage(
+      offstage: i != _current && i != _outgoing && !swiping,
+      child: _swipeSlide(
+        i,
+        TickerMode(
           enabled: i == _current || swiping,
           child: HeroMode(
             enabled: i == _current,
@@ -611,8 +610,11 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   @override
   Widget build(BuildContext context) {
     ref.listen<bool>(autoHideFloatingChromeProvider, (_, hide) {
-      if (!hide) _scrollHide.reset();
-      if (!hide) _revealBottomBar();
+      _autoHideChrome = hide;
+      if (!hide) {
+        _scrollHide.reset();
+        _revealBottomBar();
+      }
     });
     final arrangement = ref.watch(homeArrangementProvider);
     final order = [...arrangement.shown, ...arrangement.hidden];
@@ -680,16 +682,18 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
           fit: StackFit.expand,
           clipBehavior: Clip.hardEdge,
           children: [
-            SwipePagerScope(
-              canPage: _canSwipeTo,
-              child: swipeGestures(
-                allowsPointer: _swipeAllowed,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    for (var i = 0; i < widget.children.length; i++)
-                      _buildBranch(i),
-                  ],
+            RepaintBoundary(
+              child: SwipePagerScope(
+                canPage: _canSwipeTo,
+                child: swipeGestures(
+                  allowsPointer: _swipeAllowed,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      for (var i = 0; i < widget.children.length; i++)
+                        _buildBranch(i),
+                    ],
+                  ),
                 ),
               ),
             ),

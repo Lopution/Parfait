@@ -1,15 +1,16 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/rendering.dart' show OpacityLayer;
+import 'package:flutter/rendering.dart' show OpacityLayer, ShaderMaskLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/motion/hero_chrome.dart'
-    show DirectFadeTransition, DirectOpacity;
+    show DirectSliverFadeTransition;
 import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/motion/press_scale.dart';
 import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/expandable_text.dart';
 import 'package:parfait/app/widgets/settings/settings_group.dart';
 
 import '../../helpers/localized_app.dart';
@@ -803,6 +804,100 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(opacityAlphas(), isEmpty);
+
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: DirectAnimatedOpacity(
+            opacity: 0.0,
+            duration: Duration(milliseconds: 200),
+            child: Text('implicit'),
+          ),
+        ),
+      );
+      expect(opacityAlphas(), isEmpty);
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: DirectAnimatedOpacity(
+            opacity: 1.0,
+            duration: Duration(milliseconds: 200),
+            child: Text('implicit'),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(opacityAlphas(), isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(opacityAlphas(), isEmpty);
+
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: DirectAnimatedOpacity(
+            opacity: 0.0,
+            duration: Duration.zero,
+            child: Text('implicit'),
+          ),
+        ),
+      );
+      expect(opacityAlphas(), isEmpty);
+      expect(
+        tester
+            .renderObject(find.byType(DirectFadeTransition))
+            .paintsChild(tester.renderObject(find.text('implicit'))),
+        isFalse,
+      );
+
+      for (final (value, expected) in [
+        (1.0, <int>[]),
+        (0.5, [128]),
+        (0.0, <int>[]),
+      ]) {
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: CustomScrollView(
+              slivers: [
+                DirectSliverFadeTransition(
+                  opacity: AlwaysStoppedAnimation<double>(value),
+                  sliver: const SliverToBoxAdapter(child: Text('sliver')),
+                ),
+              ],
+            ),
+          ),
+        );
+        expect(opacityAlphas(), expected);
+      }
+    },
+  );
+
+  testWidgets(
+    'ExpandableText collapses with zero ShaderMaskLayer and expands on tap',
+    (tester) async {
+      final longCaption = List.filled(
+        4,
+        'Long multilingual caption text',
+      ).join(' ');
+      await tester.pumpWidget(
+        _enApp(
+          Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 240,
+              child: ExpandableText(TextSpan(text: longCaption), maxLines: 2),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ShaderMask), findsNothing);
+      expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
+      expect(find.text('Show more'), findsOneWidget);
+
+      await tester.tap(find.byType(ExpandableText));
+      await tester.pumpAndSettle();
+      expect(find.text('Show less'), findsOneWidget);
     },
   );
 }

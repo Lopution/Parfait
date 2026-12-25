@@ -75,6 +75,18 @@ class ProfileHeaderStat {
 
   /// Opens the matching list; null leaves the stat as plain text.
   final VoidCallback? onTap;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProfileHeaderStat &&
+          other.id == id &&
+          other.value == value &&
+          other.label == label &&
+          other.onTap == onTap;
+
+  @override
+  int get hashCode => Object.hash(id, value, label, onTap);
 }
 
 /// The header's counters as figure-over-label blocks, start-aligned. Each

@@ -14,6 +14,7 @@ import '../ui/chrome/parfait_scaffold.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_shape.dart';
 import '../widgets/app_top_bar.dart';
+import 'hero_chrome.dart' show DirectOpacity;
 import 'hero_rect_clip.dart';
 import 'liftable_chrome.dart';
 import 'motion_tokens.dart';
@@ -387,7 +388,7 @@ Widget illustHeroFlightShuttleBuilder(
                   alignment: Alignment.topCenter,
                   child: AspectRatio(
                     aspectRatio: 1,
-                    child: Opacity(
+                    child: DirectOpacity(
                       opacity: _topSquareReturn.transform(
                         _routeProgress(animation.value, direction),
                       ),

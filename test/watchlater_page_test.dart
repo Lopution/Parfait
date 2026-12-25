@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/layout/input_modality.dart';
-import 'package:parfait/app/motion/hero_chrome.dart' show DirectFadeTransition;
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/feed/feed_selection.dart';
 import 'package:parfait/app/widgets/feed/illust_card.dart';

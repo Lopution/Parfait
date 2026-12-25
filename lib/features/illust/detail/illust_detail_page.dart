@@ -94,7 +94,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
     value: widget.embeddedInspector || widget.heroImageUrl == null ? 1 : 0,
   );
   final _scrollHide = ScrollHideTracker();
-  bool _composing = false, _touchExploration = false;
+  bool _composing = false, _touchExploration = false, _autoHideChrome = true;
   final _composerKey = GlobalKey<CommentComposerState>();
   late final AnimationController _topBarEntrance = AnimationController(
     vsync: this,
@@ -118,6 +118,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
   @override
   void initState() {
     super.initState();
+    _autoHideChrome = ref.read(autoHideFloatingChromeProvider);
     widget.embeddedBackController?.handler = _handleEmbeddedBack;
     _scroll.attachViewerSync(
       getIllustId: () => widget.illustId,
@@ -311,7 +312,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
     if (!_touchExploration &&
         !_downloadMode &&
         !_composing &&
-        ref.read(autoHideFloatingChromeProvider)) {
+        _autoHideChrome) {
       final hide = _scrollHide.update(
         notification,
         _barVisibility,
@@ -417,6 +418,7 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
   @override
   Widget build(BuildContext context) {
     ref.listen<bool>(autoHideFloatingChromeProvider, (_, autoHide) {
+      _autoHideChrome = autoHide;
       if (!autoHide) {
         _scrollHide.reset();
         if (!_downloadMode && !_composing) {

@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../haptics/app_haptics.dart';
 import '../../layout/form_factor.dart';
+import '../../motion/hero_chrome.dart' show DirectOpacity;
 import '../../motion/motion_tokens.dart';
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
@@ -274,7 +275,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
             animation: _active,
             builder: (context, child) {
               final t = _active.value.clamp(0.0, 1.0);
-              return Opacity(
+              return DirectOpacity(
                 opacity: t,
                 child: Transform.scale(
                   scale: 0.85 + 0.15 * t,

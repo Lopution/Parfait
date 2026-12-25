@@ -1,3 +1,5 @@
+export '../motion/hero_chrome.dart'
+    show DirectAnimatedOpacity, DirectFadeTransition, DirectOpacity;
 export 'chrome/parfait_fade_scrim.dart';
 export 'chrome/parfait_desktop_shell.dart';
 export 'chrome/parfait_page_search_bar.dart';

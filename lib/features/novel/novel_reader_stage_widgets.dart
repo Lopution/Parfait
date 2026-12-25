@@ -534,7 +534,7 @@ class _ChromeBar extends StatelessWidget {
       child: Visibility(
         visible: shown,
         maintainState: true,
-        child: FadeTransition(
+        child: DirectFadeTransition(
           opacity: animation,
           alwaysIncludeSemantics: true,
           child: SlideTransition(position: slide, child: child),

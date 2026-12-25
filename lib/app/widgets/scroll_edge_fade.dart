@@ -45,6 +45,15 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
   ));
   var _probeScheduled = false;
 
+  void _setFades(double before, double after, {bool reversed = false}) {
+    final cur = _fades.value;
+    if (_changed(before, cur.before) ||
+        _changed(after, cur.after) ||
+        reversed != cur.verticalReversed) {
+      _fades.value = (before: before, after: after, verticalReversed: reversed);
+    }
+  }
+
   /// Whether the leading / trailing edge, in reading order, is faded.
   @visibleForTesting
   (bool, bool) get fades =>
@@ -85,8 +94,7 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
     _probeScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _probeScheduled = false;
-      if (!mounted) return;
-      _probeScrollable();
+      if (mounted) _probeScrollable();
     });
   }
 
@@ -111,18 +119,10 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
       }
       return;
     }
-    final nextBefore = widget.initialBefore ? 1.0 : 0.0;
-    final nextAfter = widget.initialAfter ? 1.0 : 0.0;
-    final cur = _fades.value;
-    if (cur.before != nextBefore ||
-        cur.after != nextAfter ||
-        cur.verticalReversed) {
-      _fades.value = (
-        before: nextBefore,
-        after: nextAfter,
-        verticalReversed: false,
-      );
-    }
+    _setFades(
+      widget.initialBefore ? 1.0 : 0.0,
+      widget.initialAfter ? 1.0 : 0.0,
+    );
   }
 
   bool _onMetrics(ScrollMetrics metrics, int depth) {
@@ -136,38 +136,22 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
       : (next - prev).abs() >= ScrollEdgeFade._minDelta;
 
   void _updateFromMetrics(ScrollMetrics metrics) {
-    final before = (metrics.extentBefore / ScrollEdgeFade._fadeDistance).clamp(
-      0.0,
-      1.0,
+    _setFades(
+      (metrics.extentBefore / ScrollEdgeFade._fadeDistance).clamp(0.0, 1.0),
+      (metrics.extentAfter / ScrollEdgeFade._fadeDistance).clamp(0.0, 1.0),
+      reversed:
+          widget.axis == Axis.vertical &&
+          metrics.axisDirection == AxisDirection.up,
     );
-    final after = (metrics.extentAfter / ScrollEdgeFade._fadeDistance).clamp(
-      0.0,
-      1.0,
-    );
-    final verticalReversed =
-        widget.axis == Axis.vertical &&
-        metrics.axisDirection == AxisDirection.up;
-    final cur = _fades.value;
-    if (_changed(before, cur.before) ||
-        _changed(after, cur.after) ||
-        verticalReversed != cur.verticalReversed) {
-      _fades.value = (
-        before: before,
-        after: after,
-        verticalReversed: verticalReversed,
-      );
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final fadeExtent = widget.fadeExtent ?? ScrollEdgeFade._defaultFadeExtent;
     return NotificationListener<ScrollMetricsNotification>(
-      onNotification: (notification) =>
-          _onMetrics(notification.metrics, notification.depth),
+      onNotification: (n) => _onMetrics(n.metrics, n.depth),
       child: NotificationListener<ScrollUpdateNotification>(
-        onNotification: (notification) =>
-            _onMetrics(notification.metrics, notification.depth),
+        onNotification: (n) => _onMetrics(n.metrics, n.depth),
         // ParfaitEdgeFadeOverlay keeps Stack mounted around [child] so
         // edge-fade updates never reparent the scrollable or drop focus.
         child: ValueListenableBuilder<_FadeState>(
