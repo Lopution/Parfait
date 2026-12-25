@@ -250,37 +250,35 @@ class ParfaitMobileRouteTransition extends StatelessWidget {
       begin: Offset.zero,
       end: Offset(rtl ? _parallaxFraction : -_parallaxFraction, 0),
     );
-    Widget inner = child;
-    final canvasProgress = aboveCanvasProgress;
-    if (canvasProgress != null && !reduceMotion) {
-      inner = ValueListenableBuilder<double>(
-        valueListenable: canvasProgress,
-        child: inner,
-        builder: (context, progress, body) {
-          final p = progress.clamp(0.0, 1.0);
-          final active = p > 0.001 && p < 0.999;
-          final scale = active
-              ? _canvasBgRestScale +
-                    _canvasBgScaleDelta *
-                        Curves.easeOut.transform(
-                          (p / _canvasBgScaleSettleProgress).clamp(0.0, 1.0),
-                        )
-              : 1.0;
-          final dimAlpha = active ? _maxDimOpacity * (1.0 - p) : 0.0;
-          // Keep widget hierarchy invariant across all progress values so
-          // ModalRoute's GlobalKey subtree, RoutePopSnapshot, and
-          // _IosEdgeBackDetector are never reparented mid-drag.
-          return Transform.scale(
-            scale: (1.0 - scale).abs() > 0.0005 ? scale : 1.0,
-            alignment: Alignment.center,
-            child: Stack(
-              fit: StackFit.passthrough,
-              children: [body!, if (dimAlpha > 0.002) _dimScrim(dimAlpha)],
-            ),
-          );
-        },
-      );
-    }
+    // Keep the canvas-drag Transform.scale + Stack wrapper mounted
+    // unconditionally (driven by kAlwaysDismissedAnimation when idle or under
+    // reduced motion) so pushing/popping a shared-element route above never
+    // flips the widget hierarchy and reparents ModalRoute's GlobalKey subtree.
+    final activeCanvasProgress = !reduceMotion ? aboveCanvasProgress : null;
+    final Widget inner = AnimatedBuilder(
+      animation: activeCanvasProgress ?? kAlwaysDismissedAnimation,
+      child: child,
+      builder: (context, body) {
+        final p = (activeCanvasProgress?.value ?? 0.0).clamp(0.0, 1.0);
+        final active = p > 0.001 && p < 0.999;
+        final scale = active
+            ? _canvasBgRestScale +
+                  _canvasBgScaleDelta *
+                      Curves.easeOut.transform(
+                        (p / _canvasBgScaleSettleProgress).clamp(0.0, 1.0),
+                      )
+            : 1.0;
+        final dimAlpha = active ? _maxDimOpacity * (1.0 - p) : 0.0;
+        return Transform.scale(
+          scale: (1.0 - scale).abs() > 0.0005 ? scale : 1.0,
+          alignment: Alignment.center,
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [body!, if (dimAlpha > 0.002) _dimScrim(dimAlpha)],
+          ),
+        );
+      },
+    );
     // Secondary parallax + 15% dim scrim while covered by a pushed route.
     // Keep FractionalTranslation + Stack structure invariant so frame 1 of
     // push and the final frame of pop never reparent the underlying route.

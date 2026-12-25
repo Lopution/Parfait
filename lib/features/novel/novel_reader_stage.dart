@@ -446,9 +446,9 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
   void _previewSettings(NovelReaderSettings next) {
     if (next == _settings && _pendingPreview == null) return;
     _pendingPreview = next;
-    // Non-cancelling coalesced throttle (240ms) keeps drag smooth without
-    // thrashing async relayout; single literal pinned in _durationCensus.
-    _settingsPreviewTimer ??= Timer(const Duration(milliseconds: 240), () {
+    // Trailing 300ms debounce avoids mid-drag 4x glyph-atlas churn (_durationCensus).
+    _settingsPreviewTimer?.cancel();
+    _settingsPreviewTimer = Timer(const Duration(milliseconds: 300), () {
       _settingsPreviewTimer = null;
       final pending = _pendingPreview;
       _pendingPreview = null;

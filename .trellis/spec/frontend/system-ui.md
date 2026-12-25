@@ -34,20 +34,20 @@ reviewed: 2026-12-06
 - **Code:** `lib/app/system_ui.dart`, `lib/app/widgets/app_top_bar.dart`
 
 ### SYS-03 Immersive pages restore the bars on pop and when covered
-- **Rule:** A page that hides the system bars enters `immersiveSticky` in
-  `initState`, shows `edgeToEdge` while its chrome is shown, subscribes to
-  `RouteObserverScope` (`RouteAware`) so pushing a covering route restores
-  `edgeToEdge` (`didPushNext`) and returning re-applies `immersiveSticky` when
-  chrome is still hidden (`didPopNext` and after covering route transition
-  dismissal), and restores `edgeToEdge` in `onPopInvokedWithResult` when
-  `didPop` is true and again in `dispose`. Every call is `unawaited` through
-  `setSystemUiMode`, which logs a platform failure instead of throwing.
-- **Why:** Covered pages (such as `[[jumpuri]]` destinations) must never inherit
-  hidden bars, returning from an immersive illustration viewer must restore the
-  reader's hidden bars after the viewer disposes, and the page below needs its
-  status bar while the pop animation is on screen.
-- **Check:** `test/system_ui_test.dart` "the viewer hides to immersiveSticky and exits to edgeToEdge" "novel reader restores edgeToEdge when covered and re-enters immersiveSticky on pop"
-- **Code:** `lib/app/system_ui.dart`, `lib/features/novel/novel_reader_stage.dart`
+- **Rule:** A page hiding system bars enters `immersiveSticky` in `initState`,
+  shows `edgeToEdge` with chrome open, subscribes to `RouteObserverScope`
+  (`RouteAware`) to restore `edgeToEdge` when covered (`didPushNext`) and
+  re-apply `immersiveSticky` on return (`didPopNext` and transition dismissal),
+  and restores `edgeToEdge` in `onPopInvokedWithResult` (`didPop`) and
+  `dispose`. Every call goes `unawaited` through `setSystemUiMode`. On ColorOS /
+  Realme UI / OxygenOS Android 11+ devices, `setSystemUiMode(immersiveSticky)`
+  maps to `SystemUiMode.manual(overlays: [SystemUiOverlay.bottom])` so the
+  status bar hides edge-to-edge while keeping 120Hz delivery.
+- **Why:** Covered pages must never inherit hidden bars, returning from a viewer
+  restores hidden bars, popping reveals the underlying page's status bar, and
+  ColorOS locks fullscreen `SurfaceView` windows to 60Hz when both bars hide.
+- **Check:** `test/system_ui_test.dart` "the viewer hides to immersiveSticky and exits to edgeToEdge" "novel reader restores edgeToEdge when covered and re-enters immersiveSticky on pop" "Oplus immersive policy queries channel once, keeps bottom overlay for 120Hz, and drops stale races"
+- **Code:** `lib/app/system_ui.dart`, `lib/features/novel/novel_reader_stage.dart`, `android/app/src/main/kotlin/io/github/lopution/parfait/DisplayPolicyChannel.kt`
 
 ### SYS-04 Lay out from stable insets while the bars hide
 - **Rule:** A page that hides the system bars does not lay out from live

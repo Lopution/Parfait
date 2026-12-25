@@ -562,7 +562,8 @@ class _FuncPageRoute<T> extends PageRoute<T> {
 
     final canvasDismiss = _supportsCanvasDismiss(context);
     final reduceMotion = !MotionTokens.enabled(context);
-    final aboveCanvasProgress = above != null && above._page.sharedElement
+    final aboveCanvasProgress =
+        above != null && above._page.sharedElement && above._backdrop
         ? above._canvasProgressNotifier
         : null;
     return FuncTransitionGuard(

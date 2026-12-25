@@ -87,7 +87,7 @@ reviewed: 2026-11-28
 - **Code:** `lib/features/illust/detail/illust_detail_pager_page.dart`
 
 ### TRANS-19 The viewer decodes a preview first, the whole file once zoomed
-- **Rule:** Viewer pages decode at `ImageViewerPage.previewDecodeWidth` (2x screen width) until zoomed to `fullDecodeScale` (1.5x), keeping a stable transition key across the upgrade; return Hero and `openImageViewer` preload match preview width.
+- **Rule:** Viewer pages decode at `ImageViewerPage.previewDecodeWidth` (1.5x screen width) until zoomed to `fullDecodeScale` (1.5x), keeping a stable transition key across the upgrade; return Hero and `openImageViewer` preload match preview width.
 - **Why:** Full originals are tens of megabytes and stalled swipes; mismatched return widths triggered double decodes.
 - **Check:** `test/illust_detail_viewer_test.dart` "a page decodes a preview until zoomed, then the whole file"
 - **Code:** `lib/features/illust/viewer/image_viewer_page.dart`, `lib/app/navigation/routes.dart`

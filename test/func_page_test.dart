@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -594,4 +595,105 @@ void main() {
       expect(seenGlass, GlassMaterialMode.standard);
     },
   );
+
+  testWidgets(
+    'pushing and popping a sharedElement FuncPage keeps underlying route laid out without reparenting',
+    (tester) async {
+      var layouts = 0;
+      late BuildContext rootContext;
+      final navKey = GlobalKey<NavigatorState>();
+      PageRoute<void> routeOf(
+        Widget child, {
+        bool sharedElement = false,
+        bool sharedElementBackdrop = true,
+      }) =>
+          FuncPage<void>(
+                transitionDuration: const Duration(milliseconds: 200),
+                reverseTransitionDuration: const Duration(milliseconds: 200),
+                sharedElement: sharedElement,
+                sharedElementBackdrop: sharedElementBackdrop,
+                child: child,
+              ).createRoute(rootContext)
+              as PageRoute<void>;
+
+      await tester.pumpWidget(
+        ParfaitTheme(
+          data: ParfaitThemeData.resolve(brightness: Brightness.light),
+          child: MotionScope(
+            reduce: false,
+            speed: AnimationSpeed.normal,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Builder(
+                builder: (context) {
+                  rootContext = context;
+                  return Navigator(
+                    key: navKey,
+                    onGenerateRoute: (_) =>
+                        routeOf(_LayoutCountProbe(onLayout: () => layouts++)),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(layouts, 1);
+
+      // Push a shared-element detail (with backdrop) and settle, then pop.
+      navKey.currentState!.push(
+        routeOf(
+          const SizedBox.expand(),
+          sharedElement: true,
+          sharedElementBackdrop: true,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        layouts,
+        1,
+        reason:
+            'pushing a shared-element route must not reparent/relayout below',
+      );
+      await tester.pumpAndSettle();
+      navKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(
+        layouts,
+        1,
+        reason:
+            'popping a shared-element route must not reparent/relayout below',
+      );
+    },
+  );
+}
+
+class _LayoutCountProbe extends SingleChildRenderObjectWidget {
+  const _LayoutCountProbe({required this.onLayout})
+    : super(child: const SizedBox.expand());
+  final VoidCallback onLayout;
+
+  @override
+  _RenderLayoutCountProbe createRenderObject(BuildContext context) =>
+      _RenderLayoutCountProbe(onLayout);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderLayoutCountProbe renderObject,
+  ) {
+    renderObject.onLayout = onLayout;
+  }
+}
+
+class _RenderLayoutCountProbe extends RenderProxyBox {
+  _RenderLayoutCountProbe(this.onLayout);
+  VoidCallback onLayout;
+
+  @override
+  void performLayout() {
+    onLayout();
+    super.performLayout();
+  }
 }

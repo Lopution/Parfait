@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:parfait_native/parfait_native.dart' as native;
 
 import 'app/app.dart';
+import 'app/system_ui.dart' show resolveKeepBottomOverlayForImmersive;
 import 'app/window/desktop_window.dart';
 import 'core/image/legacy_image_cache.dart';
 import 'core/log.dart';
@@ -194,7 +195,10 @@ Future<void> _run({
 Future<void> _warmUpNativeChannels() async {
   if (!PlatformCaps.system().isAndroid) return;
   await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
-  await warmUpWhenQuiet(androidChannelWarmupSteps());
+  await warmUpWhenQuiet([
+    ...androidChannelWarmupSteps(),
+    resolveKeepBottomOverlayForImmersive,
+  ]);
 }
 
 /// The image cache the worker replaced can hold hundreds of MB. It goes
