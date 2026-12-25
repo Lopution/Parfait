@@ -316,7 +316,17 @@ class _CommentStore extends Notifier<_CommentStoreState>
           mutation.kind == kind &&
           mutation.pending;
     },
-    onBoundaryCancelled: () => _setCancelledEnvelope(key, envelope, kind),
+    onBoundaryCancelled: () {
+      if (state.mutations[key]?.envelope != envelope) return;
+      _setMutation(
+        key,
+        CommentMutation(
+          kind: kind,
+          envelope: envelope,
+          status: MutationStatus.cancelled,
+        ),
+      );
+    },
   );
 
   @override
@@ -335,23 +345,6 @@ class _CommentStore extends Notifier<_CommentStoreState>
     }
     if (next == null) return;
     state = state.copyWith(mutations: Map.unmodifiable(next));
-  }
-
-  void _setCancelledEnvelope(
-    String key,
-    MutationEnvelope envelope,
-    CommentMutationKind kind,
-  ) {
-    final mutation = state.mutations[key];
-    if (mutation?.envelope != envelope) return;
-    _setMutation(
-      key,
-      CommentMutation(
-        kind: kind,
-        envelope: envelope,
-        status: MutationStatus.cancelled,
-      ),
-    );
   }
 
   void _setMutation(String key, CommentMutation mutation) =>

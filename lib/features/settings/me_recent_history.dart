@@ -93,7 +93,6 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
   bool _covered = false;
   bool _showing = true;
   bool _historyStale = false;
-  HistoryRepository? _historyRepo;
   StreamSubscription<void>? _historySub;
 
   /// Whether the open work flew in. One opened without a flight (its work
@@ -101,21 +100,31 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
   bool _flies = true;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final repo = ref.read(historyRepositoryProvider);
-    if (!identical(repo, _historyRepo)) {
+  void initState() {
+    super.initState();
+    ref.listenManual(historyRepositoryProvider, (_, repo) {
       unawaited(_historySub?.cancel());
-      _historyRepo = repo;
       _historySub = repo.changes.listen((_) {
         if (!mounted) return;
-        if (_showing && !_covered) {
-          ref.invalidate(meRecentHistoryProvider);
-        } else {
-          _historyStale = true;
-        }
+        _historyStale = true;
+        _flushHistory();
       });
+    }, fireImmediately: true);
+  }
+
+  void _flushHistory({bool defer = false}) {
+    if (!_historyStale || !_showing || _covered) return;
+    _historyStale = false;
+    void run() {
+      if (mounted) ref.invalidate(meRecentHistoryProvider);
     }
+
+    defer ? WidgetsBinding.instance.addPostFrameCallback((_) => run()) : run();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _showing = TickerMode.valuesOf(context).enabled;
     final covers = <Animation<double>>[];
     final seenRoutes = <ModalRoute<dynamic>>{};
@@ -147,13 +156,8 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
         cover.addStatusListener(_onCover);
       }
     }
-    _covered = _isCovered;
-    if (_historyStale && _showing && !_covered) {
-      _historyStale = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) ref.invalidate(meRecentHistoryProvider);
-      });
-    }
+    _covered = _covers.any((cover) => !cover.isDismissed);
+    _flushHistory(defer: true);
   }
 
   @override
@@ -165,21 +169,16 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
     super.dispose();
   }
 
-  bool get _isCovered => _covers.any((cover) => !cover.isDismissed);
-
   /// A page starts covering the row, or the last one over it has left
   /// and its image has landed.
   void _onCover(AnimationStatus status) {
-    final covered = _isCovered;
+    final covered = _covers.any((cover) => !cover.isDismissed);
     if (covered == _covered) return;
     setState(() {
       _covered = covered;
       if (!covered) _flies = true;
     });
-    if (!covered && _showing && _historyStale) {
-      _historyStale = false;
-      ref.invalidate(meRecentHistoryProvider);
-    }
+    _flushHistory();
   }
 
   static (HistoryContentType, int) _keyOf(HistoryRecord record) =>

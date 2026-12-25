@@ -169,23 +169,18 @@ class CommentEntity {
       return this;
     }
     final nextUser = user.merge(incoming.user);
-    final nextContent = incoming.content.isNotEmpty
-        ? incoming.content
-        : content;
-    final nextStampId = incoming.stampId ?? stampId;
-    final nextStampUrl = incoming.stampUrl ?? stampUrl;
-    final nextHasReplies = hasReplies || incoming.hasReplies;
+    final nextContent = incoming.content.isEmpty ? content : incoming.content;
     final nextReplyCount = incoming.replyCount > replyCount
         ? incoming.replyCount
         : replyCount;
-    if (incoming.parentCommentId == parentCommentId &&
+    if (identical(nextUser, user) &&
+        incoming.parentCommentId == parentCommentId &&
         incoming.rootCommentId == rootCommentId &&
-        identical(nextUser, user) &&
         nextContent == content &&
         incoming.createdAt == createdAt &&
-        nextStampId == stampId &&
-        nextStampUrl == stampUrl &&
-        nextHasReplies == hasReplies &&
+        (incoming.stampId ?? stampId) == stampId &&
+        (incoming.stampUrl ?? stampUrl) == stampUrl &&
+        (!incoming.hasReplies || hasReplies) &&
         nextReplyCount == replyCount) {
       return this;
     }
@@ -195,9 +190,9 @@ class CommentEntity {
       user: nextUser,
       content: nextContent,
       createdAt: incoming.createdAt,
-      stampId: nextStampId,
-      stampUrl: nextStampUrl,
-      hasReplies: nextHasReplies,
+      stampId: incoming.stampId ?? stampId,
+      stampUrl: incoming.stampUrl ?? stampUrl,
+      hasReplies: hasReplies || incoming.hasReplies,
       replyCount: nextReplyCount,
     );
   }
