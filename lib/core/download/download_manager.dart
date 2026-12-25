@@ -110,6 +110,21 @@ class DownloadManager {
   List<DownloadTaskSnapshot> get tasks =>
       _rt.jobs.values.map((job) => job.snapshot).toList(growable: false);
 
+  /// Live active, failed, and total counts without allocating snapshot lists.
+  ({int active, int failed, int total}) get stats {
+    var active = 0;
+    var failed = 0;
+    for (final job in _rt.jobs.values) {
+      final status = job.snapshot.status;
+      if (!isTerminal(status)) {
+        active++;
+      } else if (status == DownloadStatus.failed) {
+        failed++;
+      }
+    }
+    return (active: active, failed: failed, total: _rt.jobs.length);
+  }
+
   List<DownloadGroupSnapshot> get groups =>
       _rt.groups.values.map(_groupSnapshot).toList(growable: false);
 
