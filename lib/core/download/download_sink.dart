@@ -102,7 +102,7 @@ class _CoalescingChannelWriter {
   _CoalescingChannelWriter(this._write);
 
   final Future<void> Function(List<int> bytes) _write;
-  final BytesBuilder _pending = BytesBuilder(copy: false);
+  Uint8List? _buffer;
   var _pendingLength = 0;
   var _flushedLength = 0;
 
@@ -113,15 +113,17 @@ class _CoalescingChannelWriter {
   Future<void> write(List<int> bytes) async {
     var offset = 0;
     while (offset < bytes.length) {
+      final buf = _buffer ??= Uint8List(downloadChannelWriteSize);
       final capacity = downloadChannelWriteSize - _pendingLength;
       final remaining = bytes.length - offset;
       final count = remaining < capacity ? remaining : capacity;
-      _pending.add(bytes.sublist(offset, offset + count));
+      buf.setRange(_pendingLength, _pendingLength + count, bytes, offset);
       _pendingLength += count;
       offset += count;
 
       if (_pendingLength == downloadChannelWriteSize) {
-        final chunk = _pending.takeBytes();
+        final chunk = buf;
+        _buffer = null;
         _pendingLength = 0;
         await _write(chunk);
         _flushedLength += chunk.length;
@@ -130,15 +132,20 @@ class _CoalescingChannelWriter {
   }
 
   Future<void> flush() async {
-    if (_pendingLength == 0) return;
-    final chunk = _pending.takeBytes();
+    final buf = _buffer;
+    if (buf == null || _pendingLength == 0) return;
+    final length = _pendingLength;
+    _buffer = null;
     _pendingLength = 0;
+    final chunk = length == buf.length
+        ? buf
+        : Uint8List.sublistView(buf, 0, length);
     await _write(chunk);
-    _flushedLength += chunk.length;
+    _flushedLength += length;
   }
 
   void discard() {
-    _pending.takeBytes();
+    _buffer = null;
     _pendingLength = 0;
   }
 }

@@ -9,9 +9,11 @@ class GlassScope extends InheritedTheme {
 
   final GlassMaterialMode mode;
 
+  static GlassMaterialMode? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GlassScope>()?.mode;
+
   static GlassMaterialMode of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<GlassScope>()?.mode ??
-      GlassMaterialMode.none;
+      maybeOf(context) ?? GlassMaterialMode.none;
 
   @override
   Widget wrap(BuildContext context, Widget child) =>

@@ -30,8 +30,11 @@ import 'package:parfait/core/auth/credential.dart';
 import 'package:parfait/core/debug/dev_isolated_stores.dart';
 import 'package:parfait/core/debug/dev_telemetry.dart';
 import 'package:parfait/core/debug/dev_workbench_agent.dart';
+import 'package:parfait/core/download/download_providers.dart';
+import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/history/history_models.dart';
 import 'package:parfait/core/history/history_repository.dart';
+import 'package:parfait/core/illust/illust_detail_controller.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
 import 'package:parfait/core/log.dart';
 import 'package:parfait/core/logging/crash_log.dart';
@@ -393,6 +396,10 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
         return _findCard((args['index'] as num?)?.toInt() ?? 0);
       case 'findTarget':
         return _findTarget(args);
+      case 'findWidget':
+        return _findWidget(args);
+      case 'enqueueStressDownloads':
+        return _enqueueStressDownloads((args['count'] as num?)?.toInt() ?? 12);
       case 'envStats':
         return _envStats();
       case 'perfStart':
@@ -806,6 +813,79 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
     };
   }
 
+  Map<String, Object?> _findWidget(Map<String, Object?> args) {
+    final typeName = args['typeName']?.toString() ?? '';
+    final index = (args['index'] as num?)?.toInt() ?? 0;
+    final minYr = (args['minYr'] as num?)?.toDouble() ?? 0.0;
+    final maxYr = (args['maxYr'] as num?)?.toDouble() ?? 1.0;
+    final root = WidgetsBinding.instance.rootElement;
+    if (root == null || typeName.isEmpty) {
+      return <String, Object?>{'found': false};
+    }
+    final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+    final dpr = view?.devicePixelRatio ?? 1.0;
+    final vp = view == null ? Size.zero : view.physicalSize / dpr;
+    final hits = <Rect>[];
+
+    void visit(Element el) {
+      final w = el.widget;
+      if (w is Offstage && w.offstage) return;
+      if (w is TickerMode && !w.enabled) return;
+      if (w.runtimeType.toString().contains(typeName)) {
+        final ro = el.renderObject;
+        if (ro is RenderBox && ro.hasSize && ro.attached && !ro.size.isEmpty) {
+          final r = ro.localToGlobal(Offset.zero) & ro.size;
+          if (r.center.dx >= 0 &&
+              r.center.dx <= vp.width &&
+              r.center.dy >= vp.height * minYr &&
+              r.center.dy <= vp.height * maxYr) {
+            hits.add(r);
+          }
+        }
+      }
+      el.visitChildren(visit);
+    }
+
+    root.visitChildren(visit);
+    if (hits.isEmpty) return <String, Object?>{'found': false, 'count': 0};
+    final chosen = hits[index.clamp(0, hits.length - 1)];
+    return <String, Object?>{
+      'found': true,
+      'count': hits.length,
+      'x': chosen.center.dx,
+      'y': chosen.center.dy,
+      'left': chosen.left,
+      'top': chosen.top,
+      'right': chosen.right,
+      'bottom': chosen.bottom,
+      'width': chosen.width,
+      'height': chosen.height,
+    };
+  }
+
+  Future<Map<String, Object?>> _enqueueStressDownloads(int count) async {
+    final store = ref.read(illustStoreProvider);
+    var work = store.get(900002);
+    if (work == null || !work.hasEveryPageUrl) {
+      work = await ref.read(illustDetailRepositoryProvider).fetch(900002);
+      store.mergeAll([work], source: EntityMergeSource.detail);
+    }
+    final urls = <Uri>[];
+    for (var i = 0; i < math.min(count, work.pageCount); i++) {
+      final raw = work.originalUrlAt(i);
+      if (raw != null && raw.isNotEmpty) {
+        urls.add(Uri.parse(raw));
+      }
+    }
+    if (urls.isEmpty) {
+      return <String, Object?>{'ok': false, 'enqueued': 0};
+    }
+    final sub = await ref
+        .read(illustDownloadCoordinatorProvider)
+        .downloadAllPages(work: work, pageUrls: urls);
+    return <String, Object?>{'ok': true, 'enqueued': sub.tasks.length};
+  }
+
   /// Sends a single real touch pointer event directly through
   /// `_ParfaitBinding.handlePointerEvent` -> `TouchResampler` -> GestureArena.
   void _emitTouch(
@@ -1089,6 +1169,86 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
         final endTs = baseTs + Duration(microseconds: sw.elapsedMicroseconds);
         _emitTouch('up', p1, prev1, endTs);
         _emitTouch('up', p2, prev2, endTs);
+        return <String, Object?>{'ok': true};
+
+      case 'long_press':
+        final x = (args['x'] as num?)?.toDouble() ?? rx('xr', 0.5);
+        final y = (args['y'] as num?)?.toDouble() ?? ry('yr', 0.5);
+        final holdMs = (args['holdMs'] as num?)?.toInt() ?? 650;
+        final ptr = _nextPointerId++;
+        final baseTs = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+        if (_recording) {
+          _pendingInputStartUs = _sessionClock.elapsedMicroseconds;
+        }
+        _emitTouch('down', ptr, Offset(x, y), baseTs);
+        await Future<void>.delayed(Duration(milliseconds: holdMs));
+        _emitTouch(
+          'up',
+          ptr,
+          Offset(x, y),
+          baseTs + Duration(milliseconds: holdMs),
+        );
+        return <String, Object?>{'ok': true};
+
+      case 'drag_points':
+        final rawPts = (args['points'] as List<dynamic>? ?? const <dynamic>[])
+            .cast<Map<dynamic, dynamic>>();
+        if (rawPts.length < 2) {
+          return <String, Object?>{'ok': false, 'reason': 'need >= 2 points'};
+        }
+        final pts = <Offset>[
+          for (final p in rawPts)
+            Offset(
+              (p['x'] as num?)?.toDouble() ??
+                  ((p['xr'] as num?)?.toDouble() ?? 0.5) * vp.width,
+              (p['y'] as num?)?.toDouble() ??
+                  ((p['yr'] as num?)?.toDouble() ?? 0.5) * vp.height,
+            ),
+        ];
+        final durationMs = (args['durationMs'] as num?)?.toInt() ?? 900;
+        final holdStartMs = (args['holdStartMs'] as num?)?.toInt() ?? 0;
+        final ptr = _nextPointerId++;
+        final baseTs = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+        final sw = Stopwatch()..start();
+        if (_recording) {
+          _pendingInputStartUs = _sessionClock.elapsedMicroseconds;
+        }
+        _emitTouch('down', ptr, pts.first, baseTs);
+        if (holdStartMs > 0) {
+          await Future<void>.delayed(Duration(milliseconds: holdStartMs));
+        }
+        final segments = pts.length - 1;
+        final stepsPerSeg = math.max(4, (durationMs ~/ (8 * segments)));
+        var prev = pts.first;
+        for (var s = 0; s < segments; s++) {
+          final a = pts[s];
+          final b = pts[s + 1];
+          for (var i = 1; i <= stepsPerSeg; i++) {
+            final targetMs =
+                holdStartMs +
+                ((durationMs * (s * stepsPerSeg + i)) ~/
+                    (segments * stepsPerSeg));
+            final waitMs = targetMs - sw.elapsedMilliseconds;
+            if (waitMs > 0) {
+              await Future<void>.delayed(Duration(milliseconds: waitMs));
+            }
+            final next = Offset.lerp(a, b, i / stepsPerSeg)!;
+            _emitTouch(
+              'move',
+              ptr,
+              next,
+              baseTs + Duration(microseconds: sw.elapsedMicroseconds),
+              delta: next - prev,
+            );
+            prev = next;
+          }
+        }
+        _emitTouch(
+          'up',
+          ptr,
+          prev,
+          baseTs + Duration(microseconds: sw.elapsedMicroseconds),
+        );
         return <String, Object?>{'ok': true};
 
       default:

@@ -7,10 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:parfait/app/motion/motion_tokens.dart';
+import 'package:parfait/app/navigation/frozen_while_hidden.dart';
 import 'package:parfait/app/navigation/func_page.dart';
 import 'package:parfait/app/navigation/home_shell_metrics.dart';
-import 'package:parfait/app/ui/controls/parfait_text_field.dart';
+import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/home_branch_stack.dart';
+import 'package:parfait/core/settings/theme_appearance_settings.dart';
 import 'package:parfait/core/auth/account.dart';
 import 'package:parfait/core/profile/profile_edit_controller.dart';
 import 'package:parfait/core/profile/profile_edit_models.dart';
@@ -530,5 +532,66 @@ void main() {
       await tester.pumpAndSettle();
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'FrozenWhileHidden freezes ParfaitTheme and GlassScope until revealed',
+    (tester) async {
+      var builds = 0;
+      Brightness? seenBrightness;
+      GlassMaterialMode? seenGlass;
+      final leaf = Builder(
+        builder: (context) {
+          builds++;
+          seenBrightness = ParfaitTheme.of(context).brightness;
+          seenGlass = GlassScope.of(context);
+          return const SizedBox.shrink();
+        },
+      );
+      Widget host({
+        required bool hidden,
+        required Brightness brightness,
+        required GlassMaterialMode glass,
+      }) => ParfaitTheme(
+        data: ParfaitThemeData.resolve(brightness: brightness),
+        child: GlassScope(
+          mode: glass,
+          child: FrozenWhileHidden.when(hidden: hidden, child: leaf),
+        ),
+      );
+
+      await tester.pumpWidget(
+        host(
+          hidden: false,
+          brightness: Brightness.light,
+          glass: GlassMaterialMode.none,
+        ),
+      );
+      expect(builds, 1);
+      expect(seenBrightness, Brightness.light);
+      expect(seenGlass, GlassMaterialMode.none);
+
+      await tester.pumpWidget(
+        host(
+          hidden: true,
+          brightness: Brightness.dark,
+          glass: GlassMaterialMode.standard,
+        ),
+      );
+      expect(builds, 1);
+      expect(seenBrightness, Brightness.light);
+      expect(seenGlass, GlassMaterialMode.none);
+
+      await tester.pumpWidget(
+        host(
+          hidden: false,
+          brightness: Brightness.dark,
+          glass: GlassMaterialMode.standard,
+        ),
+      );
+      expect(builds, 2);
+      expect(seenBrightness, Brightness.dark);
+      expect(seenGlass, GlassMaterialMode.standard);
+    },
   );
 }

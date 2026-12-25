@@ -185,15 +185,11 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
   FocusNode get _focusNode =>
       widget.focusNode ?? (_ownFocusNode ??= FocusNode());
 
-  TextEditingController? get _effectiveController {
-    if (widget.controller != null) return widget.controller;
-    if (widget.initialValue != null || widget.maxLength != null) {
-      return _ownController ??= TextEditingController(
+  TextEditingController get _effectiveController =>
+      widget.controller ??
+      (_ownController ??= TextEditingController(
         text: widget.initialValue ?? '',
-      );
-    }
-    return _ownController;
-  }
+      ));
 
   @override
   void initState() {
@@ -233,7 +229,7 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
 
   void _onControllerChanged() {
     final field = _fieldKey.currentState;
-    final text = _effectiveController?.text ?? widget.initialValue ?? '';
+    final text = _effectiveController.text;
     if (field != null && field.value != text) field.didChange(text);
   }
 
@@ -321,66 +317,97 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
         ? BorderSide(color: colors.focusRing, width: 1.5)
         : BorderSide(color: colors.divider);
 
+    final effectivePadding =
+        widget.contentPadding ??
+        EdgeInsets.symmetric(
+          horizontal: ParfaitSpacing.md,
+          vertical: widget.dense ? ParfaitSpacing.sm : ParfaitSpacing.md,
+        );
+    final textField = TextField(
+      controller: controller,
+      focusNode: _focusNode,
+      // Omit hintText so InputDecorator skips AnimatedOpacity (which otherwise
+      // holds a permanent resting OpacityLayer on every field); the hint is
+      // rendered cleanly as a zero-layer sibling in the Stack below.
+      decoration: InputDecoration(
+        isDense: true,
+        border: InputBorder.none,
+        filled: false,
+        contentPadding: effectivePadding,
+        counterText: '',
+      ),
+      keyboardType: widget.keyboardType,
+      textInputAction: widget.textInputAction,
+      textCapitalization: widget.textCapitalization,
+      style: (widget.style ?? theme.typography.bodyLarge).copyWith(
+        color: widget.enabled ? colors.textPrimary : colors.textTertiary,
+      ),
+      textAlign: widget.textAlign,
+      autofocus: widget.autofocus,
+      readOnly: widget.readOnly,
+      obscureText: widget.obscureText,
+      autocorrect: widget.autocorrect,
+      enableSuggestions: widget.enableSuggestions,
+      enabled: widget.enabled,
+      maxLines: widget.obscureText ? 1 : widget.maxLines,
+      minLines: widget.minLines,
+      maxLength: widget.maxLength,
+      expands: widget.expands,
+      inputFormatters: widget.inputFormatters,
+      autofillHints: widget.autofillHints,
+      cursorColor: colors.accentGraphic,
+      onChanged: (value) {
+        fieldState?.didChange(value);
+        widget.onChanged?.call(value);
+      },
+      onSubmitted: widget.onSubmitted,
+      onTap: widget.onTap,
+      contextMenuBuilder: _buildContextMenu,
+    );
+    final hintText = widget.hintText;
+    final Widget fieldBody = hintText == null
+        ? textField
+        : Stack(
+            alignment: AlignmentDirectional.topStart,
+            fit: widget.expands ? StackFit.expand : StackFit.passthrough,
+            children: [
+              // Non-positioned with matching contentPadding so the Stack takes
+              // max(textField, hint) height and never clips CJK or multiline
+              // hints (LAYOUT-01).
+              Padding(
+                padding: effectivePadding,
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: controller,
+                      builder: (_, value, hint) =>
+                          value.text.isEmpty ? hint! : const SizedBox.shrink(),
+                      child: Text(
+                        hintText,
+                        textAlign: widget.textAlign,
+                        maxLines:
+                            widget.hintMaxLines ??
+                            (widget.obscureText ? 1 : widget.maxLines),
+                        overflow: TextOverflow.ellipsis,
+                        style: (widget.style ?? theme.typography.bodyLarge)
+                            .copyWith(color: colors.textTertiary),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              textField,
+            ],
+          );
+
     final editable = Semantics(
       container: true,
       label: widget.labelText,
+      hint: hintText,
       validationResult: showError
           ? SemanticsValidationResult.invalid
           : SemanticsValidationResult.none,
-      child: Material(
-        type: MaterialType.transparency,
-        child: TextField(
-          controller: controller,
-          focusNode: _focusNode,
-          decoration: InputDecoration(
-            isDense: true,
-            border: InputBorder.none,
-            filled: false,
-            contentPadding:
-                widget.contentPadding ??
-                EdgeInsets.symmetric(
-                  horizontal: ParfaitSpacing.md,
-                  vertical: widget.dense
-                      ? ParfaitSpacing.sm
-                      : ParfaitSpacing.md,
-                ),
-            hintText: widget.hintText,
-            hintMaxLines: widget.hintMaxLines,
-            hintStyle: theme.typography.bodyLarge.copyWith(
-              color: colors.textTertiary,
-            ),
-            counterText: '',
-            errorStyle: const TextStyle(height: 0.01, fontSize: 0.01),
-          ),
-          keyboardType: widget.keyboardType,
-          textInputAction: widget.textInputAction,
-          textCapitalization: widget.textCapitalization,
-          style: (widget.style ?? theme.typography.bodyLarge).copyWith(
-            color: widget.enabled ? colors.textPrimary : colors.textTertiary,
-          ),
-          textAlign: widget.textAlign,
-          autofocus: widget.autofocus,
-          readOnly: widget.readOnly,
-          obscureText: widget.obscureText,
-          autocorrect: widget.autocorrect,
-          enableSuggestions: widget.enableSuggestions,
-          enabled: widget.enabled,
-          maxLines: widget.obscureText ? 1 : widget.maxLines,
-          minLines: widget.minLines,
-          maxLength: widget.maxLength,
-          expands: widget.expands,
-          inputFormatters: widget.inputFormatters,
-          autofillHints: widget.autofillHints,
-          cursorColor: colors.accentGraphic,
-          onChanged: (value) {
-            fieldState?.didChange(value);
-            widget.onChanged?.call(value);
-          },
-          onSubmitted: widget.onSubmitted,
-          onTap: widget.onTap,
-          contextMenuBuilder: _buildContextMenu,
-        ),
-      ),
+      child: Material(type: MaterialType.transparency, child: fieldBody),
     );
 
     Widget? affix(Widget? child, bool start) => child == null
