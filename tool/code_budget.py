@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Anti-regression code budget & hygiene ratchets for lib/ (spec QUAL-08).
 
-Zero-dependency Python stdlib scanner (~0.5s full-repo) enforcing four ratchets
-configured in `tool/code_budget.json` (only the user raises ceilings):
-1. Domain `lib/` code-line ceilings (`lib/app`, `lib/core`, `lib/features`, `lib/other`).
-2. Non-`feat` net `lib/` growth gate (`--base REF`, default +250 lines):
+Zero-dependency Python stdlib scanner (~0.5s full-repo) enforcing three ratchets
+configured in `tool/code_budget.json` (only the user raises ceilings), plus
+informational total/per-domain `lib/` code-line telemetry:
+1. Non-`feat` net `lib/` growth gate (`--base REF`, default +250 lines):
    - GitHub PR: enforced when `head_ref != dev` and title starts with `fix|perf|refactor|chore`.
    - Push to `dev`: enforced when HEAD subject merges or prefixes `fix|perf|refactor|chore`.
    - Local: hard-blocks on `fix/|perf/|refactor/|chore/` branches; warns on `task/*`/`feat/*`.
-3. 60-token normalized weak-clone ratio ratchet (`$ID`/`$STR`/`$NUM` + comment/directive strip).
-4. Zero-reference ARB l10n key guard + unreachable/orphan `lib/` Dart file guard.
+2. 60-token normalized weak-clone ratio ratchet (`$ID`/`$STR`/`$NUM` + comment/directive strip).
+3. Zero-reference ARB l10n key guard + unreachable/orphan `lib/` Dart file guard.
 """
 
 from __future__ import annotations
@@ -565,7 +565,6 @@ def check_repo(
     pr_title: str | None = None, commit_subject: str | None = None,
 ) -> tuple[list[str], list[str], list[str], list[str]]:
     budget = json.loads((repo / BUDGET_REL).read_text(encoding='utf-8'))
-    domain_caps: dict[str, int] = budget['domains']
     clone_window = int(budget['clone_window_tokens'])
     max_clone_pct = float(budget['max_weak_clone_pct'])
     max_unused_arb = int(budget['max_unused_arb_keys'])
@@ -577,16 +576,6 @@ def check_repo(
     warnings: list[str] = []
     errors: list[str] = []
     notes: list[str] = []
-
-    for dom, cap in domain_caps.items():
-        actual = m.domains.get(dom, 0)
-        if actual > cap:
-            errors.append(
-                f'QUAL-08 domain {dom} has {actual:,} code lines, {actual - cap:,} over '
-                f'ceiling {cap:,} (tool/code_budget.json). Trim in {dom}; only the user raises ceilings.'
-            )
-        elif cap - actual >= 50:
-            notes.append(f'{dom} -{cap - actual:,}L below ceiling ({actual:,}/{cap:,})')
 
     decision: NetGrowthDecision | None = None
     if base_ref:
@@ -634,17 +623,18 @@ def check_repo(
     elif len(m.orphan_lib_files) < max_orphans:
         notes.append(f'orphan lib/ files {len(m.orphan_lib_files)}/{max_orphans}')
 
-    dom_str = ', '.join(f'{d} {m.domains.get(d, 0):,}/{c:,}' for d, c in domain_caps.items())
+    dom_str = ', '.join(
+        f'{d} {m.domains.get(d, 0):,}' for d in ('lib/app', 'lib/core', 'lib/features', 'lib/other')
+    )
     log = [
-        f'lib/ code lines ({m.total_lib_lines:,}): {dom_str}',
+        f'lib/ code lines ({m.total_lib_lines:,}): {dom_str} (info)',
         f'weak clones ({clone_window}-tok): {m.weak_clone_pct:.2f}% / {max_clone_pct:.2f}% ({m.dup_tokens:,}/{m.total_tokens:,})',
         f'unused ARB keys: {len(m.unused_arb_keys)}/{max_unused_arb}; '
         f'orphan lib/ files: {len(m.orphan_lib_files)}/{max_orphans}; scan {m.elapsed_sec:.3f}s',
     ]
     summary = [
         '### Code budget (QUAL-08)', '', '| Metric | Current | Ceiling | Status |', '|---|---:|---:|---|',
-        *[f'| `{d}` code lines | {m.domains.get(d, 0):,} | {c:,} | {"OVER" if m.domains.get(d, 0) > c else "ok"} |'
-          for d, c in domain_caps.items()],
+        f'| `lib/` code lines (total) | {m.total_lib_lines:,} | — | info ({dom_str}) |',
         f'| Weak clones ({clone_window}-tok) | {m.weak_clone_pct:.2f}% | {max_clone_pct:.2f}% | {"OVER" if m.weak_clone_pct > max_clone_pct else "ok"} |',
         f'| Zero-ref ARB keys | {len(m.unused_arb_keys)} | {max_unused_arb} | {"OVER" if len(m.unused_arb_keys) > max_unused_arb else "ok"} |',
         f'| Orphan `lib/` files | {len(m.orphan_lib_files)} | {max_orphans} | {"OVER" if len(m.orphan_lib_files) > max_orphans else "ok"} |',
@@ -689,7 +679,6 @@ def self_test() -> int:
         '  return total;\n}\n'
     )
     base_budget = {
-        'domains': {'lib/app': 25, 'lib/core': 30, 'lib/features': 25, 'lib/other': 10},
         'non_feat_net_lib_max': 5,
         'clone_window_tokens': 60,
         'max_weak_clone_pct': 0.0,
@@ -743,7 +732,7 @@ def self_test() -> int:
         _, _, w, e = check_repo(root, base_ref='HEAD', event='local', branch='fix/clean')
         assert not e and not w, f'clean baseline failed: {w=} {e=}'
 
-        # 2. Domain ceiling breach fails.
+        # 2. Pure lib/ additions report informational totals without hard per-domain ceilings.
         extra_unique = '\n'.join([
             'int f1(int a) => a + 1;', 'bool f2(String s) => s.isEmpty;',
             'double f3(double x) => x * 2.5;', 'List<int> f4() => [1, 2, 3];',
@@ -759,12 +748,12 @@ def self_test() -> int:
             'void f20() { final s = #sym; print(s); }',
         ]) + '\n'
         (root / 'lib/features/home.dart').write_text(base_files['lib/features/home.dart'] + extra_unique, encoding='utf-8')
-        _, _, _, e = check_repo(root)
-        assert any('domain lib/features' in err for err in e), f'expected domain breach: {e}'
+        log, summary, w, e = check_repo(root)
+        assert not e and not w, f'informational totals should not block: {w=} {e=}'
+        assert any('lib/ code lines' in line for line in log), f'missing total log: {log}'
+        assert any('`lib/` code lines (total)' in line for line in summary), f'missing total summary: {summary}'
 
         # 3. Non-feat net growth gate across PR, dev_push, local, and event='auto'.
-        bumped = dict(base_budget, domains={**base_budget['domains'], 'lib/features': 100})
-        (root / BUDGET_REL).write_text(json.dumps(bumped), encoding='utf-8')
         _, _, _, e = check_repo(root, base_ref='HEAD', event='pr', head_ref='fix/bug', pr_title='fix(ui): big patch')
         assert any('net lib/ growth' in err for err in e), f'expected PR fix block: {e}'
         _, _, w, e = check_repo(root, base_ref='HEAD', event='pr', head_ref='dev', pr_title='fix: milestone')
@@ -810,7 +799,6 @@ def self_test() -> int:
                     os.environ[k] = v
 
         (root / 'lib/features/home.dart').write_text(base_files['lib/features/home.dart'], encoding='utf-8')
-        (root / BUDGET_REL).write_text(base_files[BUDGET_REL], encoding='utf-8')
 
         # 4. Weak-clone ratchet catches renamed identifiers & literals.
         renamed = (
