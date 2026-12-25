@@ -534,7 +534,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
           secondaryAnimation: secondary,
           transition: (child) => IgnorePointer(
             ignoring: animation.status == AnimationStatus.reverse,
-            child: FadeTransition(opacity: _desktopMotion, child: child),
+            child: DirectFadeTransition(opacity: _desktopMotion, child: child),
           ),
           child: child,
         );
@@ -546,7 +546,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
         secondaryAnimation: secondary,
         transition: (child) => IgnorePointer(
           ignoring: animation.status == AnimationStatus.reverse,
-          child: FadeTransition(
+          child: DirectFadeTransition(
             opacity: _desktopMotion,
             child: SlideTransition(
               position: _desktopMotion.drive(

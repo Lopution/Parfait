@@ -260,7 +260,7 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
         return Stack(
           fit: StackFit.expand,
           children: [
-            FadeTransition(
+            DirectFadeTransition(
               opacity: driveGesture ? routeAnimation : kAlwaysCompleteAnimation,
               child: scrimLayer,
             ),

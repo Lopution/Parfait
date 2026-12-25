@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,9 +14,7 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/context.dart';
 import '../../layout/input_modality.dart';
-import '../../ui/theme/parfait_theme_data.dart';
-import '../../ui/tokens/parfait_shape.dart';
-import '../../ui/tokens/parfait_spacing.dart';
+import '../../ui/ui.dart';
 import '../../motion/hero_transition.dart';
 import '../../motion/motion_tokens.dart';
 import '../smooth_wheel_scroll.dart';
@@ -29,7 +28,7 @@ import '../entity_row.dart';
 import '../middle_click_region.dart';
 import '../../window/desktop_workspace_tabs.dart';
 import 'desktop_inspector_scope.dart';
-import 'feed_grid.dart' show FeedItemExtent;
+import 'feed_grid.dart' show FeedCardEnv, FeedItemExtent;
 import 'illust_pager_source.dart';
 import 'feed_selection.dart';
 import 'feed_text_warmup.dart';
@@ -77,22 +76,15 @@ class IllustCard extends StatefulWidget {
   /// gesture enters selection instead of opening actions.
   final VoidCallback? onLongPress;
 
-  /// The title and author lines exactly as a card for [entity] lays them
-  /// out under [context], for [FeedTextWarmup].
   static List<WarmText> warmTexts(BuildContext context, IllustEntity entity) =>
       [
         warmLine(context, entity.title, _titleStyle(context)),
         warmLine(context, entity.user.name, _authorStyle(context)),
       ];
 
-  static final Expando<TextStyle> _titleStyleCache = Expando<TextStyle>();
-
-  static TextStyle _titleStyle(BuildContext context) {
-    final theme = ParfaitTheme.of(context);
-    return _titleStyleCache[theme] ??= theme.typography.labelLarge.copyWith(
-      fontWeight: FontWeight.bold,
-    );
-  }
+  static TextStyle _titleStyle(BuildContext context) => ParfaitTheme.of(
+    context,
+  ).typography.labelLarge.copyWith(fontWeight: FontWeight.bold);
 
   static TextStyle _authorStyle(BuildContext context) =>
       ParfaitTheme.of(context).typography.bodySmall;
@@ -101,25 +93,26 @@ class IllustCard extends StatefulWidget {
   State<IllustCard> createState() => _IllustCardState();
 }
 
-/// Hands the same body back while a parent rebuild passes the same inputs.
-/// A feed grid rebuilds every built card on each feed state change (a
-/// load-more phase flip, an appended page); the unchanged body instance
-/// lets the element skip the whole card subtree. The body still rebuilds
-/// on its own provider and inherited dependencies.
-///
-/// Inside a feed grid the card is an [IllustPagerAnchor] of the grid's
-/// pager.
+/// Hands the same body back while a parent rebuild passes the same inputs, and
+/// registers directly with any enclosing [IllustPagerScope] so cards skip an
+/// extra [IllustPagerAnchor] stateful wrapper per slot.
 class _IllustCardState extends State<IllustCard> {
   final _pressWarmup = _PressWarmup();
-  late Widget _shown = _wrap();
+  IllustPagerSource? _pagerSource;
+  late Widget _body = _IllustCardBody(widget, _pressWarmup);
 
-  Widget _wrap() => IllustPagerAnchor(
-    illustId: widget.entity.id,
-    child: _IllustCardBody(widget, _pressWarmup),
-  );
+  void _rebuildForPager() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    _pagerSource = IllustPagerScope.maybeOf(context)
+      ?..attachCard(widget.entity.id, context, _rebuildForPager);
+  }
 
   @override
   void dispose() {
+    _pagerSource?.detachCard(widget.entity.id, context);
     _pressWarmup.dispose();
     super.dispose();
   }
@@ -127,17 +120,27 @@ class _IllustCardState extends State<IllustCard> {
   @override
   void didUpdateWidget(IllustCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.entity.id != oldWidget.entity.id) {
+      _pagerSource
+        ?..detachCard(oldWidget.entity.id, context)
+        ..attachCard(widget.entity.id, context, _rebuildForPager);
+    }
     if (!identical(widget.entity, oldWidget.entity) ||
         widget.heroScope != oldWidget.heroScope ||
         widget.rank != oldWidget.rank ||
         !identical(widget.meta, oldWidget.meta) ||
         !identical(widget.onLongPress, oldWidget.onLongPress)) {
-      _shown = _wrap();
+      _body = _IllustCardBody(widget, _pressWarmup);
     }
   }
 
   @override
-  Widget build(BuildContext context) => _shown;
+  Widget build(BuildContext context) {
+    final source = _pagerSource;
+    return source == null
+        ? _body
+        : HeroMode(enabled: source.cardFlies(widget.entity.id), child: _body);
+  }
 }
 
 /// Lays the detail page's text out between frames while a finger rests
@@ -147,238 +150,224 @@ class _IllustCardState extends State<IllustCard> {
 class _PressWarmup {
   FeedTextWarmup? _warmup;
 
-  void start(BuildContext context, IllustEntity entity) {
-    (_warmup ??= FeedTextWarmup())
-      ..clear()
-      ..add(
-        illustDetailWarmTexts(context, entity),
-        item: 0,
-        textScaler: MediaQuery.textScalerOf(context),
-        textDirection: Directionality.of(context),
-      );
-  }
+  void start(BuildContext context, IllustEntity entity) =>
+      (_warmup ??= FeedTextWarmup())
+        ..clear()
+        ..add(
+          illustDetailWarmTexts(context, entity),
+          item: 0,
+          textScaler: MediaQuery.textScalerOf(context),
+          textDirection: Directionality.of(context),
+        );
 
   void stop() => _warmup?.clear();
-
   void dispose() => _warmup?.dispose();
 }
 
-class _IllustCardBody extends ConsumerWidget {
+class _IllustCardBody extends StatelessWidget {
   const _IllustCardBody(this.card, this.pressWarmup);
 
   final IllustCard card;
   final _PressWarmup pressWarmup;
 
   IllustEntity get entity => card.entity;
-  String get heroScope => card.heroScope;
-  int? get rank => card.rank;
-  Widget? get meta => card.meta;
-  VoidCallback? get onLongPress => card.onLongPress;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final scope = FeedItemExtent.maybeScopeOf(context);
+    final env = scope?.env;
+    final gridHit = env == null ? null : muteHitFor(entity, env.mutes);
+    if (env != null && gridHit == null) {
+      return _buildCard(context, scope, env, env.quality, null, false);
+    }
+    return Consumer(
+      builder: (context, ref, _) {
+        final PreviewQuality quality =
+            env?.quality ?? ref.watch(previewQualityProvider);
+        final hit =
+            gridHit ??
+            ref.watch(
+              effectiveMutesProvider.select((s) => muteHitFor(entity, s)),
+            );
+        final revealed =
+            hit != null &&
+            ref.watch(
+              revealedMuteIdsProvider.select((ids) => ids.contains(entity.id)),
+            );
+        return _buildCard(context, scope, env, quality, hit, revealed);
+      },
+    );
+  }
+
+  Widget _buildCard(
+    BuildContext context,
+    FeedItemExtent? scope,
+    FeedCardEnv? env,
+    PreviewQuality quality,
+    MuteHit? mutedHit,
+    bool revealed,
+  ) {
+    final muted = mutedHit != null && !revealed;
     Widget body(double width) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildPreviewWithWidth(context, ref, width),
+        _preview(context, scope, env, width, quality, mutedHit, muted),
         const SizedBox(height: ParfaitSpacing.xs),
-        _buildTitle(context, width),
+        _title(context, env, width),
       ],
     );
-    final width = FeedItemExtent.maybeOf(context);
-    final column = width != null
+    final width = scope?.width;
+    final col = width != null
         ? body(width)
         : LayoutBuilder(builder: (_, c) => body(c.maxWidth));
-    return SelectionContainer.maybeOf(context) == null
-        ? column
-        : SelectionContainer.disabled(child: column);
+    final hasSelection =
+        env?.hasSelectionContainer ??
+        (SelectionContainer.maybeOf(context) != null);
+    return hasSelection ? SelectionContainer.disabled(child: col) : col;
   }
 
-  Widget _buildPreviewWithWidth(
+  Widget _preview(
     BuildContext context,
-    WidgetRef ref,
+    FeedItemExtent? scope,
+    FeedCardEnv? env,
     double cardWidth,
+    PreviewQuality quality,
+    MuteHit? mutedHit,
+    bool muted,
   ) {
-    final cardDecodeWidth = PixivImage.feedDecodeWidthOf(context, cardWidth);
-    // Beta56 IllustPreviewer semantics: the preview height follows the
-    // original aspect ratio up to 1:2. Taller works crop to the top of
-    // `large` or switch to the square thumbnail (illustCardPreview).
-    final quality = ref.watch(previewQualityProvider);
+    final decodeW =
+        scope?.decodeWidth ?? PixivImage.feedDecodeWidthOf(context, cardWidth);
     final preview = illustCardPreview(
       entity,
       quality: quality,
-      cardPhysicalWidth: cardDecodeWidth,
+      cardPhysicalWidth: decodeW,
     );
-    final heroTag = illustHeroTag(heroScope, entity.id);
-    // An author's square thumbnail is a different image from the detail
-    // page's: that card opens without a Hero and hands the detail no first
-    // frame. pixiv's own is the top of the detail image, but an ugoira's
-    // cover lays out no such top square.
+    final heroTag = illustHeroTag(card.heroScope, entity.id);
     final hasHero = switch (preview.crop) {
       IllustCardCrop.none || IllustCardCrop.top => true,
       IllustCardCrop.topSquare => !entity.isUgoira,
       IllustCardCrop.square => false,
     };
-    // Mute presentation (default blur mode): a hit renders the blurred
-    // cover and the first tap reveals in place instead of opening the
-    // detail. Hide mode never reaches here — the feed filter already
-    // removed the id. Reveal is session-local and never edits the store.
-    final mutedHit = ref.watch(
-      effectiveMutesProvider.select((s) => muteHitFor(entity, s)),
-    );
-    final revealed =
-        mutedHit != null &&
-        ref.watch(
-          revealedMuteIdsProvider.select((ids) => ids.contains(entity.id)),
-        );
-    final muted = mutedHit != null && !revealed;
-    // The page of a top-square card shows the whole work at the feed's tier
-    // under the square while its page image loads (TRANS-23).
-    final standInUrl = preview.crop == IllustCardCrop.topSquare && hasHero
+    final standIn = preview.crop == IllustCardCrop.topSquare && hasHero
         ? entity.previewUrl(quality)
         : null;
-    void openDetail({bool preload = true}) {
-      pressWarmup.stop();
-      if (preload) {
-        _preloadTransitionImages(
-          context,
-          ref,
-          preview,
-          cardDecodeWidth,
-          standInUrl: standInUrl,
-        );
-      }
-      unawaited(
-        openIllust(
-          context,
-          entity.id,
-          initialEntity: entity,
-          heroScope: heroScope,
-          heroImageUrl: hasHero ? preview.url : null,
-          heroImageDecodeWidth: hasHero ? cardDecodeWidth : null,
-          pagerSource: IllustPagerScope.maybeOf(context),
-        ),
-      );
-    }
-
-    final inspector = DesktopInspectorScope.watchOf(context);
-    final heightRatioOverride = FeedItemExtent.maybeHeightRatioOf(context);
-    final previewHeight =
-        cardWidth * (heightRatioOverride ?? preview.heightRatio);
-    final image = _buildImage(
+    final inspector = env == null
+        ? DesktopInspectorScope.watchOf(context)
+        : null;
+    final inspectorId = env?.inspectorId ?? inspector?.selectedId;
+    final onInspect = env?.onInspect ?? inspector?.onInspect;
+    final ratioOverride = scope?.heightRatio;
+    final image = _image(
+      env,
       preview,
       heroTag,
       cardWidth,
-      cardDecodeWidth,
+      decodeW,
       muted: muted,
       hasHero: hasHero,
-      cropped: heightRatioOverride != null,
+      cropped: ratioOverride != null,
     );
-    void reveal() =>
-        ref.read(revealedMuteIdsProvider.notifier).reveal(entity.id);
-
     final longPress =
-        onLongPress ??
+        card.onLongPress ??
         () {
           AppHaptics.longPress();
           unawaited(showCardActionSheet(context, entity));
         };
-    // The card's secondary click: on a PC the same actions open beside the
-    // pointer (R11); elsewhere (a pen's right-click on a touch screen) the
-    // long-press presentation runs as before. A caller's own long press
-    // (history's selection entry) stays the card's one entry here too, so
-    // the right-click does not fall through to the card actions.
-    void secondaryTap(TapUpDetails details) {
-      final own = onLongPress;
-      if (own == null) {
-        unawaited(
-          showCardActionsMenu(
-            context,
-            entity,
-            details.globalPosition,
-            kind: details.kind,
-          ),
-        );
-        return;
-      }
-      unawaited(
-        showDisplayActions(
-          context,
-          position: details.globalPosition,
-          kind: details.kind,
-          onLongPress: own,
-          actions: [
-            DisplayAction(
-              icon: UiIcons.checklist,
-              label: context.l10n.manage,
-              onSelected: own,
+    void secondaryTap(TapUpDetails d) => unawaited(
+      card.onLongPress == null
+          ? showCardActionsMenu(context, entity, d.globalPosition, kind: d.kind)
+          : showDisplayActions(
+              context,
+              position: d.globalPosition,
+              kind: d.kind,
+              onLongPress: card.onLongPress!,
+              actions: [
+                DisplayAction(
+                  icon: UiIcons.checklist,
+                  label: context.l10n.manage,
+                  onSelected: card.onLongPress!,
+                ),
+              ],
             ),
-          ],
-        ),
-      );
-    }
+    );
 
-    final isPointer = isPointerInput(context);
-
+    final isPointer = env?.isPointer ?? isPointerInput(context);
+    final sel = env != null
+        ? env.selection
+        : FeedSelectionScope.maybeOf(context);
     void primaryTap([bool preload = true]) {
-      final selection = FeedSelectionScope.maybeOf(context);
-      if (selection != null &&
-          selection.handleCardPrimaryTap(
+      if (sel != null &&
+          sel.handleCardPrimaryTap(
             entity.id,
             ParfaitTheme.of(context).platform,
           )) {
         return;
       }
       if (muted) {
-        reveal();
-      } else if (inspector != null) {
-        pressWarmup.stop();
-        if (preload) {
-          _preloadTransitionImages(
-            context,
-            ref,
-            preview,
-            cardDecodeWidth,
-            standInUrl: standInUrl,
-          );
-        }
-        inspector.onInspect(
+        ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(revealedMuteIdsProvider.notifier).reveal(entity.id);
+        return;
+      }
+      pressWarmup.stop();
+      if (preload) _preload(context, preview, decodeW, standIn);
+      final heroUrl = hasHero ? preview.url : null;
+      final heroDecodeW = hasHero ? decodeW : null;
+      final pager = IllustPagerScope.maybeOf(context);
+      if (onInspect != null) {
+        onInspect(
           DesktopInspectorTarget(
             entity: entity,
-            heroScope: heroScope,
-            heroImageUrl: hasHero ? preview.url : null,
-            heroImageDecodeWidth: hasHero ? cardDecodeWidth : null,
-            pagerSource: IllustPagerScope.maybeOf(context),
+            heroScope: card.heroScope,
+            heroImageUrl: heroUrl,
+            heroImageDecodeWidth: heroDecodeW,
+            pagerSource: pager,
           ),
         );
       } else {
-        openDetail(preload: preload);
+        unawaited(
+          openIllust(
+            context,
+            entity.id,
+            initialEntity: entity,
+            heroScope: card.heroScope,
+            heroImageUrl: heroUrl,
+            heroImageDecodeWidth: heroDecodeW,
+            pagerSource: pager,
+          ),
+        );
       }
     }
 
-    Widget card = Semantics(
+    final label = muted
+        ? context.l10n.labelValue(
+            context.l10n.mutedContent,
+            '${entity.title}, ${entity.user.name}',
+          )
+        : (card.rank == null &&
+              !entity.isR18 &&
+              !entity.isUgoira &&
+              entity.pageCount <= 1 &&
+              !entity.isAi)
+        ? '${entity.title}, ${entity.user.name}'
+        : [
+            if (card.rank case final r?) context.l10n.rankLabel(r),
+            entity.title,
+            entity.user.name,
+            if (entity.isR18) 'R-18',
+            if (entity.isUgoira) context.l10n.badgeUgoira,
+            if (entity.pageCount > 1)
+              context.l10n.illustPagesTotal(entity.pageCount),
+            if (entity.isAi) context.l10n.badgeAi,
+          ].join(', ');
+
+    Widget surface = Semantics(
       container: true,
       button: true,
       image: true,
-      // The one stop for the work: the title and author lines under the
-      // image are left out of semantics, so the label carries them (and
-      // the rank) instead of a screen reader reading them twice.
-      label: muted
-          ? context.l10n.labelValue(
-              context.l10n.mutedContent,
-              '${entity.title}, ${entity.user.name}',
-            )
-          : [
-              if (rank case final rank?) context.l10n.rankLabel(rank),
-              entity.title,
-              entity.user.name,
-              if (entity.isR18) 'R-18',
-              if (entity.isUgoira) context.l10n.badgeUgoira,
-              if (entity.pageCount > 1)
-                context.l10n.illustPagesTotal(entity.pageCount),
-              if (entity.isAi) context.l10n.badgeAi,
-            ].join(', '),
+      label: label,
       onTap: primaryTap,
       onLongPress: longPress,
       child: GestureDetector(
@@ -386,51 +375,51 @@ class _IllustCardBody extends ConsumerWidget {
         onTapDown: muted
             ? null
             : (_) {
-                _preloadTransitionImages(
-                  context,
-                  ref,
-                  preview,
-                  cardDecodeWidth,
-                  standInUrl: standInUrl,
-                );
+                _preload(context, preview, decodeW, standIn);
                 pressWarmup.start(context, entity);
               },
         onTapCancel: muted ? null : pressWarmup.stop,
         onTap: () => primaryTap(false),
         onLongPress: isPointer ? null : longPress,
         onSecondaryTapUp: secondaryTap,
-        child: _previewSurface(
+        child: _surface(
           context,
+          env,
           image,
           isPointer: isPointer,
-          mutedLabel: muted ? mutedHit.label : null,
-          size: Size(cardWidth, previewHeight),
-          inspector: inspector,
+          hasMuteHost: mutedHit != null,
+          mutedLabel: muted ? mutedHit?.label : null,
+          size: Size(
+            cardWidth,
+            cardWidth * (ratioOverride ?? preview.heightRatio),
+          ),
+          inspectorId: inspectorId,
         ),
       ),
     );
-    final tabs =
-        muted || (FeedSelectionScope.maybeOf(context)?.hasSelection ?? false)
+    final tabs = muted
         ? null
         : DesktopWorkspaceTabsScope.maybeOf(context, listen: false);
     if (tabs != null) {
-      card = MiddleClickRegion(
-        onMiddleClick: () =>
-            tabs.openTargetInBackground(IllustTabTarget(entity)),
-        child: card,
+      surface = MiddleClickRegion(
+        onMiddleClick: () {
+          if (sel?.hasSelection ?? false) return;
+          tabs.openTargetInBackground(IllustTabTarget(entity));
+        },
+        child: surface,
       );
     }
-
     return isPointer
-        ? _CardFocus(onActivate: primaryTap, onMenu: longPress, child: card)
-        : card;
+        ? _CardFocus(onActivate: primaryTap, onMenu: longPress, child: surface)
+        : surface;
   }
 
-  Widget _buildImage(
+  Widget _image(
+    FeedCardEnv? env,
     IllustCardPreview preview,
     String heroTag,
     double width,
-    int decodeWidth, {
+    int decodeW, {
     required bool muted,
     required bool hasHero,
     bool cropped = false,
@@ -448,52 +437,46 @@ class _IllustCardBody extends ConsumerWidget {
         preview.url,
         layoutWidth: width,
         width: width,
-        decodeWidth: decodeWidth,
+        decodeWidth: decodeW,
         fit: BoxFit.cover,
         alignment: cropped || preview.crop == IllustCardCrop.top
             ? Alignment.topCenter
             : Alignment.center,
+        placeholderColor: env?.placeholderColor,
         transitionKey: heroTag,
-        // Record the painted tier but never upgrade it: the feed always
-        // renders its configured preview tier — an upgraded file would
-        // decode to the same output size and only cost extra file reads.
-        // The square crop is no tier and records nothing.
         tierKey: tier == null ? null : entity.imageTierKeyAt(0),
         tier: tier,
         tierUpgrade: false,
         blur: muted ? MutedCover.blurSigma : null,
+        worker: env?.worker,
       ),
     );
-    // A muted cover never flies: a tap reveals it in place.
-    if (muted || !hasHero) return framed;
-    // Only the image participates in the detail Hero flight. Badges belong to
-    // the feed viewport; when the whole Stack was the Hero, the page-count
-    // badge was scaled and left as a large ghost during pop.
-    //
-    // The card frame (rounded clip) sits INSIDE the Hero child (R7 Ugoira):
-    // Hero flight renders the raw child, so a clip outside the Hero only
-    // applied after the flight finished — the image snapped from square to
-    // rounded on pop.
-    return Hero(
-      tag: heroTag,
-      curve: MotionTokens.spatialCurve,
-      createRectTween: illustHeroRectTween,
-      flightShuttleBuilder: illustHeroFlightShuttleBuilder,
-      transitionOnUserGestures: true,
-      child: framed,
-    );
+    return muted || !hasHero
+        ? framed
+        : Hero(
+            tag: heroTag,
+            curve: MotionTokens.spatialCurve,
+            createRectTween: illustHeroRectTween,
+            flightShuttleBuilder: illustHeroFlightShuttleBuilder,
+            transitionOnUserGestures: true,
+            child: framed,
+          );
   }
 
-  Widget _previewSurface(
+  Widget _surface(
     BuildContext context,
+    FeedCardEnv? env,
     Widget image, {
     required bool isPointer,
+    required bool hasMuteHost,
     required String? mutedLabel,
     required Size size,
-    required DesktopInspectorScope? inspector,
+    required ValueListenable<int?>? inspectorId,
   }) {
-    final badges = mutedLabel == null ? _buildBadges(context) : <Widget>[];
-    final revealed = badges.isEmpty && inspector == null
+    final badges = mutedLabel == null
+        ? _badges(context, env)
+        : const <Widget>[];
+    final revealed = badges.isEmpty && inspectorId == null
         ? image
         : Stack(
             fit: StackFit.expand,
@@ -505,23 +488,16 @@ class _IllustCardBody extends ConsumerWidget {
                     child: Stack(fit: StackFit.expand, children: badges),
                   ),
                 ),
-              if (inspector != null)
+              if (inspectorId != null)
                 ValueListenableBuilder<int?>(
-                  valueListenable: inspector.selectedId,
+                  valueListenable: inspectorId,
                   builder: (ctx, id, _) => id != entity.id
                       ? const SizedBox.shrink()
                       : Positioned.fill(
                           child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                borderRadius: ParfaitShape.artwork,
-                                border: Border.all(
-                                  color: ParfaitTheme.colorsOf(
-                                    ctx,
-                                  ).accentGraphic,
-                                  width: 2,
-                                ),
-                              ),
+                            child: _artworkBorder(
+                              const SizedBox.expand(),
+                              color: ParfaitTheme.colorsOf(ctx).accentGraphic,
                             ),
                           ),
                         ),
@@ -530,36 +506,45 @@ class _IllustCardBody extends ConsumerWidget {
           );
     final box = SizedBox.fromSize(
       size: size,
-      child: MutedCoverHost(
-        mutedLabel: mutedLabel,
-        image: image,
-        child: revealed,
-      ),
+      child: hasMuteHost
+          ? MutedCoverHost(
+              mutedLabel: mutedLabel,
+              image: image,
+              child: revealed,
+            )
+          : revealed,
     );
     return isPointer ? _HoverLayer(muted: mutedLabel != null, child: box) : box;
   }
 
-  List<Widget> _buildBadges(BuildContext context) {
+  List<Widget> _badges(BuildContext context, FeedCardEnv? env) {
+    if (!entity.isR18 &&
+        !entity.isUgoira &&
+        entity.pageCount <= 1 &&
+        !entity.isAi) {
+      return const <Widget>[];
+    }
     final l10n = context.l10n;
-    // Check both feed multi-select and enclosing SelectableTile corner scopes.
+    final sel = env != null
+        ? env.selection
+        : FeedSelectionScope.maybeOf(context);
     final watchesCorner =
-        (FeedSelectionScope.maybeOf(context)?.enabled ?? false) ||
+        (sel?.enabled ?? false) ||
         context.getInheritedWidgetOfExactType<FeedSelectionCornerScope>() !=
             null;
     return [
       if (entity.isR18)
         watchesCorner
             ? Builder(
-                builder: (context) {
-                  final occupied = FeedSelectionCornerScope.topStartOccupiedOf(
-                    context,
-                  );
+                builder: (ctx) {
                   final (d, c) = MotionTokens.springCurve(
-                    context,
+                    ctx,
                     MotionSpring.spatialFast,
                   );
                   return AnimatedPositionedDirectional(
-                    start: occupied ? 38 : 7,
+                    start: FeedSelectionCornerScope.topStartOccupiedOf(ctx)
+                        ? 38
+                        : 7,
                     top: 7,
                     duration: d,
                     curve: c,
@@ -600,26 +585,26 @@ class _IllustCardBody extends ConsumerWidget {
     ];
   }
 
-  Widget _buildTitle(BuildContext context, double width) {
-    final rank = this.rank;
-    final s = rank == null ? 0.0 : MediaQuery.textScalerOf(context).scale(1);
-    final stack =
-        rank != null && width < (rank <= 3 ? 164 + 44 * s : 140 + 28 * s);
-    final label = rank == null ? null : EntityRankLabel(rank);
+  Widget _title(BuildContext context, FeedCardEnv? env, double width) {
+    final r = card.rank;
+    final s = r == null ? 0.0 : MediaQuery.textScalerOf(context).scale(1);
+    final stack = r != null && width < (r <= 3 ? 164 + 44 * s : 140 + 28 * s);
+    final label = r == null ? null : EntityRankLabel(r);
+    Widget line(String text, TextStyle style) => Text(
+      text,
+      locale: contentLocale(context, text),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
     final lines = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final (t, s) in [
-          (entity.title, IllustCard._titleStyle(context)),
-          (entity.user.name, IllustCard._authorStyle(context)),
-        ])
-          Text(
-            t,
-            locale: contentLocale(context, t),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: s,
-          ),
+        line(entity.title, env?.titleStyle ?? IllustCard._titleStyle(context)),
+        line(
+          entity.user.name,
+          env?.authorStyle ?? IllustCard._authorStyle(context),
+        ),
       ],
     );
     final excluded = ExcludeSemantics(
@@ -633,11 +618,11 @@ class _IllustCardBody extends ConsumerWidget {
               ],
             ),
     );
-    final text = meta == null
+    final text = card.meta == null
         ? excluded
         : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [excluded, meta!],
+            children: [excluded, card.meta!],
           );
     final top = Row(
       children: [
@@ -662,83 +647,74 @@ class _IllustCardBody extends ConsumerWidget {
     );
   }
 
-  void _preloadTransitionImages(
+  void _preload(
     BuildContext context,
-    WidgetRef ref,
     IllustCardPreview preview,
-    int decodeWidth, {
-    required String? standInUrl,
-  }) {
-    final previewUrl = preview.url;
-    final previewTier = preview.tier;
-    // Warm the exact decoded entry the feed card displays AND the detail
-    // hero phase reuses (same ResizeImage width): the whole feed -> detail
-    // hand-off then hits an already-decoded frame.
-    unawaited(
+    int decodeW,
+    String? standIn,
+  ) {
+    void warm(
+      String url,
+      int width, {
+      String? tierKey,
+      IllustImageTier? tier,
+      ImageFetchPriority priority = ImageFetchPriority.background,
+    }) => unawaited(
       PixivImage.preload(
         context,
-        previewUrl,
-        tierKey: previewTier == null ? null : entity.imageTierKeyAt(0),
-        tier: previewTier,
-        memCacheWidth: decodeWidth,
+        url,
+        tierKey: tierKey,
+        tier: tier,
+        memCacheWidth: width,
+        priority: priority,
       ),
     );
-    final avatarUrl = entity.user.profileImageUrl;
-    if (avatarUrl != null) {
-      unawaited(
-        PixivImage.preload(
-          context,
-          avatarUrl,
-          memCacheWidth: PixivImage.decodeWidthOf(context, 48, listen: false),
-        ),
-      );
+    warm(
+      preview.url,
+      decodeW,
+      tierKey: preview.tier == null ? null : entity.imageTierKeyAt(0),
+      tier: preview.tier,
+    );
+    if (entity.user.profileImageUrl case final avatar?) {
+      warm(avatar, PixivImage.decodeWidthOf(context, 48, listen: false));
     }
-    // Warm the detail-tier page-0 image too: the detail page swaps off the
-    // preview URL as soon as its payload lands, and without this the bigger
-    // variant still starts from zero on open. Original stays lazy — a
-    // cancelled tap must not burn a multi-MB fetch on a background lane.
-    // The user is waiting for this one, so it must not queue behind feed
-    // prefetch. It decodes at the page's width, as the copy below does:
-    // the page then paints these entries.
-    final detailQuality = ref.read(detailQualityProvider);
+    final detailQuality = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(detailQualityProvider);
     final detailUrl = entity.detailUrlAt(0, detailQuality);
-    if (detailQuality != DetailQuality.original && detailUrl != previewUrl) {
-      unawaited(
-        PixivImage.preload(
-          context,
-          detailUrl,
-          tierKey: entity.imageTierKeyAt(0),
-          tier: detailQuality.tier,
-          memCacheWidth: PixivImage.screenDecodeWidthOf(context, listen: false),
-          priority: ImageFetchPriority.foreground,
-        ),
+    final screenW = PixivImage.screenDecodeWidthOf(context, listen: false);
+    if (detailQuality != DetailQuality.original && detailUrl != preview.url) {
+      warm(
+        detailUrl,
+        screenW,
+        tierKey: entity.imageTierKeyAt(0),
+        tier: detailQuality.tier,
+        priority: ImageFetchPriority.foreground,
       );
     }
-    // The copy the flight carries under the square; the page image covers
-    // it when it is that file.
-    if (standInUrl != null && standInUrl != detailUrl) {
-      unawaited(
-        PixivImage.preload(
-          context,
-          standInUrl,
-          memCacheWidth: PixivImage.screenDecodeWidthOf(context, listen: false),
-          priority: ImageFetchPriority.foreground,
-        ),
-      );
+    if (standIn != null && standIn != detailUrl) {
+      warm(standIn, screenW, priority: ImageFetchPriority.foreground);
     }
   }
 }
 
-/// The M3 hover state layer over the preview, subtle border highlight, and
-/// link cursor: with a mouse the card otherwise gave no sign it opens. Touch
-/// never hovers, so on a phone this is an empty decoration and the card body
-/// never rebuilds for it.
+Widget _artworkBorder(Widget child, {Color? color, double width = 2}) =>
+    DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: color == null
+          ? const BoxDecoration()
+          : BoxDecoration(
+              border: Border.all(color: color, width: width),
+              borderRadius: ParfaitShape.artwork,
+            ),
+      child: child,
+    );
+
 class _HoverLayer extends StatefulWidget {
   const _HoverLayer({required this.muted, required this.child});
-
   final bool muted;
   final Widget child;
-
   @override
   State<_HoverLayer> createState() => _HoverLayerState();
 }
@@ -746,67 +722,47 @@ class _HoverLayer extends StatefulWidget {
 class _HoverLayerState extends State<_HoverLayer> {
   var _hovered = false;
 
-  void _setHovered(bool hovered) {
-    if (_hovered != hovered) setState(() => _hovered = hovered);
-  }
-
   @override
   Widget build(BuildContext context) {
-    BoxDecoration decoration = const BoxDecoration();
-    if (_hovered && !widget.muted) {
-      final theme = ParfaitTheme.of(context);
-      final hoverBorder = theme.isDark
-          ? const Color(0xFFFFFFFF).withValues(alpha: 0.30)
-          : theme.colors.textPrimary.withValues(alpha: 0.24);
-      decoration = BoxDecoration(
-        border: Border.all(color: hoverBorder, width: 1.5),
-        borderRadius: ParfaitShape.artwork,
-      );
-    }
+    final border = _hovered && !widget.muted
+        ? (ParfaitTheme.of(context).isDark
+              ? const Color(0x4DFFFFFF)
+              : ParfaitTheme.colorsOf(
+                  context,
+                ).textPrimary.withValues(alpha: 0.24))
+        : null;
     return ScrollAwareHoverRegion(
       cursor: SystemMouseCursors.click,
-      onHover: _setHovered,
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: decoration,
-        child: widget.child,
-      ),
+      onHover: (h) {
+        if (_hovered != h) setState(() => _hovered = h);
+      },
+      child: _artworkBorder(widget.child, color: border, width: 1.5),
     );
   }
 }
 
-/// A card's keyboard stop: Tab and the arrow keys reach it, Enter opens the
-/// work, and the menu key (or Shift+F10) runs its long press — the same
-/// actions a mouse and a finger get (PAGE-18). The focus ring is drawn over
-/// the preview in the theme's primary colour, the way a button's focus
-/// state reads.
 class _CardFocus extends StatefulWidget {
   const _CardFocus({
     required this.onActivate,
     required this.onMenu,
     required this.child,
   });
-
   final VoidCallback onActivate;
   final VoidCallback onMenu;
   final Widget child;
-
   @override
   State<_CardFocus> createState() => _CardFocusState();
 }
 
 class _CardFocusState extends State<_CardFocus> {
   var _focused = false;
-  CallbackAction<T> _act<T extends Intent>(VoidCallback fn) =>
-      CallbackAction<T>(
-        onInvoke: (_) {
-          fn();
-          return null;
-        },
-      );
   late final Map<Type, Action<Intent>> _actions = {
-    ActivateIntent: _act<ActivateIntent>(() => widget.onActivate()),
-    _CardMenuIntent: _act<_CardMenuIntent>(() => widget.onMenu()),
+    ActivateIntent: CallbackAction<ActivateIntent>(
+      onInvoke: (_) => widget.onActivate(),
+    ),
+    _CardMenuIntent: CallbackAction<_CardMenuIntent>(
+      onInvoke: (_) => widget.onMenu(),
+    ),
   };
 
   @override
@@ -820,23 +776,13 @@ class _CardFocusState extends State<_CardFocus> {
       SingleActivator(LogicalKeyboardKey.f10, shift: true): _CardMenuIntent(),
     },
     actions: _actions,
-    child: DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: _focused
-          ? BoxDecoration(
-              border: Border.all(
-                color: ParfaitTheme.colorsOf(context).focusRing,
-                width: 2,
-              ),
-              borderRadius: ParfaitShape.artwork,
-            )
-          : const BoxDecoration(),
-      child: widget.child,
+    child: _artworkBorder(
+      widget.child,
+      color: _focused ? ParfaitTheme.colorsOf(context).focusRing : null,
     ),
   );
 }
 
-/// The keyboard's menu key and Shift+F10: the card's long press.
 class _CardMenuIntent extends Intent {
   const _CardMenuIntent();
 }

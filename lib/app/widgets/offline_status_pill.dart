@@ -9,7 +9,6 @@ import '../../core/actionqueue/action_bootstrap.dart';
 import '../../core/network/network_restore_signal.dart';
 import '../../l10n/context.dart';
 import '../icons/app_icons.dart';
-import '../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../motion/motion_tokens.dart';
 import '../navigation/home_shell_metrics.dart';
 import '../ui/ui.dart';

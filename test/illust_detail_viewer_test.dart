@@ -385,11 +385,14 @@ void main() {
       (tester) async {
         await pumpPushedViewer(tester);
         final scrimBox = find.byWidgetPredicate(
-          (w) => w is ColoredBox && w.color == const Color(0xFF000000),
+          (w) =>
+              w is ColoredBox &&
+              w.color.r == 0 &&
+              w.color.g == 0 &&
+              w.color.b == 0 &&
+              w.color.a > 0,
         );
-        final scrimOpacityFinder = find
-            .ancestor(of: scrimBox, matching: find.byType(Opacity))
-            .first;
+        expect(scrimBox, findsOneWidget);
         final gesture = await tester.startGesture(
           tester.getCenter(find.byType(PageView)),
         );
@@ -400,12 +403,12 @@ void main() {
         final hudOpacity = find
             .ancestor(
               of: find.byKey(const Key('viewer-page-counter')),
-              matching: find.byType(Opacity),
+              matching: find.byType(DirectOpacity),
             )
             .evaluate()
-            .map((e) => (e.widget as Opacity).opacity)
+            .map((e) => (e.widget as DirectOpacity).opacity)
             .reduce((a, b) => a < b ? a : b);
-        final scrimOpacity = tester.widget<Opacity>(scrimOpacityFinder).opacity;
+        final scrimOpacity = tester.widget<ColoredBox>(scrimBox).color.a;
         expect(scrimOpacity, lessThan(1.0));
         expect(hudOpacity, lessThan(scrimOpacity));
         expect(tester.getSize(scrimBox), const Size(800, 600));

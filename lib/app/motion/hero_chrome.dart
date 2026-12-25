@@ -167,17 +167,63 @@ class DirectFadeTransition extends SingleChildRenderObjectWidget {
       );
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderDirectOpacity(
-    animation: opacity,
-    alwaysIncludeSemantics: alwaysIncludeSemantics,
-  );
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderDirectOpacity()
+        ..animation = opacity
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics;
 
   @override
-  void updateRenderObject(BuildContext context, RenderObject renderObject) {
-    (renderObject as _RenderDirectOpacity)
-      ..animation = opacity
-      ..alwaysIncludeSemantics = alwaysIncludeSemantics;
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderDirectOpacity)
+        ..animation = opacity
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics;
+}
+
+/// Zero-rest-layer implicit opacity animation counterpart to [AnimatedOpacity].
+class DirectAnimatedOpacity extends ImplicitlyAnimatedWidget {
+  const DirectAnimatedOpacity({
+    super.key,
+    required this.opacity,
+    this.alwaysIncludeSemantics = false,
+    required super.duration,
+    super.curve,
+    required this.child,
+  });
+
+  final double opacity;
+  final bool alwaysIncludeSemantics;
+  final Widget child;
+
+  @override
+  ImplicitlyAnimatedWidgetState<DirectAnimatedOpacity> createState() =>
+      _DirectAnimatedOpacityState();
+}
+
+class _DirectAnimatedOpacityState
+    extends ImplicitlyAnimatedWidgetState<DirectAnimatedOpacity> {
+  Tween<double>? _opacity;
+  late Animation<double> _opacityAnimation;
+
+  @override
+  void forEachTween(TweenVisitor<dynamic> visitor) {
+    _opacity =
+        visitor(
+              _opacity,
+              widget.opacity,
+              (v) => Tween<double>(begin: v as double),
+            )
+            as Tween<double>?;
   }
+
+  @override
+  void didUpdateTweens() => _opacityAnimation = animation.drive(_opacity!);
+
+  @override
+  Widget build(BuildContext context) => DirectFadeTransition(
+    opacity: _opacityAnimation,
+    alwaysIncludeSemantics: widget.alwaysIncludeSemantics,
+    child: widget.child,
+  );
 }
 
 /// Zero-rest-layer static opacity counterpart to [DirectFadeTransition].
@@ -193,34 +239,49 @@ class DirectOpacity extends SingleChildRenderObjectWidget {
   final bool alwaysIncludeSemantics;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderDirectOpacity(
-    staticOpacity: opacity,
-    alwaysIncludeSemantics: alwaysIncludeSemantics,
-  );
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderDirectOpacity()
+        ..staticOpacity = opacity
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics;
 
   @override
-  void updateRenderObject(BuildContext context, RenderObject renderObject) {
-    (renderObject as _RenderDirectOpacity)
-      ..staticOpacity = opacity
-      ..alwaysIncludeSemantics = alwaysIncludeSemantics;
-  }
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderDirectOpacity)
+        ..staticOpacity = opacity
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics;
 }
 
-class _RenderDirectOpacity extends RenderProxyBox {
-  _RenderDirectOpacity({
-    Animation<double>? animation,
-    double staticOpacity = 1.0,
-    required bool alwaysIncludeSemantics,
-  }) : _animation = animation,
-       _staticOpacity = staticOpacity,
-       _alwaysIncludeSemantics = alwaysIncludeSemantics {
-    _alpha = _computeAlpha();
-  }
+/// Zero-rest-layer animated sliver opacity counterpart to [DirectFadeTransition].
+class DirectSliverFadeTransition extends SingleChildRenderObjectWidget {
+  const DirectSliverFadeTransition({
+    super.key,
+    required this.opacity,
+    this.alwaysIncludeSemantics = false,
+    required Widget sliver,
+  }) : super(child: sliver);
 
+  final Animation<double> opacity;
+  final bool alwaysIncludeSemantics;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderDirectSliverOpacity()
+        ..animation = opacity
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics;
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderDirectSliverOpacity)
+        ..animation = opacity
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics;
+}
+
+mixin _DirectOpacityMixin<T extends RenderObject>
+    on RenderObjectWithChildMixin<T> {
   late final VoidCallback _updateOpacityCb = _updateOpacity;
   Animation<double>? _animation;
-  double _staticOpacity;
-  bool _alwaysIncludeSemantics;
+  double _staticOpacity = 1.0;
+  bool _alwaysIncludeSemantics = false;
   int _alpha = 255;
 
   set animation(Animation<double>? value) {
@@ -256,13 +317,10 @@ class _RenderDirectOpacity extends RenderProxyBox {
     super.detach();
   }
 
-  int _computeAlpha() {
-    final value = (_animation?.value ?? _staticOpacity).clamp(0.0, 1.0);
-    return ui.Color.getAlphaFromOpacity(value);
-  }
-
   void _updateOpacity() {
-    final next = _computeAlpha();
+    final next = ui.Color.getAlphaFromOpacity(
+      (_animation?.value ?? _staticOpacity).clamp(0.0, 1.0),
+    );
     if (next == _alpha) return;
     final prev = _alpha;
     _alpha = next;
@@ -289,21 +347,39 @@ class _RenderDirectOpacity extends RenderProxyBox {
     }
   }
 
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final child = this.child;
-    if (child == null || _alpha == 0) {
+  void _paintOpacity(PaintingContext context, Offset offset, T? target) {
+    if (target == null || _alpha == 0) {
       layer = null;
     } else if (_alpha == 255) {
       layer = null;
-      context.paintChild(child, offset);
+      context.paintChild(target, offset);
     } else {
       layer = context.pushOpacity(
         offset,
         _alpha,
-        super.paint,
+        (c, o) => c.paintChild(target, o),
         oldLayer: layer as OpacityLayer?,
       );
     }
+  }
+}
+
+class _RenderDirectOpacity extends RenderProxyBox
+    with _DirectOpacityMixin<RenderBox> {
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      _paintOpacity(context, offset, child);
+}
+
+class _RenderDirectSliverOpacity extends RenderProxySliver
+    with _DirectOpacityMixin<RenderSliver> {
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final c = child;
+    _paintOpacity(
+      context,
+      offset,
+      c != null && (c.geometry?.visible ?? false) ? c : null,
+    );
   }
 }

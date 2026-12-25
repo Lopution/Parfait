@@ -148,11 +148,14 @@ class ParfaitScaffold extends StatefulWidget {
 }
 
 class _ParfaitScaffoldState extends State<ParfaitScaffold> {
-  final _scrollFadeProgress = ValueNotifier<double>(0.0);
+  ValueNotifier<double>? _scrollFadeProgress;
+
+  ValueNotifier<double> _ensureScrollFade() =>
+      _scrollFadeProgress ??= ValueNotifier<double>(0.0);
 
   @override
   void dispose() {
-    _scrollFadeProgress.dispose();
+    _scrollFadeProgress?.dispose();
     super.dispose();
   }
 
@@ -176,13 +179,15 @@ class _ParfaitScaffoldState extends State<ParfaitScaffold> {
   }
 
   bool _onScrollNotification(ScrollNotification notification) {
-    if (!widget.topFadeScrim || !widget.extendBodyBehindAppBar) return false;
-    if (notification.depth != 0) return false;
-    if (notification.metrics.axis != Axis.vertical) return false;
-    final next = (notification.metrics.extentBefore / 28.0).clamp(0.0, 1.0);
-    if ((next - _scrollFadeProgress.value).abs() > 0.01) {
-      _scrollFadeProgress.value = next;
+    if (!widget.topFadeScrim ||
+        !widget.extendBodyBehindAppBar ||
+        notification.depth != 0 ||
+        notification.metrics.axis != Axis.vertical) {
+      return false;
     }
+    final next = (notification.metrics.extentBefore / 28.0).clamp(0.0, 1.0);
+    final progress = _ensureScrollFade();
+    if ((next - progress.value).abs() > 0.01) progress.value = next;
     return false;
   }
 
@@ -263,75 +268,65 @@ class _ParfaitScaffoldState extends State<ParfaitScaffold> {
             child: widget.bottomNavigationBar!,
           );
 
-    Widget buildTopFadeScrim() => Positioned(
-      top: 0,
-      left: 0,
-      right: 0,
-      child: ValueListenableBuilder<double>(
-        valueListenable: _scrollFadeProgress,
-        builder: (context, progress, _) => ParfaitTopFadeScrim(
-          height: barTotalHeight + 20.0,
-          progress: progress,
-          color: bg,
+    final bodySlot = body ?? const SizedBox.shrink();
+    final showTopScrim =
+        appBar != null && widget.extendBodyBehindAppBar && widget.topFadeScrim;
+    final topOverlays = <Widget>[
+      if (showTopScrim)
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: ValueListenableBuilder<double>(
+            valueListenable: _ensureScrollFade(),
+            builder: (_, progress, _) => ParfaitTopFadeScrim(
+              height: barTotalHeight + 20.0,
+              progress: progress,
+              color: bg,
+            ),
+          ),
         ),
-      ),
-    );
-
-    Widget content;
-    if (widget.extendBody) {
-      content = Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned.fill(
-            top: widget.extendBodyBehindAppBar ? 0.0 : barTotalHeight,
-            bottom: keyboardInset,
-            child: body ?? const SizedBox.shrink(),
-          ),
-          if (appBar != null &&
-              widget.extendBodyBehindAppBar &&
-              widget.topFadeScrim)
-            buildTopFadeScrim(),
-          if (wrappedAppBar != null)
-            Positioned(top: 0, left: 0, right: 0, child: wrappedAppBar),
-          if (wrappedBottomBar != null)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: keyboardInset,
-              child: wrappedBottomBar,
-            ),
-        ],
-      );
-    } else if (widget.extendBodyBehindAppBar) {
-      content = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned.fill(child: body ?? const SizedBox.shrink()),
-                if (appBar != null && widget.topFadeScrim) buildTopFadeScrim(),
-                if (wrappedAppBar != null)
-                  Positioned(top: 0, left: 0, right: 0, child: wrappedAppBar),
-              ],
-            ),
-          ),
-          ?wrappedBottomBar,
-          SizedBox(height: keyboardInset),
-        ],
-      );
-    } else {
-      content = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ?wrappedAppBar,
-          Expanded(child: body ?? const SizedBox.shrink()),
-          ?wrappedBottomBar,
-          SizedBox(height: keyboardInset),
-        ],
-      );
-    }
+      if (wrappedAppBar != null)
+        Positioned(top: 0, left: 0, right: 0, child: wrappedAppBar),
+    ];
+    final Widget content = widget.extendBody
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                top: widget.extendBodyBehindAppBar ? 0.0 : barTotalHeight,
+                bottom: keyboardInset,
+                child: bodySlot,
+              ),
+              ...topOverlays,
+              if (wrappedBottomBar != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: keyboardInset,
+                  child: wrappedBottomBar,
+                ),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!widget.extendBodyBehindAppBar) ?wrappedAppBar,
+              Expanded(
+                child: widget.extendBodyBehindAppBar
+                    ? Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Positioned.fill(child: bodySlot),
+                          ...topOverlays,
+                        ],
+                      )
+                    : bodySlot,
+              ),
+              ?wrappedBottomBar,
+              SizedBox(height: keyboardInset),
+            ],
+          );
 
     final showIosStatusTap =
         FormFactor.targetPlatformOf(context) == TargetPlatform.iOS &&
@@ -376,16 +371,20 @@ class _ParfaitScaffoldState extends State<ParfaitScaffold> {
       ],
     );
 
+    final Widget host = LiquidGlassHost(child: stackWidget);
     final Widget scaffoldContent = ParfaitScaffoldScope(
       topBarHeight: barTotalHeight,
       topBarExtension: barExtension,
       child: ScrollNotificationObserver(
-        child: NotificationListener<ScrollNotification>(
-          onNotification: _onScrollNotification,
-          // Keep LiquidGlassHost mounted unconditionally so toggling glass mode
-          // never unmounts/remounts the page body.
-          child: LiquidGlassHost(child: stackWidget),
-        ),
+        // Attach the scroll scrim listener only when topFadeScrim is enabled
+        // so ordinary scaffolds pay zero 120Hz overhead while dynamic
+        // extendBodyBehindAppBar toggles never remount LiquidGlassHost or body.
+        child: widget.topFadeScrim
+            ? NotificationListener<ScrollNotification>(
+                onNotification: _onScrollNotification,
+                child: host,
+              )
+            : host,
       ),
     );
     return DefaultTextStyle(
@@ -425,21 +424,16 @@ class _ScaffoldMediaQueryOverride extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
+    EdgeInsets? strip(EdgeInsets e) => removeTopPadding || removeBottomPadding
+        ? e.copyWith(
+            top: removeTopPadding ? 0.0 : null,
+            bottom: removeBottomPadding ? 0.0 : null,
+          )
+        : null;
     return MediaQuery(
       data: mq.copyWith(
-        padding: removeTopPadding || removeBottomPadding
-            ? mq.padding.copyWith(
-                top: removeTopPadding ? 0.0 : null,
-                bottom: removeBottomPadding ? 0.0 : null,
-              )
-            : null,
-        viewPadding:
-            !keepViewPadding && (removeTopPadding || removeBottomPadding)
-            ? mq.viewPadding.copyWith(
-                top: removeTopPadding ? 0.0 : null,
-                bottom: removeBottomPadding ? 0.0 : null,
-              )
-            : null,
+        padding: strip(mq.padding),
+        viewPadding: keepViewPadding ? null : strip(mq.viewPadding),
         viewInsets: zeroViewInsets
             ? EdgeInsets.zero
             : removeBottomViewInset

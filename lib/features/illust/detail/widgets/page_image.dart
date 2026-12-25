@@ -699,7 +699,7 @@ class _TopSquareLanding extends StatelessWidget {
           ?standIn,
           square,
           if (detail case final detail?)
-            AnimatedOpacity(
+            DirectAnimatedOpacity(
               opacity: shown ? 1 : 0,
               duration: MotionTokens.resolve(context, MotionTokens.imageFade),
               curve: MotionTokens.imageFadeCurve,

@@ -10,8 +10,8 @@ import '../layout/input_modality.dart';
 import '../motion/motion_tokens.dart';
 import '../motion/state_fade.dart';
 import '../pixiv_image.dart';
+import '../ui/ui.dart';
 import 'app_snack_bar.dart';
-import '../ui/controls/parfait_spinner.dart';
 import 'comment_text.dart';
 import 'edge_icon_buttons.dart';
 import '../../core/auth/account_store.dart';
@@ -21,13 +21,6 @@ import '../../core/settings/keyboard_heights.dart';
 import '../../l10n/context.dart';
 import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
-import '../ui/controls/parfait_button.dart';
-import '../ui/controls/parfait_text_field.dart';
-import '../ui/primitives/parfait_tappable.dart';
-import '../ui/theme/parfait_theme_data.dart';
-import '../ui/tokens/parfait_elevation.dart';
-import '../ui/tokens/parfait_shape.dart';
-import '../ui/tokens/parfait_spacing.dart';
 
 const double _panelCellSpacing = 8;
 
@@ -163,12 +156,11 @@ class CommentComposerState extends State<CommentComposer>
     }
     final pointerOrDesktop =
         InputModalityScope.maybeOf(context) == InputModality.pointer ||
-        switch (ParfaitTheme.of(context).platform) {
-          TargetPlatform.windows ||
-          TargetPlatform.macOS ||
-          TargetPlatform.linux => true,
-          _ => false,
-        };
+        const {
+          TargetPlatform.windows,
+          TargetPlatform.macOS,
+          TargetPlatform.linux,
+        }.contains(ParfaitTheme.of(context).platform);
     if (!pointerOrDesktop || _disabled || _controller.text.trim().isEmpty) {
       return KeyEventResult.ignored;
     }
@@ -364,15 +356,9 @@ class CommentComposerState extends State<CommentComposer>
   /// is the one source: it knows the height per screen shape and drops
   /// the insets no docked keyboard has.
   double get _panelHeight {
-    final memory = widget.keyboardHeights;
-    final known = memory == null
-        ? _keyboardHeight
-        : memory.heightFor(MediaQuery.sizeOf(context));
-    return known ??
-        math.min(
-              _fallbackPanelHeight,
-              MediaQuery.sizeOf(context).height * _fallbackPanelMaxShare,
-            ) +
+    final size = MediaQuery.sizeOf(context);
+    return (widget.keyboardHeights?.heightFor(size) ?? _keyboardHeight) ??
+        math.min(_fallbackPanelHeight, size.height * _fallbackPanelMaxShare) +
             MediaQuery.viewPaddingOf(context).bottom;
   }
 
@@ -396,11 +382,10 @@ class CommentComposerState extends State<CommentComposer>
     final peak = _focusPeak;
     _focusPeak = 0;
     if (peak == 0) return;
-    final memory = widget.keyboardHeights;
-    if (memory == null) {
-      _keyboardHeight = peak;
-    } else {
+    if (widget.keyboardHeights case final memory?) {
       memory.record(MediaQuery.sizeOf(context), peak);
+    } else {
+      _keyboardHeight = peak;
     }
   }
 
@@ -598,24 +583,24 @@ class CommentComposerState extends State<CommentComposer>
                         },
                       ),
                     ),
-                    ParfaitButton.iconCircle(
-                      tooltip: context.l10n.commentEmoji,
-                      onPressed: _disabled
-                          ? null
-                          : () => _togglePanel(CommentComposerInputState.emoji),
-                      icon: AppIcons.stamp,
-                      highlighted:
-                          _inputState == CommentComposerInputState.emoji,
-                    ),
-                    ParfaitButton.iconCircle(
-                      tooltip: context.l10n.commentStamps,
-                      onPressed: _disabled
-                          ? null
-                          : () => _togglePanel(CommentComposerInputState.stamp),
-                      icon: AppIcons.illust,
-                      highlighted:
-                          _inputState == CommentComposerInputState.stamp,
-                    ),
+                    for (final (tip, state, icon) in [
+                      (
+                        context.l10n.commentEmoji,
+                        CommentComposerInputState.emoji,
+                        AppIcons.stamp,
+                      ),
+                      (
+                        context.l10n.commentStamps,
+                        CommentComposerInputState.stamp,
+                        AppIcons.illust,
+                      ),
+                    ])
+                      ParfaitButton.iconCircle(
+                        tooltip: tip,
+                        onPressed: _disabled ? null : () => _togglePanel(state),
+                        icon: icon,
+                        highlighted: _inputState == state,
+                      ),
                     ParfaitButton.iconCircle(
                       tooltip: context.l10n.commentSend,
                       onPressed: _disabled || _controller.text.trim().isEmpty
@@ -694,7 +679,7 @@ class CommentComposerState extends State<CommentComposer>
       animation: _panelReveal,
       child: composer,
       builder: (context, child) =>
-          Opacity(opacity: _presence(panelHeight), child: child),
+          DirectOpacity(opacity: _presence(panelHeight), child: child!),
     );
   }
 
@@ -745,22 +730,22 @@ class CommentComposerState extends State<CommentComposer>
                   semanticLabel: name,
                   borderRadius: ParfaitShape.control,
                   onTap: () => _insertEmoji(name),
-                  child: Padding(
-                    padding: const EdgeInsets.all(ParfaitSpacing.xxs),
-                    child: ExcludeSemantics(
+                  child: ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.all(ParfaitSpacing.xxs),
                       child: Image.asset(commentEmojiAsset(name)),
                     ),
                   ),
                 );
               }
-              final id = commentStampIds[index];
+              final stampId = commentStampIds[index];
               return ParfaitTappable(
-                semanticLabel: context.l10n.commentStampLabel(id),
+                semanticLabel: context.l10n.commentStampLabel(stampId),
                 borderRadius: ParfaitShape.control,
-                onTap: () => _sendStamp(id),
+                onTap: () => unawaited(_sendStamp(stampId)),
                 child: ExcludeSemantics(
                   child: PixivImage.feed(
-                    commentStampUrl(id),
+                    commentStampUrl(stampId),
                     layoutWidth: cellWidth,
                     fit: BoxFit.contain,
                   ),
@@ -788,16 +773,14 @@ class CommentComposerState extends State<CommentComposer>
 
   void _insertEmoji(String name) {
     final value = _controller.value;
-    final selection = value.selection.isValid
+    final sel = value.selection.isValid
         ? value.selection
         : TextSelection.collapsed(offset: value.text.length);
-    final start = selection.start;
-    final end = selection.end;
     final token = '($name)';
-    final text = value.text.replaceRange(start, end, token);
+    final text = value.text.replaceRange(sel.start, sel.end, token);
     _controller.value = TextEditingValue(
       text: text,
-      selection: TextSelection.collapsed(offset: start + token.length),
+      selection: TextSelection.collapsed(offset: sel.start + token.length),
     );
     // A programmatic edit fires no onChanged of the field's own.
     widget.onChanged?.call(text);
@@ -806,18 +789,11 @@ class CommentComposerState extends State<CommentComposer>
     _showKeyboard();
   }
 
-  Future<void> _sendText() async {
-    final text = _controller.text.trim();
-    if (text.isEmpty || _disabled) return;
+  Future<void> _runSend(Future<void> Function() action) async {
+    if (_disabled) return;
     setState(() => _busy = true);
     try {
-      await widget.onSend(text);
-      // Sent text is no draft, whether or not the composer is still up.
-      widget.onChanged?.call('');
-      if (mounted) {
-        _controller.clear();
-        setState(() {});
-      }
+      await action();
     } on Object catch (error) {
       widget.onError?.call(error);
     } finally {
@@ -825,18 +801,23 @@ class CommentComposerState extends State<CommentComposer>
     }
   }
 
-  Future<void> _sendStamp(int id) async {
-    if (_disabled) return;
-    setState(() => _busy = true);
-    try {
-      await widget.onStampSend(id);
-      if (mounted) _enter(CommentComposerInputState.none);
-    } on Object catch (error) {
-      widget.onError?.call(error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+  Future<void> _sendText() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
+    await _runSend(() async {
+      await widget.onSend(text);
+      widget.onChanged?.call('');
+      if (mounted) {
+        _controller.clear();
+        setState(() {});
+      }
+    });
   }
+
+  Future<void> _sendStamp(int id) => _runSend(() async {
+    await widget.onStampSend(id);
+    if (mounted) _enter(CommentComposerInputState.none);
+  });
 
   /// What the slot holds with no panel up: the keyboard, or the
   /// navigation bar under the input row when none is up (a floating or

@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/platform/app_root_pipeline_owner.dart';
+import '../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../motion/motion_tokens.dart' show TickerModeWatch;
 import '../pixiv_image.dart' show AspectFitBox;
 
@@ -248,14 +249,14 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
     if (mounted && _showFadeOut) setState(() => _showFadeOut = false);
   }
 
-  Widget _wrapSize(Widget child) =>
-      widget.fillBoundedWidth ? _FillBoundedWidth(child: child) : child;
-
-  Widget _wrapBox(Widget child) => _wrapSize(
-    widget.width != null || widget.height != null
+  Widget _wrapBox(Widget child) {
+    final boxed = widget.width != null || widget.height != null
         ? SizedBox(width: widget.width, height: widget.height, child: child)
-        : child,
-  );
+        : child;
+    return widget.fillBoundedWidth
+        ? _ImageSurfaceBox(fillBoundedWidth: true, image: boxed)
+        : boxed;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -287,72 +288,127 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
     );
     if (widget.sizeToImage) image = AspectFitBox(child: image);
 
-    if (_showFadeOut &&
-        widget.fadeOutDuration > Duration.zero &&
-        _hasVisiblePlaceholder) {
-      image = Stack(
-        fit: StackFit.passthrough,
-        children: [
-          image,
-          Positioned.fill(
+    // Isolate the transient cold-load fade inside its own RepaintBoundary so
+    // 120Hz dissolve frames never repaint the enclosing card's boundary, and
+    // keep RawImage permanently in slot `false` so unmount never recreates it.
+    final overlay =
+        _showFadeOut &&
+            widget.fadeOutDuration > Duration.zero &&
+            _hasVisiblePlaceholder
+        ? RepaintBoundary(
             child: _PlaceholderFadeOut(
-              duration: widget.fadeOutDuration,
-              curve: widget.fadeOutCurve,
-              placeholderColor: widget.placeholderColor,
-              customPlaceholderBuilder: widget.customPlaceholderBuilder,
-              onComplete: _onFadeComplete,
+              widget.fadeOutDuration,
+              widget.fadeOutCurve,
+              widget.placeholderColor,
+              widget.customPlaceholderBuilder,
+              _onFadeComplete,
             ),
-          ),
-        ],
-      );
-    }
-    return _wrapSize(image);
+          )
+        : null;
+    return _ImageSurfaceBox(
+      fillBoundedWidth: widget.fillBoundedWidth,
+      image: image,
+      overlay: overlay,
+    );
   }
 }
 
-/// Tightens width constraints when the parent supplies a bounded maxWidth,
-/// matching `Image(width: constraints.maxWidth)` without a per-frame
-/// [LayoutBuilder] rebuild during Hero flights or window resizes.
-class _FillBoundedWidth extends SingleChildRenderObjectWidget {
-  const _FillBoundedWidth({required super.child});
+/// Two-slot image box (`false` = image, `true` = optional transient fade-out
+/// overlay) that tightens bounded widths when [fillBoundedWidth] is set and
+/// keeps [image] mounted in place when [overlay] mounts/unmounts.
+class _ImageSurfaceBox
+    extends SlottedMultiChildRenderObjectWidget<bool, RenderBox> {
+  const _ImageSurfaceBox({
+    required this.fillBoundedWidth,
+    required this.image,
+    this.overlay,
+  });
+
+  final bool fillBoundedWidth;
+  final Widget image;
+  final Widget? overlay;
 
   @override
-  _RenderFillBoundedWidth createRenderObject(BuildContext context) =>
-      _RenderFillBoundedWidth();
+  Iterable<bool> get slots => const [false, true];
+  @override
+  Widget? childForSlot(bool slot) => slot ? overlay : image;
+  @override
+  _RenderImageSurfaceBox createRenderObject(BuildContext context) =>
+      _RenderImageSurfaceBox(fillBoundedWidth);
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderImageSurfaceBox renderObject,
+  ) => renderObject.fillBoundedWidth = fillBoundedWidth;
 }
 
-class _RenderFillBoundedWidth extends RenderProxyBox {
-  BoxConstraints _effective(BoxConstraints constraints) =>
-      constraints.hasBoundedWidth
-      ? constraints.tighten(width: constraints.maxWidth)
-      : constraints;
+class _RenderImageSurfaceBox extends RenderBox
+    with SlottedContainerRenderObjectMixin<bool, RenderBox> {
+  _RenderImageSurfaceBox(this._fillBoundedWidth);
+  bool _fillBoundedWidth;
+  set fillBoundedWidth(bool value) {
+    if (_fillBoundedWidth == value) return;
+    _fillBoundedWidth = value;
+    markNeedsLayout();
+  }
+
+  RenderBox? get _image => childForSlot(false);
+  RenderBox? get _overlay => childForSlot(true);
+
+  BoxConstraints _effective(BoxConstraints c) =>
+      _fillBoundedWidth && c.hasBoundedWidth ? c.tighten(width: c.maxWidth) : c;
 
   @override
-  Size computeDryLayout(BoxConstraints constraints) =>
-      child?.getDryLayout(_effective(constraints)) ?? constraints.smallest;
+  double computeMinIntrinsicWidth(double h) =>
+      _image?.getMinIntrinsicWidth(h) ?? 0;
+  @override
+  double computeMaxIntrinsicWidth(double h) =>
+      _image?.getMaxIntrinsicWidth(h) ?? 0;
+  @override
+  double computeMinIntrinsicHeight(double w) =>
+      _image?.getMinIntrinsicHeight(w) ?? 0;
+  @override
+  double computeMaxIntrinsicHeight(double w) =>
+      _image?.getMaxIntrinsicHeight(w) ?? 0;
+  @override
+  Size computeDryLayout(BoxConstraints c) =>
+      _image?.getDryLayout(_effective(c)) ?? c.smallest;
 
   @override
   void performLayout() {
-    final child = this.child;
-    if (child == null) {
-      size = constraints.smallest;
-      return;
-    }
-    child.layout(_effective(constraints), parentUsesSize: true);
-    size = child.size;
+    final img = _image;
+    size = img == null
+        ? constraints.smallest
+        : (img..layout(_effective(constraints), parentUsesSize: true)).size;
+    _overlay?.layout(BoxConstraints.tight(size));
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult r, {required Offset position}) =>
+      _image?.hitTest(r, position: position) ?? false;
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (_image case final img?) visitor(img);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_image case final img?) context.paintChild(img, offset);
+    if (_overlay case final ov?) context.paintChild(ov, offset);
   }
 }
 
 /// Transient cold-load placeholder dissolve: allocated only when an image
 /// finishes decoding asynchronously and unmounted on completion.
 class _PlaceholderFadeOut extends StatefulWidget {
-  const _PlaceholderFadeOut({
-    required this.duration,
-    required this.curve,
-    required this.placeholderColor,
-    required this.customPlaceholderBuilder,
-    required this.onComplete,
-  });
+  const _PlaceholderFadeOut(
+    this.duration,
+    this.curve,
+    this.placeholderColor,
+    this.customPlaceholderBuilder,
+    this.onComplete,
+  );
 
   final Duration duration;
   final Curve curve;
@@ -366,10 +422,11 @@ class _PlaceholderFadeOut extends StatefulWidget {
 
 class _PlaceholderFadeOutState extends State<_PlaceholderFadeOut>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: widget.duration,
-  )..addStatusListener(_onStatus);
+  late final AnimationController _controller =
+      AnimationController(vsync: this, duration: widget.duration)
+        ..addStatusListener((s) {
+          if (s == AnimationStatus.completed) widget.onComplete();
+        });
 
   @override
   void initState() {
@@ -378,46 +435,48 @@ class _PlaceholderFadeOutState extends State<_PlaceholderFadeOut>
   }
 
   @override
-  void didUpdateWidget(_PlaceholderFadeOut oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.duration != oldWidget.duration) {
-      _controller.duration = widget.duration;
-    }
-  }
-
-  void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed) widget.onComplete();
-  }
-
-  @override
   void dispose() {
-    _controller
-      ..removeStatusListener(_onStatus)
-      ..dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final customBuilder = widget.customPlaceholderBuilder;
-    if (customBuilder != null) {
-      return FadeTransition(
+    if (widget.customPlaceholderBuilder case final builder?) {
+      return DirectFadeTransition(
         opacity: _controller.drive(
           Tween(begin: 1.0, end: 0.0).chain(CurveTween(curve: widget.curve)),
         ),
-        child: customBuilder(context),
+        child: builder(context),
       );
     }
-    final baseColor = widget.placeholderColor;
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) => ColoredBox(
-        color: baseColor.withValues(
-          alpha:
-              baseColor.a *
-              (1.0 - widget.curve.transform(_controller.value)).clamp(0.0, 1.0),
-        ),
+    return CustomPaint(
+      painter: _SolidFadePainter(
+        _controller,
+        widget.curve,
+        widget.placeholderColor,
       ),
     );
   }
+}
+
+class _SolidFadePainter extends CustomPainter {
+  _SolidFadePainter(this.anim, this.curve, this.color) : super(repaint: anim);
+  final Animation<double> anim;
+  final Curve curve;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final a = (1.0 - curve.transform(anim.value)).clamp(0.0, 1.0);
+    if (a <= 0) return;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = color.withValues(alpha: color.a * a),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SolidFadePainter old) =>
+      old.anim != anim || old.curve != curve || old.color != color;
 }

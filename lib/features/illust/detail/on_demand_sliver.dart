@@ -36,11 +36,13 @@ class _OnDemandSliverState extends State<OnDemandSliver> {
   late bool _requested = widget.alreadyRequested();
   bool _visible = false;
   bool _active = true;
+  bool _everActive = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _active = DetailPageActivity.of(context);
+    if (_active) _everActive = true;
     // A build follows right away, no setState needed.
     if (_visible && _active) _requested = true;
   }
@@ -51,6 +53,7 @@ class _OnDemandSliverState extends State<OnDemandSliver> {
     if (oldWidget.id != widget.id) {
       _requested = widget.alreadyRequested();
       _visible = false;
+      _everActive = _active;
     }
   }
 
@@ -64,7 +67,7 @@ class _OnDemandSliverState extends State<OnDemandSliver> {
 
   @override
   Widget build(BuildContext context) {
-    if (_requested) return widget.sliver(context);
+    if (_requested && _everActive) return widget.sliver(context);
     return SliverToBoxAdapter(
       child: VisibilityDetector(
         key: ValueKey('${widget.id}-trigger'),

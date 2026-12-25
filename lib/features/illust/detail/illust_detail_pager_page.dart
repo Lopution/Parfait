@@ -602,7 +602,7 @@ class _PagerEdgeNavButton extends StatelessWidget {
             excluding: !visible,
             child: IgnorePointer(
               ignoring: !visible,
-              child: AnimatedOpacity(
+              child: DirectAnimatedOpacity(
                 opacity: visible ? 1 : 0,
                 duration: MotionTokens.resolve(context, MotionTokens.chrome),
                 child: ParfaitButton.iconCircle(
@@ -820,7 +820,7 @@ class _PagerSlotState extends State<_PagerSlot>
         if (fade != null)
           IgnorePointer(
             child: ExcludeSemantics(
-              child: FadeTransition(
+              child: DirectFadeTransition(
                 key: ValueKey('pager-stand-in-${widget.illustId}'),
                 opacity: fade,
                 child: _SlotStandIn(illustId: widget.illustId),

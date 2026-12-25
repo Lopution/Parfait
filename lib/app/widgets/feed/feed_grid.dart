@@ -1,21 +1,29 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import '../../../core/entity/illust_entity.dart';
+import '../../../core/image/image_worker.dart';
+import '../../../core/image/image_worker_providers.dart';
+import '../../../core/mute/mute_models.dart';
+import '../../../core/mute/mute_store.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../layout/app_breakpoints.dart';
 import '../../layout/form_factor.dart';
+import '../../layout/input_modality.dart';
 import '../../layout/sliver_cache_ramp.dart';
 import '../../layout/sliver_width_builder.dart';
 import '../../layout/window_layout_spec.dart';
 import '../../motion/motion_tokens.dart';
 import '../../navigation/home_shell_metrics.dart';
-import '../../ui/tokens/parfait_spacing.dart';
+import '../../pixiv_image.dart';
+import '../../ui/ui.dart';
+import 'desktop_inspector_scope.dart';
 import 'feed_item_cache.dart';
 import 'feed_selection.dart';
 import 'feed_text_warmup.dart';
@@ -55,6 +63,8 @@ BookSplitColumns resolveBookSplitColumns(
   final rightPad = EdgeInsets.fromLTRB(seamPad, pad.top, pad.right, pad.bottom);
   final leftInner = split.leftWidth - leftPad.horizontal;
   final rightInner = split.rightWidth - rightPad.horizontal;
+  double colWidth(double inner, int cols) =>
+      (inner - (cols - 1) * crossAxisSpacing) / cols;
   final leftCols = math.max(
     1,
     illustColumnsForContext(context, leftInner, density),
@@ -70,93 +80,90 @@ BookSplitColumns resolveBookSplitColumns(
     rightPad: rightPad,
     leftCols: leftCols,
     rightCols: rightCols,
-    leftColWidth: (leftInner - (leftCols - 1) * crossAxisSpacing) / leftCols,
-    rightColWidth:
-        (rightInner - (rightCols - 1) * crossAxisSpacing) / rightCols,
+    leftColWidth: colWidth(leftInner, leftCols),
+    rightColWidth: colWidth(rightInner, rightCols),
   );
 }
 
-/// The resolved column width for feed children, published by
-/// [IllustFeedGrid] so cards can size their preview + decode width without
-/// a per-card [LayoutBuilder] (one less element and layout callback per
-/// card mounted during a fling).
+/// Grid-wide card dependencies hoisted once above [SliverMasonryGrid] so
+/// [IllustCard] avoids per-card Riverpod subscriptions and redundant lookups.
+typedef FeedCardEnv = ({
+  PreviewQuality quality,
+  EffectiveMutes mutes,
+  bool isPointer,
+  ValueListenable<int?>? inspectorId,
+  ValueChanged<DesktopInspectorTarget>? onInspect,
+  bool hasSelectionContainer,
+  FeedSelectionController? selection,
+  TextStyle titleStyle,
+  TextStyle authorStyle,
+  Color placeholderColor,
+  ImageWorker worker,
+});
+
+/// Resolved column geometry and [FeedCardEnv] published once by [IllustFeedGrid].
 class FeedItemExtent extends InheritedWidget {
   const FeedItemExtent({
     super.key,
     required this.width,
     this.heightRatio,
+    this.decodeWidth,
+    this.env,
     required super.child,
   });
 
-  /// The card's main-axis-unconstrained width in logical pixels.
   final double width;
-
-  /// Optional height/width ratio override for featured podium slots so
-  /// asymmetric spreads align while keeping full card interactions and Heroes.
   final double? heightRatio;
+  final int? decodeWidth;
+  final FeedCardEnv? env;
 
-  static double? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<FeedItemExtent>()?.width;
-
+  static FeedItemExtent? maybeScopeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<FeedItemExtent>();
+  static double? maybeOf(BuildContext context) => maybeScopeOf(context)?.width;
   static double? maybeHeightRatioOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<FeedItemExtent>()?.heightRatio;
+      maybeScopeOf(context)?.heightRatio;
 
   @override
   bool updateShouldNotify(FeedItemExtent oldWidget) =>
-      width != oldWidget.width || heightRatio != oldWidget.heightRatio;
+      width != oldWidget.width ||
+      heightRatio != oldWidget.heightRatio ||
+      decodeWidth != oldWidget.decodeWidth ||
+      env != oldWidget.env;
 }
 
 /// The narrowest card and the fewest columns at each density: a phone
 /// fits three, two or one, and wider layouts add columns in proportion.
-({double minCardExtent, int minColumns}) _densityGrid(FeedDensity density) =>
-    switch (density) {
-      FeedDensity.compact => (minCardExtent: 120, minColumns: 3),
-      FeedDensity.standard => (minCardExtent: 180, minColumns: 2),
-      FeedDensity.comfortable => (minCardExtent: 360, minColumns: 1),
-    };
+int _columnsFor(double extent, FeedDensity density, {bool wide = false}) {
+  final (minExtent, minCols) = switch (density) {
+    FeedDensity.compact => (wide ? 176.0 : 120.0, 3),
+    FeedDensity.standard => (wide ? 204.0 : 180.0, 2),
+    FeedDensity.comfortable => (wide ? 268.0 : 360.0, 1),
+  };
+  return extent <= 0
+      ? minCols
+      : math.max(minCols, (extent / minExtent).floor());
+}
 
 /// Column count for a masonry grid with the given cross-axis extent at
 /// [density].
-int illustColumnsFor(double crossAxisExtent, FeedDensity density) {
-  final grid = _densityGrid(density);
-  if (crossAxisExtent <= 0) return grid.minColumns;
-  return math.max(
-    grid.minColumns,
-    (crossAxisExtent / grid.minCardExtent).floor(),
-  );
-}
-
-/// Desktop (`FormFactor.pc`) column ladder: wider card extents across all
-/// three densities so 1280px–1440px monitors step cleanly (~4/5/6 columns)
-/// without collapsing `compact` into cramped 10-column strips.
-({double minCardExtent, int minColumns}) _pcDensityGrid(FeedDensity density) =>
-    switch (density) {
-      FeedDensity.compact => (minCardExtent: 176, minColumns: 3),
-      FeedDensity.standard => (minCardExtent: 204, minColumns: 2),
-      FeedDensity.comfortable => (minCardExtent: 268, minColumns: 1),
-    };
+int illustColumnsFor(double crossAxisExtent, FeedDensity density) =>
+    _columnsFor(crossAxisExtent, density);
 
 /// Column count for a masonry grid with the given cross-axis extent at
 /// [density]. Wide viewports (`>= AppBreakpoints.expanded`, 840dp) and PC
-/// surfaces use balanced wider card extents ([_pcDensityGrid]) so large tablets
-/// and desktops avoid cramped 10-column strips, while phone/medium widths keep
-/// [illustColumnsFor].
+/// surfaces use wider card extents so large tablets and desktops avoid cramped
+/// 10-column strips, while phone/medium widths keep [illustColumnsFor].
 int illustColumnsForContext(
   BuildContext context,
   double crossAxisExtent,
   FeedDensity density,
-) {
-  if (FormFactor.of(context) == FormFactor.pc ||
-      crossAxisExtent >= AppBreakpoints.expanded) {
-    final grid = _pcDensityGrid(density);
-    if (crossAxisExtent <= 0) return grid.minColumns;
-    return math.max(
-      grid.minColumns,
-      (crossAxisExtent / grid.minCardExtent).floor(),
-    );
-  }
-  return illustColumnsFor(crossAxisExtent, density);
-}
+) => _columnsFor(
+  crossAxisExtent,
+  density,
+  wide:
+      FormFactor.of(context) == FormFactor.pc ||
+      crossAxisExtent >= AppBreakpoints.expanded,
+);
 
 /// Shared masonry sliver used by every feed (recommended, ranking, new,
 /// search, history, profile, related). Column count derives from the actual
@@ -308,12 +315,39 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
       _lastSyncedSelection = null;
     }
     final density = ref.watch(feedDensityProvider);
+    final theme = ParfaitTheme.of(context);
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context);
+    final inspector = DesktopInspectorScope.watchOf(context);
+    final cardEnv = (
+      quality: ref.watch(previewQualityProvider),
+      mutes: ref.watch(effectiveMutesProvider),
+      isPointer: isPointerInput(context),
+      inspectorId: inspector?.selectedId,
+      onInspect: inspector?.onInspect,
+      hasSelectionContainer: SelectionContainer.maybeOf(context) != null,
+      selection: selection,
+      titleStyle: theme.typography.labelLarge.copyWith(
+        fontWeight: FontWeight.bold,
+      ),
+      authorStyle: theme.typography.bodySmall,
+      placeholderColor: theme.colors.surfaces.inset,
+      worker: ref.watch(imageWorkerProvider),
+    );
     final direction = Directionality.of(context);
     final pad = widget.padding.resolve(direction);
     final horizontal = pad.horizontal;
     final rail = HomeShellChrome.maybeOf(context)?.railExtent ?? 0.0;
     final leftOrigin = direction == TextDirection.ltr ? rail : 0.0;
     final windowSpec = WindowLayoutSpec.of(context);
+
+    Widget wrapExtent(double w, Widget c, {double? heightRatio}) =>
+        FeedItemExtent(
+          width: w,
+          heightRatio: heightRatio,
+          decodeWidth: PixivImage.feedDecodeWidthFor(w, devicePixelRatio: dpr),
+          env: cardEnv,
+          child: c,
+        );
 
     Widget buildItem(
       BuildContext context,
@@ -323,13 +357,10 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
       bool provideExtent = false,
     }) {
       if (widget.warmTexts != null) _warmup.built(context, index);
-      final ids = widget.itemIds;
-      final rawItem = widget.items != null && index < widget.items!.length
-          ? widget.items![index]
-          : null;
-      final entityId = ids != null && index < ids.length
-          ? ids[index]
-          : (rawItem is IllustEntity ? rawItem.id : null);
+      final rawItem = widget.items?.elementAtOrNull(index);
+      final entityId =
+          widget.itemIds?.elementAtOrNull(index) ??
+          (rawItem is IllustEntity ? rawItem.id : null);
       final id = entityId ?? index;
       Widget card = _cards.build(context, index, widget.itemBuilder);
       if (selection != null &&
@@ -345,33 +376,27 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
         child: KeyedSubtree(key: ValueKey(id), child: card),
       );
       return provideExtent || heightRatio != null
-          ? FeedItemExtent(
-              width: width,
-              heightRatio: heightRatio,
-              child: partitioned,
-            )
+          ? wrapExtent(width, partitioned, heightRatio: heightRatio)
           : partitioned;
     }
 
-    Widget buildMasonry({
-      required int columns,
-      required double columnWidth,
-      required EdgeInsets resolvedPadding,
-      required int count,
-      required int Function(int localIndex) sourceIndex,
-      required Object gridKey,
-    }) => SliverPadding(
+    Widget buildMasonry(
+      int columns,
+      double columnWidth,
+      EdgeInsets resolvedPadding,
+      int count,
+      int Function(int) sourceIndex,
+      Object gridKey,
+    ) => SliverPadding(
       padding: resolvedPadding,
       sliver: SliverCacheRamp(
-        // Publish column width once above the masonry grid instead of wrapping
-        // every card in its own InheritedWidget + PersistentHashMap copy.
-        sliver: FeedItemExtent(
-          width: columnWidth,
+        // Publish column width & shared card dependencies once above the grid.
+        sliver: wrapExtent(
+          columnWidth,
           // Key by column count so cross-column resizes mount a fresh
           // SliverMasonryGrid instead of hitting flutter_staggered_grid_view
-          // 0.7.0's in-place relayout bug (trailing child with null
-          // layoutOffset / out-of-range crossAxisIndex).
-          child: SliverMasonryGrid(
+          // 0.7.0's in-place relayout bug.
+          SliverMasonryGrid(
             key: ValueKey(gridKey),
             gridDelegate: SliverSimpleGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
@@ -379,8 +404,7 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
             mainAxisSpacing: widget.mainAxisSpacing,
             crossAxisSpacing: widget.crossAxisSpacing,
             delegate: SliverChildBuilderDelegate(
-              (context, localIndex) =>
-                  buildItem(context, sourceIndex(localIndex), columnWidth),
+              (context, i) => buildItem(context, sourceIndex(i), columnWidth),
               childCount: count,
               addAutomaticKeepAlives: false,
             ),
@@ -405,26 +429,25 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
             density: density,
           );
           final totalCols = split.leftCols + split.rightCols;
-          final leftIndices = <int>[];
-          final rightIndices = <int>[];
-          for (var i = 0; i < widget.itemCount; i++) {
-            if (i % totalCols < split.leftCols) {
-              leftIndices.add(i);
-            } else {
-              rightIndices.add(i);
-            }
-          }
+          final leftIndices = [
+            for (var i = 0; i < widget.itemCount; i++)
+              if (i % totalCols < split.leftCols) i,
+          ];
+          final rightIndices = [
+            for (var i = 0; i < widget.itemCount; i++)
+              if (i % totalCols >= split.leftCols) i,
+          ];
           grid = SliverCrossAxisGroup(
             slivers: [
               SliverConstrainedCrossAxis(
                 maxExtent: split.leftWidth,
                 sliver: buildMasonry(
-                  columns: split.leftCols,
-                  columnWidth: split.leftColWidth,
-                  resolvedPadding: split.leftPad,
-                  count: leftIndices.length,
-                  sourceIndex: (i) => leftIndices[i],
-                  gridKey: ('book-left', split.leftCols),
+                  split.leftCols,
+                  split.leftColWidth,
+                  split.leftPad,
+                  leftIndices.length,
+                  (i) => leftIndices[i],
+                  ('book-left', split.leftCols),
                 ),
               ),
               if (split.hingeGap > 0)
@@ -435,12 +458,12 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
               SliverCrossAxisExpanded(
                 flex: 1,
                 sliver: buildMasonry(
-                  columns: split.rightCols,
-                  columnWidth: split.rightColWidth,
-                  resolvedPadding: split.rightPad,
-                  count: rightIndices.length,
-                  sourceIndex: (i) => rightIndices[i],
-                  gridKey: ('book-right', split.rightCols),
+                  split.rightCols,
+                  split.rightColWidth,
+                  split.rightPad,
+                  rightIndices.length,
+                  (i) => rightIndices[i],
+                  ('book-right', split.rightCols),
                 ),
               ),
             ],
@@ -479,23 +502,23 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
                 leadingSliver,
                 if (restCount > 0)
                   buildMasonry(
-                    columns: columns,
-                    columnWidth: columnWidth,
-                    resolvedPadding: pad.copyWith(top: widget.mainAxisSpacing),
-                    count: restCount,
-                    sourceIndex: (i) => leadingCount + i,
-                    gridKey: ('after-leading', columns),
+                    columns,
+                    columnWidth,
+                    pad.copyWith(top: widget.mainAxisSpacing),
+                    restCount,
+                    (i) => leadingCount + i,
+                    ('after-leading', columns),
                   ),
               ],
             );
           } else {
             grid = buildMasonry(
-              columns: columns,
-              columnWidth: columnWidth,
-              resolvedPadding: pad,
-              count: widget.itemCount,
-              sourceIndex: (i) => i,
-              gridKey: columns,
+              columns,
+              columnWidth,
+              pad,
+              widget.itemCount,
+              (i) => i,
+              columns,
             );
           }
         }

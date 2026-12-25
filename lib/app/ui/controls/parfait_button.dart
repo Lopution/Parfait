@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../../l10n/context.dart';
+import '../../motion/hero_chrome.dart' show DirectOpacity;
 import '../glass/liquid_glass_surface.dart';
 import '../primitives/parfait_surface.dart';
 import '../primitives/parfait_tappable.dart';
@@ -289,7 +290,7 @@ class ParfaitButton extends StatelessWidget {
 Widget _loadingOverlay(Widget child, double spinnerSize, Color fg) => Stack(
   alignment: Alignment.center,
   children: [
-    Opacity(
+    DirectOpacity(
       opacity: 0,
       alwaysIncludeSemantics: true,
       child: IgnorePointer(child: child),
@@ -352,18 +353,19 @@ class ParfaitTonalButtonGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (children.isEmpty) return const SizedBox.shrink();
-    final pill = _pillSurface(
-      ParfaitTheme.of(context),
-      floating: floating,
-      color: SurfaceScope.resolveSurface(
-        context,
-        level: floating ? SurfaceLevel.floating : SurfaceLevel.inset,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
-        child: Row(mainAxisSize: MainAxisSize.min, children: children),
+    return RepaintBoundary(
+      child: _pillSurface(
+        ParfaitTheme.of(context),
+        floating: floating,
+        color: SurfaceScope.resolveSurface(
+          context,
+          level: floating ? SurfaceLevel.floating : SurfaceLevel.inset,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
+          child: Row(mainAxisSize: MainAxisSize.min, children: children),
+        ),
       ),
     );
-    return RepaintBoundary(child: pill);
   }
 }

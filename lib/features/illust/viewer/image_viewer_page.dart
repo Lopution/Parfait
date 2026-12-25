@@ -958,18 +958,19 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
                               children: [
                                 Positioned.fill(
                                   child: IgnorePointer(
-                                    child: Opacity(
-                                      opacity: backdropOpacity,
-                                      alwaysIncludeSemantics: true,
-                                      child: const ColoredBox(
-                                        color: Color(0xFF000000),
+                                    child: ColoredBox(
+                                      color: Color.fromRGBO(
+                                        0,
+                                        0,
+                                        0,
+                                        backdropOpacity,
                                       ),
                                     ),
                                   ),
                                 ),
                                 Positioned.fill(child: content),
                                 Positioned.fill(
-                                  child: Opacity(
+                                  child: DirectOpacity(
                                     opacity: motionEnabled ? hudOpacity : 1.0,
                                     alwaysIncludeSemantics: true,
                                     child: hud,

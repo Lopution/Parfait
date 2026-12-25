@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../../core/entity/illust_entity.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
+import '../../motion/hero_chrome.dart' show DirectOpacity;
 import '../../motion/motion_tokens.dart';
 import '../../navigation/route_animation.dart';
 import '../../navigation/route_facade.dart';
@@ -291,7 +292,7 @@ class _DesktopInspectorPanel extends StatelessWidget {
               child: Align(
                 alignment: AlignmentDirectional.topStart,
                 widthFactor: progress,
-                child: Opacity(opacity: progress, child: child),
+                child: DirectOpacity(opacity: progress, child: child!),
               ),
             ),
           );

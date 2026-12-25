@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 import '../../../../app/ui/ui.dart';
 
 import '../../../../app/motion/app_overlays.dart';
-import '../../../../app/motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../../../app/motion/motion_tokens.dart';
 import '../../../../app/motion/reveal.dart';
 import '../../../../app/navigation/route_animation.dart';

@@ -66,6 +66,7 @@ class PixivImage extends ConsumerStatefulWidget {
     this.tierUpgrade = true,
     this.progress,
     this.blur,
+    this.worker,
   }) : _explicitMemCacheWidth = memCacheWidth,
        _logicalDecodeWidth = null,
        _useScreenDecodeWidth = false,
@@ -98,6 +99,7 @@ class PixivImage extends ConsumerStatefulWidget {
     this.tierUpgrade = true,
     int? decodeWidth,
     this.blur,
+    this.worker,
   }) : fade = true,
        sizeToImage = false,
        filterColor = null,
@@ -149,6 +151,7 @@ class PixivImage extends ConsumerStatefulWidget {
        sizeToImage = false,
        filterQuality = FilterQuality.low,
        blur = null,
+       worker = null,
        _explicitMemCacheWidth = decodeWidth,
        _logicalDecodeWidth = null,
        _useScreenDecodeWidth = decodeWidth == null;
@@ -350,6 +353,10 @@ class PixivImage extends ConsumerStatefulWidget {
   /// decode in its place, since every stand-in is a sharp frame of the
   /// work.
   final double? blur;
+
+  /// Optional pre-resolved [ImageWorker] hoisted by a parent grid so feed
+  /// cards avoid per-card `ref.watch(imageWorkerProvider)` subscriptions.
+  final ImageWorker? worker;
 
   /// [blur] as a share of the image's width.
   double? _blurPerWidthAt(int? decodeWidth, double dpr) =>
@@ -757,7 +764,7 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
       _resetRetry();
       _reload(
         failure.$1,
-        ref.read(imageWorkerProvider),
+        widget.worker ?? ref.read(imageWorkerProvider),
         automatic: false,
         blurPerWidth: failure.$2,
       );
@@ -1038,7 +1045,7 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
         widget.url,
       );
     }
-    final worker = ref.watch(imageWorkerProvider);
+    final ImageWorker worker = widget.worker ?? ref.watch(imageWorkerProvider);
     _HistoryEntry entryAt(int? width) => (imageUrl, width);
     final dpr = widget._logicalDecodeWidth != null || widget.blur != null
         ? PixivImage._dprOf(context)

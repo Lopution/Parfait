@@ -55,7 +55,7 @@ class BarItemPresence extends StatelessWidget {
       switchOutCurve: curve,
       transitionBuilder: (child, animation) => ScaleTransition(
         scale: Tween<double>(begin: 0.86, end: 1.0).animate(animation),
-        child: FadeTransition(opacity: animation, child: child),
+        child: DirectFadeTransition(opacity: animation, child: child),
       ),
       child: visible
           ? KeyedSubtree(key: const ValueKey(true), child: child)
@@ -407,33 +407,21 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       transitionBuilder: DirectFadeTransition.builder,
       child: KeyedSubtree(
         key: ValueKey(widget.backgroundColor),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final embedded = EmbeddedHeaderScope.isActiveOf(context);
-            final width = widget.contentWidth;
-            final free = width == null
-                ? 0.0
-                : math.max(0.0, constraints.maxWidth - width);
-            return _buildChrome(
-              context,
-              maxWidth: constraints.maxWidth,
-              startInset: embedded ? 0.0 : free / 2,
-              endInset: embedded ? free : free / 2,
-              embedded: embedded,
-            );
-          },
-        ),
+        child: widget.contentWidth != null || widget.largeTitle
+            ? LayoutBuilder(
+                builder: (_, c) => _buildChrome(context, c.maxWidth),
+              )
+            : _buildChrome(context, double.infinity),
       ),
     ),
   );
 
-  Widget _buildChrome(
-    BuildContext context, {
-    required double maxWidth,
-    required double startInset,
-    required double endInset,
-    required bool embedded,
-  }) {
+  Widget _buildChrome(BuildContext context, double maxWidth) {
+    final embedded = EmbeddedHeaderScope.isActiveOf(context);
+    final width = widget.contentWidth;
+    final free = width == null ? 0.0 : math.max(0.0, maxWidth - width);
+    final startInset = embedded ? 0.0 : free / 2;
+    final endInset = embedded ? free : free / 2;
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final desktopOwned = DesktopCommandBarScope.isActiveOf(context);
@@ -550,42 +538,32 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         : (leading != null ? ParfaitSpacing.xs : 0.0);
 
     // Scale a fixed base TextStyle while scrolling so fractional CJK sizes
-    // never churn the rasterizer atlas, then settle onto crisp [compact] at 1.
-    Widget collapsingTitle(
-      TextStyle expanded,
-      TextStyle compact,
-      double targetScale,
-    ) => ValueListenableBuilder<double>(
-      valueListenable: _largeTitleCollapse,
-      child: Semantics(
-        header: true,
-        namesRoute: namesRoute,
-        child: widget.title!,
-      ),
-      builder: (_, collapse, c) {
-        final t = collapse.clamp(0.0, 1.0);
-        final settled = t >= 1.0;
-        final styled = DefaultTextStyle.merge(
-          style: settled ? compact : expanded,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          child: c!,
-        );
-        return settled
-            ? styled
-            : Transform.scale(
-                alignment: AlignmentDirectional.centerStart,
-                scale: 1.0 + (targetScale - 1.0) * t,
-                child: styled,
-              );
-      },
-    );
-
+    // never churn the rasterizer atlas, then settle onto crisp [inlineCompactStyle] at 1.
     Widget titleSlot(Widget headerTitle) => inlineLargeTitle
-        ? collapsingTitle(
-            largeTitleStyle,
-            inlineCompactStyle,
-            inlineCompactScale,
+        ? ValueListenableBuilder<double>(
+            valueListenable: _largeTitleCollapse,
+            child: Semantics(
+              header: true,
+              namesRoute: namesRoute,
+              child: widget.title!,
+            ),
+            builder: (_, collapse, c) {
+              final t = collapse.clamp(0.0, 1.0);
+              final settled = t >= 1.0;
+              final styled = DefaultTextStyle.merge(
+                style: settled ? inlineCompactStyle : largeTitleStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                child: c!,
+              );
+              return settled
+                  ? styled
+                  : Transform.scale(
+                      alignment: AlignmentDirectional.centerStart,
+                      scale: 1.0 + (inlineCompactScale - 1.0) * t,
+                      child: styled,
+                    );
+            },
           )
         : twoRowLargeTitle
         ? ValueListenableBuilder<double>(
