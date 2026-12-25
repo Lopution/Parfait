@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
@@ -8,6 +9,7 @@ import '../../../app/format/app_format.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import '../../../app/motion/motion_tokens.dart';
+import '../../../app/navigation/viewer_session.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/artwork_controls.dart';
 import '../../../app/widgets/bookmark_switch_button.dart';
@@ -299,6 +301,42 @@ Widget buildImageViewerInfoSheet(
   );
 }
 
+/// Keeps preview until zoomed past its native/8 MP-capped width (`IMG-03`).
+bool shouldPromoteViewerFullDecode(
+  BuildContext context,
+  IllustEntity? entity,
+  int page,
+  double scale,
+  Size stageSize,
+) {
+  final w = entity?.pageWidthAt(page) ?? 0;
+  if (entity == null || w <= 0) return true;
+  final h = entity.pageHeightAt(page);
+  final pw = viewerPreviewDecodeWidth(context, listen: false);
+  final cap = h > 0 && w * h > 8000000 ? math.sqrt(8e6 * w / h).floor() : pw;
+  final eff = math.min(pw, cap);
+  if (w <= eff) return false;
+  final mq = context.getInheritedWidgetOfExactType<MediaQuery>()?.data;
+  final dpr = mq?.devicePixelRatio ?? View.maybeOf(context)?.devicePixelRatio;
+  final fitted = fittedViewerImageRect(stageSize, h > 0 ? w / h : null);
+  return fitted.width * (dpr ?? 1.0) * scale > eff;
+}
+
+/// Scopes DragToDismiss fade onto each chrome bar (no full-screen layer).
+class ViewerHudOpacity extends InheritedWidget {
+  const ViewerHudOpacity({
+    super.key,
+    required this.opacity,
+    required super.child,
+  });
+  final double opacity;
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ViewerHudOpacity>()?.opacity ??
+      1.0;
+  @override
+  bool updateShouldNotify(ViewerHudOpacity old) => opacity != old.opacity;
+}
+
 enum ViewerChromeEdge { top, bottom }
 
 Widget _viewerChromeVisibility(
@@ -315,7 +353,11 @@ Widget _viewerChromeVisibility(
         opacity: visible ? 1 : 0,
         alwaysIncludeSemantics: true,
         duration: MotionTokens.resolve(context, MotionTokens.chrome),
-        child: child,
+        child: DirectOpacity(
+          opacity: ViewerHudOpacity.of(context),
+          alwaysIncludeSemantics: true,
+          child: child,
+        ),
       ),
     ),
   ),

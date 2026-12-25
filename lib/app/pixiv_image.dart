@@ -365,18 +365,13 @@ class PixivImage extends ConsumerStatefulWidget {
   @override
   ConsumerState<PixivImage> createState() => _PixivImageState();
 
-  // Keep this bounded: a long feed can create many Hero tags over time.
-  // (url, decodeWidth) per transition key — the placeholder for a quality
-  // hand-off must decode the previous tier at the SAME width it was decoded
-  // before, or it misses the decoded cache entry and shows the flat color
-  // box while it re-decodes (the first-open flash after the Hero lands).
+  // Bounded (url, decodeWidth) history per transition key so hand-offs hit the cached entry.
   static final LinkedHashMap<Object, List<_HistoryEntry>> _transitionHistory =
       LinkedHashMap<Object, List<_HistoryEntry>>();
   static const _maxTransitionKeys = 256;
   static const _maxUrlsPerKey = 4;
 
-  /// The provider the widget resolves for [url], wrapped the way the
-  /// widget wraps it — the same key is the same decoded entry.
+  /// Provider for [url], wrapped identically to [build].
   static ImageProvider _imageProvider(
     String url,
     int? decodeWidth, {
@@ -384,11 +379,14 @@ class PixivImage extends ConsumerStatefulWidget {
     ImageFetchPriority priority = ImageFetchPriority.foreground,
     double? blurPerWidth,
   }) {
+    final track =
+        priority == ImageFetchPriority.background && worker.demand.wants(url);
     final base = WorkerImageProvider(
       worker,
       url,
       priority: priority,
       maxDecodePixels: decodeWidth == null ? 24000000 : null,
+      isWanted: track ? () => worker.demand.wants(url) : null,
     );
     final ImageProvider decoded = decodeWidth == null
         ? base
@@ -646,6 +644,7 @@ class PixivImage extends ConsumerStatefulWidget {
         // A dropped fetch is the scheduler working as intended.
         if (error is ImageFetchDropped) {
           failure = ImagePreloadResult.dropped;
+          unawaited(imageProvider.evict());
           return;
         }
         failure = ImagePreloadResult.failed;

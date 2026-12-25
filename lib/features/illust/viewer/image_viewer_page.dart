@@ -388,7 +388,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     final demand = container.read(imageWorkerProvider).demand
       ..setPrefetchWindow(this, neighbours.values.toSet());
     _prefetchDemand = demand;
-    final previewWidth = viewerPreviewDecodeWidth(context, listen: false);
+    final mediumWidth = PixivImage.screenDecodeWidthOf(context, listen: false);
     for (final MapEntry(key: neighbour, value: url) in neighbours.entries) {
       unawaited(
         PixivImage.preload(
@@ -396,7 +396,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
           url,
           tierKey: _viewer.tierKeyForPage?.call(neighbour),
           tier: IllustImageTier.medium,
-          memCacheWidth: previewWidth,
+          memCacheWidth: mediumWidth,
         ).catchError((_) => ImagePreloadResult.failed),
       );
     }
@@ -422,8 +422,11 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
   void _prefetchScrubWindow(int page) {
     final entity = _viewer.entity;
     if (!mounted || entity == null) return;
+    final candidates = _scrubPage.value != null
+        ? [page]
+        : [page - 1, page, page + 1];
     final urls = <int, String>{};
-    for (final candidate in [page - 1, page, page + 1]) {
+    for (final candidate in candidates) {
       if (candidate < 0 || candidate >= _pageCount) continue;
       final url = entity.squareUrlAt(candidate);
       if (url != null && url.isNotEmpty) urls[candidate] = url;
@@ -454,7 +457,15 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
   void _onTransformed() {
     final scale = _transformationFor(_activePage).value.getMaxScaleOnAxis();
     if (scale >= ImageViewerPage.fullDecodeScale &&
-        _fullDecode.add(_activePage)) {
+        !_fullDecode.contains(_activePage) &&
+        shouldPromoteViewerFullDecode(
+          context,
+          _viewer.entity,
+          _activePage,
+          scale,
+          _stageSize(),
+        )) {
+      _fullDecode.add(_activePage);
       setState(() {});
     }
     final zoomed = _activeZoomed;
@@ -971,9 +982,8 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
                                 ),
                                 Positioned.fill(child: content),
                                 Positioned.fill(
-                                  child: DirectOpacity(
+                                  child: ViewerHudOpacity(
                                     opacity: motionEnabled ? hudOpacity : 1.0,
-                                    alwaysIncludeSemantics: true,
                                     child: hud,
                                   ),
                                 ),

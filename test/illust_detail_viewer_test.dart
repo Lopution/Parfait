@@ -270,6 +270,51 @@ void main() {
       }
     });
 
+    testWidgets(
+      'viewer skips duplicate full decode until zoom exceeds preview',
+      (tester) async {
+        final (container, _, _) = await makeWorld();
+        PixivImage page() => tester.widget<PixivImage>(find.byType(PixivImage));
+        Future<void> pumpEntity(int w, int h) async {
+          final entity = parseIllust(illustJson(77, width: w, height: h));
+          await tester.pumpWidget(
+            localizedApp(
+              container: container,
+              builder: promptHostBuilder,
+              home: ImageViewerPage(
+                key: ValueKey((w, h)),
+                urls: [twoPages.first],
+                entity: entity,
+              ),
+            ),
+          );
+          await tester.pump();
+        }
+
+        await pumpEntity(1200, 1800);
+        final preview = ImageViewerPage.previewDecodeWidth(
+          tester.element(find.byType(PageView)),
+        );
+        var zoom = tester
+            .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+            .transformationController!;
+        zoom.value = Matrix4.diagonal3Values(2.5, 2.5, 1);
+        await tester.pump();
+        expect(page().memCacheWidth, preview);
+
+        await pumpEntity(2600, 3600);
+        zoom = tester
+            .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+            .transformationController!;
+        zoom.value = Matrix4.diagonal3Values(1.5, 1.5, 1);
+        await tester.pump();
+        expect(page().memCacheWidth, preview);
+        zoom.value = Matrix4.diagonal3Values(2.0, 2.0, 1);
+        await tester.pump();
+        expect(page().memCacheWidth, isNull);
+      },
+    );
+
     testWidgets('system back while zoomed resets to fit and keeps the route', (
       tester,
     ) async {

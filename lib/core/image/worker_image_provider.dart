@@ -23,6 +23,7 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
     this.url, {
     this.priority = ImageFetchPriority.foreground,
     this.maxDecodePixels,
+    this.isWanted,
   });
 
   final ImageFetcher worker;
@@ -37,6 +38,16 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
   /// asserts `getTargetSize == null`, so resized providers cap in
   /// [BoundedResizeImage] and leave this `null`).
   final int? maxDecodePixels;
+
+  /// Optional demand check for background prefetches (outside [==]/[hashCode]).
+  final bool Function()? isWanted;
+
+  void _throwIfDropped() {
+    if (priority == ImageFetchPriority.background &&
+        isWanted?.call() == false) {
+      throw ImageFetchDropped(url);
+    }
+  }
 
   @override
   Future<WorkerImageProvider> obtainKey(ImageConfiguration configuration) =>
@@ -73,6 +84,7 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
     ui.Codec? codec;
     try {
       if (!session.disposed) {
+        _throwIfDropped();
         final buffer = await ui.ImmutableBuffer.fromFilePath(result.file.path);
         if (session.disposed) {
           buffer.dispose();
@@ -87,7 +99,8 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
           );
         }
       }
-    } on Object {
+    } on Object catch (error) {
+      if (error is ImageFetchDropped) rethrow;
       if (session.disposed) return _never();
       _discard();
       rethrow;
@@ -99,7 +112,7 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
       codec.dispose();
       return _never();
     }
-    return _GatedCodec(codec, priority, _discard);
+    return _GatedCodec(codec, priority, _discard, _throwIfDropped);
   }
 
   /// Bytes that do not decode (a 200 carrying an error page, a body cut
@@ -187,11 +200,12 @@ final _decodeGate = _DecodeGate(2);
 /// when a frame fails to decode: a file whose header parses but whose pixels
 /// are broken fails only there.
 class _GatedCodec implements ui.Codec {
-  _GatedCodec(this._codec, this._priority, this._onFailure);
+  _GatedCodec(this._codec, this._priority, this._onFailure, this._beforeDecode);
 
   final ui.Codec _codec;
   final ImageFetchPriority _priority;
   final VoidCallback _onFailure;
+  final VoidCallback _beforeDecode;
   bool _disposed = false;
 
   @override
@@ -206,8 +220,12 @@ class _GatedCodec implements ui.Codec {
     final release = await _decodeGate.acquire(_priority);
     ui.FrameInfo? frame;
     try {
-      if (!_disposed) frame = await _codec.getNextFrame();
-    } on Object {
+      if (!_disposed) {
+        _beforeDecode();
+        frame = await _codec.getNextFrame();
+      }
+    } on Object catch (error) {
+      if (error is ImageFetchDropped) rethrow;
       if (_disposed) return _never();
       _onFailure();
       rethrow;
