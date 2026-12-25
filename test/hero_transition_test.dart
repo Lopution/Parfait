@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
-import 'package:parfait/app/motion/hero_rect_clip.dart';
 import 'package:parfait/app/motion/hero_transition.dart';
 import 'package:parfait/app/navigation/func_page.dart';
 import 'package:parfait/app/navigation/route_extras.dart';
@@ -91,7 +90,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.takeException(), isNull, reason: 'one Hero per tag');
-    expect(find.byType(HeroRectClip), findsOneWidget);
+    expect(find.byKey(const ValueKey('illust-hero-shuttle')), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.byType(ImageViewerPage), findsOneWidget);
   });
@@ -213,7 +212,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.byType(HeroRectClip), findsOneWidget);
+    expect(find.byKey(const ValueKey('illust-hero-shuttle')), findsOneWidget);
 
     // Deactivate the source route mid-flight so _LiftedEndpoints sees !mounted.
     host.nav.removeRoute(host.firstRoute);
@@ -221,7 +220,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.byType(HeroRectClip), findsNothing);
+    expect(find.byKey(const ValueKey('illust-hero-shuttle')), findsNothing);
   });
 
   testWidgets(

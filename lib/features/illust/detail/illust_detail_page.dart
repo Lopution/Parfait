@@ -131,7 +131,9 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
       onExpandPages: _expandPages,
     );
     _downloadEvents = ref.read(downloadManagerProvider).events.listen((event) {
-      if (mounted && event.snapshot.illustId == widget.illustId) {
+      if (mounted &&
+          _downloadMode &&
+          event.snapshot.illustId == widget.illustId) {
         setState(() {});
       }
     });

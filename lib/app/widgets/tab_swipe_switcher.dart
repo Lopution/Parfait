@@ -192,7 +192,7 @@ class _TabSwipeSwitcherState extends State<TabSwipeSwitcher>
 /// Tab bodies arranged side by side and driven by the tab controller's live
 /// animation. Each visited body stays mounted, preserving its scroll state;
 /// a keyed body keeps it when the tabs are reordered.
-class TabSlideStack extends StatelessWidget {
+class TabSlideStack extends StatefulWidget {
   const TabSlideStack({
     super.key,
     required this.controller,
@@ -203,70 +203,118 @@ class TabSlideStack extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    final animation = controller.animation;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    Widget stack(double position) {
-      final from = controller.previousIndex;
-      final to = controller.index;
-      final hopping = controller.indexIsChanging && (to - from).abs() > 1;
-      final hopProgress = hopping
-          ? ((position - from) / (to - from)).clamp(0.0, 1.0)
-          : 0.0;
-      final hopDir = to > from ? 1.0 : -1.0;
+  State<TabSlideStack> createState() => _TabSlideStackState();
+}
 
-      return Stack(
-        fit: StackFit.expand,
-        clipBehavior: Clip.hardEdge,
-        children: [
-          for (var i = 0; i < children.length; i++)
-            _buildSlot(
-              child: children[i],
-              rtl: rtl,
-              active: hopping
-                  ? (i == from || i == to)
-                  : (i - position).abs() < 1.0,
-              dx: hopping
-                  ? (i == from
-                        ? -hopDir * hopProgress
-                        : i == to
-                        ? hopDir * (1.0 - hopProgress)
-                        : 0.0)
-                  : i - position,
-            ),
-        ],
-      );
+class _TabSlideStackState extends State<TabSlideStack> {
+  final _active = <ValueNotifier<bool>>[];
+
+  Animation<double>? get _animation => widget.controller.animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _ensureSlots();
+    _animation?.addListener(_syncActive);
+    _syncActive();
+  }
+
+  @override
+  void didUpdateWidget(TabSlideStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller.animation, _animation)) {
+      oldWidget.controller.animation?.removeListener(_syncActive);
+      _animation?.addListener(_syncActive);
     }
+    _ensureSlots();
+    _syncActive();
+  }
 
-    if (animation == null) return stack(controller.index.toDouble());
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, _) => stack(animation.value),
+  @override
+  void dispose() {
+    _animation?.removeListener(_syncActive);
+    for (final n in _active) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  void _ensureSlots() {
+    while (_active.length < widget.children.length) {
+      _active.add(ValueNotifier<bool>(false));
+    }
+    while (_active.length > widget.children.length) {
+      _active.removeLast().dispose();
+    }
+  }
+
+  (bool active, double dx) _slotGeometry(int i) {
+    final c = widget.controller;
+    final pos = _animation?.value ?? c.index.toDouble();
+    final from = c.previousIndex, to = c.index;
+    final hopping = c.indexIsChanging && (to - from).abs() > 1;
+    if (!hopping) return ((i - pos).abs() < 1.0, i - pos);
+    final t = ((pos - from) / (to - from)).clamp(0.0, 1.0);
+    final dir = to > from ? 1.0 : -1.0;
+    return (
+      i == from || i == to,
+      i == from
+          ? -dir * t
+          : i == to
+          ? dir * (1.0 - t)
+          : 0.0,
     );
   }
 
-  Widget _buildSlot({
-    required Widget child,
-    required bool rtl,
-    required bool active,
-    required double dx,
-  }) => Offstage(
-    key: switch (child.key) {
-      final key? => ValueKey(key),
-      null => null,
-    },
-    offstage: !active,
-    child: TickerMode(
-      enabled: active,
-      child: FrozenWhileHidden.when(
-        hidden: !active,
-        child: FractionalTranslation(
-          translation: Offset(rtl ? -dx : dx, 0),
-          child: RepaintBoundary(child: child),
-        ),
-      ),
-    ),
-  );
+  void _syncActive() {
+    for (var i = 0; i < widget.children.length; i++) {
+      _active[i].value = _slotGeometry(i).$1;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.hardEdge,
+      children: [
+        for (var i = 0; i < widget.children.length; i++)
+          ValueListenableBuilder<bool>(
+            key: switch (widget.children[i].key) {
+              final key? => ValueKey(key),
+              null => null,
+            },
+            valueListenable: _active[i],
+            child: SlideTransition(
+              position: _TabSlideOffset(
+                _animation ?? kAlwaysDismissedAnimation,
+                () =>
+                    Offset(rtl ? -_slotGeometry(i).$2 : _slotGeometry(i).$2, 0),
+              ),
+              child: RepaintBoundary(child: widget.children[i]),
+            ),
+            builder: (_, isActive, inner) => Offstage(
+              offstage: !isActive,
+              child: TickerMode(
+                enabled: isActive,
+                child: FrozenWhileHidden.when(hidden: !isActive, child: inner!),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _TabSlideOffset extends Animation<Offset>
+    with AnimationWithParentMixin<double> {
+  _TabSlideOffset(this.parent, this._read);
+  @override
+  final Animation<double> parent;
+  final Offset Function() _read;
+  @override
+  Offset get value => _read();
 }
 
 /// Re-reports [controller]'s list position after a tab switch, so the app

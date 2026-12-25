@@ -20,6 +20,8 @@ class HeroChrome extends StatefulWidget {
 
   static final _byRoute = Expando<Set<_HeroChromeState>>();
 
+  static int registryRevision = 0;
+
   /// Holds every eligible [HeroChrome] on [route] overlapping [rect] and
   /// returns release callbacks for each newly held instance.
   ///
@@ -55,6 +57,12 @@ class HeroChrome extends StatefulWidget {
     }
     return releases;
   }
+
+  static bool allSizedChecked(Route<dynamic>? route, Set<Object> checked) =>
+      route == null ||
+      (_byRoute[route] ?? const <_HeroChromeState>{}).every(
+        (c) => !c.mounted || checked.contains(c),
+      );
 
   @override
   State<HeroChrome> createState() => _HeroChromeState();
@@ -101,7 +109,10 @@ class _HeroChromeState extends State<HeroChrome>
   }
 
   void _register() {
-    if (_route case final r?) (HeroChrome._byRoute[r] ??= {}).add(this);
+    if (_route case final r?) {
+      (HeroChrome._byRoute[r] ??= {}).add(this);
+      HeroChrome.registryRevision++;
+    }
   }
 
   void _unregister() {
@@ -139,8 +150,11 @@ class _HeroChromeState extends State<HeroChrome>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      DirectFadeTransition(opacity: _proxy, child: widget.child);
+  Widget build(BuildContext context) => DirectFadeTransition(
+    opacity: _proxy,
+    alwaysIncludeSemantics: true,
+    child: widget.child,
+  );
 }
 
 /// Zero-rest-layer animated opacity: paints [child] directly with zero
