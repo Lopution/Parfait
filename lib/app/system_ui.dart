@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../core/log.dart';
+import '../core/platform/platform_caps.dart';
 
 /// The only file that may construct `SystemUiOverlayStyle` / write
 /// `AnnotatedRegion<SystemUiOverlayStyle>` / call `SystemChrome` (design §6,
@@ -116,12 +117,75 @@ SystemUiOverlayStyle funcSystemBarsStyle(
   );
 }
 
+const _displayPolicyChannel = MethodChannel('parfait/display_policy');
+bool? _cachedKeepBottomOverlayForImmersive;
+Future<bool>? _pendingKeepBottomOverlayForImmersive;
+int _systemUiModeEpoch = 0;
+
+/// Resets the cached Android OEM display-policy probe for isolated tests.
+@visibleForTesting
+void debugResetDisplayPolicyCache() {
+  _cachedKeepBottomOverlayForImmersive = null;
+  _pendingKeepBottomOverlayForImmersive = null;
+  _systemUiModeEpoch = 0;
+}
+
+/// Resolves once whether this Android device's OEM display scheduler (ColorOS /
+/// Realme UI / OxygenOS `ViewOverride`) clamps fullscreen `SurfaceView` windows
+/// to 60Hz when both status and navigation bars hide together.
+Future<bool> resolveKeepBottomOverlayForImmersive() {
+  if (!PlatformCaps.system().isAndroid) return Future<bool>.value(false);
+  final cached = _cachedKeepBottomOverlayForImmersive;
+  if (cached != null) return Future<bool>.value(cached);
+  return _pendingKeepBottomOverlayForImmersive ??=
+      _queryKeepBottomOverlayForImmersive();
+}
+
+Future<bool> _queryKeepBottomOverlayForImmersive() async {
+  try {
+    final keep = await _displayPolicyChannel.invokeMethod<bool>(
+      'keepBottomOverlayForImmersive',
+    );
+    return _cachedKeepBottomOverlayForImmersive = keep ?? false;
+  } on MissingPluginException {
+    return _cachedKeepBottomOverlayForImmersive = false;
+  } on Exception catch (error) {
+    // Transient platform error: fail open for this call without poisoning
+    // subsequent probes for the rest of the process lifetime.
+    log('keepBottomOverlayForImmersive query failed: $error');
+    return false;
+  } finally {
+    _pendingKeepBottomOverlayForImmersive = null;
+  }
+}
+
 /// The only caller of `SystemChrome.setEnabledSystemUIMode`. A platform
 /// failure (desktop embedders, a detached engine) is logged, never thrown
 /// and never silently dropped. Only [Exception]s are platform failures —
 /// a programming error still throws.
+///
+/// On ColorOS / Realme UI / OxygenOS devices (Android 11+), `immersiveSticky`
+/// hides both bars and triggers OEM `ViewOverride` (`mWindowOverrideRateId=2`),
+/// clamping the Flutter `SurfaceView` to 60Hz; mapping it to `manual` with
+/// `[SystemUiOverlay.bottom]` hides the status bar edge-to-edge while keeping
+/// the transparent bottom gesture bar so 120Hz delivery stays intact.
 Future<void> setSystemUiMode(SystemUiMode mode) async {
+  final epoch = ++_systemUiModeEpoch;
   try {
+    if (mode == SystemUiMode.immersiveSticky &&
+        PlatformCaps.system().isAndroid) {
+      final keepBottom =
+          _cachedKeepBottomOverlayForImmersive ??
+          await resolveKeepBottomOverlayForImmersive();
+      if (epoch != _systemUiModeEpoch) return;
+      if (keepBottom) {
+        await SystemChrome.setEnabledSystemUIMode(
+          SystemUiMode.manual,
+          overlays: const [SystemUiOverlay.bottom],
+        );
+        return;
+      }
+    }
     await SystemChrome.setEnabledSystemUIMode(mode);
   } on Exception catch (error) {
     log('setEnabledSystemUIMode($mode) failed: $error');

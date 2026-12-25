@@ -31,6 +31,7 @@ import 'package:parfait/core/debug/dev_isolated_stores.dart';
 import 'package:parfait/core/debug/dev_telemetry.dart';
 import 'package:parfait/core/debug/dev_workbench_agent.dart';
 import 'package:parfait/core/download/download_providers.dart';
+import 'package:parfait/core/download/download_sink.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/history/history_models.dart';
 import 'package:parfait/core/history/history_repository.dart';
@@ -40,6 +41,8 @@ import 'package:parfait/core/log.dart';
 import 'package:parfait/core/logging/crash_log.dart';
 import 'package:parfait/core/network/dev_transport_override.dart';
 import 'package:parfait/core/platform/app_storage_paths.dart';
+import 'package:parfait/core/platform/desktop_file_sink.dart';
+import 'package:parfait/core/platform/saf_tree.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/core/translation/translation_service.dart';
@@ -67,6 +70,21 @@ Future<void> main(List<String> args) async {
           ref.watch(appStoragePathsProvider).credentialsDir!,
         ),
       ),
+      // Keep stress-download writes inside the isolated dev sandbox so running
+      // on a real physical phone never pollutes the user's MediaStore gallery.
+      downloadSinkFactoryProvider.overrideWith((ref) {
+        final devDownloadsDir = ref.watch(appStoragePathsProvider).downloadsDir;
+        return DestinationAwareSinkFactory(
+          mediaStore: MediaStoreSinkFactory(
+            DesktopFileMediaStoreSession(
+              baseDirectory: devDownloadsDir == null
+                  ? null
+                  : () async => devDownloadsDir,
+            ),
+          ),
+          saf: ref.watch(safDocumentSinkFactoryProvider),
+        );
+      }),
     ],
     beforeRunApp: (paths) async {
       final prefsFile = paths.preferencesFile;
@@ -419,6 +437,15 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
         return <String, Object?>{'ok': true};
       case 'dumpLayerOwners':
         return _dumpLayerOwners();
+      case 'recentErrors':
+        return <String, Object?>{
+          'ok': true,
+          'count': DevTelemetry.instance.errorCount,
+          'errors': [
+            for (final e in DevTelemetry.instance.recentErrors(limit: 20))
+              '${e.source}: ${e.message}',
+          ],
+        };
       default:
         throw UnsupportedError('unknown perf command: $type');
     }
@@ -937,11 +964,17 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
     }
   }
 
+  Future<Duration> _waitNextFrame() {
+    final c = Completer<Duration>();
+    SchedulerBinding.instance.scheduleFrameCallback(c.complete);
+    SchedulerBinding.instance.scheduleFrame();
+    return c.future;
+  }
+
   Future<void> _playStroke({
     required Offset start,
     required Offset end,
     required int durationMs,
-    int stepMs = 8,
     double arcPx = 0.0,
     double jitterPx = 0.0,
     int seed = 1,
@@ -949,19 +982,18 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
   }) async {
     final ptr = _nextPointerId++;
     final rng = math.Random(seed);
-    final steps = math.max(2, (durationMs / stepMs).round());
     final sw = Stopwatch()..start();
     if (_recording) _pendingInputStartUs = _sessionClock.elapsedMicroseconds;
-    final baseTs = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final baseTs = await _waitNextFrame();
+    sw.reset();
     _emitTouch('down', ptr, start, baseTs);
     var prev = start;
-    for (var i = 1; i <= steps; i++) {
-      final targetMs = (durationMs * i) ~/ steps;
-      final waitMs = targetMs - sw.elapsedMilliseconds;
-      if (waitMs > 0) {
-        await Future<void>.delayed(Duration(milliseconds: waitMs));
-      }
-      final u = i / steps;
+    var lastTs = baseTs;
+    while (true) {
+      final ts = await _waitNextFrame();
+      lastTs = ts;
+      final elapsedMs = sw.elapsedMicroseconds / 1000.0;
+      final u = (elapsedMs / math.max(1, durationMs)).clamp(0.0, 1.0);
       final t = easeOut ? (1 - math.pow(1 - u, 2)).toDouble() : u;
       final arc = math.sin(u * math.pi) * arcPx;
       final jx = jitterPx > 0 ? (rng.nextDouble() * 2 - 1) * jitterPx : 0.0;
@@ -970,21 +1002,11 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
         start.dx + (end.dx - start.dx) * t + arc + jx,
         start.dy + (end.dy - start.dy) * t + jy,
       );
-      _emitTouch(
-        'move',
-        ptr,
-        next,
-        baseTs + Duration(microseconds: sw.elapsedMicroseconds),
-        delta: next - prev,
-      );
+      _emitTouch('move', ptr, next, ts, delta: next - prev);
       prev = next;
+      if (u >= 1.0) break;
     }
-    _emitTouch(
-      'up',
-      ptr,
-      prev,
-      baseTs + Duration(microseconds: sw.elapsedMicroseconds),
-    );
+    _emitTouch('up', ptr, prev, lastTs);
   }
 
   Future<Map<String, Object?>> _injectGesture(Map<String, Object?> args) async {
@@ -1025,7 +1047,6 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
           start: start,
           end: end,
           durationMs: (args['durationMs'] as num?)?.toInt() ?? 1100,
-          stepMs: 8,
           arcPx: (args['arcPx'] as num?)?.toDouble() ?? 14.0,
           jitterPx: 0.9,
           seed: (args['seed'] as num?)?.toInt() ?? 11,
@@ -1047,7 +1068,6 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
           start: start,
           end: end,
           durationMs: (args['durationMs'] as num?)?.toInt() ?? 160,
-          stepMs: 8,
           arcPx: (args['arcPx'] as num?)?.toDouble() ?? 24.0,
           jitterPx: 0.6,
           seed: (args['seed'] as num?)?.toInt() ?? 23,
@@ -1060,7 +1080,6 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
           start: Offset(rx('x0r', 0.55), ry('y0r', 0.80)),
           end: Offset(rx('x1r', 0.45), ry('y1r', 0.20)),
           durationMs: 140,
-          stepMs: 8,
           arcPx: 18,
           seed: 31,
         );
@@ -1073,7 +1092,6 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
           start: Offset(rx('x0r', 0.48), ry('y0r', 0.32)),
           end: Offset(rx('x1r', 0.56), ry('y1r', 0.82)),
           durationMs: 150,
-          stepMs: 8,
           arcPx: -16,
           seed: 37,
         );
@@ -1091,7 +1109,6 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
             start: start,
             end: end,
             durationMs: (args['durationMs'] as num?)?.toInt() ?? 220,
-            stepMs: 8,
             arcPx: 0,
             jitterPx: 0.5,
             seed: 41,
@@ -1208,46 +1225,34 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
         final durationMs = (args['durationMs'] as num?)?.toInt() ?? 900;
         final holdStartMs = (args['holdStartMs'] as num?)?.toInt() ?? 0;
         final ptr = _nextPointerId++;
-        final baseTs = SchedulerBinding.instance.currentSystemFrameTimeStamp;
-        final sw = Stopwatch()..start();
         if (_recording) {
           _pendingInputStartUs = _sessionClock.elapsedMicroseconds;
         }
+        final baseTs = await _waitNextFrame();
         _emitTouch('down', ptr, pts.first, baseTs);
         if (holdStartMs > 0) {
           await Future<void>.delayed(Duration(milliseconds: holdStartMs));
         }
         final segments = pts.length - 1;
-        final stepsPerSeg = math.max(4, (durationMs ~/ (8 * segments)));
+        final sw = Stopwatch()..start();
         var prev = pts.first;
-        for (var s = 0; s < segments; s++) {
-          final a = pts[s];
-          final b = pts[s + 1];
-          for (var i = 1; i <= stepsPerSeg; i++) {
-            final targetMs =
-                holdStartMs +
-                ((durationMs * (s * stepsPerSeg + i)) ~/
-                    (segments * stepsPerSeg));
-            final waitMs = targetMs - sw.elapsedMilliseconds;
-            if (waitMs > 0) {
-              await Future<void>.delayed(Duration(milliseconds: waitMs));
-            }
-            final next = Offset.lerp(a, b, i / stepsPerSeg)!;
-            _emitTouch(
-              'move',
-              ptr,
-              next,
-              baseTs + Duration(microseconds: sw.elapsedMicroseconds),
-              delta: next - prev,
-            );
-            prev = next;
-          }
+        while (true) {
+          final ts = await _waitNextFrame();
+          final elapsedMs = sw.elapsedMicroseconds / 1000.0;
+          final totalU = (elapsedMs / math.max(1, durationMs)).clamp(0.0, 1.0);
+          final scaled = totalU * segments;
+          final seg = scaled.floor().clamp(0, segments - 1);
+          final segU = (scaled - seg).clamp(0.0, 1.0);
+          final next = Offset.lerp(pts[seg], pts[seg + 1], segU)!;
+          _emitTouch('move', ptr, next, ts, delta: next - prev);
+          prev = next;
+          if (totalU >= 1.0) break;
         }
         _emitTouch(
           'up',
           ptr,
           prev,
-          baseTs + Duration(microseconds: sw.elapsedMicroseconds),
+          SchedulerBinding.instance.currentSystemFrameTimeStamp,
         );
         return <String, Object?>{'ok': true};
 

@@ -65,7 +65,7 @@ reviewed: 2026-12-09
   (64px upward buckets above 64px) for both the card decode and
   `heroImageDecodeWidth` so continuous desktop window resizes reuse cached
   decodes while preserving exact Hero cache-key matches. Viewer preview decodes
-  (`viewerPreviewDecodeWidth`) cap at 2560px physical width.
+  (`viewerPreviewDecodeWidth`) cap at 2048px physical width.
 - **Why:** A guessed or evicted width forced full-resolution re-decodes when
   returning to a feed card; a detail page returning from the viewer's wider
   preview dropped to its placeholder; freezing constructor-time primary-view

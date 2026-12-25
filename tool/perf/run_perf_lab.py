@@ -137,12 +137,26 @@ def ensure_isolated_avd(avd_name: str, port: int, timeout: float = 90.0) -> tupl
     raise TimeoutError(f"Timed out waiting for {serial} to boot")
 
 
-def build_profile_apk(*, broker_port: int, token: str) -> Path:
+def _target_platform_for_abi(abi: str) -> str:
+    if abi.startswith("arm64"):
+        return "android-arm64"
+    if abi.startswith("armeabi"):
+        return "android-arm"
+    return "android-x64"
+
+
+def build_profile_apk(
+    *,
+    broker_port: int,
+    token: str,
+    target_platform: str = "android-x64",
+    loopback_host: str = "10.0.2.2",
+) -> Path:
     env = os.environ.copy()
     extra_dirs = [str(Path(p).parent) for p in (FLUTTER_BIN, ADB_BIN) if "/" in p]
     if extra_dirs:
         env["PATH"] = ":".join([*extra_dirs, env.get("PATH", "")])
-    origin = f"http://10.0.2.2:{broker_port}"
+    origin = f"http://{loopback_host}:{broker_port}"
     flutter_cmd = [
         FLUTTER_BIN,
         "build",
@@ -150,7 +164,7 @@ def build_profile_apk(*, broker_port: int, token: str) -> Path:
         "--profile",
         "--flavor", "github",
         "-t", "tool/perf/parfait_perf_main.dart",
-        "--target-platform", "android-x64",
+        "--target-platform", target_platform,
         "--dart-define=PARFAIT_DEV_APP_ID=true",
         "--dart-define=PARFAIT_DEV_PROFILE_NAME=perf_lab",
         "--dart-define=PARFAIT_DEV_SOURCE=loopback",
@@ -167,7 +181,7 @@ def build_profile_apk(*, broker_port: int, token: str) -> Path:
         )
         if probe.returncode == 0:
             cmd = ["systemd-run", "--scope", "--quiet", "-p", "MemoryMax=6G", "-p", "MemorySwapMax=0", *flutter_cmd]
-    print("[build] Building Android x64 --profile APK (parfait_perf_main.dart)...", flush=True)
+    print(f"[build] Building {target_platform} --profile APK (parfait_perf_main.dart, origin={origin})...", flush=True)
     t0 = time.monotonic()
     res = subprocess.run(cmd, cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=600.0)
     if res.returncode != 0:
@@ -430,7 +444,7 @@ def _percentile(sorted_vals: list[float], pct: float) -> float:
     return float(sorted_vals[f] * (c - k) + sorted_vals[c] * (k - f))
 
 
-def analyze_cuj_result(raw: dict[str, Any], *, k_cpu: float) -> dict[str, Any]:
+def analyze_cuj_result(raw: dict[str, Any], *, k_cpu: float, real_device: bool = False) -> dict[str, Any]:
     frames = raw.get("frames") or []
     dur_ms = max(1.0, float(raw.get("durationMs") or 1.0))
     dur_s = dur_ms / 1000.0
@@ -528,7 +542,12 @@ def analyze_cuj_result(raw: dict[str, Any], *, k_cpu: float) -> dict[str, Any]:
             "p95": round(_percentile(rasters, 95), 2),
             "p99": round(_percentile(rasters, 99), 2),
             "max": round(rasters[-1], 2) if rasters else 0.0,
-            "note": "SwiftShader Vulkan CPU raster — use for relative A/B regression + structural layer bill",
+            "note": (
+                "Real hardware GPU Impeller Vulkan raster"
+                if real_device
+                else "SwiftShader Vulkan CPU raster — use for relative A/B regression + structural layer bill"
+            ),
+            "hitch120Hz": hitch_stats(chrono_rasters, 8.33),
             "hitch60Hz": hitch_stats(chrono_rasters, 16.67),
         },
         "totalSpanMs": {
@@ -590,18 +609,28 @@ def run_cuj(
     name: str,
     k_cpu: float,
     action: Any,
+    real_device: bool = False,
 ) -> dict[str, Any]:
     print(f"  -> Running {name} ...", flush=True)
     _adb(["shell", "dumpsys", "gfxinfo", ANDROID_PKG, "reset"], serial=serial)
     if vm:
         vm.clear_timeline()
         vm.clear_cpu_samples()
-    broker.broker.send_command(cid, "perfStart", {"cuj": name})
+    start_meta = broker.broker.send_command(cid, "perfStart", {"cuj": name})
+    start_errs = int(((start_meta.get("startEnv") or {}).get("errorCount")) or 0)
     try:
         action()
     finally:
         raw = broker.broker.send_command(cid, "perfStop", {})
-    summary = analyze_cuj_result(raw, k_cpu=k_cpu)
+    real = real_device or not serial.startswith("emulator-")
+    summary = analyze_cuj_result(raw, k_cpu=k_cpu, real_device=real)
+    if summary["memory"]["errorsEnd"] > start_errs:
+        try:
+            err_dump = broker.broker.send_command(cid, "recentErrors", {})
+            summary["recentErrors"] = err_dump.get("errors") or []
+            print(f"     [warn] new runtime errors: {summary['recentErrors']}", flush=True)
+        except Exception:
+            pass
     summary["androidGfxinfo"] = _gfxinfo_summary(serial)
     if vm:
         summary["vmProfile"] = vm.summarize_timeline_and_cpu()
@@ -621,15 +650,43 @@ def run_cuj(
 
 def run_suite(args: argparse.Namespace) -> dict[str, Any]:
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
-    serial, avd_proc = ensure_isolated_avd(args.avd, args.avd_port)
+    real_device = False
+    device_model = args.avd
+    device_soc = "avd"
+    device_abi = "x86_64"
+    if args.serial:
+        serial = args.serial
+        avd_proc = None
+        st = _adb(["get-state"], serial=serial, timeout=10.0)
+        if st.returncode != 0 or st.stdout.strip() != "device":
+            raise RuntimeError(f"Target ADB device not ready: {serial} ({st.stdout.strip()} {st.stderr.strip()})")
+        device_abi = _adb(["shell", "getprop", "ro.product.cpu.abi"], serial=serial).stdout.strip() or "arm64-v8a"
+        device_model = _adb(["shell", "getprop", "ro.product.model"], serial=serial).stdout.strip() or serial
+        device_soc = _adb(["shell", "getprop", "ro.soc.model"], serial=serial).stdout.strip() or "unknown"
+        real_device = not serial.startswith("emulator-")
+        print(f"[device] Targeting {'real device' if real_device else 'emulator'} {serial} ({device_model}, SoC={device_soc}, abi={device_abi})", flush=True)
+    else:
+        serial, avd_proc = ensure_isolated_avd(args.avd, args.avd_port)
+    target_platform = _target_platform_for_abi(device_abi)
+    loopback_host = "127.0.0.1" if real_device else "10.0.2.2"
     vm_fwd_port: int | None = None
+    reverse_active = False
     try:
         if not args.no_build or not PROFILE_APK.is_file():
-            build_profile_apk(broker_port=FIXED_BROKER_PORT, token=FIXED_BROKER_TOKEN)
+            build_profile_apk(
+                broker_port=FIXED_BROKER_PORT,
+                token=FIXED_BROKER_TOKEN,
+                target_platform=target_platform,
+                loopback_host=loopback_host,
+            )
 
-        inst = _adb(["install", "-r", "-d", str(PROFILE_APK)], serial=serial, timeout=90.0)
+        inst = _adb(["install", "-r", "-d", str(PROFILE_APK)], serial=serial, timeout=120.0)
         if inst.returncode != 0:
             raise RuntimeError(f"adb install failed: {inst.stdout}\n{inst.stderr}")
+
+        if real_device:
+            _adb(["reverse", f"tcp:{FIXED_BROKER_PORT}", f"tcp:{FIXED_BROKER_PORT}"], serial=serial, check=True)
+            reverse_active = True
 
         with PerfBrokerServer(
             port=FIXED_BROKER_PORT,
@@ -678,10 +735,10 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
             # Reference mainstream 2026 mid-high phone (Snapdragon 7+ Gen 3 / 8s Gen 3 / Dimensity 8300)
             # conservative single-thread Dart AOT target (~95ms for 25x60-illust JSON + 120 CJK layouts + 800x800 upload).
             ref_mainstream_ms = 95.0
-            k_cpu = max(1.0, min(4.0, ref_mainstream_ms / max(10.0, med_total)))
+            k_cpu = 1.0 if real_device else max(1.0, min(4.0, ref_mainstream_ms / max(10.0, med_total)))
             print(
                 f"[cal] CPU bench median={med_total:.1f}ms (json={med_json:.1f} layout={med_layout:.1f} img={med_img:.1f}) "
-                f"-> estimated mainstream-phone scale factor K_cpu={k_cpu:.2f}x",
+                f"-> {'real device raw' if real_device else 'estimated mainstream-phone'} scale factor K_cpu={k_cpu:.2f}x",
                 flush=True,
             )
 
@@ -1260,7 +1317,13 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
                 "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 "label": args.label,
                 "networkProfile": args.network_profile,
-                "avd": {"name": args.avd, "serial": serial},
+                "avd": {
+                    "name": device_model,
+                    "serial": serial,
+                    "realDevice": real_device,
+                    "soc": device_soc,
+                    "abi": device_abi,
+                },
                 "calibration": {
                     "medianTotalMs": round(med_total, 2),
                     "medianJsonMs": round(med_json, 2),
@@ -1280,6 +1343,8 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
             print(f"\n[done] Report saved:\n  JSON: {out_path}\n  MD:   {md_path}", flush=True)
             return report
     finally:
+        if reverse_active:
+            _adb(["reverse", "--remove", f"tcp:{FIXED_BROKER_PORT}"], serial=serial)
         if vm_fwd_port is not None:
             _adb(["forward", "--remove", f"tcp:{vm_fwd_port}"], serial=serial)
         if avd_proc is not None and not args.keep_avd:
@@ -1371,6 +1436,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--label", default="baseline", help="Report label")
     parser.add_argument("--avd", default=DEFAULT_AVD)
     parser.add_argument("--avd-port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--serial", default=None, help="Run against an attached physical device/emulator serial instead of booting AVD")
     parser.add_argument("--network-profile", choices=("realistic_mobile", "fast"), default="realistic_mobile")
     parser.add_argument("--no-build", action="store_true", help="Reuse existing profile APK")
     parser.add_argument("--keep-avd", action="store_true", help="Leave isolated AVD running for rapid A/B iterations")

@@ -28,6 +28,7 @@ class MainActivity : FlutterActivity() {
         HapticsChannel.configure(this, flutterEngine)
         AccessibilityChannel.configure(this, flutterEngine)
         NetworkIdentityChannel.configure(this, flutterEngine)
+        DisplayPolicyChannel.configure(flutterEngine)
         RemovedWidgetCleanup.runInBackground(this)
     }
 

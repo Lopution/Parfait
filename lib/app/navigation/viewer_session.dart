@@ -5,15 +5,16 @@ import 'package:flutter/widgets.dart';
 import '../pixiv_image.dart';
 import 'home_shell_metrics.dart';
 
-/// A page first decodes at twice the screen's width, sharp up to a 2x
-/// zoom, instead of the whole file: an original is thousands of pixels
-/// on a side, tens of megabytes decoded, and slow to decode on a swipe.
-const double viewerPreviewScale = 2.0;
+/// A page first decodes at 1.5x the screen's width, sharp up to the 1.5x
+/// full-decode promotion threshold (`ImageViewerPage.fullDecodeScale`),
+/// instead of the whole file: an original is thousands of pixels on a side,
+/// tens of megabytes decoded, and stalls Vulkan texture uploads on swipe/entry.
+const double viewerPreviewScale = 1.5;
 
-/// Ceiling on the viewer's initial preview decode width so wide 4K desktop
-/// windows do not allocate 80-150 MB preview textures before the user zooms
-/// (zooming past [viewerPreviewScale] promotes to the uncapped original).
-const int kMaxViewerPreviewDecodeWidth = 2560;
+/// Ceiling on the viewer's initial preview decode width so 2K 4x-DPR phones
+/// and wide 4K desktop windows do not upload 35–150 MB preview textures before
+/// the user zooms (zooming past `fullDecodeScale` promotes to uncapped original).
+const int kMaxViewerPreviewDecodeWidth = 2048;
 
 /// The decode width of an image viewer page's preview; both `openImageViewer`
 /// and `ImageViewerPage` use this so the preloaded cache entry matches.
