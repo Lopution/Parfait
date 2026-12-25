@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../icons/app_icons.dart';
+import '../../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../motion/motion_tokens.dart';
 import '../../ui/theme/parfait_theme_data.dart';
 import '../../ui/tokens/parfait_shape.dart';
@@ -181,7 +182,7 @@ class _FadingMutedVeilState extends State<_FadingMutedVeil>
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
+  Widget build(BuildContext context) => DirectFadeTransition(
     opacity: _curvedOpacity,
     alwaysIncludeSemantics: true,
     child: ExcludeSemantics(child: _MutedVeil(reasonLabel: widget.reasonLabel)),

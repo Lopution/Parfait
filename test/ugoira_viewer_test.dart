@@ -19,6 +19,8 @@ import 'package:parfait/core/ugoira/ugoira_providers.dart';
 import 'package:parfait/core/ugoira/ugoira_repository.dart';
 import 'package:parfait/core/ugoira/ugoira_limits.dart';
 import 'package:parfait/features/illust/detail/ugoira_viewer.dart';
+import 'package:parfait/features/illust/detail/widgets/ugoira_overlays.dart'
+    show UgoiraProgressPainter;
 import 'package:visibility_detector/visibility_detector.dart';
 import 'helpers/api_responses.dart';
 import 'helpers/connectivity_channels.dart';
@@ -403,14 +405,18 @@ void main() {
     final scrubber = find.byKey(const Key('ugoira-progress-scrubber'));
     await pumpIoUntil(tester, () => scrubber.tryEvaluate());
 
-    double widthFactor() => tester
-        .widget<FractionallySizedBox>(
-          find.descendant(
-            of: scrubber,
-            matching: find.byType(FractionallySizedBox),
-          ),
-        )
-        .widthFactor!;
+    double widthFactor() =>
+        (tester
+                .widgetList<CustomPaint>(
+                  find.descendant(
+                    of: scrubber,
+                    matching: find.byType(CustomPaint),
+                  ),
+                )
+                .map((w) => w.painter)
+                .whereType<UgoiraProgressPainter>()
+                .single)
+            .progress;
 
     final rect = tester.getRect(scrubber);
     await tester.tapAt(Offset(rect.left + rect.width * 0.85, rect.bottom - 4));

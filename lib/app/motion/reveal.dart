@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'hero_chrome.dart' show DirectFadeTransition;
 import 'motion_tokens.dart';
 import 'spring_size.dart';
 
@@ -87,7 +88,7 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
               ignoring: leaving,
               child: ExcludeSemantics(
                 excluding: leaving,
-                child: FadeTransition(
+                child: DirectFadeTransition(
                   opacity: _opacity,
                   alwaysIncludeSemantics: true,
                   child: shown,

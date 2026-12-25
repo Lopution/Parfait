@@ -5,6 +5,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 
 import '../haptics/app_haptics.dart';
+import 'hero_chrome.dart' show DirectOpacity;
 import 'motion_tokens.dart';
 
 /// A vertical pull-to-dismiss surface used by full-screen artwork surfaces.
@@ -21,8 +22,6 @@ class DragToDismiss extends StatefulWidget {
     this.allowPointer,
     this.canStartDismiss,
     this.resetVelocityOnStart = false,
-    this.dismissDistance,
-    this.dismissVelocity,
     this.backdropBuilder,
   });
 
@@ -47,16 +46,6 @@ class DragToDismiss extends StatefulWidget {
   /// Clears release fling velocity for short handoff drags (e.g. zoomed edge
   /// handoff) so residual pan speed never triggers an accidental dismiss.
   final bool resetVelocityOnStart;
-
-  /// Distance in logical pixels required to arm/dismiss. Defaults to 160 for
-  /// downward-only drags and 18% of the viewport height when [allowUpward] is
-  /// true.
-  final double? dismissDistance;
-
-  /// Velocity in pixels/second along the drag direction required to dismiss.
-  /// Defaults to 1000 for downward-only drags and 1200 when [allowUpward] is
-  /// true.
-  final double? dismissVelocity;
 
   /// Wraps the transformed image stage with decoupled backdrop and HUD layers
   /// that read dismiss progress without scaling or translating alongside it.
@@ -97,8 +86,6 @@ class _DragToDismissState extends State<DragToDismiss>
   }
 
   double _dismissThreshold(BuildContext context) {
-    final explicit = widget.dismissDistance;
-    if (explicit != null) return explicit;
     if (widget.allowUpward) {
       final height = MediaQuery.maybeSizeOf(context)?.height ?? 0;
       if (height > 0) return height * _dismissHeightFraction;
@@ -106,20 +93,22 @@ class _DragToDismissState extends State<DragToDismiss>
     return _defaultDismissDistance;
   }
 
-  double get _dismissVelocity =>
-      widget.dismissVelocity ??
-      (widget.allowUpward
-          ? _defaultBidirectionalVelocity
-          : _defaultDownwardVelocity);
+  double get _dismissVelocity => widget.allowUpward
+      ? _defaultBidirectionalVelocity
+      : _defaultDownwardVelocity;
+
+  void _resetDrag() {
+    _dragging = false;
+    _thresholdArmed = false;
+    _updateSamples = 0;
+  }
 
   void _handlePointerDown(PointerDownEvent event) {
     _activePointers.add(event.pointer);
     if (_activePointers.length >= 2) {
       _multiTouchCancelled = true;
       if (_dragging || _offset.value != 0) {
-        _dragging = false;
-        _thresholdArmed = false;
-        _updateSamples = 0;
+        _resetDrag();
         _settleReturn(0);
       }
     }
@@ -146,15 +135,11 @@ class _DragToDismissState extends State<DragToDismiss>
     final delta = details.delta.dy;
     final current = _offset.value;
     final proposed = current + delta;
-    if (widget.allowUpward) {
-      _offset.value = proposed;
-    } else if (delta < 0 && proposed < 0) {
-      _offset.value = current >= 0
-          ? proposed * _oppositeDirectionDamping
-          : current + delta * _oppositeDirectionDamping;
-    } else {
-      _offset.value = proposed;
-    }
+    _offset.value = !widget.allowUpward && delta < 0 && proposed < 0
+        ? (current >= 0
+              ? proposed * _oppositeDirectionDamping
+              : current + delta * _oppositeDirectionDamping)
+        : proposed;
     // Crossing the distance threshold is felt both ways with hysteresis:
     // releasing past it dismisses, pulling back under 82% disarms.
     final effectiveOffset = widget.allowUpward
@@ -188,8 +173,7 @@ class _DragToDismissState extends State<DragToDismiss>
               (velocity.abs() >= velocityThreshold &&
                   (offset == 0 || velocity.sign == offset.sign))
         : offset >= threshold || velocity >= velocityThreshold;
-    _thresholdArmed = false;
-    _updateSamples = 0;
+    _resetDrag();
     if (shouldDismiss) {
       _dismissing = true;
       widget.onDismissed();
@@ -199,9 +183,7 @@ class _DragToDismissState extends State<DragToDismiss>
   }
 
   void _onVerticalDragCancel() {
-    _dragging = false;
-    _thresholdArmed = false;
-    _updateSamples = 0;
+    _resetDrag();
     _settleReturn(0);
   }
 
@@ -245,7 +227,7 @@ class _DragToDismissState extends State<DragToDismiss>
             scale: motionEnabled ? 1 - progress * 0.15 : 1.0,
             child: backdropBuilder != null
                 ? child
-                : Opacity(
+                : DirectOpacity(
                     opacity: 1 - progress * 0.35,
                     alwaysIncludeSemantics: true,
                     child: child,

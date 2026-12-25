@@ -513,9 +513,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
               ],
             );
 
-        final restingUnselectedRow = buildRow(null);
-        final activeLensRow = buildRow(null, allHighlighted: true);
-
         final track = SizedBox(
           height: widget.height,
           child: Listener(
@@ -530,24 +527,24 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                 Positioned.fill(
                   child: ExcludeSemantics(
                     child: IgnorePointer(
-                      child: ClipRSuperellipse(
-                        borderRadius: widget.floating
-                            ? ParfaitShape.pill
-                            : BorderRadius.zero,
-                        child: AnimatedBuilder(
-                          animation: _glowMotion,
-                          builder: (context, _) {
-                            final g = _glow.value.clamp(0.0, 1.0);
-                            if (g <= 0.005) return const SizedBox.shrink();
-                            return CustomPaint(
+                      child: AnimatedBuilder(
+                        animation: _glowMotion,
+                        builder: (context, _) {
+                          final g = _glow.value.clamp(0.0, 1.0);
+                          if (g <= 0.005) return const SizedBox.shrink();
+                          return ClipRSuperellipse(
+                            borderRadius: widget.floating
+                                ? ParfaitShape.pill
+                                : BorderRadius.zero,
+                            child: CustomPaint(
                               painter: DockTouchGlowPainter(
                                 center: _glowCenter.value,
                                 strength: g,
                                 dark: dark,
                               ),
-                            );
-                          },
-                        ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -558,6 +555,8 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                     valueListenable: _activeSlot,
                     builder: (context, activeSlot, _) {
                       final settledRow = buildRow(activeSlot);
+                      Widget? restingUnselectedRow;
+                      Widget? activeLensRow;
                       return AnimatedBuilder(
                         animation: _lensMotion,
                         builder: (context, _) {
@@ -624,10 +623,13 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                                     : 1.0,
                                 contentVersion: contentVersion,
                                 activeChild: useLensComposite
-                                    ? activeLensRow
+                                    ? (activeLensRow ??= buildRow(
+                                        null,
+                                        allHighlighted: true,
+                                      ))
                                     : null,
                                 child: useLensComposite
-                                    ? restingUnselectedRow
+                                    ? (restingUnselectedRow ??= buildRow(null))
                                     : settledRow,
                               ),
                             ],

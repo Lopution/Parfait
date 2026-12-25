@@ -741,10 +741,10 @@ void main() {
         _wrap(Reveal(child: shown ? const Text('note') : null), reduce: reduce);
 
     double opacity(WidgetTester tester) => tester
-        .widget<FadeTransition>(
+        .widget<DirectFadeTransition>(
           find.descendant(
             of: find.byType(Reveal),
-            matching: find.byType(FadeTransition),
+            matching: find.byType(DirectFadeTransition),
           ),
         )
         .opacity

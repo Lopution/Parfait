@@ -482,7 +482,9 @@ class _IllustCardBody extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               image,
-              if (badges.isNotEmpty)
+              if (badges.length == 1)
+                ...badges
+              else if (badges.isNotEmpty)
                 ExcludeSemantics(
                   child: HeroChrome(
                     child: Stack(fit: StackFit.expand, children: badges),
@@ -518,12 +520,16 @@ class _IllustCardBody extends StatelessWidget {
   }
 
   List<Widget> _badges(BuildContext context, FeedCardEnv? env) {
-    if (!entity.isR18 &&
-        !entity.isUgoira &&
-        entity.pageCount <= 1 &&
-        !entity.isAi) {
-      return const <Widget>[];
-    }
+    final active =
+        (entity.isR18 ? 1 : 0) +
+        (entity.isUgoira ? 1 : 0) +
+        (entity.pageCount > 1 ? 1 : 0) +
+        (entity.isAi ? 1 : 0);
+    if (active == 0) return const <Widget>[];
+    // Wrap a lone badge tightly so its fade-back OpacityLayer matches the
+    // badge bounds instead of the whole card; keep one shared layer for 2+.
+    Widget wrap(Widget badge) =>
+        active == 1 ? ExcludeSemantics(child: HeroChrome(child: badge)) : badge;
     final l10n = context.l10n;
     final sel = env != null
         ? env.selection
@@ -548,39 +554,43 @@ class _IllustCardBody extends StatelessWidget {
                     top: 7,
                     duration: d,
                     curve: c,
-                    child: const EntityBadge(label: 'R-18'),
+                    child: wrap(const EntityBadge(label: 'R-18')),
                   );
                 },
               )
-            : const PositionedDirectional(
+            : PositionedDirectional(
                 start: 7,
                 top: 7,
-                child: EntityBadge(label: 'R-18'),
+                child: wrap(const EntityBadge(label: 'R-18')),
               ),
       if (entity.isUgoira)
         PositionedDirectional(
           start: 7,
           bottom: 7,
-          child: EntityBadge(
-            icon: AppIcons.ugoira,
-            semanticsLabel: l10n.badgeUgoira,
+          child: wrap(
+            EntityBadge(
+              icon: AppIcons.ugoira,
+              semanticsLabel: l10n.badgeUgoira,
+            ),
           ),
         ),
       if (entity.pageCount > 1)
         PositionedDirectional(
           end: 7,
           top: 7,
-          child: EntityBadge(
-            icon: AppIcons.multiPage,
-            label: AppFormat.count(context, entity.pageCount),
-            semanticsLabel: l10n.illustPagesTotal(entity.pageCount),
+          child: wrap(
+            EntityBadge(
+              icon: AppIcons.multiPage,
+              label: AppFormat.count(context, entity.pageCount),
+              semanticsLabel: l10n.illustPagesTotal(entity.pageCount),
+            ),
           ),
         ),
       if (entity.isAi)
         PositionedDirectional(
           end: 7,
           bottom: 7,
-          child: EntityBadge(label: 'AI', semanticsLabel: l10n.badgeAi),
+          child: wrap(EntityBadge(label: 'AI', semanticsLabel: l10n.badgeAi)),
         ),
     ];
   }
