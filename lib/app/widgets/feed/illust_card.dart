@@ -482,9 +482,8 @@ class _IllustCardBody extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               image,
-              if (badges.length == 1)
-                ...badges
-              else if (badges.isNotEmpty)
+              if (badges.length == 1) badges.single,
+              if (badges.length > 1)
                 ExcludeSemantics(
                   child: HeroChrome(
                     child: Stack(fit: StackFit.expand, children: badges),
@@ -538,8 +537,9 @@ class _IllustCardBody extends StatelessWidget {
         (sel?.enabled ?? false) ||
         context.getInheritedWidgetOfExactType<FeedSelectionCornerScope>() !=
             null;
+    final r18 = entity.isR18 ? wrap(const EntityBadge(label: 'R-18')) : null;
     return [
-      if (entity.isR18)
+      if (r18 != null)
         watchesCorner
             ? Builder(
                 builder: (ctx) {
@@ -554,15 +554,11 @@ class _IllustCardBody extends StatelessWidget {
                     top: 7,
                     duration: d,
                     curve: c,
-                    child: wrap(const EntityBadge(label: 'R-18')),
+                    child: r18,
                   );
                 },
               )
-            : PositionedDirectional(
-                start: 7,
-                top: 7,
-                child: wrap(const EntityBadge(label: 'R-18')),
-              ),
+            : PositionedDirectional(start: 7, top: 7, child: r18),
       if (entity.isUgoira)
         PositionedDirectional(
           start: 7,
