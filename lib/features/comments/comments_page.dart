@@ -24,6 +24,7 @@ import '../../core/comments/comment_models.dart';
 import '../../core/comments/comment_store.dart';
 import '../../core/entity/comment_entity.dart';
 import '../../core/entity/illust_store.dart';
+import '../../core/entity/stored_entities.dart';
 import '../../core/network/api_error.dart';
 import '../../core/settings/keyboard_heights.dart';
 import '../../l10n/context.dart';
@@ -343,7 +344,11 @@ class _CommentFeedView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(commentFeedProvider(query));
-    final store = ref.watch(commentStoreProvider);
+    final comments = ref.watch(
+      commentStoreProvider.select(
+        (store) => StoredEntities(store.entities, store.idsFor(query)).items,
+      ),
+    );
     return async.when(
       loading: () => _withHeader(const FeedLoading()),
       error: (error, _) => _withHeader(
@@ -355,7 +360,6 @@ class _CommentFeedView extends ConsumerWidget {
         ),
       ),
       data: (feed) {
-        final comments = store.getAll(store.idsFor(query));
         if (feed.showInitialError && comments.isEmpty) {
           return _withHeader(
             FeedError(

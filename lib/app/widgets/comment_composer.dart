@@ -187,9 +187,9 @@ class CommentComposerState extends State<CommentComposer>
     vsync: this,
   );
 
-  /// The panel the slot draws; kept through the collapse after the state
-  /// has left it.
+  /// The panel the slot draws; kept through collapse.
   CommentComposerInputState _shownPanel = CommentComposerInputState.emoji;
+  int _panelSwapSeq = 0;
 
   /// Runs while a panel waits for the keyboard to cover it.
   Timer? _keyboardHold;
@@ -414,7 +414,14 @@ class CommentComposerState extends State<CommentComposer>
   /// the keyboard holds still until the keyboard has risen over it, so the
   /// input row never drops and climbs back.
   void _enter(CommentComposerInputState next) {
+    final wasPanel = _panelVisible;
     setState(() {
+      if (wasPanel &&
+          (next == CommentComposerInputState.emoji ||
+              next == CommentComposerInputState.stamp) &&
+          next != _shownPanel) {
+        _panelSwapSeq++;
+      }
       _inputState = next;
       if (_panelVisible) _shownPanel = next;
       if (_onSurface &&
@@ -426,10 +433,7 @@ class CommentComposerState extends State<CommentComposer>
     });
     _keyboardHold?.cancel();
     _absentWait?.cancel();
-    if (next != CommentComposerInputState.none) {
-      _opened = true;
-      _warmEmojis();
-    }
+    if (next != CommentComposerInputState.none) _opened = true;
     if (_onSurface &&
         next == CommentComposerInputState.keyboard &&
         !_keyboardUp &&
@@ -442,6 +446,7 @@ class CommentComposerState extends State<CommentComposer>
     }
     switch (next) {
       case CommentComposerInputState.emoji || CommentComposerInputState.stamp:
+        if (next == CommentComposerInputState.emoji) _warmEmojis();
         // The keyboard is going down: what it showed sizes the panel.
         _keepKeyboardHeight();
         _panelBuilt = true;
@@ -642,7 +647,7 @@ class CommentComposerState extends State<CommentComposer>
                 child: _panelBuilt
                     ? RepaintBoundary(
                         child: StateFade(
-                          kind: _shownPanel,
+                          kind: _panelSwapSeq,
                           child: _buildPanel(context),
                         ),
                       )

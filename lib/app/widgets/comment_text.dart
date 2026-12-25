@@ -36,6 +36,14 @@ class CommentText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final baseStyle = style ?? DefaultTextStyle.of(context).style;
+    if (!text.contains('(')) {
+      return Text(
+        text,
+        style: baseStyle,
+        maxLines: maxLines,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      );
+    }
     final fontSize = baseStyle.fontSize ?? 14;
     final spans = <InlineSpan>[];
     var cursor = 0;

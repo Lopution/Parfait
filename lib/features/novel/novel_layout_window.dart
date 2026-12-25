@@ -51,7 +51,7 @@ class NovelLayoutBudget {
     this.maxTextUnits = 4 * 1024 * 1024,
     this.maxLines = 200000,
     this.maxPages = 100000,
-    this.chunkParagraphs = 4,
+    this.chunkParagraphs = 16,
     this.chunkBudgetMicroseconds = 2500,
   }) : assert(maxParagraphs > 0),
        assert(maxTextUnits > 0),
