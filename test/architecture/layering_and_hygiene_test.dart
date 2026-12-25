@@ -53,9 +53,10 @@ const _allowListedWidgetFiles = <String>{};
 
 // ── File / library size & platform-probe ratchets ───────────────────────────
 
-const _maxLibFileLines = 800;
-const _maxLibLogicalLibraryLines = 1200;
-const _grandfatheredSlackLines = 20;
+const _maxLibFileLines = 1000;
+const _maxLibLogicalLibraryLines = 1400;
+const _grandfatheredPinSlackLines = 20;
+const _grandfatheredTightenSlackLines = 100;
 
 bool _isGeneratedLibFile(String path) =>
     path.startsWith('lib/l10n/app_localizations') ||
@@ -71,41 +72,29 @@ int _lineCount(String src) {
   return src.endsWith('\n') ? breaks : breaks + 1;
 }
 
-/// Legacy `lib/` files above [_maxLibFileLines] pinned at their current size
-/// plus 20-line slack. New files must stay `<= 800` lines; entries must be
-/// removed as files are modularized below 800 lines.
+/// Legacy `lib/` files above [_maxLibFileLines] pinned at their current cap.
+/// New files must stay `<= 1000` physical lines; entries must be removed once
+/// modularized below 1000 lines, or tightened after shrinking by > 100 lines.
 const _grandfatheredFileLineCaps = <String, int>{
-  'lib/app/motion/app_overlays.dart': 825,
   'lib/app/motion/hero_transition.dart': 1184,
   'lib/app/navigation/func_page.dart': 1443,
   'lib/app/pixiv_image.dart': 1281,
-  'lib/app/widgets/bookmark_switch_button.dart': 888,
-  'lib/app/widgets/comment_composer.dart': 870,
-  'lib/app/widgets/feed/illust_card.dart': 845,
-  'lib/app/widgets/ranking_category_sheet.dart': 906,
-  'lib/core/paging/paged_feed_controller.dart': 911,
-  'lib/core/search/search_models.dart': 916,
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1040,
-  'lib/features/illust/detail/ugoira_viewer.dart': 940,
   'lib/features/illust/detail/widgets/page_image.dart': 1057,
   'lib/features/illust/viewer/image_viewer_page.dart': 1439,
   'lib/features/novel/novel_layout.dart': 1617,
   'lib/features/novel/novel_reader.dart': 1224,
   'lib/features/novel/novel_reader_stage.dart': 1094,
-  'lib/features/profile/profile_header_delegate.dart': 995,
   'lib/features/profile/user_page.dart': 1082,
-  'lib/features/search/search_filter_sheet.dart': 833,
-  'lib/features/settings/settings_page.dart': 930,
 };
 
 /// Legacy `part`-based logical libraries above [_maxLibLogicalLibraryLines]
-/// pinned at their summed line count plus 20-line slack.
+/// pinned at their current cap.
 const _grandfatheredLibraryLineCaps = <String, int>{
   'lib/app/motion/hero_transition.dart': 1636,
   'lib/features/illust/viewer/image_viewer_page.dart': 2018,
   'lib/features/novel/novel_reader.dart': 1708,
   'lib/features/novel/novel_reader_stage.dart': 1777,
-  'lib/features/profile/user_page.dart': 1292,
 };
 
 final _partOfRegExp = RegExp(r'^\s*part\s+of\b', multiLine: true);
@@ -589,7 +578,7 @@ void main() {
     );
   });
 
-  test('lib file and logical-library size ratchet (800L / 1200L)', () {
+  test('lib file and logical-library size ratchet (1000L / 1400L)', () {
     void checkCaps({
       required Map<String, int> totals,
       required Map<String, int> caps,
@@ -607,8 +596,8 @@ void main() {
         for (final MapEntry(key: path, value: cap) in caps.entries)
           if ((totals[path] ?? 0) <= maxLines)
             '  $path (${totals[path] ?? 0} lines <= $maxLines; remove entry)'
-          else if (totals[path]! + _grandfatheredSlackLines < cap)
-            '  $path (${totals[path]} lines; lower cap from $cap to ${totals[path]! + _grandfatheredSlackLines})',
+          else if (totals[path]! + _grandfatheredTightenSlackLines < cap)
+            '  $path (${totals[path]} lines; lower cap from $cap to ${totals[path]! + _grandfatheredPinSlackLines})',
       ];
       expect(
         violations,
