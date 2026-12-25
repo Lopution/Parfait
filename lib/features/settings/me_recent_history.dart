@@ -24,16 +24,13 @@ import '../../core/history/history_repository.dart';
 import '../../l10n/context.dart';
 import 'me_history_cover_row.dart';
 
-/// The latest history records, newest first. Read again after every
-/// history write, so a work seen elsewhere is on the row by the time the
-/// page shows again.
+/// The latest history records, newest first. [MeRecentHistory] invalidates it
+/// on history writes while visible and defers reloads while offstage/covered.
 final meRecentHistoryProvider = FutureProvider.autoDispose<List<HistoryRecord>>(
   (ref) async {
     final accountId = ref.watch(historyAccountIdProvider);
     if (accountId == null) return const [];
     final repository = ref.watch(historyRepositoryProvider);
-    final changes = repository.changes.listen((_) => ref.invalidateSelf());
-    ref.onDispose(changes.cancel);
     final result = await repository.page(
       accountId: accountId,
       limit: MeRecentHistory._count,
@@ -94,6 +91,10 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
   /// so it cannot tell a page over the row from another tab.
   List<Animation<double>> _covers = const [];
   bool _covered = false;
+  bool _showing = true;
+  bool _historyStale = false;
+  HistoryRepository? _historyRepo;
+  StreamSubscription<void>? _historySub;
 
   /// Whether the open work flew in. One opened without a flight (its work
   /// not in the store yet, no ratio to fly by) takes none back either.
@@ -102,6 +103,20 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final repo = ref.read(historyRepositoryProvider);
+    if (!identical(repo, _historyRepo)) {
+      unawaited(_historySub?.cancel());
+      _historyRepo = repo;
+      _historySub = repo.changes.listen((_) {
+        if (!mounted) return;
+        if (_showing && !_covered) {
+          ref.invalidate(meRecentHistoryProvider);
+        } else {
+          _historyStale = true;
+        }
+      });
+    }
+    _showing = TickerMode.valuesOf(context).enabled;
     final covers = <Animation<double>>[];
     final seenRoutes = <ModalRoute<dynamic>>{};
     void collect(ModalRoute<dynamic>? candidate) {
@@ -123,19 +138,27 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
       // to step strictly above it toward the root Navigator.
       navigator = navContext.findAncestorStateOfType<NavigatorState>();
     }
-    if (listEquals(covers, _covers)) return;
-    for (final cover in _covers) {
-      cover.removeStatusListener(_onCover);
-    }
-    _covers = covers;
-    for (final cover in covers) {
-      cover.addStatusListener(_onCover);
+    if (!listEquals(covers, _covers)) {
+      for (final cover in _covers) {
+        cover.removeStatusListener(_onCover);
+      }
+      _covers = covers;
+      for (final cover in covers) {
+        cover.addStatusListener(_onCover);
+      }
     }
     _covered = _isCovered;
+    if (_historyStale && _showing && !_covered) {
+      _historyStale = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.invalidate(meRecentHistoryProvider);
+      });
+    }
   }
 
   @override
   void dispose() {
+    unawaited(_historySub?.cancel());
     for (final cover in _covers) {
       cover.removeStatusListener(_onCover);
     }
@@ -153,6 +176,10 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
       _covered = covered;
       if (!covered) _flies = true;
     });
+    if (!covered && _showing && _historyStale) {
+      _historyStale = false;
+      ref.invalidate(meRecentHistoryProvider);
+    }
   }
 
   static (HistoryContentType, int) _keyOf(HistoryRecord record) =>
@@ -233,7 +260,7 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
     super.build(context);
     // Under another tab the row is left; it catches up once it shows
     // again. Under a page it holds until that page has left.
-    final showing = TickerMode.valuesOf(context).enabled;
+    final showing = _showing;
     // After a switch the provider keeps the previous account's records
     // while the next ones load, or for good if that read fails: covers of
     // another account leave at once, slide-free, whatever is over the row.

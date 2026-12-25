@@ -17,15 +17,12 @@ import 'comment_models.dart';
 /// comment.
 @immutable
 class _CommentStoreState {
-  _CommentStoreState({
-    Map<int, CommentEntity>? entities,
-    Map<String, List<int>>? rootIdsByWork,
-    Map<int, List<int>>? replyIdsByRoot,
-    Map<String, CommentMutation>? mutations,
-  }) : entities = Map.unmodifiable(entities ?? const {}),
-       rootIdsByWork = _freezeIndex(rootIdsByWork),
-       replyIdsByRoot = _freezeIndex(replyIdsByRoot),
-       mutations = Map.unmodifiable(mutations ?? const {});
+  const _CommentStoreState({
+    this.entities = const {},
+    this.rootIdsByWork = const {},
+    this.replyIdsByRoot = const {},
+    this.mutations = const {},
+  });
 
   final Map<int, CommentEntity> entities;
   final Map<String, List<int>> rootIdsByWork;
@@ -34,22 +31,21 @@ class _CommentStoreState {
 
   CommentEntity? get(int commentId) => entities[commentId];
 
-  List<CommentEntity> getAll(Iterable<int> ids) => [
-    for (final id in ids)
-      if (entities[id] != null) entities[id]!,
-  ];
-
   List<int> idsFor(CommentFeedQuery query) => query.isReplies
       ? replyIdsByRoot[query.rootCommentId] ?? const []
       : rootIdsByWork[query.workKey] ?? const [];
 
-  static Map<K, List<int>> _freezeIndex<K>(Map<K, List<int>>? source) {
-    final input = source ?? <K, List<int>>{};
-    return Map.unmodifiable(<K, List<int>>{
-      for (final entry in input.entries)
-        entry.key: List<int>.unmodifiable(entry.value),
-    });
-  }
+  _CommentStoreState copyWith({
+    Map<int, CommentEntity>? entities,
+    Map<String, List<int>>? rootIdsByWork,
+    Map<int, List<int>>? replyIdsByRoot,
+    Map<String, CommentMutation>? mutations,
+  }) => _CommentStoreState(
+    entities: entities ?? this.entities,
+    rootIdsByWork: rootIdsByWork ?? this.rootIdsByWork,
+    replyIdsByRoot: replyIdsByRoot ?? this.replyIdsByRoot,
+    mutations: mutations ?? this.mutations,
+  );
 }
 
 /// Account-scoped canonical store for comment entities, thread indexes and
@@ -71,47 +67,44 @@ class _CommentStore extends Notifier<_CommentStoreState>
   /// Merges a remote page into the selected root/reply index. Duplicate IDs
   /// are ignored in the ordered index while payloads are merged canonically.
   void mergePage(CommentFeedQuery query, Iterable<CommentEntity> comments) {
-    final entities = Map<int, CommentEntity>.of(state.entities);
-    final roots = _copyIndex(state.rootIdsByWork);
-    final replies = _copyIndex(state.replyIdsByRoot);
+    final currentIds = state.idsFor(query);
+    Map<int, CommentEntity>? nextEntities;
+    List<int>? nextIds;
     for (final incoming in comments) {
       if (!_belongsToQuery(query, incoming)) continue;
-      final existing = entities[incoming.id];
-      entities[incoming.id] = existing == null
-          ? incoming
-          : existing.merge(incoming);
-      _addId(query, incoming.id, roots, replies);
+      final existing = (nextEntities ?? state.entities)[incoming.id];
+      final merged = existing == null ? incoming : existing.merge(incoming);
+      if (!identical(existing, merged)) {
+        (nextEntities ??= Map.of(state.entities))[incoming.id] = merged;
+      }
+      if (!(nextIds ?? currentIds).contains(incoming.id)) {
+        (nextIds ??= List.of(currentIds)).add(incoming.id);
+      }
     }
-    state = _CommentStoreState(
-      entities: entities,
-      rootIdsByWork: roots,
-      replyIdsByRoot: replies,
-      mutations: state.mutations,
-    );
+    if (nextEntities == null && nextIds == null) return;
+    final entities = nextEntities == null
+        ? state.entities
+        : Map<int, CommentEntity>.unmodifiable(nextEntities);
+    state = nextIds == null
+        ? state.copyWith(entities: entities)
+        : _withThread(entities, query, nextIds);
   }
 
   /// Inserts a confirmed comment at the front of its correct thread.
   void prepend(CommentFeedQuery query, CommentEntity comment) {
     if (!_belongsToQuery(query, comment)) return;
-    final entities = Map<int, CommentEntity>.of(state.entities)
-      ..update(
-        comment.id,
-        (existing) => existing.merge(comment),
-        ifAbsent: () => comment,
-      );
-    final roots = _copyIndex(state.rootIdsByWork);
-    final replies = _copyIndex(state.replyIdsByRoot);
-    final ids = query.isReplies
-        ? (replies[query.rootCommentId!] ??= <int>[])
-        : (roots[query.workKey] ??= <int>[]);
-    ids.remove(comment.id);
-    ids.insert(0, comment.id);
-    state = _CommentStoreState(
-      entities: entities,
-      rootIdsByWork: roots,
-      replyIdsByRoot: replies,
-      mutations: state.mutations,
-    );
+    final existing = state.entities[comment.id];
+    final merged = existing == null ? comment : existing.merge(comment);
+    final entities = identical(existing, merged)
+        ? state.entities
+        : Map<int, CommentEntity>.unmodifiable({
+            ...state.entities,
+            comment.id: merged,
+          });
+    final ids = List.of(state.idsFor(query))
+      ..remove(comment.id)
+      ..insert(0, comment.id);
+    state = _withThread(entities, query, ids);
   }
 
   /// Starts a send operation. One pending send is allowed per exact parent
@@ -300,17 +293,14 @@ class _CommentStore extends Notifier<_CommentStoreState>
     final root = state.entities[rootCommentId];
     if (root == null || !root.isRoot) return;
     final nextCount = (root.replyCount + delta).clamp(0, 1 << 30);
-    final entities = Map<int, CommentEntity>.of(state.entities)
-      ..[rootCommentId] = root.copyWith(
+    final entities = Map<int, CommentEntity>.unmodifiable({
+      ...state.entities,
+      rootCommentId: root.copyWith(
         replyCount: nextCount,
         hasReplies: nextCount > 0,
-      );
-    state = _CommentStoreState(
-      entities: entities,
-      rootIdsByWork: state.rootIdsByWork,
-      replyIdsByRoot: state.replyIdsByRoot,
-      mutations: state.mutations,
-    );
+      ),
+    });
+    state = state.copyWith(entities: entities);
   }
 
   bool _owns(
@@ -331,23 +321,20 @@ class _CommentStore extends Notifier<_CommentStoreState>
 
   @override
   void settlePendingOnBoundaryInvalidated() {
-    final next = <String, CommentMutation>{};
+    Map<String, CommentMutation>? next;
     for (final entry in state.mutations.entries) {
       final mutation = entry.value;
-      next[entry.key] = mutation.pending
-          ? CommentMutation(
-              kind: mutation.kind,
-              envelope: mutation.envelope,
-              status: MutationStatus.cancelled,
-            )
-          : mutation;
+      if (!mutation.pending) continue;
+      (next ??= Map<String, CommentMutation>.of(
+        state.mutations,
+      ))[entry.key] = CommentMutation(
+        kind: mutation.kind,
+        envelope: mutation.envelope,
+        status: MutationStatus.cancelled,
+      );
     }
-    state = _CommentStoreState(
-      entities: state.entities,
-      rootIdsByWork: state.rootIdsByWork,
-      replyIdsByRoot: state.replyIdsByRoot,
-      mutations: next,
-    );
+    if (next == null) return;
+    state = state.copyWith(mutations: Map.unmodifiable(next));
   }
 
   void _setCancelledEnvelope(
@@ -367,33 +354,20 @@ class _CommentStore extends Notifier<_CommentStoreState>
     );
   }
 
-  void _setMutation(String key, CommentMutation mutation) {
-    state = _CommentStoreState(
-      entities: state.entities,
-      rootIdsByWork: state.rootIdsByWork,
-      replyIdsByRoot: state.replyIdsByRoot,
-      mutations: {...state.mutations, key: mutation},
-    );
-  }
+  void _setMutation(String key, CommentMutation mutation) =>
+      state = state.copyWith(
+        mutations: Map.unmodifiable({...state.mutations, key: mutation}),
+      );
 
   void _removeEntity(CommentEntity target) {
     final removeIds = <int>{target.id};
     if (target.isRoot) {
-      removeIds.addAll(
-        state.entities.values
-            .where((item) => item.rootCommentId == target.id)
-            .map((item) => item.id),
-      );
+      for (final item in state.entities.values) {
+        if (item.rootCommentId == target.id) removeIds.add(item.id);
+      }
     }
     final entities = Map<int, CommentEntity>.of(state.entities)
       ..removeWhere((id, _) => removeIds.contains(id));
-    final roots = _copyIndex(state.rootIdsByWork)
-      ..updateAll((_, ids) => ids..removeWhere(removeIds.contains));
-    final replies = _copyIndex(state.replyIdsByRoot)
-      ..removeWhere((rootId, ids) {
-        ids.removeWhere(removeIds.contains);
-        return removeIds.contains(rootId) || ids.isEmpty;
-      });
     if (!target.isRoot) {
       final root = state.entities[target.rootCommentId];
       if (root != null && root.replyCount > 0) {
@@ -403,12 +377,60 @@ class _CommentStore extends Notifier<_CommentStoreState>
         );
       }
     }
-    state = _CommentStoreState(
-      entities: entities,
-      rootIdsByWork: roots,
-      replyIdsByRoot: replies,
-      mutations: state.mutations,
+    state = state.copyWith(
+      entities: Map.unmodifiable(entities),
+      rootIdsByWork: _stripIndex(state.rootIdsByWork, removeIds),
+      replyIdsByRoot: _stripIndex(
+        state.replyIdsByRoot,
+        removeIds,
+        dropEmpty: true,
+      ),
     );
+  }
+
+  _CommentStoreState _withThread(
+    Map<int, CommentEntity> entities,
+    CommentFeedQuery query,
+    List<int> ids,
+  ) {
+    final frozen = List<int>.unmodifiable(ids);
+    return state.copyWith(
+      entities: entities,
+      rootIdsByWork: query.isReplies
+          ? null
+          : Map.unmodifiable({...state.rootIdsByWork, query.workKey: frozen}),
+      replyIdsByRoot: query.isReplies
+          ? Map.unmodifiable({
+              ...state.replyIdsByRoot,
+              query.rootCommentId!: frozen,
+            })
+          : null,
+    );
+  }
+
+  static Map<K, List<int>> _stripIndex<K>(
+    Map<K, List<int>> source,
+    Set<int> removeIds, {
+    bool dropEmpty = false,
+  }) {
+    Map<K, List<int>>? next;
+    for (final e in source.entries) {
+      final drop = dropEmpty && removeIds.contains(e.key);
+      if (!drop && !e.value.any(removeIds.contains)) continue;
+      next ??= Map.of(source);
+      final kept = drop
+          ? const <int>[]
+          : [
+              for (final id in e.value)
+                if (!removeIds.contains(id)) id,
+            ];
+      if (drop || (dropEmpty && kept.isEmpty)) {
+        next.remove(e.key);
+      } else {
+        next[e.key] = List.unmodifiable(kept);
+      }
+    }
+    return next == null ? source : Map.unmodifiable(next);
   }
 
   bool _belongsToQuery(CommentFeedQuery query, CommentEntity comment) {
@@ -420,22 +442,6 @@ class _CommentStore extends Notifier<_CommentStoreState>
     }
     return comment.isRoot;
   }
-
-  void _addId(
-    CommentFeedQuery query,
-    int id,
-    Map<String, List<int>> roots,
-    Map<int, List<int>> replies,
-  ) {
-    final ids = query.isReplies
-        ? (replies[query.rootCommentId!] ??= <int>[])
-        : (roots[query.workKey] ??= <int>[]);
-    if (!ids.contains(id)) ids.add(id);
-  }
-
-  Map<K, List<int>> _copyIndex<K>(Map<K, List<int>> source) => {
-    for (final entry in source.entries) entry.key: List<int>.of(entry.value),
-  };
 
   static void _requirePositive(int value, String field) {
     if (value <= 0) throw FormatException('$field must be positive');

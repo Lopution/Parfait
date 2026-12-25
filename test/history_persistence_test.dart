@@ -721,6 +721,53 @@ void main() {
       );
     },
   );
+
+  test(
+    'tracker skips redundant idle commit on finish unless snapshot or settings change',
+    () async {
+      final world = await _openHistoryWorld('pixiv-history-idle-', _at);
+      var changeEvents = 0;
+      final sub = world.repo.changes.listen((_) => changeEvents++);
+      addTearDown(sub.cancel);
+      final clock = _ManualClock();
+      final tracker = HistoryTracker(
+        repository: world.repo,
+        accountId: 'a',
+        contentType: _illust,
+        contentId: 8,
+        snapshot: const HistorySnapshot(title: 'work', authorName: 'artist'),
+        localHistoryEnabled: true,
+        pixivHistoryEnabled: false,
+        clock: clock,
+      );
+
+      await tracker.start();
+      clock.advance(const Duration(seconds: 2));
+      await tracker.pauseAndCommit();
+      await tracker.finish();
+      await pumpEventQueue();
+      expect(changeEvents, 2);
+
+      final updated = HistoryTracker(
+        repository: world.repo,
+        accountId: 'a',
+        contentType: _illust,
+        contentId: 9,
+        snapshot: const HistorySnapshot(title: 'old', authorName: 'artist'),
+        localHistoryEnabled: true,
+        pixivHistoryEnabled: false,
+        clock: clock,
+      );
+      await updated.start();
+      await updated.pauseAndCommit();
+      updated.updateSnapshot(
+        const HistorySnapshot(title: 'new', authorName: 'artist'),
+      );
+      await updated.finish();
+      await pumpEventQueue();
+      expect(changeEvents, 5);
+    },
+  );
 }
 
 HistoryRecord _record(

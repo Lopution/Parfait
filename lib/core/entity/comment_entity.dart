@@ -168,19 +168,37 @@ class CommentEntity {
         incoming.kind != kind) {
       return this;
     }
-    final incomingReplyCount = incoming.replyCount > replyCount
+    final nextUser = user.merge(incoming.user);
+    final nextContent = incoming.content.isNotEmpty
+        ? incoming.content
+        : content;
+    final nextStampId = incoming.stampId ?? stampId;
+    final nextStampUrl = incoming.stampUrl ?? stampUrl;
+    final nextHasReplies = hasReplies || incoming.hasReplies;
+    final nextReplyCount = incoming.replyCount > replyCount
         ? incoming.replyCount
         : replyCount;
+    if (incoming.parentCommentId == parentCommentId &&
+        incoming.rootCommentId == rootCommentId &&
+        identical(nextUser, user) &&
+        nextContent == content &&
+        incoming.createdAt == createdAt &&
+        nextStampId == stampId &&
+        nextStampUrl == stampUrl &&
+        nextHasReplies == hasReplies &&
+        nextReplyCount == replyCount) {
+      return this;
+    }
     return copyWith(
       parentCommentId: incoming.parentCommentId,
       rootCommentId: incoming.rootCommentId,
-      user: user.merge(incoming.user),
-      content: incoming.content.isNotEmpty ? incoming.content : content,
+      user: nextUser,
+      content: nextContent,
       createdAt: incoming.createdAt,
-      stampId: incoming.stampId ?? stampId,
-      stampUrl: incoming.stampUrl ?? stampUrl,
-      hasReplies: hasReplies || incoming.hasReplies,
-      replyCount: incomingReplyCount,
+      stampId: nextStampId,
+      stampUrl: nextStampUrl,
+      hasReplies: nextHasReplies,
+      replyCount: nextReplyCount,
     );
   }
 

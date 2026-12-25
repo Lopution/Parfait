@@ -87,6 +87,7 @@ class HistoryTracker {
 
   /// Whether the content was ever visible; content never seen leaves no row.
   bool _started = false;
+  bool _committedIdle = false;
   Duration _visibleDuration = Duration.zero;
   Duration _pixivCommittedDuration = Duration.zero;
   Future<void> _operationTail = Future<void>.value();
@@ -95,7 +96,11 @@ class HistoryTracker {
   Duration get visibleDuration => _visibleDuration + _clock.elapsed;
   HistorySnapshot get snapshot => _snapshot;
 
-  void updateSnapshot(HistorySnapshot snapshot) => _snapshot = snapshot;
+  void updateSnapshot(HistorySnapshot snapshot) {
+    if (identical(_snapshot, snapshot)) return;
+    _snapshot = snapshot;
+    _committedIdle = false;
+  }
 
   void updateSettings({
     required bool localHistoryEnabled,
@@ -104,9 +109,15 @@ class HistoryTracker {
     bool Function()? isAccountCurrent,
     bool Function()? shouldContinueFlush,
   }) {
+    final nextRemote = remote ?? _remote;
+    if (localHistoryEnabled != _localHistoryEnabled ||
+        pixivHistoryEnabled != _pixivHistoryEnabled ||
+        !identical(nextRemote, _remote)) {
+      _committedIdle = false;
+    }
     _localHistoryEnabled = localHistoryEnabled;
     _pixivHistoryEnabled = pixivHistoryEnabled;
-    _remote = remote ?? _remote;
+    _remote = nextRemote;
     _isAccountCurrent = isAccountCurrent ?? _isAccountCurrent;
     _shouldContinueFlush = shouldContinueFlush ?? _shouldContinueFlush;
   }
@@ -115,6 +126,7 @@ class HistoryTracker {
     if (_finished || _active) return Future<void>.value();
     _active = true;
     _started = true;
+    _committedIdle = false;
     _clock.start();
     // This initial commit provides crash/force-stop resilience even if the
     // route never gets a later pop callback.
@@ -127,7 +139,10 @@ class HistoryTracker {
       _visibleDuration += _clock.elapsed;
       _clock.reset();
       _active = false;
+    } else if (_committedIdle) {
+      return Future<void>.value();
     }
+    _committedIdle = true;
     return _enqueueCommit();
   }
 
