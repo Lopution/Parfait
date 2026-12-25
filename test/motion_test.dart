@@ -387,11 +387,11 @@ void main() {
     );
 
     double opacity(WidgetTester tester, String id) => tester
-        .widget<FadeTransition>(
+        .widget<DirectFadeTransition>(
           find
               .ancestor(
                 of: find.text(id),
-                matching: find.byType(FadeTransition),
+                matching: find.byType(DirectFadeTransition),
               )
               .first,
         )

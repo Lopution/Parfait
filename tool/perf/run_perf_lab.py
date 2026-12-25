@@ -692,216 +692,569 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
                 return _run_diagnose_suite(args, srv, cid, vm, serial, k_cpu, cmd)
 
             cujs: list[dict[str, Any]] = []
+            run_core = args.only in ("all", "core")
+            run_blind = args.only in ("all", "blindspots")
+            blindspot_layer_owners: dict[str, Any] = {}
 
-            # CUJ 1: Cold-cache feed arrival & first scroll (evict memory image cache first)
-            cmd("clearImageCache")
-            cmd("navigate", {"path": "/recommended"})
-            time.sleep(0.3)
-            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_01_feed_cold_arrival", k_cpu, lambda: (
-                time.sleep(1.4),
-                cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 950, "seed": 1}),
-                time.sleep(0.3),
-            )))
-
-            # CUJ 2: Feed slow thumb tracking + diagonal arc flings across 6+ pages (LoadMore + concurrent decodes)
-            def _cuj_feed_scroll() -> None:
-                cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 1000, "arcPx": 18, "seed": 2})
-                time.sleep(0.15)
-                for i in range(5):
-                    cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "arcPx": 26, "seed": 10 + i})
-                    time.sleep(0.45)
-                cmd("injectGesture", {"kind": "slow_thumb_drag", "y0r": 0.30, "y1r": 0.72, "durationMs": 900, "arcPx": -16, "seed": 9})
+            if run_core:
+                # CUJ 1: Cold-cache feed arrival & first scroll (evict memory image cache first)
+                cmd("clearImageCache")
+                cmd("navigate", {"path": "/recommended"})
                 time.sleep(0.3)
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_01_feed_cold_arrival", k_cpu, lambda: (
+                    time.sleep(1.4),
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 950, "seed": 1}),
+                    time.sleep(0.3),
+                )))
 
-            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_02_feed_slow_and_diagonal_flings", k_cpu, _cuj_feed_scroll))
-
-            # CUJ 3: Violent mid-flight fling catch & reversal loops
-            def _cuj_interrupt_flings() -> None:
-                for i in range(4):
-                    cmd("injectGesture", {"kind": "interrupt_fling_reversal", "catchAfterMs": 170 + i * 25})
-                    time.sleep(0.35)
-
-            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_03_feed_interrupt_reversal", k_cpu, _cuj_interrupt_flings))
-
-            # CUJ 4: Card tap -> Hero flight -> mid-flight abort back + full enter/settle/pop
-            cmd("navigate", {"path": "/recommended"})
-            time.sleep(0.6)
-
-            def _cuj_hero_enter_abort() -> None:
-                for idx in range(4):
-                    card = cmd("findCard", {"index": idx % 3})
-                    if card.get("found"):
-                        cmd("injectGesture", {"kind": "tap", "x": card["x"], "y": card["y"]})
-                        if idx < 2:
-                            # Mid-flight abort (135ms into Hero transition!)
-                            time.sleep(0.135)
-                            cmd("pop")
-                            time.sleep(0.45)
-                        else:
-                            # Settle then pop
-                            time.sleep(0.85)
-                            cmd("pop")
-                            time.sleep(0.55)
-
-            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_04_hero_enter_and_midflight_abort", k_cpu, _cuj_hero_enter_abort))
-
-            # CUJ 5: Detail vertical scroll (info/tags/comments/related) + horizontal pager swipes (single + 30P manga + 60f Ugoira)
-            cmd("navigate", {"path": "/recommended"})
-            time.sleep(0.5)
-            card0 = cmd("findCard", {"index": 0})
-            if card0.get("found"):
-                cmd("injectGesture", {"kind": "tap", "x": card0["x"], "y": card0["y"]})
-            else:
-                cmd("navigate", {"path": "/recommended/illust/900001", "push": True})
-            time.sleep(0.8)
-
-            def _cuj_detail_and_pager() -> None:
-                # Scroll down through info, tags, comments, related works
-                cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 900, "seed": 51})
-                cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 160, "seed": 52})
-                time.sleep(0.45)
-                cmd("injectGesture", {"kind": "diagonal_fling", "up": False, "durationMs": 160, "seed": 53})
-                time.sleep(0.45)
-                # Aborted horizontal swipe then 4 consecutive pager swipes (hits 30P manga & 60-frame ugoira!)
-                cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "abort": True})
-                time.sleep(0.25)
-                for _ in range(4):
-                    cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200})
-                    time.sleep(0.65)
-                cmd("injectGesture", {"kind": "horizontal_swipe", "left": False, "durationMs": 200})
-                time.sleep(0.5)
-
-            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_05_detail_scroll_and_pager_ugoira", k_cpu, _cuj_detail_and_pager))
-            cmd("pop")
-            time.sleep(0.4)
-
-            # CUJ 6: Full-screen ImageViewer pinch zoom (previewDecodeWidth -> full original upgrade) + DragToDismiss
-            cmd("navigate", {"path": "/recommended/illust/900001", "push": True})
-            time.sleep(0.75)
-
-            def _cuj_viewer_zoom_dismiss() -> None:
-                # Tap top artwork area to open ImageViewer
-                cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.34})
-                time.sleep(0.65)
-                # Dual-finger pinch zoom > 1.8x to trigger full-res original decode upgrade
-                cmd("injectGesture", {"kind": "pinch_zoom"})
-                time.sleep(0.7)
-                # Pan while zoomed
-                cmd("injectGesture", {"kind": "slow_thumb_drag", "x0r": 0.65, "y0r": 0.55, "x1r": 0.35, "y1r": 0.42, "durationMs": 550})
-                time.sleep(0.35)
-                # Double-tap reset or pop cleanly
-                cmd("pop")
-                time.sleep(0.45)
-
-            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_06_viewer_pinch_zoom_and_exit", k_cpu, _cuj_viewer_zoom_dismiss))
-            cmd("pop")
-            time.sleep(0.35)
-
-            # CUJ 7: Rapid 5-branch switching + horizontal top-tab swipes
-            def _cuj_branch_and_tabs() -> None:
-                for path in ("/ranking", "/new", "/search", "/settings", "/recommended", "/ranking", "/recommended"):
-                    cmd("navigate", {"path": path})
-                    time.sleep(0.35)
-                    if path in ("/ranking", "/new", "/recommended"):
-                        cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "abort": True})
-                        time.sleep(0.18)
-                        cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 190})
-                        time.sleep(0.35)
-
-            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_07_branch_and_tab_rapid_switch", k_cpu, _cuj_branch_and_tabs))
-
-            # CUJ 8: Author profile NestedScrollView header collapse/expand + tab switch
-            cmd("navigate", {"path": "/recommended/user/910001", "push": True})
-            time.sleep(0.8)
-
-            def _cuj_profile_nested() -> None:
-                cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 950, "seed": 81})
-                cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 150, "seed": 82})
-                time.sleep(0.4)
-                cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200})
-                time.sleep(0.45)
-                cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200})
-                time.sleep(0.45)
-                cmd("injectGesture", {"kind": "diagonal_fling", "up": False, "durationMs": 160, "seed": 83})
-                time.sleep(0.45)
-
-            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_08_profile_nested_scroll_and_tabs", k_cpu, _cuj_profile_nested))
-            cmd("pop")
-            time.sleep(0.35)
-
-            # CUJ 9: 50,000-character multilingual Novel reader + chrome toggle
-            cmd("navigate", {"path": "/recommended/novel/800001", "push": True})
-            time.sleep(1.1)
-
-            def _cuj_novel_reader() -> None:
-                for i in range(4):
-                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 800, "seed": 90 + i})
-                    time.sleep(0.25)
-                # Tap center to toggle reader chrome
-                cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.5})
-                time.sleep(0.4)
-                cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.5})
-                time.sleep(0.4)
-
-            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_09_novel_50k_reader_and_chrome", k_cpu, _cuj_novel_reader))
-            cmd("pop")
-            time.sleep(0.35)
-
-            # CUJ 10: Long-session continuous state-growth + dwell-ambush (StillWork collision) + deep route stack
-            cmd("navigate", {"path": "/recommended"})
-            time.sleep(0.4)
-
-            def _cuj_long_session() -> None:
-                # Round 1..2: deep dive Home -> Detail -> Author -> Detail -> Back -> Switch -> Dwell 2.1s -> Ambush Fling
-                for rnd in range(2):
-                    cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "seed": 110 + rnd})
-                    time.sleep(0.35)
-                    cmd("navigate", {"path": f"/recommended/illust/{900001 + rnd * 5}", "push": True})
-                    time.sleep(0.55)
-                    cmd("navigate", {"path": f"/recommended/user/{910001 + rnd}", "push": True})
-                    time.sleep(0.55)
-                    cmd("navigate", {"path": f"/recommended/illust/{900004 + rnd * 5}", "push": True})
-                    time.sleep(0.55)
-                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 700, "seed": 120 + rnd})
-                    cmd("pop")
-                    time.sleep(0.25)
-                    cmd("pop")
-                    time.sleep(0.25)
-                    cmd("pop")
-                    time.sleep(0.25)
-                    # Dwell 2.1s so StillWork/prewarm wakes up, then immediately ambush with violent reversal fling!
-                    time.sleep(2.1)
-                    cmd("injectGesture", {"kind": "interrupt_fling_reversal", "catchAfterMs": 180})
+                # CUJ 2: Feed slow thumb tracking + diagonal arc flings across 6+ pages (LoadMore + concurrent decodes)
+                def _cuj_feed_scroll() -> None:
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 1000, "arcPx": 18, "seed": 2})
+                    time.sleep(0.15)
+                    for i in range(5):
+                        cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "arcPx": 26, "seed": 10 + i})
+                        time.sleep(0.45)
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "y0r": 0.30, "y1r": 0.72, "durationMs": 900, "arcPx": -16, "seed": 9})
                     time.sleep(0.3)
 
-            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_10_long_session_deep_stack_ambush", k_cpu, _cuj_long_session))
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_02_feed_slow_and_diagonal_flings", k_cpu, _cuj_feed_scroll))
 
-            # CUJ 11: Worst-case real-user Stress Matrix (GlassMaterialMode.standard + Accessibility Semantics ON + Dark mode)
-            print("[stress] Enabling GlassMaterialMode.standard + active Accessibility Semantics + Dark mode...", flush=True)
-            cmd("configurePerf", {"glassMode": "standard", "darkMode": True, "accessibilitySemantics": True, "hideMuted": False})
-            cmd("navigate", {"path": "/recommended"})
-            time.sleep(0.7)
+                # CUJ 3: Violent mid-flight fling catch & reversal loops
+                def _cuj_interrupt_flings() -> None:
+                    for i in range(4):
+                        cmd("injectGesture", {"kind": "interrupt_fling_reversal", "catchAfterMs": 170 + i * 25})
+                        time.sleep(0.35)
 
-            def _cuj_stress_glass_a11y() -> None:
-                cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 950, "arcPx": 20, "seed": 140})
-                for i in range(4):
-                    cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "arcPx": 24, "seed": 141 + i})
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_03_feed_interrupt_reversal", k_cpu, _cuj_interrupt_flings))
+
+                # CUJ 4: Card tap -> Hero flight -> mid-flight abort back + full enter/settle/pop
+                cmd("navigate", {"path": "/recommended"})
+                time.sleep(0.6)
+
+                def _cuj_hero_enter_abort() -> None:
+                    for idx in range(4):
+                        card = cmd("findCard", {"index": idx % 3})
+                        if card.get("found"):
+                            cmd("injectGesture", {"kind": "tap", "x": card["x"], "y": card["y"]})
+                            if idx < 2:
+                                # Mid-flight abort (135ms into Hero transition!)
+                                time.sleep(0.135)
+                                cmd("pop")
+                                time.sleep(0.45)
+                            else:
+                                # Settle then pop
+                                time.sleep(0.85)
+                                cmd("pop")
+                                time.sleep(0.55)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_04_hero_enter_and_midflight_abort", k_cpu, _cuj_hero_enter_abort))
+
+                # CUJ 5: Detail vertical scroll (info/tags/comments/related) + horizontal pager swipes (single + 30P manga + 60f Ugoira)
+                cmd("navigate", {"path": "/recommended"})
+                time.sleep(0.5)
+                card0 = cmd("findCard", {"index": 0})
+                if card0.get("found"):
+                    cmd("injectGesture", {"kind": "tap", "x": card0["x"], "y": card0["y"]})
+                else:
+                    cmd("navigate", {"path": "/recommended/illust/900001", "push": True})
+                time.sleep(0.8)
+
+                def _cuj_detail_and_pager() -> None:
+                    # Scroll down through info, tags, comments, related works
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 900, "seed": 51})
+                    cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 160, "seed": 52})
+                    time.sleep(0.45)
+                    cmd("injectGesture", {"kind": "diagonal_fling", "up": False, "durationMs": 160, "seed": 53})
+                    time.sleep(0.45)
+                    # Aborted horizontal swipe then 4 consecutive pager swipes (hits 30P manga & 60-frame ugoira!)
+                    cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "abort": True})
+                    time.sleep(0.25)
+                    for _ in range(4):
+                        cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200})
+                        time.sleep(0.65)
+                    cmd("injectGesture", {"kind": "horizontal_swipe", "left": False, "durationMs": 200})
+                    time.sleep(0.5)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_05_detail_scroll_and_pager_ugoira", k_cpu, _cuj_detail_and_pager))
+                cmd("pop")
+                time.sleep(0.4)
+
+                # CUJ 6: Full-screen ImageViewer pinch zoom (previewDecodeWidth -> full original upgrade) + DragToDismiss
+                cmd("navigate", {"path": "/recommended/illust/900001", "push": True})
+                time.sleep(0.75)
+
+                def _cuj_viewer_zoom_dismiss() -> None:
+                    # Tap top artwork area to open ImageViewer
+                    cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.34})
+                    time.sleep(0.65)
+                    # Dual-finger pinch zoom > 1.8x to trigger full-res original decode upgrade
+                    cmd("injectGesture", {"kind": "pinch_zoom"})
+                    time.sleep(0.7)
+                    # Pan while zoomed
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "x0r": 0.65, "y0r": 0.55, "x1r": 0.35, "y1r": 0.42, "durationMs": 550})
                     time.sleep(0.35)
-                card = cmd("findCard", {"index": 0})
-                if card.get("found"):
-                    cmd("injectGesture", {"kind": "tap", "x": card["x"], "y": card["y"]})
-                    time.sleep(0.14)
+                    # Double-tap reset or pop cleanly
                     cmd("pop")
                     time.sleep(0.45)
-                cmd("navigate", {"path": "/ranking"})
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_06_viewer_pinch_zoom_and_exit", k_cpu, _cuj_viewer_zoom_dismiss))
+                cmd("pop")
                 time.sleep(0.35)
+
+                # CUJ 7: Rapid 5-branch switching + horizontal top-tab swipes
+                def _cuj_branch_and_tabs() -> None:
+                    for path in ("/ranking", "/new", "/search", "/settings", "/recommended", "/ranking", "/recommended"):
+                        cmd("navigate", {"path": path})
+                        time.sleep(0.35)
+                        if path in ("/ranking", "/new", "/recommended"):
+                            cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "abort": True})
+                            time.sleep(0.18)
+                            cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 190})
+                            time.sleep(0.35)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_07_branch_and_tab_rapid_switch", k_cpu, _cuj_branch_and_tabs))
+
+                # CUJ 8: Author profile NestedScrollView header collapse/expand + tab switch
+                cmd("navigate", {"path": "/recommended/user/910001", "push": True})
+                time.sleep(0.8)
+
+                def _cuj_profile_nested() -> None:
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 950, "seed": 81})
+                    cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 150, "seed": 82})
+                    time.sleep(0.4)
+                    cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200})
+                    time.sleep(0.45)
+                    cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200})
+                    time.sleep(0.45)
+                    cmd("injectGesture", {"kind": "diagonal_fling", "up": False, "durationMs": 160, "seed": 83})
+                    time.sleep(0.45)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_08_profile_nested_scroll_and_tabs", k_cpu, _cuj_profile_nested))
+                cmd("pop")
+                time.sleep(0.35)
+
+                # CUJ 9: 50,000-character multilingual Novel reader + chrome toggle
+                cmd("navigate", {"path": "/recommended/novel/800001", "push": True})
+                time.sleep(1.1)
+
+                def _cuj_novel_reader() -> None:
+                    for i in range(4):
+                        cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 800, "seed": 90 + i})
+                        time.sleep(0.25)
+                    # Tap center to toggle reader chrome
+                    cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.5})
+                    time.sleep(0.4)
+                    cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.5})
+                    time.sleep(0.4)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_09_novel_50k_reader_and_chrome", k_cpu, _cuj_novel_reader))
+                cmd("pop")
+                time.sleep(0.35)
+
+                # CUJ 10: Long-session continuous state-growth + dwell-ambush (StillWork collision) + deep route stack
                 cmd("navigate", {"path": "/recommended"})
+                time.sleep(0.4)
+
+                def _cuj_long_session() -> None:
+                    # Round 1..2: deep dive Home -> Detail -> Author -> Detail -> Back -> Switch -> Dwell 2.1s -> Ambush Fling
+                    for rnd in range(2):
+                        cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "seed": 110 + rnd})
+                        time.sleep(0.35)
+                        cmd("navigate", {"path": f"/recommended/illust/{900001 + rnd * 5}", "push": True})
+                        time.sleep(0.55)
+                        cmd("navigate", {"path": f"/recommended/user/{910001 + rnd}", "push": True})
+                        time.sleep(0.55)
+                        cmd("navigate", {"path": f"/recommended/illust/{900004 + rnd * 5}", "push": True})
+                        time.sleep(0.55)
+                        cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 700, "seed": 120 + rnd})
+                        cmd("pop")
+                        time.sleep(0.25)
+                        cmd("pop")
+                        time.sleep(0.25)
+                        cmd("pop")
+                        time.sleep(0.25)
+                        # Dwell 2.1s so StillWork/prewarm wakes up, then immediately ambush with violent reversal fling!
+                        time.sleep(2.1)
+                        cmd("injectGesture", {"kind": "interrupt_fling_reversal", "catchAfterMs": 180})
+                        time.sleep(0.3)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_10_long_session_deep_stack_ambush", k_cpu, _cuj_long_session))
+
+                # CUJ 11: Worst-case real-user Stress Matrix (GlassMaterialMode.standard + Accessibility Semantics ON + Dark mode)
+                print("[stress] Enabling GlassMaterialMode.standard + active Accessibility Semantics + Dark mode...", flush=True)
+                cmd("configurePerf", {"glassMode": "standard", "darkMode": True, "accessibilitySemantics": True, "hideMuted": False})
+                cmd("navigate", {"path": "/recommended"})
+                time.sleep(0.7)
+
+                def _cuj_stress_glass_a11y() -> None:
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 950, "arcPx": 20, "seed": 140})
+                    for i in range(4):
+                        cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "arcPx": 24, "seed": 141 + i})
+                        time.sleep(0.35)
+                    card = cmd("findCard", {"index": 0})
+                    if card.get("found"):
+                        cmd("injectGesture", {"kind": "tap", "x": card["x"], "y": card["y"]})
+                        time.sleep(0.14)
+                        cmd("pop")
+                        time.sleep(0.45)
+                    cmd("navigate", {"path": "/ranking"})
+                    time.sleep(0.35)
+                    cmd("navigate", {"path": "/recommended"})
+                    time.sleep(0.35)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_11_stress_glass_a11y_combo", k_cpu, _cuj_stress_glass_a11y))
+
+                # Reset stress flags
+                cmd("configurePerf", {"glassMode": "none", "accessibilitySemantics": False, "darkMode": False})
                 time.sleep(0.35)
 
-            cujs.append(run_cuj(srv, cid, vm, serial, "cuj_11_stress_glass_a11y_combo", k_cpu, _cuj_stress_glass_a11y))
+            if run_blind:
+                # Ensure clean light non-glass baseline before blind-spot reconnaissance
+                cmd("configurePerf", {"glassMode": "none", "accessibilitySemantics": False, "darkMode": False})
+                cmd("navigate", {"path": "/recommended"})
+                time.sleep(0.6)
 
-            # Reset stress flags
-            cmd("configurePerf", {"glassMode": "none", "accessibilitySemantics": False})
+                # CUJ 12: Search IME typing + autocomplete + SearchFilterSheet + SearchResultPage flings & tab swipes
+                def _cuj_search_ime_filter() -> None:
+                    cmd("navigate", {"path": "/search"})
+                    time.sleep(0.45)
+                    cmd("navigate", {"path": "/search/input", "push": True})
+                    time.sleep(0.5)
+                    inp = cmd("findWidget", {"typeName": "EditableText", "index": 0})
+                    if inp.get("found"):
+                        cmd("injectGesture", {"kind": "tap", "x": inp["x"], "y": inp["y"]})
+                        time.sleep(0.45)
+                        _adb(["shell", "input", "text", "sakura"], serial=serial)
+                        time.sleep(0.45)
+                        _adb(["shell", "input", "text", "_art"], serial=serial)
+                        time.sleep(0.4)
+                        # Collapse real Android IME
+                        _adb(["shell", "input", "keyevent", "4"], serial=serial)
+                        time.sleep(0.4)
+                    flt = cmd("findWidget", {"typeName": "SearchFilterButton", "index": 0})
+                    if flt.get("found"):
+                        cmd("injectGesture", {"kind": "tap", "x": flt["x"], "y": flt["y"]})
+                        time.sleep(0.5)
+                        cmd("injectGesture", {"kind": "slow_thumb_drag", "y0r": 0.78, "y1r": 0.42, "durationMs": 650, "seed": 121})
+                        preset = cmd("findTarget", {"key": "search-bookmark-preset-1000"})
+                        if preset.get("found"):
+                            cmd("injectGesture", {"kind": "tap", "x": preset["x"], "y": preset["y"]})
+                            time.sleep(0.25)
+                        cmd("pop")
+                        time.sleep(0.35)
+                    cmd("navigate", {"path": "/search/results?q=風景&type=illust", "push": True})
+                    time.sleep(0.65)
+                    blindspot_layer_owners["search_results"] = cmd("dumpLayerOwners")
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 850, "seed": 122})
+                    for i in range(3):
+                        cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "seed": 123 + i})
+                        time.sleep(0.35)
+                    # Switch result tabs (illust -> novel -> user)
+                    cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200})
+                    time.sleep(0.45)
+                    cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200})
+                    time.sleep(0.45)
+                    cmd("pop")
+                    time.sleep(0.25)
+                    cmd("pop")
+                    time.sleep(0.25)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_12_search_ime_filter_results", k_cpu, _cuj_search_ime_filter))
+
+                # CUJ 13: Long-press CardActionSheet + BookmarkEditSheet + CommentsPage (stamps) + CommentComposer IME/Emoji/Stamp switch
+                cmd("navigate", {"path": "/recommended"})
+                time.sleep(0.5)
+
+                def _cuj_sheets_comments_composer() -> None:
+                    # 1. Long-press card -> CardActionSheet
+                    card = cmd("findCard", {"index": 0})
+                    if card.get("found"):
+                        cmd("injectGesture", {"kind": "long_press", "x": card["x"], "y": card["y"], "holdMs": 650})
+                        time.sleep(0.55)
+                        cmd("pop")
+                        time.sleep(0.4)
+                    # 2. Long-press bookmark heart -> BookmarkEditSheet + IME tag focus
+                    heart = cmd("findWidget", {"typeName": "BookmarkSwitchButton", "index": 0})
+                    if heart.get("found"):
+                        cmd("injectGesture", {"kind": "long_press", "x": heart["x"], "y": heart["y"], "holdMs": 650})
+                        time.sleep(0.65)
+                        cmd("injectGesture", {"kind": "slow_thumb_drag", "y0r": 0.72, "y1r": 0.45, "durationMs": 550, "seed": 131})
+                        cmd("pop")
+                        time.sleep(0.4)
+                    # 3. CommentsPage with 200 comments (including stamps) + CommentComposer keyboard/emoji/stamp switches
+                    cmd("navigate", {"path": "/recommended/illust/900001/comments", "push": True})
+                    time.sleep(0.7)
+                    blindspot_layer_owners["comments"] = cmd("dumpLayerOwners")
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 800, "seed": 132})
+                    for i in range(2):
+                        cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 150, "seed": 133 + i})
+                        time.sleep(0.35)
+                    # Focus composer EditableText -> IME up -> toggle emoji panel -> scroll -> toggle stamp panel -> scroll
+                    c_inp = cmd("findWidget", {"typeName": "EditableText", "index": 0, "minYr": 0.7})
+                    if c_inp.get("found"):
+                        cmd("injectGesture", {"kind": "tap", "x": c_inp["x"], "y": c_inp["y"]})
+                        time.sleep(0.5)
+                        _adb(["shell", "input", "text", "nice"], serial=serial)
+                        time.sleep(0.3)
+                    # CommentComposer bottom row has 3 iconCircle buttons after text field: emoji, stamp, send
+                    btns = cmd("findWidget", {"typeName": "ParfaitButton", "index": 0, "minYr": 0.45})
+                    b_count = int(btns.get("count") or 0)
+                    if b_count >= 3:
+                        emoji_btn = cmd("findWidget", {"typeName": "ParfaitButton", "index": b_count - 3, "minYr": 0.45})
+                        if emoji_btn.get("found"):
+                            cmd("injectGesture", {"kind": "tap", "x": emoji_btn["x"], "y": emoji_btn["y"]})
+                            time.sleep(0.55)
+                            cmd("injectGesture", {"kind": "slow_thumb_drag", "y0r": 0.88, "y1r": 0.68, "durationMs": 500, "seed": 136})
+                        stamp_btn = cmd("findWidget", {"typeName": "ParfaitButton", "index": b_count - 2, "minYr": 0.45})
+                        if stamp_btn.get("found"):
+                            cmd("injectGesture", {"kind": "tap", "x": stamp_btn["x"], "y": stamp_btn["y"]})
+                            time.sleep(0.6)
+                            cmd("injectGesture", {"kind": "slow_thumb_drag", "y0r": 0.88, "y1r": 0.68, "durationMs": 550, "seed": 137})
+                    # Close panel / IME and pop
+                    _adb(["shell", "input", "keyevent", "4"], serial=serial)
+                    time.sleep(0.35)
+                    cmd("pop")
+                    time.sleep(0.35)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_13_sheets_comments_composer", k_cpu, _cuj_sheets_comments_composer))
+
+                # CUJ 14: PullToRefresh + real FuncBottomNavDock optical lens scrub + 30P PageScrubber + DragToDismiss
+                cmd("navigate", {"path": "/recommended"})
+                time.sleep(0.5)
+
+                def _cuj_gestures_dock_scrubber_dismiss() -> None:
+                    # 1. PullToRefresh overscroll drag & damping release
+                    cmd("injectGesture", {
+                        "kind": "drag_points",
+                        "points": [{"xr": 0.5, "yr": 0.28}, {"xr": 0.5, "yr": 0.70}],
+                        "durationMs": 650,
+                    })
+                    time.sleep(0.7)
+                    # 2. Real finger scrub across FuncBottomNavDock optical lens (all 5 tabs & back!)
+                    dock = cmd("findWidget", {"typeName": "FuncBottomNavDock", "index": 0})
+                    if dock.get("found"):
+                        y = dock["y"]
+                        l, w = dock["left"], dock["width"]
+                        cmd("injectGesture", {
+                            "kind": "drag_points",
+                            "points": [
+                                {"x": l + w * 0.12, "y": y},
+                                {"x": l + w * 0.50, "y": y},
+                                {"x": l + w * 0.88, "y": y},
+                                {"x": l + w * 0.30, "y": y},
+                                {"x": l + w * 0.12, "y": y},
+                            ],
+                            "durationMs": 1400,
+                            "holdStartMs": 120,
+                        })
+                        time.sleep(0.6)
+                    # 3. 30-page manga ImageViewer -> PageScrubber rapid scrub + aborted & full DragToDismiss
+                    cmd("navigate", {"path": "/recommended/illust/900002", "push": True})
+                    time.sleep(0.75)
+                    cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.34})
+                    time.sleep(0.7)
+                    # Ensure chrome & PageScrubber are visible
+                    slider = cmd("findWidget", {"typeName": "ParfaitSlider", "index": 0})
+                    if not slider.get("found"):
+                        cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.5})
+                        time.sleep(0.35)
+                        slider = cmd("findWidget", {"typeName": "ParfaitSlider", "index": 0})
+                    if slider.get("found"):
+                        sy = slider["y"]
+                        sl, sw = slider["left"], slider["width"]
+                        cmd("injectGesture", {
+                            "kind": "drag_points",
+                            "points": [
+                                {"x": sl + sw * 0.12, "y": sy},
+                                {"x": sl + sw * 0.85, "y": sy},
+                                {"x": sl + sw * 0.25, "y": sy},
+                                {"x": sl + sw * 0.65, "y": sy},
+                            ],
+                            "durationMs": 1150,
+                        })
+                        time.sleep(0.45)
+                    # Aborted DragToDismiss (drag down then back up)
+                    cmd("injectGesture", {
+                        "kind": "drag_points",
+                        "points": [
+                            {"xr": 0.5, "yr": 0.40},
+                            {"xr": 0.5, "yr": 0.56},
+                            {"xr": 0.5, "yr": 0.41},
+                        ],
+                        "durationMs": 550,
+                    })
+                    time.sleep(0.45)
+                    # Full DragToDismiss downward exit
+                    cmd("injectGesture", {
+                        "kind": "drag_points",
+                        "points": [
+                            {"xr": 0.5, "yr": 0.35},
+                            {"xr": 0.5, "yr": 0.84},
+                        ],
+                        "durationMs": 320,
+                    })
+                    time.sleep(0.55)
+                    cmd("pop")
+                    time.sleep(0.35)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_14_interactive_gestures_dock_drag", k_cpu, _cuj_gestures_dock_scrubber_dismiss))
+
+                # CUJ 15: 400-row History (scroll/search/multi-select) + Settings LargeTitle + Theme/Glass flip + DownloadTasks live progress
+                def _cuj_history_settings_downloads() -> None:
+                    # 1. HistoryPage (400 seeded SQLite records)
+                    cmd("navigate", {"path": "/recommended/history", "push": True})
+                    time.sleep(0.65)
+                    blindspot_layer_owners["history"] = cmd("dumpLayerOwners")
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 850, "seed": 151})
+                    for i in range(2):
+                        cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 150, "seed": 152 + i})
+                        time.sleep(0.35)
+                    # Live search filter on 400 rows
+                    sbtn = cmd("findTarget", {"key": "history-search-button"})
+                    if sbtn.get("found"):
+                        cmd("injectGesture", {"kind": "tap", "x": sbtn["x"], "y": sbtn["y"]})
+                        time.sleep(0.4)
+                        _adb(["shell", "input", "text", "12"], serial=serial)
+                        time.sleep(0.45)
+                        _adb(["shell", "input", "keyevent", "4"], serial=serial)
+                        time.sleep(0.3)
+                        clr = cmd("findTarget", {"key": "history-search-back"})
+                        if clr.get("found"):
+                            cmd("injectGesture", {"kind": "tap", "x": clr["x"], "y": clr["y"]})
+                            time.sleep(0.35)
+                    # Enter multi-select via long-press on a history card
+                    hcard = cmd("findCard", {"index": 0})
+                    if hcard.get("found"):
+                        cmd("injectGesture", {"kind": "long_press", "x": hcard["x"], "y": hcard["y"], "holdMs": 620})
+                        time.sleep(0.4)
+                        hcard2 = cmd("findCard", {"index": 1})
+                        if hcard2.get("found"):
+                            cmd("injectGesture", {"kind": "tap", "x": hcard2["x"], "y": hcard2["y"]})
+                            time.sleep(0.25)
+                    cmd("pop")
+                    time.sleep(0.25)
+                    cmd("pop")
+                    time.sleep(0.3)
+
+                    # 2. SettingsPage (LargeTitle collapse scroll) + ThemeSettingsPage live flips
+                    cmd("navigate", {"path": "/settings"})
+                    time.sleep(0.45)
+                    cmd("navigate", {"path": "/settings/all", "push": True})
+                    time.sleep(0.5)
+                    blindspot_layer_owners["settings_all"] = cmd("dumpLayerOwners")
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 800, "seed": 155})
+                    cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 160, "seed": 156})
+                    time.sleep(0.35)
+                    cmd("injectGesture", {"kind": "diagonal_fling", "up": False, "durationMs": 160, "seed": 157})
+                    time.sleep(0.35)
+                    cmd("navigate", {"path": "/settings/theme", "push": True})
+                    time.sleep(0.5)
+                    cmd("configurePerf", {"darkMode": True, "glassMode": "standard"})
+                    time.sleep(0.45)
+                    cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 700, "seed": 158})
+                    cmd("configurePerf", {"darkMode": False, "glassMode": "none"})
+                    time.sleep(0.45)
+                    cmd("pop")
+                    time.sleep(0.25)
+                    cmd("pop")
+                    time.sleep(0.25)
+
+                    # 3. DownloadTasksPage under 12 live concurrent chunked downloads
+                    cmd("enqueueStressDownloads", {"count": 12})
+                    cmd("navigate", {"path": "/settings/tasks", "push": True})
+                    time.sleep(0.4)
+                    blindspot_layer_owners["download_tasks"] = cmd("dumpLayerOwners")
+                    for i in range(3):
+                        cmd("injectGesture", {"kind": "slow_thumb_drag", "y0r": 0.72 if i % 2 == 0 else 0.35, "y1r": 0.35 if i % 2 == 0 else 0.72, "durationMs": 700, "seed": 159 + i})
+                        time.sleep(0.2)
+                    cmd("pop")
+                    time.sleep(0.3)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_15_history_settings_theme_downloads", k_cpu, _cuj_history_settings_downloads))
+
+                # CUJ 16: 60-frame Ugoira continuous playback + speed toggle & 50k-char Novel paged mode + font-size reflow + search
+                def _cuj_ugoira_and_novel_reflow() -> None:
+                    # 1. 60-frame Ugoira continuous playback + speed change
+                    cmd("navigate", {"path": "/recommended/illust/900003", "push": True})
+                    time.sleep(1.2)
+                    # Observe active 60f Ugoira playback for 2.5s + gentle scroll
+                    time.sleep(2.5)
+                    spd = cmd("findWidget", {"typeName": "UgoiraSpeedButton", "index": 0})
+                    if spd.get("found"):
+                        cmd("injectGesture", {"kind": "tap", "x": spd["x"], "y": spd["y"]})
+                        time.sleep(0.4)
+                        # Select 2x or dismiss speed menu cleanly
+                        opt = cmd("findTarget", {"text": "2x"})
+                        if opt.get("found"):
+                            cmd("injectGesture", {"kind": "tap", "x": opt["x"], "y": opt["y"]})
+                        else:
+                            cmd("pop")
+                        time.sleep(1.5)
+                    cmd("pop")
+                    time.sleep(0.35)
+
+                    # 2. 50,000-char Novel Reader: open chrome -> live A+/A- font-size reflow -> switch to Paged mode -> swipe pages -> search
+                    cmd("navigate", {"path": "/recommended/novel/800001", "push": True})
+                    time.sleep(1.1)
+                    # Show chrome bars
+                    cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.5})
+                    time.sleep(0.4)
+                    # Tap A+ twice and A- once to force full 50k-char live NovelLayout reflow!
+                    ap = cmd("findTarget", {"text": "A+"})
+                    am = cmd("findTarget", {"text": "A-"})
+                    if ap.get("found"):
+                        cmd("injectGesture", {"kind": "tap", "x": ap["x"], "y": ap["y"]})
+                        time.sleep(0.55)
+                        cmd("injectGesture", {"kind": "tap", "x": ap["x"], "y": ap["y"]})
+                        time.sleep(0.55)
+                    if am.get("found"):
+                        cmd("injectGesture", {"kind": "tap", "x": am["x"], "y": am["y"]})
+                        time.sleep(0.55)
+                    # Open reader settings sheet (icon button immediately right of A+ in bottom bar)
+                    set_pt = None
+                    if ap.get("found"):
+                        set_pt = (ap["x"] + 48.0, ap["y"])
+                    else:
+                        b_bar = cmd("findWidget", {"typeName": "ParfaitButton", "index": 0, "minYr": 0.78})
+                        bc = int(b_bar.get("count") or 0)
+                        if bc >= 1:
+                            set_btn = cmd("findWidget", {"typeName": "ParfaitButton", "index": bc - 1, "minYr": 0.78})
+                            if set_btn.get("found"):
+                                set_pt = (set_btn["x"], set_btn["y"])
+                    if set_pt is not None:
+                        cmd("injectGesture", {"kind": "tap", "x": set_pt[0], "y": set_pt[1]})
+                        time.sleep(0.5)
+                        # Switch pageTurn to pages (2nd AppChoiceChip in the page-turn section)
+                        chips = cmd("findWidget", {"typeName": "AppChoiceChip", "index": 1})
+                        if chips.get("found"):
+                            cmd("injectGesture", {"kind": "tap", "x": chips["x"], "y": chips["y"]})
+                            time.sleep(0.6)
+                        # Drag font-size slider inside settings sheet
+                        ns = cmd("findWidget", {"typeName": "ParfaitSlider", "index": 0})
+                        if ns.get("found"):
+                            cmd("injectGesture", {
+                                "kind": "drag_points",
+                                "points": [
+                                    {"x": ns["left"] + ns["width"] * 0.35, "y": ns["y"]},
+                                    {"x": ns["left"] + ns["width"] * 0.75, "y": ns["y"]},
+                                    {"x": ns["left"] + ns["width"] * 0.45, "y": ns["y"]},
+                                ],
+                                "durationMs": 700,
+                            })
+                            time.sleep(0.45)
+                        cmd("pop")
+                        time.sleep(0.45)
+                    # Hide chrome and swipe 4 paginated spreads
+                    cmd("injectGesture", {"kind": "tap", "xr": 0.5, "yr": 0.5})
+                    time.sleep(0.35)
+                    blindspot_layer_owners["novel_paged"] = cmd("dumpLayerOwners")
+                    for _ in range(4):
+                        cmd("injectGesture", {"kind": "horizontal_swipe", "left": True, "durationMs": 200})
+                        time.sleep(0.4)
+                    cmd("pop")
+                    time.sleep(0.35)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_16_ugoira_playback_and_novel_reflow", k_cpu, _cuj_ugoira_and_novel_reflow))
 
             report = {
                 "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -917,6 +1270,7 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
                     "kCpu": round(k_cpu, 2),
                 },
                 "gatewayStats": dict(srv.broker.gateway_stats),
+                "blindspotLayerOwners": blindspot_layer_owners,
                 "cujs": cujs,
             }
             out_path = ARTIFACTS_DIR / f"{args.label}.json"
@@ -1021,6 +1375,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-build", action="store_true", help="Reuse existing profile APK")
     parser.add_argument("--keep-avd", action="store_true", help="Leave isolated AVD running for rapid A/B iterations")
     parser.add_argument("--diagnose", action="store_true", help="Run deep per-Widget/RenderObject/CPU/Layer diagnostic pass on top hotspots")
+    parser.add_argument("--only", choices=("all", "core", "blindspots"), default="all", help="Select CUJ subset to run")
     parser.add_argument("--compare", nargs=2, metavar=("BEFORE_JSON", "AFTER_JSON"), help="Diff two JSON reports")
     args = parser.parse_args(argv)
     if args.compare:

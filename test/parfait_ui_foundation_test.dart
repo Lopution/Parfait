@@ -275,6 +275,17 @@ void main() {
         ),
       );
       expect(find.byType(ParfaitTextField), findsOneWidget);
+      expect(find.text('Search'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ParfaitTextField),
+          matching: find.byType(FadeTransition),
+        ),
+        findsNothing,
+      );
+      await tester.enterText(find.byType(EditableText), 'pixiv');
+      await tester.pump();
+      expect(find.text('Search'), findsNothing);
       expect(resolved.length, 2);
       expect(resolved.first.label, isNotEmpty);
       expect(resolved.last.label, 'Translate');

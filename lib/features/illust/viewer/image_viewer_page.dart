@@ -179,10 +179,10 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
   /// Where [_prefetchNeighbours] registered its window, cleared on dispose.
   ImageDemand? _prefetchDemand;
 
-  /// The page represented by the scrubber while the thumb is down. Keeping
-  /// this separate from [_activePage] is what makes a long drag cheap: the
-  /// PageView does not build or decode every page between the endpoints.
-  int? _scrubPage;
+  /// The page represented by the scrubber while the thumb is down. Isolated in
+  /// a [ValueNotifier] so long drags rebuild only [_PageScrubber], never the
+  /// full viewer stage or [PageView].
+  final ValueNotifier<int?> _scrubPage = ValueNotifier<int?>(null);
 
   /// The last pointer that went down on the scrubber. Its Listener sits
   /// below [DragToDismiss] in the hit path, so it records the pointer
@@ -339,6 +339,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
       ..._transformations.values,
       ..._progress.values,
       _pageController,
+      _scrubPage,
     ]) {
       c.dispose();
     }
@@ -403,14 +404,14 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
 
   void _onScrubChanged(double value) {
     final page = value.round().clamp(0, _pageCount - 1);
-    if (_scrubPage == page) return;
-    setState(() => _scrubPage = page);
+    if (_scrubPage.value == page) return;
+    _scrubPage.value = page;
     _prefetchScrubWindow(page);
   }
 
   void _onScrubEnd(double value) {
     final page = value.round().clamp(0, _pageCount - 1);
-    setState(() => _scrubPage = null);
+    _scrubPage.value = null;
     if (page != _activePage && mounted) _pageController.jumpToPage(page);
   }
 
@@ -1314,18 +1315,21 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
           if (showScrubber)
             Listener(
               onPointerDown: (event) => _scrubPointer = event.pointer,
-              child: _PageScrubber(
-                key: const Key('viewer-page-scrubber'),
-                count: _pageCount,
-                current: _activePage,
-                value: _scrubPage ?? _activePage,
-                dragging: _scrubPage != null,
-                onChanged: _onScrubChanged,
-                onChangeEnd: _onScrubEnd,
-                onHoverPageChanged: _onScrubberHoverChanged,
-                pageLabel: (page) =>
-                    context.l10n.viewerPageLabel(page + 1, _pageCount),
-                thumbnailUrl: (page) => _viewer.entity?.squareUrlAt(page),
+              child: ValueListenableBuilder<int?>(
+                valueListenable: _scrubPage,
+                builder: (context, scrubPage, _) => _PageScrubber(
+                  key: const Key('viewer-page-scrubber'),
+                  count: _pageCount,
+                  current: _activePage,
+                  value: scrubPage ?? _activePage,
+                  dragging: scrubPage != null,
+                  onChanged: _onScrubChanged,
+                  onChangeEnd: _onScrubEnd,
+                  onHoverPageChanged: _onScrubberHoverChanged,
+                  pageLabel: (page) =>
+                      context.l10n.viewerPageLabel(page + 1, _pageCount),
+                  thumbnailUrl: (page) => _viewer.entity?.squareUrlAt(page),
+                ),
               ),
             ),
           Padding(

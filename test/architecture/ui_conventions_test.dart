@@ -77,6 +77,7 @@ const _durationCensus = <String, int>{
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1,
   'lib/features/illust/detail/ugoira_viewer.dart': 1,
   'lib/features/novel/novel_reader_stage.dart': 1,
+  'lib/features/settings/pages/download_tasks_page.dart': 1,
 };
 
 // ── Icon style & tooltips ───────────────────────────────────────────────────
@@ -192,7 +193,6 @@ const _sizedBoxAllowList = <String, int>{
 /// Structural `fontSize:` literal allowlist outside token definitions.
 const _fontSizeAllowList = <String, int>{
   'lib/app/ui/chrome/parfait_top_bar.dart': 3, // collapsing large-title stops
-  'lib/app/ui/controls/parfait_text_field.dart': 1, // 0.01 error-line sentinel
 };
 
 /// Terminal `lib/app/ui/` host/input allowlist for raw Material widgets

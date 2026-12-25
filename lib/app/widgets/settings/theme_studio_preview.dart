@@ -121,14 +121,14 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
                                       return child;
                                     }
                                     if (transition == TabTransitionStyle.fade) {
-                                      return FadeTransition(
+                                      return DirectFadeTransition(
                                         opacity: animation,
                                         child: child,
                                       );
                                     }
                                     final fromRight =
                                         child.key == ValueKey<int>(_activeTab);
-                                    return FadeTransition(
+                                    return DirectFadeTransition(
                                       opacity: animation,
                                       child: SlideTransition(
                                         position: Tween<Offset>(

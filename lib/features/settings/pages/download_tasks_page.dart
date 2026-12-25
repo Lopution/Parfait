@@ -47,8 +47,12 @@ class DownloadTasksPage extends ConsumerStatefulWidget {
 
 class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
     with LocalSelectionMixin<DownloadTasksPage, String> {
+  static const _progressRefreshInterval = Duration(milliseconds: 120);
+
   late final DownloadManager _manager;
   StreamSubscription<void>? _changes;
+  Timer? _progressRefreshTimer;
+  List<(String, DownloadStatus)> _lastStatuses = const [];
 
   DownloadTaskFilter _filter = DownloadTaskFilter.all;
 
@@ -60,33 +64,61 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
   /// lazy list builds on scroll.
   Set<String> _growingRows = const {};
 
+  bool _statusesChanged(List<DownloadTaskSnapshot> tasks) {
+    if (tasks.length != _lastStatuses.length) return true;
+    for (var i = 0; i < tasks.length; i++) {
+      final (id, status) = _lastStatuses[i];
+      if (tasks[i].id != id || tasks[i].status != status) return true;
+    }
+    return false;
+  }
+
+  void _recordStatuses(List<DownloadTaskSnapshot> tasks) {
+    _lastStatuses = [for (final t in tasks) (t.id, t.status)];
+  }
+
   @override
   void initState() {
     super.initState();
     _manager = ref.read(downloadManagerProvider);
+    _recordStatuses(_manager.tasks);
     _changes = _manager.changes.listen((_) {
-      if (mounted) {
-        // Tasks leaving the list (dismiss/clear) drop out of the
-        // selection; gone groups drop out of the expansion set.
-        retainSelectedWhere((id) => _manager.taskById(id) != null);
-        _expandedGroups.removeWhere(
-          (id) => _manager.groups.every((group) => group.id != id),
-        );
-        if (managing && _manager.tasks.isEmpty) {
-          clearSelectionState();
-        }
-        setState(() {});
+      if (!mounted) return;
+      final tasks = _manager.tasks;
+      // Tasks leaving the list (dismiss/clear) drop out of the
+      // selection; gone groups drop out of the expansion set.
+      retainSelectedWhere((id) => _manager.taskById(id) != null);
+      _expandedGroups.removeWhere(
+        (id) => _manager.groups.every((group) => group.id != id),
+      );
+      if (managing && tasks.isEmpty) {
+        clearSelectionState();
       }
+      if (_statusesChanged(tasks)) {
+        _recordStatuses(tasks);
+        _progressRefreshTimer?.cancel();
+        _progressRefreshTimer = null;
+        setState(() {});
+        return;
+      }
+      // Coalesce high-frequency byte-progress ticks across concurrent jobs.
+      _progressRefreshTimer ??= Timer(_progressRefreshInterval, () {
+        _progressRefreshTimer = null;
+        if (mounted) setState(() {});
+      });
     });
     unawaited(
       _manager.recover().whenComplete(() {
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        _recordStatuses(_manager.tasks);
+        setState(() {});
       }),
     );
   }
 
   @override
   void dispose() {
+    _progressRefreshTimer?.cancel();
     unawaited(_changes?.cancel());
     super.dispose();
   }
@@ -266,11 +298,15 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
   Widget build(BuildContext context) {
     final tasks = _manager.tasks;
     final counts = <DownloadTaskFilter, int>{
-      for (final option in DownloadTaskFilter.values)
-        option: tasks
-            .where((task) => matchesDownloadTaskFilter(task.status, option))
-            .length,
+      for (final option in DownloadTaskFilter.values) option: 0,
     };
+    for (final task in tasks) {
+      for (final option in DownloadTaskFilter.values) {
+        if (matchesDownloadTaskFilter(task.status, option)) {
+          counts[option] = counts[option]! + 1;
+        }
+      }
+    }
     final entries = _entries(tasks);
     final orderedTaskIds = [
       for (final entry in entries)

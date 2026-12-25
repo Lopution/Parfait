@@ -103,7 +103,6 @@ class HistoryBody extends ConsumerWidget {
               (key: key, record: record),
         ];
         final orderedKeys = [for (final entry in entries) entry.key];
-        final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
 
         return PagedFeedScrollHost(
           itemCount: state.ids.length,
@@ -149,13 +148,17 @@ class HistoryBody extends ConsumerWidget {
               ),
             ),
           ],
-          tail: Padding(
-            padding: EdgeInsets.only(bottom: keyboardInset),
-            child: FeedTail(
-              feed: state,
-              errorTitle: l10n.historyLoadFailed,
-              retryLabel: l10n.retry,
-              onRetry: () => controller().retryLoadMore(),
+          tail: Builder(
+            builder: (context) => Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: FeedTail(
+                feed: state,
+                errorTitle: l10n.historyLoadFailed,
+                retryLabel: l10n.retry,
+                onRetry: () => controller().retryLoadMore(),
+              ),
             ),
           ),
         );

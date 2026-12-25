@@ -179,6 +179,7 @@ class CommentComposerState extends State<CommentComposer>
   /// A panel has opened: it stays built, offstage, so the next opening
   /// does not build its grid again.
   bool _panelBuilt = false;
+  bool _emojisWarmed = false;
   bool _busy = false;
 
   /// How much of the panel height the bottom slot shows: 0 none, 1 all.
@@ -238,13 +239,13 @@ class CommentComposerState extends State<CommentComposer>
     _panelReveal.addStatusListener((status) {
       if (!status.isAnimating && _panelReveal.value == 0) _goIfDown();
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _warmEmojis());
   }
 
-  /// Decodes the emoji images ahead of the panel, so its first opening
-  /// does not wait on them. A failed image shows as such in the panel.
+  /// Decodes the emoji images on first composer interaction rather than on
+  /// every read-only comment-page open, keeping scroll arrivals decode-free.
   void _warmEmojis() {
-    if (!mounted) return;
+    if (_emojisWarmed || !mounted) return;
+    _emojisWarmed = true;
     for (final name in commentEmojiNames) {
       unawaited(
         precacheImage(
@@ -425,7 +426,10 @@ class CommentComposerState extends State<CommentComposer>
     });
     _keyboardHold?.cancel();
     _absentWait?.cancel();
-    if (next != CommentComposerInputState.none) _opened = true;
+    if (next != CommentComposerInputState.none) {
+      _opened = true;
+      _warmEmojis();
+    }
     if (_onSurface &&
         next == CommentComposerInputState.keyboard &&
         !_keyboardUp &&

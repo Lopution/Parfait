@@ -225,15 +225,17 @@ class MediaDiskCache:
         # 4 full-resolution originals (2600x3600)
         for i in range(4):
             total_bytes += len(self.get_jpeg(f"orig_{i}_2600x3600", 2600, 3600, quality=90))
-        # 8 avatars & 3 profile banners
+        # 8 avatars, 3 profile banners, & 10 comment stamps
         for i in range(8):
             total_bytes += len(self.get_jpeg(f"avatar_{i}_170x170", 170, 170, quality=85))
         for i in range(3):
             total_bytes += len(self.get_jpeg(f"banner_{i}_1200x400", 1200, 400, quality=84))
+        for i in range(10):
+            total_bytes += len(self.get_jpeg(f"stamp_{i}_160x160", 160, 160, quality=84))
         # 1 real 60-frame 500x500 ugoira zip
         ugoira = self.get_ugoira_zip(frame_count=60, size=500)
         total_bytes += len(ugoira)
-        return {"media_files": 24 + 6 + 4 + 8 + 3 + 1, "total_bytes": total_bytes}
+        return {"media_files": 24 + 6 + 4 + 8 + 3 + 10 + 1, "total_bytes": total_bytes}
 
 
 def _build_long_novel_body(novel_id: int, title: str) -> str:
@@ -440,12 +442,19 @@ class StressPixivState:
         self.comments = [
             {
                 "id": 70001 + i,
-                "comment": f"{_COMMENT_SNIPPETS[i % len(_COMMENT_SNIPPETS)]} (#{i + 1})",
+                "comment": "" if (i % 4 == 3) else f"{_COMMENT_SNIPPETS[i % len(_COMMENT_SNIPPETS)]} (#{i + 1})",
                 "date": f"2026-12-15T{(i % 24):02d}:{(i % 60):02d}:00+09:00",
                 "user": self.authors[i % len(self.authors)],
                 "has_replies": (i % 5 == 0),
                 "parent_comment_id": None,
-                "stamp": None,
+                "stamp": (
+                    {
+                        "stamp_id": 301 + (i % 10),
+                        "stamp_url": f"https://s.pximg.net/common/images/stamp/generated-stamps/{301 + (i % 10)}_s.jpg",
+                    }
+                    if (i % 4 == 3)
+                    else None
+                ),
             }
             for i in range(200)
         ]
@@ -502,6 +511,8 @@ class StressPixivState:
         if path.endswith(".zip"):
             return 200, "application/zip", self.media.get_ugoira_zip(frame_count=60, size=500)
         h = int(hashlib.blake2b(path.encode("utf-8"), digest_size=4).hexdigest(), 16)
+        if "stamp" in path:
+            return 200, "image/jpeg", self.media.get_jpeg(f"stamp_{h % 10}_160x160", 160, 160, 84)
         if "avatar" in path or "user-profile" in path:
             return 200, "image/jpeg", self.media.get_jpeg(f"avatar_{h % 8}_170x170", 170, 170, 85)
         if "banner" in path or "background" in path:

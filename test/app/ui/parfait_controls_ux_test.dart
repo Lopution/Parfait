@@ -9,6 +9,7 @@ import 'package:parfait/app/motion/hero_chrome.dart'
     show DirectSliverFadeTransition;
 import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/motion/press_scale.dart';
+import 'package:parfait/app/motion/removal.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/expandable_text.dart';
 import 'package:parfait/app/widgets/settings/settings_group.dart';
@@ -792,6 +793,24 @@ void main() {
         ),
       );
       expect(opacityAlphas(), [128]);
+
+      final removals = RemovalController();
+      addTearDown(removals.dispose);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: RemovalScope(
+            controller: removals,
+            child: const Column(
+              children: [
+                Removable(id: 'a', child: Text('a')),
+                Removable(id: 'b', style: RemovalStyle.tile, child: Text('b')),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(opacityAlphas(), isEmpty);
 
       await tester.pumpWidget(
         const Directionality(

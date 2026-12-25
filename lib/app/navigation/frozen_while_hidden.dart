@@ -1,14 +1,17 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/settings/theme_appearance_settings.dart';
+import '../ui/theme/glass_scope.dart';
+import '../ui/theme/parfait_theme_data.dart';
 import 'home_shell_metrics.dart';
 
-/// Keeps [child] on the [MediaQueryData], [HomeShellChrome] and
-/// [BoxConstraints] it last saw while it is hidden. System bars showing or
-/// hiding, the keyboard moving and the window resizing then rebuild only this
-/// widget, and nothing under it rebuilds or lays out again. Shown again, it
-/// takes the current values and constraints in that frame, before layout and
-/// paint, so no frame shows the frozen ones.
+/// Keeps [child] on the [MediaQueryData], [HomeShellChrome], [ParfaitTheme],
+/// [GlassScope] and [BoxConstraints] it last saw while it is hidden. System
+/// bars showing or hiding, the keyboard moving, theme/glass switches and window
+/// resizing then rebuild only this widget, and nothing under it rebuilds or
+/// lays out again. Shown again, it takes the current values and constraints in
+/// that frame, before layout and paint, so no frame shows the frozen ones.
 ///
 /// A hidden subtree still builds and lays out: a route covered by an
 /// opaque one and a branch in an `Offstage` stay attached, and the
@@ -38,6 +41,8 @@ class FrozenWhileHidden extends StatefulWidget {
 class _FrozenWhileHiddenState extends State<FrozenWhileHidden> {
   late MediaQueryData _media;
   HomeShellChrome? _chrome;
+  ParfaitThemeData? _theme;
+  GlassMaterialMode? _glass;
   bool _seen = false;
 
   @override
@@ -45,12 +50,22 @@ class _FrozenWhileHiddenState extends State<FrozenWhileHidden> {
     final hidden = widget.hidden ?? !TickerMode.valuesOf(context).enabled;
     final media = MediaQuery.of(context);
     final chrome = HomeShellChrome.maybeOf(context);
+    final theme = InheritedModel.inheritFrom<ParfaitTheme>(context)?.data;
+    final glass = GlassScope.maybeOf(context);
     if (!hidden || !_seen) {
       _media = media;
       _chrome = chrome;
+      _theme = theme;
+      _glass = glass;
       _seen = true;
     }
-    final child = MediaQuery(data: _media, child: widget.child);
+    Widget child = MediaQuery(data: _media, child: widget.child);
+    if (_glass case final mode?) {
+      child = GlassScope(mode: mode, child: child);
+    }
+    if (_theme case final data?) {
+      child = ParfaitTheme(data: data, child: child);
+    }
     return _FreezeConstraints(
       hidden: hidden,
       child: _chrome?.over(child) ?? child,

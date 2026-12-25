@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'hero_chrome.dart' show DirectFadeTransition;
 import 'motion_tokens.dart';
 
 /// How a [Removable] leaves.
@@ -153,19 +154,37 @@ class Removable extends StatefulWidget {
 
 class _RemovableState extends State<Removable>
     with SingleTickerProviderStateMixin {
-  /// 1 present, 0 gone; linear in time, shaped by [_shaped].
-  late final AnimationController _presence = AnimationController(
-    vsync: this,
-    value: widget.animateIn ? 0 : 1,
-  );
+  static final _tileScaleTween = Tween<double>(begin: _tileExitScale, end: 1.0);
 
-  /// Curves are set per run: they follow the animation speed setting.
-  late final CurvedAnimation _shaped = CurvedAnimation(
-    parent: _presence,
-    curve: Curves.linear,
-  );
+  /// Stable proxy animation: stays on [kAlwaysCompleteAnimation] at rest (zero
+  /// [AnimationController] / [Ticker] allocation, zero resting [OpacityLayer])
+  /// and attaches a lazily created controller only when entering or exiting.
+  final _proxy = ProxyAnimation(kAlwaysCompleteAnimation);
+  late final Animation<double> _tileScale = _proxy.drive(_tileScaleTween);
+  AnimationController? _presence;
+  CurvedAnimation? _shaped;
   RemovalController? _controller;
   late bool _pendingEnter = widget.animateIn;
+
+  (AnimationController, CurvedAnimation) _ensurePresence({double initial = 1}) {
+    final existing = _presence;
+    final existingShaped = _shaped;
+    if (existing != null && existingShaped != null) {
+      return (existing, existingShaped);
+    }
+    final controller = AnimationController(vsync: this, value: initial);
+    final curved = CurvedAnimation(parent: controller, curve: Curves.linear);
+    _presence = controller;
+    _shaped = curved;
+    _proxy.parent = curved;
+    return (controller, curved);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animateIn) _ensurePresence(initial: 0);
+  }
 
   @override
   void didChangeDependencies() {
@@ -188,14 +207,15 @@ class _RemovableState extends State<Removable>
     _controller
       ?.._unregister(oldWidget.id, this)
       .._register(widget.id, this);
-    _presence.value = 1;
+    _presence?.value = 1;
   }
 
   @override
   void dispose() {
     _controller?._unregister(widget.id, this);
-    _shaped.dispose();
-    _presence.dispose();
+    _proxy.parent = null;
+    _shaped?.dispose();
+    _presence?.dispose();
     super.dispose();
   }
 
@@ -203,21 +223,22 @@ class _RemovableState extends State<Removable>
   /// the controller in reverse, where the flipped curve makes the exit start
   /// fast and settle at zero, like the spring itself.
   Future<void> _animateTo(double target) async {
+    final (presence, shaped) = _ensurePresence();
     final (duration, curve) = MotionTokens.springCurve(
       context,
       MotionSpring.spatialFast,
     );
     if (duration == Duration.zero) {
-      _presence.value = target;
+      presence.value = target;
       return;
     }
-    _shaped
+    shaped
       ..curve = curve
       ..reverseCurve = curve.flipped;
-    _presence.duration = duration;
+    presence.duration = duration;
     // reverse()/forward() rather than animateTo: the curve follows the
     // controller's direction, and animateTo always reports forward.
-    final run = target == 0 ? _presence.reverse() : _presence.forward();
+    final run = target == 0 ? presence.reverse() : presence.forward();
     try {
       await run.orCancel;
     } on TickerCanceled {
@@ -231,15 +252,15 @@ class _RemovableState extends State<Removable>
       // Pinned to the top: the bottom edge moves, the rows below follow it
       // up, and a container drawing the row's corners keeps them visible.
       RemovalStyle.row => SizeTransition(
-        sizeFactor: _shaped,
+        sizeFactor: _proxy,
         alignment: AlignmentDirectional.topStart,
         child: widget.child,
       ),
       RemovalStyle.tile => ScaleTransition(
-        scale: Tween(begin: _tileExitScale, end: 1.0).animate(_shaped),
+        scale: _tileScale,
         child: widget.child,
       ),
     };
-    return FadeTransition(opacity: _shaped, child: shaped);
+    return DirectFadeTransition(opacity: _proxy, child: shaped);
   }
 }

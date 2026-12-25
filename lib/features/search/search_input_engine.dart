@@ -440,14 +440,13 @@ class _SearchInputBody extends ConsumerWidget {
         shrinkWrap: shrinkWrap,
       );
     }
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final shortcut = searchShortcutFor(text, type);
     if (shortcut != null) {
       return ListView(
         shrinkWrap: shrinkWrap,
         padding: EdgeInsets.only(
           top: ParfaitSpacing.sm,
-          bottom: ParfaitSpacing.sm + bottomInset,
+          bottom: ParfaitSpacing.sm + MediaQuery.viewInsetsOf(context).bottom,
         ),
         children: [
           ParfaitRow(
@@ -502,20 +501,28 @@ class _SearchInputBody extends ConsumerWidget {
         Flexible(fit: shrinkWrap ? FlexFit.loose : FlexFit.tight, child: child),
       ],
     );
-    Widget centered(Widget child) => Padding(
-      padding: EdgeInsets.only(
-        top: shrinkWrap ? ParfaitSpacing.xl : 0,
-        bottom: (shrinkWrap ? ParfaitSpacing.xl : 0) + bottomInset,
+    Widget centered(Widget child) => Builder(
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          top: shrinkWrap ? ParfaitSpacing.xl : 0,
+          bottom:
+              (shrinkWrap ? ParfaitSpacing.xl : 0) +
+              MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Center(heightFactor: shrinkWrap ? 1 : null, child: child),
       ),
-      child: Center(heightFactor: shrinkWrap ? 1 : null, child: child),
     );
     if (state.loading) {
       return wrapWithOperators(
         shrinkWrap
             ? centered(const ParfaitSpinner())
-            : Padding(
-                padding: EdgeInsets.only(bottom: bottomInset),
-                child: const FeedLoading(),
+            : Builder(
+                builder: (context) => Padding(
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                  child: const FeedLoading(),
+                ),
               ),
       );
     }
@@ -527,32 +534,39 @@ class _SearchInputBody extends ConsumerWidget {
             ? RetryOnNetworkRestore(
                 error: state.error!,
                 onRetry: retry,
-                child: Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    ParfaitSpacing.lg,
-                    ParfaitSpacing.sm,
-                    ParfaitSpacing.sm,
-                    ParfaitSpacing.sm + bottomInset,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(context.l10n.searchLoadFailed)),
-                      ParfaitButton.quiet(
-                        onPressed: retry,
-                        child: Text(context.l10n.searchRetry),
-                      ),
-                    ],
+                child: Builder(
+                  builder: (context) => Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      ParfaitSpacing.lg,
+                      ParfaitSpacing.sm,
+                      ParfaitSpacing.sm,
+                      ParfaitSpacing.sm +
+                          MediaQuery.viewInsetsOf(context).bottom,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(context.l10n.searchLoadFailed)),
+                        ParfaitButton.quiet(
+                          onPressed: retry,
+                          child: Text(context.l10n.searchRetry),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               )
-            : Padding(
-                padding: EdgeInsets.only(bottom: bottomInset),
-                child: FeedError(
-                  title: context.l10n.searchLoadFailed,
-                  error: state.error!,
-                  retryLabel: context.l10n.searchRetry,
-                  onRetry: retry,
-                  scrollable: false,
+            : Builder(
+                builder: (context) => Padding(
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                  child: FeedError(
+                    title: context.l10n.searchLoadFailed,
+                    error: state.error!,
+                    retryLabel: context.l10n.searchRetry,
+                    onRetry: retry,
+                    scrollable: false,
+                  ),
                 ),
               ),
       );
@@ -580,12 +594,21 @@ class _SearchInputBody extends ConsumerWidget {
     return wrapWithOperators(
       ListView.builder(
         shrinkWrap: shrinkWrap,
-        padding: EdgeInsets.only(
-          top: ParfaitSpacing.sm,
-          bottom: ParfaitSpacing.sm + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        itemCount: suggestions.length,
+        padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
+        itemCount: suggestions.length + 1,
+        semanticChildCount: suggestions.length,
         itemBuilder: (context, index) {
+          if (index == suggestions.length) {
+            return ExcludeSemantics(
+              child: Builder(
+                builder: (context) => SizedBox(
+                  height:
+                      ParfaitSpacing.sm +
+                      MediaQuery.viewInsetsOf(context).bottom,
+                ),
+              ),
+            );
+          }
           final suggestion = suggestions[index];
           return Semantics(
             onLongPressHint: context.l10n.searchSuggestionFill,
@@ -688,9 +711,7 @@ class _SearchStart extends ConsumerWidget {
 
     return ListView(
       shrinkWrap: shrinkWrap,
-      padding: EdgeInsets.only(
-        bottom: ParfaitSpacing.xl + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.zero,
       children: [
         if (history.isNotEmpty) ...[
           SearchSectionHeader(
@@ -760,6 +781,11 @@ class _SearchStart extends ConsumerWidget {
             ),
           ),
         ],
+        Builder(
+          builder: (context) => SizedBox(
+            height: ParfaitSpacing.xl + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+        ),
       ],
     );
   }
