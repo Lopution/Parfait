@@ -316,37 +316,33 @@ pub async fn transport_request_stream(
         return;
     }
 
-    loop {
-        match stream.next_chunk().await {
-            Ok(Some(chunk)) => {
-                if sink
-                    .add(TransportStreamEventDto {
-                        kind: TransportStreamEventKindDto::Chunk,
-                        status_code: None,
-                        headers: None,
-                        chunk: Some(chunk),
-                        error_kind: None,
-                        error_message: None,
-                    })
-                    .is_err()
-                {
-                    return;
-                }
-            }
-            Ok(None) => return,
-            Err(err) => {
-                let ffi_err: TransportFfiError = err.into();
-                let _ = sink.add(TransportStreamEventDto {
-                    kind: TransportStreamEventKindDto::Error,
-                    status_code: None,
-                    headers: None,
-                    chunk: None,
-                    error_kind: Some(ffi_err.kind),
-                    error_message: Some(ffi_err.message),
-                });
-                return;
-            }
-        }
+    if let Err(err) = parfait_net::client::forward_coalesced_chunks(
+        &mut stream,
+        parfait_net::client::STREAM_COALESCE_BYTES,
+        parfait_net::client::STREAM_COALESCE_IDLE,
+        |chunk| {
+            sink.add(TransportStreamEventDto {
+                kind: TransportStreamEventKindDto::Chunk,
+                status_code: None,
+                headers: None,
+                chunk: Some(chunk),
+                error_kind: None,
+                error_message: None,
+            })
+            .is_ok()
+        },
+    )
+    .await
+    {
+        let ffi_err: TransportFfiError = err.into();
+        let _ = sink.add(TransportStreamEventDto {
+            kind: TransportStreamEventKindDto::Error,
+            status_code: None,
+            headers: None,
+            chunk: None,
+            error_kind: Some(ffi_err.kind),
+            error_message: Some(ffi_err.message),
+        });
     }
 }
 

@@ -9,7 +9,7 @@ use std::time::Duration;
 use parfait_core::net::destination::{NetworkFailureKind, PixivDestinationPurpose};
 use parfait_core::net::rate_limit::{parse_retry_after_ms, RateLimitCooldowns};
 use serde_json::Value;
-use tokio::sync::watch;
+use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 use crate::pixiv::{
@@ -133,8 +133,7 @@ type GetFlightResult = Result<PixivRawResponse, PixivApiError>;
 
 struct GetFlightEntry {
     flight_id: u64,
-    waiters: usize,
-    rx: watch::Receiver<Option<GetFlightResult>>,
+    waiters: Vec<(u64, oneshot::Sender<GetFlightResult>)>,
     flight_cancel: CancellationToken,
 }
 
@@ -142,6 +141,7 @@ struct FlightWaiterGuard {
     flights: Arc<Mutex<HashMap<GetFlightKey, GetFlightEntry>>>,
     key: GetFlightKey,
     flight_id: u64,
+    waiter_id: u64,
 }
 
 impl Drop for FlightWaiterGuard {
@@ -149,8 +149,10 @@ impl Drop for FlightWaiterGuard {
         let mut guard = self.flights.lock().unwrap_or_else(|e| e.into_inner());
         let should_cancel = match guard.get_mut(&self.key) {
             Some(entry) if entry.flight_id == self.flight_id => {
-                entry.waiters = entry.waiters.saturating_sub(1);
-                entry.waiters == 0
+                if let Some(pos) = entry.waiters.iter().position(|(id, _)| *id == self.waiter_id) {
+                    entry.waiters.swap_remove(pos);
+                }
+                entry.waiters.is_empty()
             }
             _ => false,
         };
@@ -174,6 +176,7 @@ pub struct PixivClientCore {
     cooldowns: Mutex<RateLimitCooldowns>,
     get_flights: Arc<Mutex<HashMap<GetFlightKey, GetFlightEntry>>>,
     next_flight_id: AtomicU64,
+    next_waiter_id: AtomicU64,
     disposed: AtomicBool,
     dispose_cancel: CancellationToken,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
@@ -216,6 +219,7 @@ impl PixivClientCore {
             cooldowns: Mutex::new(RateLimitCooldowns::new()),
             get_flights: Arc::new(Mutex::new(HashMap::new())),
             next_flight_id: AtomicU64::new(1),
+            next_waiter_id: AtomicU64::new(1),
             disposed: AtomicBool::new(false),
             dispose_cancel: CancellationToken::new(),
             clock,
@@ -388,27 +392,27 @@ impl PixivClientCore {
             access_token: access_token.to_owned(),
             accept_language: effective_lang.clone(),
         };
-        let (flight_id, mut rx) = {
+        let waiter_id = self.next_waiter_id.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = oneshot::channel();
+        let flight_id = {
             let mut flights = self.get_flights.lock().unwrap_or_else(|e| e.into_inner());
             if self.disposed.load(Ordering::Acquire) {
                 return Err(PixivApiError::Cancelled);
             }
             if let Some(existing) = flights
                 .get_mut(&key)
-                .filter(|e| e.waiters > 0 && !e.flight_cancel.is_cancelled())
+                .filter(|e| !e.waiters.is_empty() && !e.flight_cancel.is_cancelled())
             {
-                existing.waiters += 1;
-                (existing.flight_id, existing.rx.clone())
+                existing.waiters.push((waiter_id, tx));
+                existing.flight_id
             } else {
                 let flight_id = self.next_flight_id.fetch_add(1, Ordering::Relaxed);
-                let (tx, rx) = watch::channel(None);
                 let flight_cancel = CancellationToken::new();
                 flights.insert(
                     key.clone(),
                     GetFlightEntry {
                         flight_id,
-                        waiters: 1,
-                        rx: rx.clone(),
+                        waiters: vec![(waiter_id, tx)],
                         flight_cancel: flight_cancel.clone(),
                     },
                 );
@@ -433,18 +437,26 @@ impl PixivClientCore {
                         Some(flight_cancel),
                     )
                     .await;
-                    {
+                    let mut waiters = {
                         let mut guard = flights_ref.lock().unwrap_or_else(|e| e.into_inner());
                         if guard
                             .get(&key_owned)
                             .is_some_and(|e| e.flight_id == flight_id)
                         {
-                            guard.remove(&key_owned);
+                            guard.remove(&key_owned).map(|e| e.waiters).unwrap_or_default()
+                        } else {
+                            Vec::new()
                         }
+                    };
+                    // Move the response body into the sole/last waiter with zero clone.
+                    if let Some((_, last_tx)) = waiters.pop() {
+                        for (_, waiter_tx) in waiters {
+                            let _ = waiter_tx.send(res.clone());
+                        }
+                        let _ = last_tx.send(res);
                     }
-                    let _ = tx.send(Some(res));
                 });
-                (flight_id, rx)
+                flight_id
             }
         };
 
@@ -452,14 +464,12 @@ impl PixivClientCore {
             flights: Arc::clone(&self.get_flights),
             key,
             flight_id,
+            waiter_id,
         };
 
         let wait_fut = async {
-            match rx.wait_for(|v| v.is_some()).await {
-                Ok(guard) => guard.clone().unwrap_or(Err(PixivApiError::Network(
-                    NetworkFailureKind::Reset,
-                    "coalesced GET dropped".to_owned(),
-                ))),
+            match rx.await {
+                Ok(res) => res,
                 Err(_) => Err(PixivApiError::Network(
                     NetworkFailureKind::Reset,
                     "coalesced GET dropped".to_owned(),
@@ -643,4 +653,129 @@ pub fn validate_post_response_json(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::future::Future;
+    use std::pin::Pin;
+    use std::sync::atomic::AtomicUsize;
+
+    use tokio::sync::Notify;
+
+    use super::*;
+
+    struct PointerTransport {
+        body_ptr: Arc<AtomicUsize>,
+        calls: Arc<AtomicUsize>,
+        release: Arc<Notify>,
+    }
+
+    impl PixivHttpTransport for PointerTransport {
+        fn send(
+            &self,
+            _req: PixivRawRequest,
+            _timeout: Option<Duration>,
+            cancel: Option<CancellationToken>,
+        ) -> Pin<Box<dyn Future<Output = Result<PixivRawResponse, PixivTransportError>> + Send + '_>>
+        {
+            self.calls.fetch_add(1, Ordering::AcqRel);
+            Box::pin(async move {
+                let release = self.release.notified();
+                tokio::pin!(release);
+                if let Some(tok) = cancel {
+                    tokio::select! {
+                        () = tok.cancelled() => return Err(PixivTransportError::Cancelled),
+                        () = &mut release => {}
+                    }
+                } else {
+                    release.await;
+                }
+                let body = vec![42u8; 4096];
+                self.body_ptr.store(body.as_ptr() as usize, Ordering::Release);
+                Ok(PixivRawResponse {
+                    status_code: 200,
+                    headers: Vec::new(),
+                    body,
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn single_waiter_moves_body_without_cloning_and_multi_waiter_isolates_cancel() {
+        let body_ptr = Arc::new(AtomicUsize::new(0));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let release = Arc::new(Notify::new());
+        let transport = Arc::new(PointerTransport {
+            body_ptr: Arc::clone(&body_ptr),
+            calls: Arc::clone(&calls),
+            release: Arc::clone(&release),
+        });
+        let core = Arc::new(PixivClientCore::new(
+            PixivHttpClientConfig::default(),
+            Some(transport),
+            Arc::new(system_now_ms),
+        ));
+
+        // 1. Sole waiter receives the exact heap allocation with zero clone.
+        let c1 = Arc::clone(&core);
+        let r1 = Arc::clone(&release);
+        let task = tokio::spawn(async move {
+            c1.issue(
+                "https://app-api.pixiv.net/v1/illust/recommended",
+                "GET",
+                Vec::new(),
+                None,
+                "tok",
+                Some("en"),
+                None,
+            )
+            .await
+            .unwrap()
+        });
+        tokio::task::yield_now().await;
+        r1.notify_waiters();
+        let resp = task.await.unwrap();
+        assert_eq!(resp.body.as_ptr() as usize, body_ptr.load(Ordering::Acquire));
+        assert_eq!(calls.load(Ordering::Acquire), 1);
+
+        // 2. Multi-waiter coalesces to 1 transport call; cancelling one waiter keeps the other alive.
+        let tok_cancel = CancellationToken::new();
+        let c2 = Arc::clone(&core);
+        let c3 = Arc::clone(&core);
+        let t_cancel = tok_cancel.clone();
+        let w1 = tokio::spawn(async move {
+            c2.issue(
+                "https://app-api.pixiv.net/v1/user/illusts",
+                "GET",
+                Vec::new(),
+                None,
+                "tok",
+                Some("en"),
+                Some(t_cancel),
+            )
+            .await
+        });
+        tokio::task::yield_now().await;
+        let w2 = tokio::spawn(async move {
+            c3.issue(
+                "https://app-api.pixiv.net/v1/user/illusts",
+                "GET",
+                Vec::new(),
+                None,
+                "tok",
+                Some("en"),
+                None,
+            )
+            .await
+        });
+        tokio::task::yield_now().await;
+        tok_cancel.cancel();
+        assert_eq!(w1.await.unwrap(), Err(PixivApiError::Cancelled));
+        release.notify_waiters();
+        let resp2 = w2.await.unwrap().unwrap();
+        assert_eq!(resp2.body.len(), 4096);
+        assert_eq!(calls.load(Ordering::Acquire), 2);
+    }
 }

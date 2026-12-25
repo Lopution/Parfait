@@ -1680,28 +1680,28 @@ pub async fn policy_execute_stream(
         return;
     }
 
-    loop {
-        match outcome.stream.next_chunk().await {
-            Ok(Some(chunk)) => {
-                if sink.add(stream_chunk_event(chunk)).is_err() {
-                    outcome.stream.cancel();
-                    return;
-                }
-            }
-            Ok(None) => {
-                let drained = policy.inner.drain_side_effects();
-                let _ = sink.add(stream_done_event(drained));
-                return;
-            }
-            Err(err) => {
-                let drained = policy.inner.drain_side_effects();
-                let fk = parfait_net::policy::classify_transport_error(&err);
-                let _ = sink.add(stream_error_event(
-                    PolicyError::Transport(fk, err.to_string()).into(),
-                    drained,
-                ));
-                return;
-            }
+    match parfait_net::client::forward_coalesced_chunks(
+        &mut outcome.stream,
+        parfait_net::client::STREAM_COALESCE_BYTES,
+        parfait_net::client::STREAM_COALESCE_IDLE,
+        |chunk| sink.add(stream_chunk_event(chunk)).is_ok(),
+    )
+    .await
+    {
+        Ok(true) => {
+            let drained = policy.inner.drain_side_effects();
+            let _ = sink.add(stream_done_event(drained));
+        }
+        Ok(false) => {
+            outcome.stream.cancel();
+        }
+        Err(err) => {
+            let drained = policy.inner.drain_side_effects();
+            let fk = parfait_net::policy::classify_transport_error(&err);
+            let _ = sink.add(stream_error_event(
+                PolicyError::Transport(fk, err.to_string()).into(),
+                drained,
+            ));
         }
     }
 }
@@ -1768,28 +1768,28 @@ pub async fn policy_execute_continued_fetch(
                 plain.stream.cancel();
                 return;
             }
-            loop {
-                match plain.stream.next_chunk().await {
-                    Ok(Some(chunk)) => {
-                        if sink.add(stream_chunk_event(chunk)).is_err() {
-                            plain.stream.cancel();
-                            return;
-                        }
-                    }
-                    Ok(None) => {
-                        let drained = policy.inner.drain_side_effects();
-                        let _ = sink.add(stream_done_event(drained));
-                        return;
-                    }
-                    Err(err) => {
-                        let drained = policy.inner.drain_side_effects();
-                        let fk = parfait_net::policy::classify_transport_error(&err);
-                        let _ = sink.add(stream_error_event(
-                            PolicyError::Transport(fk, err.to_string()).into(),
-                            drained,
-                        ));
-                        return;
-                    }
+            match parfait_net::client::forward_coalesced_chunks(
+                &mut plain.stream,
+                parfait_net::client::STREAM_COALESCE_BYTES,
+                parfait_net::client::STREAM_COALESCE_IDLE,
+                |chunk| sink.add(stream_chunk_event(chunk)).is_ok(),
+            )
+            .await
+            {
+                Ok(true) => {
+                    let drained = policy.inner.drain_side_effects();
+                    let _ = sink.add(stream_done_event(drained));
+                }
+                Ok(false) => {
+                    plain.stream.cancel();
+                }
+                Err(err) => {
+                    let drained = policy.inner.drain_side_effects();
+                    let fk = parfait_net::policy::classify_transport_error(&err);
+                    let _ = sink.add(stream_error_event(
+                        PolicyError::Transport(fk, err.to_string()).into(),
+                        drained,
+                    ));
                 }
             }
         }
@@ -1820,27 +1820,27 @@ pub async fn policy_execute_continued_fetch(
                 drop(stream);
                 return;
             }
-            loop {
-                match stream.next_chunk().await {
-                    Ok(Some(chunk)) => {
-                        if sink.add(stream_chunk_event(chunk)).is_err() {
-                            drop(stream);
-                            return;
-                        }
-                    }
-                    Ok(None) => {
-                        drop(stream);
-                        let drained = policy.inner.drain_side_effects();
-                        let _ = sink.add(stream_done_event(drained));
-                        return;
-                    }
-                    Err(err) => {
-                        drop(stream);
-                        let drained = policy.inner.drain_side_effects();
-                        let mapped = map_continued_fetch_error(err);
-                        let _ = sink.add(stream_error_event(mapped.into(), drained));
-                        return;
-                    }
+            match parfait_net::client::forward_coalesced_chunks(
+                &mut stream,
+                parfait_net::client::STREAM_COALESCE_BYTES,
+                parfait_net::client::STREAM_COALESCE_IDLE,
+                |chunk| sink.add(stream_chunk_event(chunk)).is_ok(),
+            )
+            .await
+            {
+                Ok(true) => {
+                    drop(stream);
+                    let drained = policy.inner.drain_side_effects();
+                    let _ = sink.add(stream_done_event(drained));
+                }
+                Ok(false) => {
+                    drop(stream);
+                }
+                Err(err) => {
+                    drop(stream);
+                    let drained = policy.inner.drain_side_effects();
+                    let mapped = map_continued_fetch_error(err);
+                    let _ = sink.add(stream_error_event(mapped.into(), drained));
                 }
             }
         }

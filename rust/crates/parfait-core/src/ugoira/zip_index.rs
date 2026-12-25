@@ -6,10 +6,18 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::Read;
+#[cfg(not(unix))]
+use std::io::{Seek, SeekFrom};
+#[cfg(unix)]
+use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+#[cfg(not(unix))]
+use std::sync::Mutex;
+#[cfg(unix)]
+use std::sync::RwLock;
+use std::sync::Arc;
 
 use flate2::read::DeflateDecoder;
 
@@ -20,6 +28,8 @@ const CD_SIG: u32 = 0x0201_4b50;
 const LOCAL_SIG: u32 = 0x0403_4b50;
 const MAX_EOCD_TAIL: u64 = 65_557; // 22-byte EOCD + 65,535-byte max comment
 const INFLATE_CHUNK_BYTES: usize = 64 * 1024;
+const LOCAL_HEADER_EXTRA_PREFETCH: usize = 64;
+const MAX_INFLATE_PREALLOC_BYTES: usize = 4 * 1024 * 1024;
 
 /// A central-directory entry whose local header and byte range were verified.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +80,9 @@ pub struct UgoiraArchiveHandle {
 
 enum ArchiveSource {
     Memory(Arc<[u8]>),
+    #[cfg(unix)]
+    File(RwLock<Option<File>>),
+    #[cfg(not(unix))]
     File(Mutex<Option<File>>),
 }
 
@@ -150,6 +163,9 @@ impl UgoiraArchiveHandle {
         })?;
         Ok(Self {
             index,
+            #[cfg(unix)]
+            source: ArchiveSource::File(RwLock::new(Some(file))),
+            #[cfg(not(unix))]
             source: ArchiveSource::File(Mutex::new(Some(file))),
             disposed: AtomicBool::new(false),
         })
@@ -174,8 +190,13 @@ impl UgoiraArchiveHandle {
     /// Idempotently closes any underlying file handle and rejects future reads.
     pub fn dispose(&self) {
         self.disposed.store(true, Ordering::Release);
-        if let ArchiveSource::File(mutex) = &self.source {
-            let mut guard = mutex
+        if let ArchiveSource::File(lock) = &self.source {
+            #[cfg(unix)]
+            let mut guard = lock
+                .write()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            #[cfg(not(unix))]
+            let mut guard = lock
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.take();
@@ -212,15 +233,26 @@ impl UgoiraArchiveHandle {
                     .ok_or(UgoiraArchiveError::ReadRangeInvalid)?;
                 decompress_entry(compressed, entry.compression_method, uncompressed_len)?
             }
-            ArchiveSource::File(mutex) => {
+            ArchiveSource::File(lock) => {
                 let compressed = {
-                    let mut guard = mutex
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
-                    let file = guard.as_mut().ok_or(UgoiraArchiveError::Disposed)?;
-                    read_file_slice(file, entry.data_offset, compressed_len)?
+                    #[cfg(unix)]
+                    {
+                        let guard = lock
+                            .read()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        let file = guard.as_ref().ok_or(UgoiraArchiveError::Disposed)?;
+                        read_file_slice_at(file, entry.data_offset, compressed_len)?
+                    }
+                    #[cfg(not(unix))]
+                    {
+                        let mut guard = lock
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        let file = guard.as_mut().ok_or(UgoiraArchiveError::Disposed)?;
+                        read_file_slice(file, entry.data_offset, compressed_len)?
+                    }
                 };
-                // DEFLATE and CRC32 run outside the file mutex so concurrent frame
+                // DEFLATE and CRC32 run outside the file lock so concurrent frame
                 // reads execute in parallel across worker threads.
                 decompress_entry(&compressed, entry.compression_method, uncompressed_len)?
             }
@@ -253,25 +285,23 @@ impl UgoiraArchiveHandle {
     }
 }
 
-/// Inflates raw DEFLATE bytes while aborting as soon as output passes `declared_size`.
+/// Inflates raw DEFLATE bytes directly into `out`, aborting as soon as output
+/// passes `declared_size` (zero 64 KiB scratch buffer copy).
 pub fn inflate_capped(
     compressed: &[u8],
     declared_size: usize,
 ) -> Result<Vec<u8>, UgoiraArchiveError> {
-    let mut decoder = DeflateDecoder::new(compressed);
-    let mut out = Vec::with_capacity(declared_size.min(INFLATE_CHUNK_BYTES));
-    let mut chunk = vec![0u8; INFLATE_CHUNK_BYTES];
-    loop {
-        let read = decoder
-            .read(&mut chunk)
-            .map_err(|e| UgoiraArchiveError::DecompressionFailed(e.to_string()))?;
-        if read == 0 {
-            break;
-        }
-        if out.len().saturating_add(read) > declared_size {
-            return Err(UgoiraArchiveError::InflateExceedsDeclaredSize);
-        }
-        out.extend_from_slice(&chunk[..read]);
+    let initial_cap = declared_size
+        .min(compressed.len().saturating_mul(2).max(INFLATE_CHUNK_BYTES))
+        .min(MAX_INFLATE_PREALLOC_BYTES);
+    let mut out = Vec::with_capacity(initial_cap);
+    let limit = (declared_size as u64).saturating_add(1);
+    DeflateDecoder::new(compressed)
+        .take(limit)
+        .read_to_end(&mut out)
+        .map_err(|e| UgoiraArchiveError::DecompressionFailed(e.to_string()))?;
+    if out.len() > declared_size {
+        return Err(UgoiraArchiveError::InflateExceedsDeclaredSize);
     }
     Ok(out)
 }
@@ -323,22 +353,39 @@ where
 
     let mut entries = Vec::with_capacity(parsed.drafts.len());
     for draft in &parsed.drafts {
-        let prefix = read_slice(draft.local_header_offset, 30).map_err(|err| match err {
-            UgoiraArchiveError::ReadRangeInvalid | UgoiraArchiveError::ReadTruncated => {
-                UgoiraArchiveError::LocalHeaderRangeInvalid
-            }
-            other => other,
-        })?;
-        let local_len = local_header_length(&prefix)?;
-        let local = read_slice(draft.local_header_offset, local_len).map_err(|err| match err {
-            UgoiraArchiveError::ReadRangeInvalid | UgoiraArchiveError::ReadTruncated => {
-                UgoiraArchiveError::LocalHeaderTruncated
-            }
-            other => other,
-        })?;
+        let remaining = archive_length.saturating_sub(draft.local_header_offset);
+        let prefetch_len = if remaining < 30 {
+            30
+        } else {
+            30usize
+                .saturating_add(draft.name.len())
+                .saturating_add(LOCAL_HEADER_EXTRA_PREFETCH)
+                .min(usize::try_from(remaining).unwrap_or(usize::MAX))
+        };
+        let prefetched =
+            read_slice(draft.local_header_offset, prefetch_len).map_err(|err| match err {
+                UgoiraArchiveError::ReadRangeInvalid | UgoiraArchiveError::ReadTruncated => {
+                    UgoiraArchiveError::LocalHeaderRangeInvalid
+                }
+                other => other,
+            })?;
+        let local_len = local_header_length(&prefetched)?;
+        let fallback_local;
+        let local = if local_len <= prefetched.len() {
+            &prefetched[..local_len]
+        } else {
+            fallback_local =
+                read_slice(draft.local_header_offset, local_len).map_err(|err| match err {
+                    UgoiraArchiveError::ReadRangeInvalid | UgoiraArchiveError::ReadTruncated => {
+                        UgoiraArchiveError::LocalHeaderTruncated
+                    }
+                    other => other,
+                })?;
+            &fallback_local
+        };
         entries.push(complete_entry(
             draft,
-            &local,
+            local,
             archive_length,
             eocd.central_offset,
         )?);
@@ -716,15 +763,10 @@ fn decode_utf8_name(bytes: &[u8]) -> Result<String, UgoiraArchiveError> {
         .map_err(|_| UgoiraArchiveError::EntryNameNotUtf8)
 }
 
-fn read_file_slice(
-    file: &mut File,
-    offset: u64,
-    len: usize,
-) -> Result<Vec<u8>, UgoiraArchiveError> {
-    file.seek(SeekFrom::Start(offset))
-        .map_err(|e| UgoiraArchiveError::ReadFailed(e.to_string()))?;
+#[cfg(unix)]
+fn read_file_slice_at(file: &File, offset: u64, len: usize) -> Result<Vec<u8>, UgoiraArchiveError> {
     let mut buf = vec![0u8; len];
-    file.read_exact(&mut buf).map_err(|e| {
+    file.read_exact_at(&mut buf, offset).map_err(|e| {
         if e.kind() == std::io::ErrorKind::UnexpectedEof {
             UgoiraArchiveError::ReadTruncated
         } else {
@@ -732,6 +774,31 @@ fn read_file_slice(
         }
     })?;
     Ok(buf)
+}
+
+fn read_file_slice(
+    file: &mut File,
+    offset: u64,
+    len: usize,
+) -> Result<Vec<u8>, UgoiraArchiveError> {
+    #[cfg(unix)]
+    {
+        read_file_slice_at(file, offset, len)
+    }
+    #[cfg(not(unix))]
+    {
+        file.seek(SeekFrom::Start(offset))
+            .map_err(|e| UgoiraArchiveError::ReadFailed(e.to_string()))?;
+        let mut buf = vec![0u8; len];
+        file.read_exact(&mut buf).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::UnexpectedEof {
+                UgoiraArchiveError::ReadTruncated
+            } else {
+                UgoiraArchiveError::ReadFailed(e.to_string())
+            }
+        })?;
+        Ok(buf)
+    }
 }
 
 const fn read_u16_le(bytes: &[u8], offset: usize) -> u16 {
@@ -851,5 +918,86 @@ mod tests {
             },
         );
         assert_eq!(res, Err(UgoiraArchiveError::ReadFailed("EIO".to_owned())));
+    }
+
+    #[test]
+    fn build_index_prefetches_local_header_in_one_read_and_falls_back_for_large_extra() {
+        let make_zip = |extra_len: usize| -> Vec<u8> {
+            let mut zip = Vec::new();
+            let name = b"000000.png";
+            let data = b"hello";
+            let crc = crc32fast::hash(data);
+            zip.extend_from_slice(&LOCAL_SIG.to_le_bytes());
+            zip.extend_from_slice(&20u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&crc.to_le_bytes());
+            zip.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            zip.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            zip.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            zip.extend_from_slice(&(extra_len as u16).to_le_bytes());
+            zip.extend_from_slice(name);
+            zip.resize(zip.len() + extra_len, 0xaa);
+            zip.extend_from_slice(data);
+            let cd_offset = zip.len() as u32;
+            zip.extend_from_slice(&CD_SIG.to_le_bytes());
+            zip.extend_from_slice(&20u16.to_le_bytes());
+            zip.extend_from_slice(&20u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&0u32.to_le_bytes());
+            zip.extend_from_slice(&crc.to_le_bytes());
+            zip.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            zip.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            zip.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&0u32.to_le_bytes());
+            zip.extend_from_slice(&0u32.to_le_bytes());
+            zip.extend_from_slice(name);
+            let cd_size = (zip.len() as u32) - cd_offset;
+            zip.extend_from_slice(&EOCD_SIG.to_le_bytes());
+            zip.extend_from_slice(&0u32.to_le_bytes());
+            zip.extend_from_slice(&1u16.to_le_bytes());
+            zip.extend_from_slice(&1u16.to_le_bytes());
+            zip.extend_from_slice(&cd_size.to_le_bytes());
+            zip.extend_from_slice(&cd_offset.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip
+        };
+
+        let small = make_zip(16);
+        let mut small_reads = 0usize;
+        build_index(
+            small.len() as u64,
+            Some(&["000000.png"]),
+            UgoiraLimits::default(),
+            |off, len| {
+                small_reads += 1;
+                let s = off as usize;
+                Ok(small[s..s + len].to_vec())
+            },
+        )
+        .unwrap();
+        assert_eq!(small_reads, 3); // tail + CD + single local header read
+
+        let large = make_zip(96);
+        let mut large_reads = 0usize;
+        build_index(
+            large.len() as u64,
+            Some(&["000000.png"]),
+            UgoiraLimits::default(),
+            |off, len| {
+                large_reads += 1;
+                let s = off as usize;
+                Ok(large[s..s + len].to_vec())
+            },
+        )
+        .unwrap();
+        assert_eq!(large_reads, 4); // tail + CD + prefetch + full fallback read
     }
 }

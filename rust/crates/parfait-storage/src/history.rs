@@ -359,13 +359,15 @@ impl HistoryStore {
 
     pub fn all(&self, account_id: &str) -> StorageResult<Vec<HistoryRecord>> {
         validate_account_id(account_id)?;
-        let sql = format!(
-            "SELECT {HISTORY_SELECT_COLS} FROM history_records
-             WHERE account_id = ?1
-             ORDER BY last_viewed_at DESC, id DESC"
-        );
         self.db.with_conn(|conn| {
-            let mut stmt = conn.prepare(&sql)?;
+            let mut stmt = conn.prepare(
+                "SELECT id AS row_id, account_id, content_type, content_id, \
+                 last_viewed_at, title, author_name, author_id, cover_url, content_version, \
+                 anchor_paragraph_id, anchor_offset, visible_duration_ms, snapshot_version, tags_text \
+                 FROM history_records
+                 WHERE account_id = ?1
+                 ORDER BY last_viewed_at DESC, id DESC",
+            )?;
             let mut rows = stmt.query(params![account_id])?;
             let mut out = Vec::new();
             while let Some(row) = rows.next()? {
@@ -383,13 +385,15 @@ impl HistoryStore {
     ) -> StorageResult<Option<HistoryRecord>> {
         validate_account_id(account_id)?;
         validate_positive_id(content_id, "content_id")?;
-        let sql = format!(
-            "SELECT {HISTORY_SELECT_COLS} FROM history_records
-             WHERE account_id = ?1 AND content_type = ?2 AND content_id = ?3
-             LIMIT 1"
-        );
         self.db.with_conn(|conn| {
-            let mut stmt = conn.prepare(&sql)?;
+            let mut stmt = conn.prepare(
+                "SELECT id AS row_id, account_id, content_type, content_id, \
+                 last_viewed_at, title, author_name, author_id, cover_url, content_version, \
+                 anchor_paragraph_id, anchor_offset, visible_duration_ms, snapshot_version, tags_text \
+                 FROM history_records
+                 WHERE account_id = ?1 AND content_type = ?2 AND content_id = ?3
+                 LIMIT 1",
+            )?;
             let mut rows = stmt.query(params![account_id, content_type.as_str(), content_id])?;
             match rows.next()? {
                 Some(row) => Ok(Some(record_from_row(row)?)),

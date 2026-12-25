@@ -1585,13 +1585,18 @@ impl ParfaitNetworkPolicy {
         let can_replay = req.can_replay();
         let purpose = req.purpose;
         let race_when_cold = purpose == PixivDestinationPurpose::Image && can_replay;
-        let method = req.method.clone();
-        let headers = req.headers.clone();
-        let body = req.body.clone();
-        let url = req.url.clone();
+        let PolicyHttpRequest {
+            method,
+            url,
+            headers,
+            body,
+            background,
+            mut pin,
+            track,
+            ..
+        } = req;
         let has_range_header = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("range"));
-        let mut pin = req.pin;
-        let track_arc = shared_track.or_else(|| req.track.map(|t| Arc::new(Mutex::new(t))));
+        let track_arc = shared_track.or_else(|| track.map(|t| Arc::new(Mutex::new(t))));
         let on_selected_ref = on_candidate_selected.as_deref();
 
         let (stream, route) = self
@@ -1600,7 +1605,7 @@ impl ParfaitNetworkPolicy {
                 &url,
                 can_replay,
                 race_when_cold,
-                req.background,
+                background,
                 pin.as_mut(),
                 track_arc.as_ref(),
                 on_selected_ref,
