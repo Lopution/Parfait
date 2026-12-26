@@ -73,6 +73,7 @@ const _durationCensus = <String, int>{
   'lib/app/widgets/smooth_wheel_scroll.dart': 2,
   'lib/app/widgets/image_load_progress.dart': 1,
   'lib/app/widgets/feed/feed_states.dart': 1,
+  'lib/app/widgets/feed/paged_feed_view.dart': 1,
   'lib/app/widgets/comment_composer.dart': 1,
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1,
   'lib/features/illust/detail/ugoira_viewer.dart': 1,

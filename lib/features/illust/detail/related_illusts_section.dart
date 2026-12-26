@@ -2,12 +2,12 @@ import 'package:flutter/widgets.dart';
 
 import '../../../app/widgets/feed/feed_grid.dart';
 import '../../../app/widgets/feed/feed_states.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/entity/illust_store.dart';
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/illust_card.dart';
-import '../../../app/widgets/skeleton/illust_grid_skeleton.dart';
 import '../../../core/errors/error_category.dart';
 import '../../../core/paging/paged_feed_controller.dart';
 import '../../../core/illust/related_illust_controller.dart';
@@ -232,8 +232,7 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
   }
 }
 
-/// The first page loading: the real title over a grid skeleton with the
-/// grid's spacing, so the first cards land where their bones were.
+/// The first page loading: the real title over a calm loading indicator.
 class _RelatedSkeleton extends StatelessWidget {
   const _RelatedSkeleton();
 
@@ -243,10 +242,9 @@ class _RelatedSkeleton extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DetailSectionHeader(title: context.l10n.relatedWorks),
-        IllustGridSkeleton(
-          label: context.l10n.contentLoading,
-          padding: _gridPadding,
-          mainAxisSpacing: _gridMainAxisSpacing,
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xxl),
+          child: FeedLoading(label: context.l10n.contentLoading),
         ),
       ],
     ),

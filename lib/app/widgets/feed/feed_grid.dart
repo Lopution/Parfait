@@ -171,8 +171,7 @@ int illustColumnsForContext(
 /// content width is smaller than the window, so reading `MediaQuery` here
 /// would over-count columns.
 class IllustFeedGrid extends ConsumerStatefulWidget {
-  /// Feed defaults shared with [IllustGridSkeleton]: the skeleton reads
-  /// these so a loading feed already occupies the same slots.
+  /// Default layout spacing and padding shared by masonry feeds.
   static const defaultPadding = EdgeInsets.fromLTRB(
     ParfaitSpacing.lg - ParfaitSpacing.xxs,
     ParfaitSpacing.md,

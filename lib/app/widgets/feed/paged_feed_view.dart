@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
@@ -5,7 +7,9 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import '../../../core/network/api_error.dart';
 import '../../../core/paging/paged_feed_controller.dart';
 import '../../layout/deferred_cache_scroll_view.dart';
+import '../../motion/motion_tokens.dart' show TickerModeWatch;
 import '../../motion/state_fade.dart';
+import '../../motion/still_work.dart';
 import '../../pull_to_refresh.dart';
 import '../func_bottom_nav.dart';
 import '../smooth_wheel_scroll.dart';
@@ -104,7 +108,10 @@ class PagedFeedScrollHost extends StatelessWidget {
 ///
 /// Handles `AsyncValue` loading/error, `showInitialError`,
 /// `showInitialSpinner`, optional `isAllHidden` / `isEmptyAndReady` guards,
-/// optional [StateFade] from loading, and optional [FeedRefreshErrorListener].
+/// a 150ms loading grace period (so fast loads never flash a loader),
+/// optional [StateFade] on data transitions only (never double-wrapping
+/// [FeedError] or [FeedEmpty], which own `StateFade.onMount`), and optional
+/// [FeedRefreshErrorListener].
 class PagedFeedView extends ConsumerWidget {
   const PagedFeedView({
     super.key,
@@ -121,8 +128,13 @@ class PagedFeedView extends ConsumerWidget {
     this.listenRefreshError = true,
     this.refreshErrorAction,
     this.onAsyncErrorRetry,
-    this.fadeFromLoading = false,
+    this.fadeFromLoading = true,
   });
+
+  /// Grace period before mounting [loadingBuilder] so cached/fast loads paint
+  /// the real layout directly without a loader flash. Independent of reduced
+  /// motion and scoped to [PagedFeedView] (never inside [FeedLoading]).
+  static const loadingGraceDelay = Duration(milliseconds: 150);
 
   final ProviderListenable<AsyncValue<PagedFeedState>> provider;
   final PagedFeedController Function() controller;
@@ -151,19 +163,24 @@ class PagedFeedView extends ConsumerWidget {
         ? ref.watch(provider.select(FeedBodySnapshot.new)).async
         : ref.watch(provider);
     var isLoading = false;
-    final body = async.when(
+    var hasOwnFade = false;
+    final rawBody = async.when(
       loading: () {
         isLoading = true;
-        return loadingBuilder(context);
+        return const SizedBox.shrink();
       },
-      error: (error, _) => FeedError(
-        title: errorTitle,
-        error: error,
-        retryLabel: retryLabel,
-        onRetry: onAsyncErrorRetry ?? () => controller().retryInitial(),
-      ),
+      error: (error, _) {
+        hasOwnFade = true;
+        return FeedError(
+          title: errorTitle,
+          error: error,
+          retryLabel: retryLabel,
+          onRetry: onAsyncErrorRetry ?? () => controller().retryInitial(),
+        );
+      },
       data: (feed) {
         if (feed.showInitialError) {
+          hasOwnFade = true;
           return FeedError(
             title: errorTitle,
             error: feed.initialError ?? const ApiParseError('unknown error'),
@@ -173,24 +190,29 @@ class PagedFeedView extends ConsumerWidget {
         }
         if (feed.showInitialSpinner) {
           isLoading = true;
-          return loadingBuilder(context);
+          return const SizedBox.shrink();
         }
         if (checkAllHidden &&
             feed.isAllHidden &&
             (!requireLocalFilterForAllHidden ||
                 controller().localFilterEnabled)) {
+          hasOwnFade = true;
           return FeedAllHidden(
             feed: feed,
             onLoadMore: () => controller().retryLoadMore(),
           );
         }
         if (emptyBuilder != null && feed.isEmptyAndReady) {
+          hasOwnFade = true;
           return emptyBuilder!(context, feed);
         }
         return dataBuilder(context, ref, feed);
       },
     );
-    final content = fadeFromLoading
+    final body = isLoading
+        ? _DelayedLoadingGate(delay: loadingGraceDelay, builder: loadingBuilder)
+        : rawBody;
+    final content = fadeFromLoading && !hasOwnFade
         ? StateFade(kind: isLoading, child: body)
         : body;
     if (!listenRefreshError) return content;
@@ -201,4 +223,67 @@ class PagedFeedView extends ConsumerWidget {
       child: content,
     );
   }
+}
+
+/// Defers building the loading placeholder until [delay] has elapsed so fast
+/// loads never flash a spinner or skeleton. Cancels its timer when disposed or
+/// when [PagedFeedView] leaves the loading state.
+class _DelayedLoadingGate extends StatefulWidget {
+  const _DelayedLoadingGate({required this.delay, required this.builder});
+
+  final Duration delay;
+  final WidgetBuilder builder;
+
+  @override
+  State<_DelayedLoadingGate> createState() => _DelayedLoadingGateState();
+}
+
+class _DelayedLoadingGateState extends State<_DelayedLoadingGate>
+    with TickerModeWatch {
+  Timer? _timer;
+  VoidCallback? _stillHold;
+  var _visible = false;
+
+  void _syncHold() {
+    if (!_visible && tickersEnabled) {
+      _stillHold ??= StillWork.hold();
+    } else {
+      _stillHold?.call();
+      _stillHold = null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.delay, () {
+      _timer = null;
+      if (mounted) {
+        setState(() => _visible = true);
+        _syncHold();
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncHold();
+  }
+
+  @override
+  void didChangeTickerMode(bool enabled) => _syncHold();
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    _stillHold?.call();
+    _stillHold = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _visible ? widget.builder(context) : const SizedBox.shrink();
 }

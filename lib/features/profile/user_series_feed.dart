@@ -8,7 +8,6 @@ import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_grid.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/illust_card.dart';
-import '../../app/widgets/skeleton/illust_grid_skeleton.dart';
 import '../../core/series/series_feed_controller.dart';
 import '../../core/series/series_models.dart';
 import '../../core/series/series_store.dart';
@@ -36,8 +35,7 @@ class UserSeriesFeed extends ConsumerWidget {
       retryLabel: l10n.retry,
       useBodySnapshot: false,
       listenRefreshError: false,
-      loadingBuilder: (_) =>
-          IllustGridSkeleton(label: l10n.contentLoading, padding: gridPadding),
+      loadingBuilder: (_) => FeedLoading(label: l10n.contentLoading),
       dataBuilder: (context, ref, feed) {
         final store = ref.watch(illustSeriesStoreProvider);
         final entities = [
