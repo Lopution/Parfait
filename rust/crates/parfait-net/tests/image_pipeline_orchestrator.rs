@@ -128,7 +128,7 @@ fn generate_tls_bundle(san_hosts: &[&str]) -> TlsCertBundle {
     )
     .expect("generate self-signed cert");
     let cert_der = certified.cert.der().to_vec();
-    let key_der = certified.key_pair.serialize_der();
+    let key_der = certified.signing_key.serialize_der();
 
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)
