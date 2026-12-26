@@ -287,8 +287,8 @@ class MuteState implements EffectiveMutes {
   @override
   bool isWorkMuted(int illustId) => works.containsKey(illustId);
 
-  MuteFilterSnapshot get effective => _muteEffectiveCache[this] ??=
-      MuteFilterSnapshot(
+  MuteFilterSnapshot get effective =>
+      _muteEffectiveCache[this] ??= MuteFilterSnapshot(
         tags: tags,
         users: users,
         workIds: works.isEmpty ? const {} : Set.unmodifiable(works.keys),

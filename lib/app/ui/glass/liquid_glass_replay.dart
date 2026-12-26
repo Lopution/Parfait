@@ -307,9 +307,11 @@ class LiquidGlassReplay {
   final _entered = <(ContainerLayer, bool)>[];
   final _saves = <int>[];
 
-  late List<Object?> _drawn;
-  late List<GlassReplayOp> _ops;
-  late GlassCaptureEntry _entry;
+  // Populated on entry to [run] and cleared in its `finally` block; non-null
+  // for the synchronous duration of [_walk].
+  List<Object?>? _drawn;
+  List<GlassReplayOp>? _ops;
+  GlassCaptureEntry? _entry;
   Color? _veil;
 
   Color run(
@@ -330,6 +332,9 @@ class LiquidGlassReplay {
       _walk(entry.root, root: true);
       return _veil ?? _transparent;
     } finally {
+      _drawn = null;
+      _ops = null;
+      _entry = null;
       _toSpace.clear();
       _entered.clear();
       _saves.clear();
@@ -338,19 +343,20 @@ class LiquidGlassReplay {
   }
 
   bool _walk(ContainerLayer layer, {required bool root}) {
-    if (!root && !_mayShow(layer) && !_entry.hasAncestor(layer)) {
+    final entry = _entry!;
+    if (!root && !_mayShow(layer) && !entry.hasAncestor(layer)) {
       return false;
     }
     final outer = _toSpace.last;
     final depth = _toSpace.length - 1;
     _toSpace.add(
-      root && _entry.usesLocalRoot ? outer : _pool.compose(layer, outer, depth),
+      root && entry.usesLocalRoot ? outer : _pool.compose(layer, outer, depth),
     );
     _entered.add((layer, root));
     var reached = false;
     for (Layer? child = layer.firstChild; child != null && !reached;) {
       switch (child) {
-        case _ when identical(child, _entry.pane):
+        case _ when identical(child, entry.pane):
           reached = true;
         case final LiquidGlassLayer pane
             when pane.capturedPass == LiquidGlassLayer.activeHostPass:
@@ -386,9 +392,10 @@ class LiquidGlassReplay {
   }
 
   bool _shows(Rect bounds) =>
-      MatrixUtils.transformRect(_toSpace.last, bounds).overlaps(_entry.slot);
+      MatrixUtils.transformRect(_toSpace.last, bounds).overlaps(_entry!.slot);
 
   bool _liesEvenly(LiquidGlassVeilLayer veil) {
+    final slot = _entry!.slot;
     final toSpace = _toSpace.last;
     final m = toSpace.storage;
     if (m[1] != 0 ||
@@ -397,7 +404,7 @@ class LiquidGlassReplay {
         m[7] != 0 ||
         !glassRectEncloses(
           MatrixUtils.transformRect(toSpace, veil.rect),
-          _entry.slot,
+          slot,
         )) {
       return false;
     }
@@ -408,7 +415,7 @@ class LiquidGlassReplay {
           clip != null &&
               !glassRectEncloses(
                 MatrixUtils.transformRect(_toSpace[index + 1], clip),
-                _entry.slot,
+                slot,
               )) {
         return false;
       }
@@ -417,16 +424,18 @@ class LiquidGlassReplay {
   }
 
   void _draw(ui.Picture picture, {Object? key}) {
+    final drawn = _drawn!;
+    final ops = _ops!;
     if (_veil case final veil?) {
-      _ops.add(_VeilOp(veil));
-      _drawn.add(veil);
+      ops.add(_VeilOp(veil));
+      drawn.add(veil);
       _veil = null;
     }
     while (_saves.length < _entered.length) {
       _saves.add(_apply(_entered[_saves.length]));
     }
-    _ops.add(_PictureOp(picture, _wholeTexelShift()));
-    _drawn.add(key ?? picture);
+    ops.add(_PictureOp(picture, _wholeTexelShift()));
+    drawn.add(key ?? picture);
   }
 
   Offset _wholeTexelShift() {
@@ -434,7 +443,7 @@ class LiquidGlassReplay {
     if (m[1] != 0 || m[4] != 0 || m[3] != 0 || m[7] != 0) {
       return Offset.zero;
     }
-    final scale = _entry.texelsPerDp;
+    final scale = _entry!.texelsPerDp;
     double by(double translation, double stretch) {
       final texels = translation * scale;
       return stretch == 0
@@ -446,32 +455,34 @@ class LiquidGlassReplay {
   }
 
   int _apply((ContainerLayer, bool) entered) {
+    final drawn = _drawn!;
+    final ops = _ops!;
     final (layer, root) = entered;
     var saves = 0;
-    if (!(root && _entry.usesLocalRoot)) {
+    if (!(root && _entry!.usesLocalRoot)) {
       switch (layer) {
         case TransformLayer(:final transform?, :final offset):
           if (offset != Offset.zero) {
-            _ops.add(_TranslateOp(offset));
-            _drawn.add(offset);
+            ops.add(_TranslateOp(offset));
+            drawn.add(offset);
             saves++;
           }
           if (!transform.isIdentity()) {
             final storage = transform.storage;
-            _ops.add(_TransformOp(storage));
-            _drawn.addAll(storage);
+            ops.add(_TransformOp(storage));
+            drawn.addAll(storage);
             saves++;
           }
         case OffsetLayer(:final offset) || LeaderLayer(:final offset):
           if (offset != Offset.zero) {
-            _ops.add(_TranslateOp(offset));
-            _drawn.add(offset);
+            ops.add(_TranslateOp(offset));
+            drawn.add(offset);
             saves++;
           }
         case FollowerLayer(:final firstChild?):
           if (_pool.snapshotFollower(layer, firstChild) case final storage?) {
-            _ops.add(_TransformOp(storage));
-            _drawn.addAll(storage);
+            ops.add(_TransformOp(storage));
+            drawn.addAll(storage);
             saves++;
           }
         default:
@@ -479,8 +490,8 @@ class LiquidGlassReplay {
     }
     final effect = root ? null : _effectOf(layer);
     if (effect case (final paint, final key)?) {
-      _ops.add(_SaveLayerOp(paint));
-      _drawn
+      ops.add(_SaveLayerOp(paint));
+      drawn
         ..add(layer.runtimeType)
         ..add(key);
       saves++;
@@ -509,18 +520,19 @@ class LiquidGlassReplay {
   };
 
   bool _clip(ContainerLayer layer) {
+    final ops = _ops!;
     final Object clip;
     switch (layer) {
       case ClipRectLayer(:final clipRect?, :final clipBehavior)
           when clipBehavior != Clip.none:
-        _ops.add(_ClipRectOp(clipRect, clipBehavior != Clip.hardEdge));
+        ops.add(_ClipRectOp(clipRect, clipBehavior != Clip.hardEdge));
         clip = clipRect;
       case ClipRSuperellipseLayer(
             :final clipRSuperellipse?,
             :final clipBehavior,
           )
           when clipBehavior != Clip.none:
-        _ops.add(
+        ops.add(
           _ClipRSuperellipseOp(
             clipRSuperellipse,
             clipBehavior != Clip.hardEdge,
@@ -529,17 +541,17 @@ class LiquidGlassReplay {
         clip = clipRSuperellipse;
       case ClipPathLayer(:final clipPath?, :final clipBehavior)
           when clipBehavior != Clip.none:
-        _ops.add(_ClipPathOp(clipPath, clipBehavior != Clip.hardEdge));
+        ops.add(_ClipPathOp(clipPath, clipBehavior != Clip.hardEdge));
         clip = clipPath;
       default:
         final bounds = layer.describeClipBounds();
         if (bounds == null) {
           return false;
         }
-        _ops.add(_ClipRectOp(bounds, true));
+        ops.add(_ClipRectOp(bounds, true));
         clip = bounds;
     }
-    _drawn.add(clip);
+    _drawn!.add(clip);
     return true;
   }
 
@@ -548,21 +560,23 @@ class LiquidGlassReplay {
     if (_saves.length <= _entered.length) {
       return;
     }
+    final drawn = _drawn!;
+    final ops = _ops!;
     final saves = _saves.removeLast();
     if (layer case ShaderMaskLayer(
       :final shader?,
       :final maskRect?,
       :final blendMode?,
     ) when !root) {
-      _ops.add(_ShaderMaskOp(shader, maskRect, blendMode));
-      _drawn
+      ops.add(_ShaderMaskOp(shader, maskRect, blendMode));
+      drawn
         ..add(maskRect)
         ..add(blendMode);
     }
     if (saves > 0) {
-      _ops.add(_RestoreOp(saves));
+      ops.add(_RestoreOp(saves));
     }
-    _drawn.add(saves);
+    drawn.add(saves);
   }
 }
 
@@ -608,9 +622,9 @@ GlassMapping glassMappingOf(
 typedef _ContrastCache = ({
   ui.Image image,
   List<Object?> key,
+  List<Object?> lastKey,
   List<LiquidGlassLayer> panes,
   int skipped,
-  int lastAtlasId,
   bool deferred,
 });
 
@@ -686,9 +700,9 @@ class GlassContrastBaker {
         _contrasts[level] = (
           image: existing.image,
           key: existing.key,
+          lastKey: existing.key,
           panes: existing.panes,
           skipped: 0,
-          lastAtlasId: atlasId,
           deferred: false,
         );
       }
@@ -699,18 +713,19 @@ class GlassContrastBaker {
         AppRootPipelineOwner.isMotionActive &&
         existing.image.width == _targets.length &&
         _sameTargetPanes(existing.panes, _targets)) {
-      final nextSkipped = atlasId != existing.lastAtlasId
-          ? existing.skipped + 1
-          : existing.skipped;
+      final changed = !listEquals(key, existing.lastKey);
+      final nextSkipped = changed ? existing.skipped + 1 : existing.skipped;
       if (nextSkipped < _contrastMotionStride) {
-        _contrasts[level] = (
-          image: existing.image,
-          key: existing.key,
-          panes: existing.panes,
-          skipped: nextSkipped,
-          lastAtlasId: atlasId,
-          deferred: true,
-        );
+        if (changed || !existing.deferred) {
+          _contrasts[level] = (
+            image: existing.image,
+            key: existing.key,
+            lastKey: key,
+            panes: existing.panes,
+            skipped: nextSkipped,
+            deferred: true,
+          );
+        }
         _targets.clear();
         return existing.image;
       }
@@ -756,9 +771,9 @@ class GlassContrastBaker {
     _contrasts[level] = (
       image: image,
       key: key,
+      lastKey: key,
       panes: [for (final entry in _targets) entry.pane],
       skipped: 0,
-      lastAtlasId: atlasId,
       deferred: false,
     );
     _targets.clear();

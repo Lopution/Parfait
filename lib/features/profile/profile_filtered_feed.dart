@@ -73,17 +73,28 @@ Widget buildProfileFilteredFeed<T>({
             if (visible.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: showAllHidden
-                    ? FeedAllHidden(
-                        feed: feed,
-                        onLoadMore: () => readController().retryLoadMore(),
-                      )
-                    : query.isNotEmpty
-                    ? ProfileFilteredEmptyState(
-                        hasMore: !feed.exhausted,
-                        loadingMore: feed.showLoadMoreSpinner,
-                        onLoadMore: () => readController().retryLoadMore(),
-                        onClearFilter: onClearLocalFilter,
+                child: showAllHidden || query.isNotEmpty
+                    ? Consumer(
+                        builder: (context, ref, _) {
+                          final live =
+                              ref.watch(
+                                provider.select((async) => async.value),
+                              ) ??
+                              feed;
+                          return showAllHidden
+                              ? FeedAllHidden(
+                                  feed: live,
+                                  onLoadMore: () =>
+                                      readController().retryLoadMore(),
+                                )
+                              : ProfileFilteredEmptyState(
+                                  hasMore: !live.exhausted,
+                                  loadingMore: live.showLoadMoreSpinner,
+                                  onLoadMore: () =>
+                                      readController().retryLoadMore(),
+                                  onClearFilter: onClearLocalFilter,
+                                );
+                        },
                       )
                     : FeedEmpty(
                         icon: UiIcons.inbox,
@@ -102,35 +113,65 @@ Widget buildProfileFilteredFeed<T>({
             ),
           ),
         );
-        if (query.isEmpty) return scrollHost;
-        return Consumer(
-          builder: (context, ref, child) {
-            final tailSlice = ref.watch(
-              provider.select((async) {
-                final f = async.value;
-                return (
-                  loadingMore: f?.showLoadMoreSpinner ?? false,
-                  hasLoadMoreError: f?.showLoadMoreError ?? false,
-                );
-              }),
-            );
-            return ProfileFilterRefillRunner(
-              filterKey: '$filterKeyPrefix:$query',
-              visibleCount: visible.length,
-              loadedCount: feed.ids.length,
-              hasMore: !feed.exhausted,
-              loadingMore: tailSlice.loadingMore,
-              hasLoadMoreError: tailSlice.hasLoadMoreError,
-              onLoadMore: () => readController().loadMore(),
-              child: child!,
-            );
-          },
+        return _ProfileFilterRefillScope(
+          provider: provider,
+          filterKey: query.isEmpty ? null : '$filterKeyPrefix:$query',
+          visibleCount: visible.length,
+          loadedCount: feed.ids.length,
+          hasMore: !feed.exhausted,
+          onLoadMore: () => readController().loadMore(),
           child: scrollHost,
         );
       },
     );
   },
 );
+
+class _ProfileFilterRefillScope extends ConsumerWidget {
+  const _ProfileFilterRefillScope({
+    required this.provider,
+    required this.filterKey,
+    required this.visibleCount,
+    required this.loadedCount,
+    required this.hasMore,
+    required this.onLoadMore,
+    required this.child,
+  });
+
+  final ProviderListenable<AsyncValue<PagedFeedState>> provider;
+  final String? filterKey;
+  final int visibleCount;
+  final int loadedCount;
+  final bool hasMore;
+  final Future<void> Function() onLoadMore;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final key = filterKey;
+    final tail = key != null && key.isNotEmpty
+        ? ref.watch(
+            provider.select((async) {
+              final f = async.value;
+              return (
+                loadingMore: f?.showLoadMoreSpinner ?? false,
+                hasLoadMoreError: f?.showLoadMoreError ?? false,
+              );
+            }),
+          )
+        : (loadingMore: false, hasLoadMoreError: false);
+    return ProfileFilterRefillRunner(
+      filterKey: key,
+      visibleCount: visibleCount,
+      loadedCount: loadedCount,
+      hasMore: hasMore,
+      loadingMore: tail.loadingMore,
+      hasLoadMoreError: tail.hasLoadMoreError,
+      onLoadMore: onLoadMore,
+      child: child,
+    );
+  }
+}
 
 class _KeyboardTailInset extends StatelessWidget {
   const _KeyboardTailInset({required this.child});

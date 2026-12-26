@@ -474,7 +474,9 @@ class PixivImage extends ConsumerStatefulWidget {
     Object? key;
     final resolved =
         provider ?? _imageProvider(url, decodeWidth, worker: worker);
-    unawaited(resolved.obtainKey(ImageConfiguration.empty).then((v) => key = v));
+    unawaited(
+      resolved.obtainKey(ImageConfiguration.empty).then((v) => key = v),
+    );
     return key;
   }
 
@@ -1228,8 +1230,7 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     // screen or when an external `ImageLoadProgressOverlay` owns progress.
     return PixivImageSurface(
       key: ValueKey((_load, blurPerWidth != null)),
-      image:
-          currentProvider != null && effectiveWidth == targetDecodeWidth
+      image: currentProvider != null && effectiveWidth == targetDecodeWidth
           ? currentProvider
           : PixivImage._imageProvider(
               imageUrl,

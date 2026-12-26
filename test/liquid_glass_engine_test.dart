@@ -479,6 +479,13 @@ void main() {
       expect(find.byType(LiquidGlassHost), findsOneWidget);
       expect(_layersOf<LiquidGlassHostLayer>(tester), hasLength(1));
       expect(_layersOf<LiquidGlassLayer>(tester), hasLength(1));
+      expect(
+        find.descendant(
+          of: find.byType(LiquidGlassSurface),
+          matching: find.byType(DecoratedBox),
+        ),
+        findsNothing,
+      );
     },
   );
 

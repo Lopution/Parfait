@@ -1173,19 +1173,17 @@ async fn download_once(
     url: &str,
     flight: &ImageFlight,
 ) -> Result<FetchImageOutcome, ImagePipelineError> {
-    // Only re-check disk cache while deferred scan is still populating the index;
-    // when `!scanning`, `fetch()` already missed the in-memory index and the
-    // scheduler coalesces concurrent callers for the same URL onto one flight.
-    if hooks.cache.is_scanning() {
-        if let Some((path, bytes)) = hooks.cache.lookup_entry_trusted(url, false).await {
-            return Ok(FetchImageOutcome {
-                path,
-                bytes,
-                from_cache: true,
-                route: None,
-                hedge: None,
-            });
-        }
+    // Pure in-memory index check (zero `spawn_blocking` / syscall) closing the
+    // TOCTOU window between `fetch()`'s initial miss and scheduler execution
+    // (including while deferred scan or a concurrent flight populates the entry).
+    if let Some((path, bytes)) = hooks.cache.lookup_entry_trusted(url, false).await {
+        return Ok(FetchImageOutcome {
+            path,
+            bytes,
+            from_cache: true,
+            route: None,
+            hedge: None,
+        });
     }
 
     let progress = make_progress_callback(hooks, url);

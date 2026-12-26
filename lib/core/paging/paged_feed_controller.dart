@@ -368,7 +368,9 @@ abstract class PagedFeedController extends AsyncNotifier<PagedFeedState> {
           return;
         }
         final current = state.asData?.value;
-        if (current == null || current.showInitialSpinner || current.ids.isEmpty) {
+        if (current == null ||
+            current.showInitialSpinner ||
+            current.ids.isEmpty) {
           return;
         }
         final filtered = filterPageIds(current.ids);

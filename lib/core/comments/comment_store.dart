@@ -393,7 +393,10 @@ class _CommentStore extends Notifier<_CommentStoreState>
       entities: entities,
       rootIdsByWork: query.isReplies
           ? null
-          : UnmodifiableMapView({...state.rootIdsByWork, query.workKey: frozen}),
+          : UnmodifiableMapView({
+              ...state.rootIdsByWork,
+              query.workKey: frozen,
+            }),
       replyIdsByRoot: query.isReplies
           ? UnmodifiableMapView({
               ...state.replyIdsByRoot,

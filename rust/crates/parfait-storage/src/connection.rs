@@ -137,11 +137,23 @@ impl StorageDatabase {
     where
         F: FnOnce(&Transaction<'_>) -> StorageResult<R>,
     {
+        self.with_tx_after_commit(f, |out| out)
+    }
+
+    /// Runs `f` inside an atomic `BEGIN IMMEDIATE` transaction, commits on
+    /// `Ok`, and invokes `after_commit` before releasing the connection lock
+    /// so in-memory caches derived from committed rows stay strictly
+    /// serialized with subsequent transactions.
+    pub(crate) fn with_tx_after_commit<T, U, F, A>(&self, f: F, after_commit: A) -> StorageResult<U>
+    where
+        F: FnOnce(&Transaction<'_>) -> StorageResult<T>,
+        A: FnOnce(T) -> U,
+    {
         self.with_conn(|conn| {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let out = f(&tx)?;
             tx.commit()?;
-            Ok(out)
+            Ok(after_commit(out))
         })
     }
 

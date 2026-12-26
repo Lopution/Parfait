@@ -139,7 +139,8 @@ class _ProfileWorkTagHeaderState extends ConsumerState<ProfileWorkTagHeader> {
         ids: ids,
         tagSource: novelSnapshot,
         readTagLists: () => novelSnapshot.items.map(
-          (n) => n.tags.map((t) => (name: t.name, translated: t.translatedName)),
+          (n) =>
+              n.tags.map((t) => (name: t.name, translated: t.translatedName)),
         ),
       );
     } else {
@@ -165,7 +166,9 @@ class _ProfileWorkTagHeaderState extends ConsumerState<ProfileWorkTagHeader> {
 
     final l10n = context.l10n;
     final theme = ParfaitTheme.of(context);
-    final top = tags.take(ProfileWorkTagHeader.menuLimit).toList(growable: false);
+    final top = tags
+        .take(ProfileWorkTagHeader.menuLimit)
+        .toList(growable: false);
     final topNames = {for (final t in top) t.name};
     final active = selectedTag;
 

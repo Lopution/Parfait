@@ -113,7 +113,7 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
             DetailSectionHeader(title: context.l10n.relatedWorks),
             Padding(
               padding: _actionRowPadding,
-              child: _errorRow(context, error, controller.refresh),
+              child: _relatedErrorRow(context, error, controller.refresh),
             ),
           ],
         ),
@@ -126,7 +126,10 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
       // the filters hid say so and load on only when tapped (FEED-22).
       return SliverToBoxAdapter(
         child: state.isAllHidden
-            ? _allHidden(context, state, controller.retryLoadMore)
+            ? _RelatedAllHidden(
+                provider: relatedIllustControllerProvider(illustId),
+                onLoadMore: controller.retryLoadMore,
+              )
             : const SizedBox.shrink(),
       );
     }
@@ -162,30 +165,83 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
       ],
     );
   }
+}
 
-  /// Every related work loaded so far is blocked or muted and the server
-  /// has more ([PagedFeedState.isAllHidden]): the section's row shape with
-  /// a note and "continue loading".
-  Widget _allHidden(
-    BuildContext context,
-    PagedFeedState state,
-    VoidCallback onLoadMore,
-  ) {
+typedef _LoadMoreSlice = ({FeedPhase? phase, Object? error});
+
+_LoadMoreSlice _selectLoadMore(AsyncValue<PagedFeedState> async) {
+  final f = async.value;
+  return (phase: f?.loadMorePhase, error: f?.loadMoreError);
+}
+
+const _loadMoreSpinner = Padding(
+  padding: EdgeInsets.symmetric(vertical: ParfaitSpacing.lg),
+  child: Center(child: ParfaitSpinner(size: 20, strokeWidth: 2.5)),
+);
+
+/// The one failure row shape this section uses: a localized category
+/// line, its raw text recorded by [FailureReport], with retry beside it.
+/// A null error (defensive branch) still gets the localized headline.
+Widget _relatedErrorRow(
+  BuildContext context,
+  Object? error,
+  VoidCallback onRetry,
+) {
+  return RetryOnNetworkRestore(
+    error: error,
+    onRetry: onRetry,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: error == null
+              ? Text(context.l10n.relatedLoadFailed)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(errorCategoryText(context, categorizeError(error))),
+                    FailureReport(
+                      action: context.l10n.relatedLoadFailed,
+                      error: error,
+                    ),
+                  ],
+                ),
+        ),
+        const SizedBox(width: ParfaitSpacing.md),
+        ParfaitButton.quiet(
+          onPressed: onRetry,
+          child: Text(context.l10n.retry),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Every related work loaded so far is blocked or muted and the server
+/// has more ([PagedFeedState.isAllHidden]): the section's row shape with
+/// a note and "continue loading", subscribing directly to load-more state.
+class _RelatedAllHidden extends ConsumerWidget {
+  const _RelatedAllHidden({required this.provider, required this.onLoadMore});
+
+  final ProviderListenable<AsyncValue<PagedFeedState>> provider;
+  final VoidCallback onLoadMore;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final slice = ref.watch(provider.select(_selectLoadMore));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DetailSectionHeader(title: l10n.relatedWorks),
-        if (state.showLoadMoreSpinner)
-          _LoadMoreFooter(
-            provider: relatedIllustControllerProvider(widget.illustId),
-            onLoadMore: onLoadMore,
-          )
+        if (slice.phase == FeedPhase.loading)
+          _loadMoreSpinner
         else
           Padding(
             padding: _actionRowPadding,
-            child: state.showLoadMoreError
-                ? _errorRow(context, state.loadMoreError, onLoadMore)
+            child: slice.phase == FeedPhase.error
+                ? _relatedErrorRow(context, slice.error, onLoadMore)
                 : Row(
                     children: [
                       Expanded(child: Text(l10n.feedAllHidden)),
@@ -198,41 +254,6 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
                   ),
           ),
       ],
-    );
-  }
-
-  /// The one failure row shape this section uses: a localized category
-  /// line, its raw text recorded by [FailureReport], with retry beside it.
-  /// A null error (defensive branch) still gets the localized headline.
-  Widget _errorRow(BuildContext context, Object? error, VoidCallback onRetry) {
-    return RetryOnNetworkRestore(
-      error: error,
-      onRetry: onRetry,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: error == null
-                ? Text(context.l10n.relatedLoadFailed)
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(errorCategoryText(context, categorizeError(error))),
-                      FailureReport(
-                        action: context.l10n.relatedLoadFailed,
-                        error: error,
-                      ),
-                    ],
-                  ),
-          ),
-          const SizedBox(width: ParfaitSpacing.md),
-          ParfaitButton.quiet(
-            onPressed: onRetry,
-            child: Text(context.l10n.retry),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -264,17 +285,9 @@ class _LoadMoreFooter extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final slice = ref.watch(
-      provider.select((async) {
-        final f = async.value;
-        return (phase: f?.loadMorePhase, error: f?.loadMoreError);
-      }),
-    );
+    final slice = ref.watch(provider.select(_selectLoadMore));
     if (slice.phase == FeedPhase.loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: ParfaitSpacing.lg),
-        child: Center(child: ParfaitSpinner(size: 20, strokeWidth: 2.5)),
-      );
+      return _loadMoreSpinner;
     }
     if (slice.phase == FeedPhase.error) {
       return RetryOnNetworkRestore(

@@ -825,10 +825,16 @@ void main() {
           const channel = MethodChannel('parfait/image_clipboard');
           final copiedPaths = <String>[];
           var channelResult = true;
+          var deleteDuringCopy = false;
           Completer<bool>? pendingReply;
           mockMethodChannel(channel, (call) async {
             if (call.method == 'copyImageFile') {
-              copiedPaths.add((call.arguments as Map)['path'] as String);
+              final path = (call.arguments as Map)['path'] as String;
+              copiedPaths.add(path);
+              if (deleteDuringCopy) {
+                final file = File(path);
+                if (file.existsSync()) file.deleteSync();
+              }
               return pendingReply?.future ?? channelResult;
             }
             return null;
@@ -909,6 +915,23 @@ void main() {
             find.text(lookupAppLocalizations(zhCN).imageCopyFailed),
             findsOneWidget,
           );
+          final afterLiveFail = await tester.runAsync(worker.snapshot);
+          expect(afterLiveFail?.status?.diskEntries, 1);
+
+          // Missing file on disk + failed copy discards the stale index entry.
+          await tester.pump(const Duration(seconds: 5));
+          deleteDuringCopy = true;
+          unawaited(
+            copyIllustOriginalImageToClipboard(
+              openerContext!,
+              container,
+              entity,
+            ),
+          );
+          await pumpIoUntil(tester, () => copiedPaths.length == 3);
+          await tester.pumpAndSettle();
+          final afterMissingFail = await tester.runAsync(worker.snapshot);
+          expect(afterMissingFail?.status?.diskEntries, 0);
           await tester.pumpWidget(const SizedBox());
           await tester.pump();
         } finally {

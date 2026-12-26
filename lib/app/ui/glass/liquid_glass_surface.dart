@@ -336,15 +336,15 @@ class LiquidGlassSurface extends StatelessWidget {
       glowListenable: glowListenable,
       hold: hold,
       steadyFrost: steadyFrost,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: borderRadius,
-          // Opaque mode uses analytical RRect shadows; glass mode paints
-          // post-pane even-odd cutout shadows so shadows never bleed into glass.
-          boxShadow: isGlass || resolvedShadows.isEmpty
-              ? null
-              : resolvedShadows,
-        ),
+      child: _OptionalDecoratedBox(
+        // Opaque mode uses analytical RRect shadows; glass mode paints
+        // post-pane even-odd cutout shadows so shadows never bleed into glass.
+        decoration: isGlass || resolvedShadows.isEmpty
+            ? null
+            : BoxDecoration(
+                borderRadius: borderRadius,
+                boxShadow: resolvedShadows,
+              ),
         child: clipped,
       ),
     );

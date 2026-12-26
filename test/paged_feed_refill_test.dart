@@ -345,9 +345,9 @@ void main() {
       expect(script.fetchedCursors, [null]);
 
       // Adding a mute filters loaded IDs without refetching or losing cursor.
-      container
-          .read(muteStoreProvider.notifier)
-          .state = const MuteState(works: {2: MutedWork(illustId: 2)});
+      container.read(muteStoreProvider.notifier).state = const MuteState(
+        works: {2: MutedWork(illustId: 2)},
+      );
       final narrowed = container.read(provider).requireValue;
       expect(narrowed.ids, [1, 3]);
       expect(script.fetchedCursors, [null]);
