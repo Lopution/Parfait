@@ -19,8 +19,9 @@ import 'home_branch_stack.dart'
 /// [prepareTab] builds the tab at an index and says whether it had to: the
 /// tabs next to the one on screen are built ahead of a swipe, one at a time
 /// on a still screen ([StillWork]), next before previous, as ViewPager
-/// keeps its neighbours. A swipe that starts before then builds them in
-/// its first frame rather than slide in an empty tab.
+/// keeps its neighbours. A swipe that starts before then builds only the
+/// tab in the swipe direction on the first position delta rather than slide
+/// in an empty tab.
 class TabSwipeSwitcher extends StatefulWidget {
   const TabSwipeSwitcher({
     super.key,
@@ -131,6 +132,10 @@ class _TabSwipeSwitcherState extends State<TabSwipeSwitcher>
   void showPagePosition(double position) {
     if (_tc.indexIsChanging) return;
     final inRange = position.clamp(0.0, _tc.length - 1.0);
+    if (!pageSettling && inRange != _tc.index) {
+      final target = inRange > _tc.index ? inRange.ceil() : inRange.floor();
+      widget.prepareTab?.call(target);
+    }
     _overscroll.value = position - inRange;
     // As TabBarView: only a drag a whole tab away moves the index early.
     if ((inRange - _tc.index).abs() > 1) _tc.index = inRange.round();
@@ -150,12 +155,6 @@ class _TabSwipeSwitcherState extends State<TabSwipeSwitcher>
     super.pageDragStart(details);
     if (_tc.indexIsChanging) {
       _tc.index = _tc.animation!.value.round().clamp(0, _tc.length - 1);
-    }
-    final prepare = widget.prepareTab;
-    // Mid-settle the index still names the tab the last swipe left.
-    final origin = pagePosition.round();
-    for (final i in [origin + 1, origin - 1]) {
-      if (prepare != null && i >= 0 && i < _tc.length) prepare(i);
     }
   }
 

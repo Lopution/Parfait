@@ -111,6 +111,8 @@ class SwipePagerScope extends InheritedWidget {
 /// every node on them.
 mixin SwipePaging<T extends StatefulWidget> on State<T>, TickerProvider {
   static const minFlingVelocity = 400.0;
+  static int _activePagers = 0;
+  static bool get isPaging => _activePagers > 0;
 
   int get pageCount;
   double get pagePosition;
@@ -121,6 +123,12 @@ mixin SwipePaging<T extends StatefulWidget> on State<T>, TickerProvider {
   int _settleTarget = 0;
   bool _dragging = false;
   VoidCallback? _releaseSemantics;
+
+  void _holdPaging() {
+    if (_releaseSemantics != null) return;
+    _activePagers++;
+    _releaseSemantics = AppRootPipelineOwner.holdSemantics();
+  }
 
   bool get pageSettling => _settle?.isAnimating ?? false;
 
@@ -170,7 +178,7 @@ mixin SwipePaging<T extends StatefulWidget> on State<T>, TickerProvider {
   void pageDragStart(DragStartDetails details) {
     _settle?.stop();
     _dragging = true;
-    _releaseSemantics ??= AppRootPipelineOwner.holdSemantics();
+    _holdPaging();
   }
 
   void _onDragUpdate(DragUpdateDetails details) {
@@ -237,7 +245,7 @@ mixin SwipePaging<T extends StatefulWidget> on State<T>, TickerProvider {
     final controller = _settle ??= AnimationController.unbounded(vsync: this)
       ..addListener(_applySettle)
       ..addStatusListener(_finishSettle);
-    _releaseSemantics ??= AppRootPipelineOwner.holdSemantics();
+    _holdPaging();
     controller.animateWith(
       SpringSimulation(
         spring,
@@ -277,8 +285,11 @@ mixin SwipePaging<T extends StatefulWidget> on State<T>, TickerProvider {
   }
 
   void _releaseHold() {
-    _releaseSemantics?.call();
+    final release = _releaseSemantics;
+    if (release == null) return;
     _releaseSemantics = null;
+    _activePagers--;
+    release();
   }
 
   @override

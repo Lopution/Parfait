@@ -586,7 +586,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
                     child: SlideTransition(
                       position: _animOf(i, _inSlide, _outSlide, _still),
                       child: LiquidGlassSuppressionScope(
-                        suppressed: i == _outgoing,
+                        suppressed: i == _outgoing || swiping,
                         child: RepaintBoundary(
                           child: _mounted.contains(i)
                               ? HomeShellBranchScope(

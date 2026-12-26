@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/motion/state_fade.dart';
+import 'package:parfait/app/motion/swipe_paging.dart';
 import 'package:parfait/app/navigation/route_animation.dart';
 import 'package:parfait/app/scroll_behavior.dart';
 import 'package:parfait/app/ui/ui.dart';
@@ -447,6 +448,88 @@ void main() {
       expect(standaloneKey, isNotNull);
       expect(identical(standaloneKey, ancestorKey), isFalse);
       expect(find.byType(LiquidGlassHost), findsOneWidget);
+      await tester.binding.delayed(kSemanticsPushInterval);
+    },
+  );
+
+  testWidgets(
+    'SwipePaging balances isPaging, snaps StateFade, and prepares one tab',
+    (tester) async {
+      final prepared = <int>[];
+      final kind = ValueNotifier('skeleton');
+      final controller = ParfaitTabController(
+        length: 3,
+        initialIndex: 1,
+        vsync: tester,
+      );
+      addTearDown(() {
+        kind.dispose();
+        controller.dispose();
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          child: localizedApp(
+            body: SizedBox(
+              width: 400,
+              height: 400,
+              child: TabSwipeSwitcher(
+                tabController: controller,
+                prepareTab: (i) {
+                  prepared.add(i);
+                  return false;
+                },
+                child: ColoredBox(
+                  color: Colors.transparent,
+                  child: Center(
+                    child: ValueListenableBuilder(
+                      valueListenable: kind,
+                      builder: (_, v, _) => StateFade(kind: v, child: Text(v)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(SwipePaging.isPaging, isFalse);
+      prepared.clear();
+      final center = tester.getCenter(find.byType(TabSwipeSwitcher));
+      final drag = await tester.startGesture(center);
+      await drag.moveBy(const Offset(-30, 0));
+      await drag.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      expect(SwipePaging.isPaging, isTrue);
+      expect(prepared.toSet(), {2});
+      kind.value = 'content';
+      await tester.pump();
+      expect(
+        tester
+            .widget<DirectFadeTransition>(
+              find
+                  .ancestor(
+                    of: find.text('content'),
+                    matching: find.byType(DirectFadeTransition),
+                  )
+                  .first,
+            )
+            .opacity
+            .value,
+        1,
+      );
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(SwipePaging.isPaging, isFalse);
+
+      // Unmounting mid-drag releases the active pager count cleanly.
+      final drag2 = await tester.startGesture(center);
+      await drag2.moveBy(const Offset(-30, 0));
+      await drag2.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      expect(SwipePaging.isPaging, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await drag2.up();
+      expect(SwipePaging.isPaging, isFalse);
       await tester.binding.delayed(kSemanticsPushInterval);
     },
   );

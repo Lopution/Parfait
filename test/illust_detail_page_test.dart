@@ -568,6 +568,18 @@ void main() {
       scroll.narrowScroll.jumpTo(5000);
       await tester.pump();
       expect(scroll.captureNarrowMetaOffset(0), 4500);
+
+      // Cached offset skips per-frame re-probes until layout metrics change.
+      scroll.syncContentMetrics(
+        trackPages: false,
+        useTwoPane: false,
+        topChrome: 56,
+        immersionStart: 20,
+      );
+      expect(scroll.narrowInfoStartOffset, isNull);
+      scroll.narrowScroll.jumpTo(100);
+      await tester.pump();
+      expect(scroll.narrowInfoStartOffset, 444);
     });
 
     testWidgets(

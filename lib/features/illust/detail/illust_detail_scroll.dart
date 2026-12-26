@@ -244,10 +244,9 @@ class IllustDetailScrollController {
     final wasTwoPane = lastTwoPane;
     final prevTopChromeExtent = topChromeExtent;
     lastTwoPane = twoPane;
-    topChromeExtent = twoPane ? 0 : layout.topChrome;
-    immersionStart = layout.immersionStart;
     schedulePostLayoutSync();
     if (wasTwoPane == true && !twoPane) {
+      _setLayoutMetrics(layout.topChrome, layout.immersionStart);
       final metaOffset = metaScroll.hasClients
           ? metaScroll.offset
           : lastMetaOffset;
@@ -269,12 +268,14 @@ class IllustDetailScrollController {
       final index = narrowTopImage(context, layout);
       if (index != null) imageIndex = index;
       final metaOffset = captureNarrowMetaOffset(prevTopChromeExtent);
+      _setLayoutMetrics(0, layout.immersionStart);
       lastMetaOffset = metaOffset;
       if (metaOffset > 0) {
         scheduleMetaSync(metaOffset, isMounted: isMounted);
       }
       return true;
     }
+    _setLayoutMetrics(twoPane ? 0 : layout.topChrome, layout.immersionStart);
     return false;
   }
 
@@ -311,6 +312,14 @@ class IllustDetailScrollController {
     immersion.value = drawn.clamp(0.0, 1.0).toDouble();
   }
 
+  void _setLayoutMetrics(double top, double start) {
+    if (topChromeExtent != top || immersionStart != start) {
+      narrowInfoStartOffset = null;
+    }
+    topChromeExtent = top;
+    immersionStart = start;
+  }
+
   /// Aligns layout metrics during first-content builds and schedules a
   /// post-layout visibility pass when multi-page tracking activates on a
   /// cold/deep-linked narrow route.
@@ -323,8 +332,7 @@ class IllustDetailScrollController {
     final wasTracking = trackVisiblePages;
     final firstLayout = lastTwoPane == null;
     trackVisiblePages = trackPages;
-    topChromeExtent = useTwoPane ? 0 : topChrome;
-    this.immersionStart = immersionStart;
+    _setLayoutMetrics(useTwoPane ? 0 : topChrome, immersionStart);
     lastTwoPane ??= useTwoPane;
     if (!useTwoPane && trackPages && (firstLayout || !wasTracking)) {
       schedulePostLayoutSync();
@@ -343,6 +351,7 @@ class IllustDetailScrollController {
       updateImmersion();
       updatePagesToggleOnScreen();
       updateTopVisiblePage();
+      updateNarrowInfoStartOffset();
     });
   }
 
@@ -423,6 +432,7 @@ class IllustDetailScrollController {
   /// so a resize into two panes after the anchor scrolled out of the lazy
   /// list still knows where it was.
   void _scheduleNarrowInfoOffset() {
+    if (narrowInfoStartOffset != null) return;
     if (_infoOffsetScheduled || _disposed) return;
     _infoOffsetScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {

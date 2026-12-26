@@ -19,6 +19,7 @@ import 'package:parfait/app/pixiv_image.dart';
 import 'package:parfait/app/widgets/app_date_picker.dart';
 import 'package:parfait/app/widgets/bookmark_switch_button.dart';
 import 'package:parfait/app/widgets/feed/illust_card.dart';
+import 'package:parfait/app/widgets/feed/paged_feed_view.dart';
 import 'package:parfait/app/widgets/tab_swipe_switcher.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/core/illust/ranking_repository.dart';
@@ -620,6 +621,38 @@ void main() {
         setViewSize(tester, const Size(1280, 800));
         await tester.pumpAndSettle();
         expectPodium();
+      },
+    );
+
+    testWidgets(
+      'ranking tab swipe prepares the 4th tab without evicting before settle',
+      (tester) async {
+        final (container, _) = await _makeWorld();
+        await _pumpRanking(tester, container);
+        // Visit week and month so 3 modes are loaded (`_maxLoadedModes = 3`).
+        for (final i in [1, 2]) {
+          await tester.tap(find.byType(ParfaitTab).at(i));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+        }
+        int mountedLists() =>
+            find.byType(PagedFeedView, skipOffstage: false).evaluate().length;
+        expect(mountedLists(), 3);
+
+        // Starting a drag toward tab 3 loads it without evicting tab 0 mid-swipe.
+        final drag = await tester.startGesture(const Offset(350, 420));
+        await drag.moveBy(const Offset(-30, 0));
+        await drag.moveBy(const Offset(-90, 0));
+        await tester.pump();
+        expect(mountedLists(), 4);
+
+        // Completing the swipe settles and evicts back down to 3.
+        await drag.moveBy(const Offset(-180, 0));
+        await drag.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(tabs(tester).index, 3);
+        expect(mountedLists(), 3);
       },
     );
   });
