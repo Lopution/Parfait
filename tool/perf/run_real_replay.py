@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -58,6 +59,39 @@ DEVICE_PBTXT_PATH = f"{DEVICE_TMP_DIR}/parfait_replay_config.pbtxt"
 DEVICE_SCRIPT_PATH = f"{DEVICE_TMP_DIR}/parfait_replay_gestures.sh"
 DEVICE_PHASE_LOG = f"{DEVICE_TMP_DIR}/parfait_replay_phases.log"
 DEVICE_SIMPLEPERF_PATH = f"{DEVICE_TMP_DIR}/parfait_replay.perf.data"
+DEVICE_TOUCH_BIN = f"{DEVICE_TMP_DIR}/parfait_touch_inject"
+DEVICE_UI_DUMP_PATH = f"{DEVICE_TMP_DIR}/parfait_home_ui.xml"
+DEFAULT_TOUCH_DEVICE = "/dev/input/event6"
+DEFAULT_NDK_ROOT = Path("/opt/android-sdk/ndk")
+LOCAL_TOUCH_SRC = Path(__file__).resolve().parent / "touch_inject.c"
+LOCAL_TOUCH_BIN = (
+    Path(__file__).resolve().parents[2]
+    / ".dart_tool"
+    / "parfait_perf"
+    / "bin"
+    / "parfait_touch_inject"
+)
+# Matches HomeDestination enum order (me/settings strictly excluded).
+DEFAULT_BOTTOM_TAB_RATIOS: dict[str, tuple[float, float]] = {
+    "recommended": (0.10, 0.945),
+    "ranking": (0.30, 0.945),
+    "newworks": (0.50, 0.945),
+    "search": (0.70, 0.945),
+}
+_BOTTOM_TAB_LABELS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "recommended": (("推荐", "发现", "首页"), ("recommended", "discover", "home")),
+    "ranking": (("排行", "榜单"), ("ranking", "rankings")),
+    "newworks": (("动态", "新作", "关注新作"), ("following", "new works", "new")),
+    "search": (("搜索",), ("search",)),
+}
+_TAB_EXCLUDE_CJK = ("我的", "设置", "个人", "账户", "账号")
+_TAB_EXCLUDE_EN_RE = re.compile(r"\b(me|my|profile|account|settings?|more|menu)\b", re.IGNORECASE)
+_CARD_EXCLUDE_CJK = ("收藏", "喜欢", "关注", "更多", "菜单", "设置", "搜索", "举报", "分享", "下载", "赞", "我的")
+_CARD_EXCLUDE_EN_RE = re.compile(
+    r"\b(bookmark\w*|like\w*|favou?rite\w*|follow\w*|more|menu|settings?|search|report|share|download)\b",
+    re.IGNORECASE,
+)
+_BOUNDS_RE = re.compile(r"^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$")
 
 TRACKED_SLICE_SPECS: tuple[tuple[str, str], ...] = (
     ("vsyncProcessCallback", "VsyncProcessCallback"),
@@ -479,6 +513,8 @@ def build_profile_gesture_script(
     user_ids: list[int] | None = None,
     allow_feed_tap: bool = False,
     max_pause_ms: int = DEFAULT_MAX_PAUSE_MS,
+    backend: str = "cmd-input",
+    touch_device: str = DEFAULT_TOUCH_DEVICE,
     pkg: str = PKG,
 ) -> tuple[str, int, dict[str, Any]]:
     """Compile a recorded touch profile into a safe on-device shell script.
@@ -506,15 +542,37 @@ def build_profile_gesture_script(
     for uid in user_ids or []:
         checkpoints.append(("user", uid))
 
-    lines: list[str] = [
-        "#!/system/bin/sh",
-        "set -u",
-        f'LOG="{DEVICE_PHASE_LOG}"',
-        ': > "$LOG"',
-        'phase() { echo "$(date +%s%3N) $1" >> "$LOG"; }',
-        "phase replay_start",
-        "sleep 0.50",
-    ]
+    use_ksu = backend == "ksu-evdev"
+    lines: list[str] = (
+        _emit_ksu_prelude(touch_device, width, height)
+        if use_ksu
+        else [
+            "#!/system/bin/sh",
+            "set -u",
+            f'LOG="{DEVICE_PHASE_LOG}"',
+            ': > "$LOG"',
+            'phase() { echo "$(date +%s%3N) $1" >> "$LOG"; }',
+        ]
+    )
+    ksu_block: list[str] = []
+
+    def _flush_ksu() -> None:
+        nonlocal ksu_block
+        if use_ksu and ksu_block:
+            _append_ksu_block(lines, ksu_block)
+            ksu_block = []
+
+    def _emit_phase(name: str) -> None:
+        if use_ksu:
+            ksu_block.append(f"PHASE {name}")
+        else:
+            lines.append(f"phase {name}")
+
+    _emit_phase("replay_start")
+    if use_ksu:
+        ksu_block.append("SLEEP 500")
+    else:
+        lines.append("sleep 0.50")
     est_s = 1.0
     recorded_counts: collections.Counter[str] = collections.Counter()
     replayed = {
@@ -531,7 +589,10 @@ def build_profile_gesture_script(
         nonlocal est_s
         pause_ms = min(max(0, int(round(float(raw_pause_ms or 0)))), max_pause_ms)
         if pause_ms >= 10:
-            lines.append(f"sleep {pause_ms / 1000.0:.3f}")
+            if use_ksu:
+                ksu_block.append(f"SLEEP {pause_ms}")
+            else:
+                lines.append(f"sleep {pause_ms / 1000.0:.3f}")
             est_s += pause_ms / 1000.0
 
     for idx, g in enumerate(gestures):
@@ -549,7 +610,10 @@ def build_profile_gesture_script(
             replayed["skippedTaps"] += 1
             if g.get("region_hint") == "content" and checkpoints:
                 _emit_pause(g.get("pause_before_ms", 0))
+                _flush_ksu()
                 ck_kind, ck_id = checkpoints.popleft()
+                if use_ksu:
+                    lines.append(f"mark checkpoint_{ck_kind}_{ck_id or 'tap'}")
                 est_s += _emit_checkpoint_transition(
                     lines, ck_kind, ck_id, width=width, height=height, pkg=pkg
                 )
@@ -569,8 +633,11 @@ def build_profile_gesture_script(
             )
             dur_ms = max(20, int(round(max(1.0, float(g.get("duration_ms") or 180)) * scale)))
             _emit_pause(g.get("pause_before_ms", 0))
-            lines.append(f"phase profile_{idx + 1}_fling_{g.get('direction', 'move')}")
-            lines.append(f"input swipe {pts[0][0]} {pts[0][1]} {pts[1][0]} {pts[1][1]} {dur_ms}")
+            _emit_phase(f"profile_{idx + 1}_fling_{g.get('direction', 'move')}")
+            if use_ksu:
+                ksu_block.append(f"FLING {pts[0][0]} {pts[0][1]} {pts[1][0]} {pts[1][1]} {dur_ms} 1.65")
+            else:
+                lines.append(f"input swipe {pts[0][0]} {pts[0][1]} {pts[1][0]} {pts[1][1]} {dur_ms}")
             est_s += dur_ms / 1000.0 + 0.05
             replayed["flings"] += 1
             continue
@@ -587,16 +654,21 @@ def build_profile_gesture_script(
                 continue
             pts, _ = _fit_points_in_safe_box(coords, width, height)
             _emit_pause(g.get("pause_before_ms", 0))
-            lines.append(f"phase profile_{idx + 1}_drag")
-            lines.append(f"input motionevent DOWN {pts[0][0]} {pts[0][1]}")
-            for i in range(1, len(pts)):
-                dt_ms = min(max(0, int(round(times_ms[i] - times_ms[i - 1]))), max_pause_ms)
-                if dt_ms >= 10:
-                    lines.append(f"sleep {dt_ms / 1000.0:.3f}")
-                    est_s += dt_ms / 1000.0
-                lines.append(f"input motionevent MOVE {pts[i][0]} {pts[i][1]}")
-            lines.append(f"input motionevent UP {pts[-1][0]} {pts[-1][1]}")
-            est_s += 0.1
+            _emit_phase(f"profile_{idx + 1}_drag")
+            if use_ksu:
+                total_dur = max(40, int(round(max(0.0, times_ms[-1] - times_ms[0]))))
+                ksu_block.append(f"DRAG {pts[0][0]} {pts[0][1]} {pts[-1][0]} {pts[-1][1]} {total_dur}")
+                est_s += total_dur / 1000.0 + 0.05
+            else:
+                lines.append(f"input motionevent DOWN {pts[0][0]} {pts[0][1]}")
+                for i in range(1, len(pts)):
+                    dt_ms = min(max(0, int(round(times_ms[i] - times_ms[i - 1]))), max_pause_ms)
+                    if dt_ms >= 10:
+                        lines.append(f"sleep {dt_ms / 1000.0:.3f}")
+                        est_s += dt_ms / 1000.0
+                    lines.append(f"input motionevent MOVE {pts[i][0]} {pts[i][1]}")
+                lines.append(f"input motionevent UP {pts[-1][0]} {pts[-1][1]}")
+                est_s += 0.1
             replayed["drags"] += 1
             continue
 
@@ -610,12 +682,15 @@ def build_profile_gesture_script(
             _assert_safe_point(cx, cy, width, height)
             _assert_safe_point(cx, cy_end, width, height)
             _emit_pause(g.get("pause_before_ms", 0))
-            lines.append(f"phase profile_{idx + 1}_catch")
-            lines.append(f"input motionevent DOWN {cx} {cy}")
-            lines.append("sleep 0.05")
-            lines.append(f"input motionevent MOVE {cx} {cy_end}")
-            lines.append("sleep 0.02")
-            lines.append(f"input motionevent UP {cx} {cy_end}")
+            _emit_phase(f"profile_{idx + 1}_catch")
+            if use_ksu:
+                ksu_block.append(f"CATCH {cx} {cy} {-CATCH_DRAG_PX} 120")
+            else:
+                lines.append(f"input motionevent DOWN {cx} {cy}")
+                lines.append("sleep 0.05")
+                lines.append(f"input motionevent MOVE {cx} {cy_end}")
+                lines.append("sleep 0.02")
+                lines.append(f"input motionevent UP {cx} {cy_end}")
             est_s += 0.15
             replayed["catches"] += 1
             continue
@@ -624,14 +699,24 @@ def build_profile_gesture_script(
 
     # Flush any explicitly requested checkpoints not yet placed on a content tap boundary.
     while checkpoints:
+        _flush_ksu()
         ck_kind, ck_id = checkpoints.popleft()
+        if use_ksu:
+            lines.append(f"mark checkpoint_{ck_kind}_{ck_id or 'tap'}")
         est_s += _emit_checkpoint_transition(lines, ck_kind, ck_id, width=width, height=height, pkg=pkg)
         replayed["checkpoints"] += 1
 
+    _flush_ksu()
+    if use_ksu:
+        lines.append("mark home_recovery")
     _emit_back_recovery(lines, pkg=pkg)
-    lines.append("phase replay_done")
+    if use_ksu:
+        lines.append("mark replay_done")
+    else:
+        lines.append("phase replay_done")
     est_s += 2.5
     stats = {
+        "backend": backend,
         "maxPauseMs": max_pause_ms,
         "recordedCounts": dict(sorted(recorded_counts.items())),
         "replayed": replayed,
@@ -1298,6 +1383,345 @@ GROUP BY pct.name;
     return out
 
 
+def parse_phase_intervals(
+    phase_lines: list[str],
+    *,
+    trace_start_ns: int | None = None,
+    trace_end_ns: int | None = None,
+) -> list[dict[str, Any]]:
+    """Parse `<boottime_ns> [wall_ms] <phase_name>` markers into [start_ns, end_ns) intervals."""
+    markers: list[tuple[int, str]] = []
+    for raw in phase_lines:
+        parts = raw.strip().split()
+        if len(parts) < 2 or not parts[0].isdigit():
+            continue
+        ts_ns = int(parts[0])
+        # Ignore legacy millisecond wall-clock markers; Perfetto uses CLOCK_BOOTTIME ns.
+        if ts_ns < 1_000_000_000_000:
+            continue
+        name = parts[2] if len(parts) >= 3 else parts[1]
+        markers.append((ts_ns, name))
+    if not markers:
+        return []
+    markers.sort(key=lambda item: item[0])
+    intervals: list[dict[str, Any]] = []
+    for i, (start_ns, name) in enumerate(markers):
+        if name == "replay_done":
+            break
+        if i + 1 < len(markers):
+            end_ns = markers[i + 1][0]
+        elif trace_end_ns is not None:
+            end_ns = trace_end_ns
+        else:
+            continue
+        if trace_start_ns is not None:
+            start_ns = max(start_ns, trace_start_ns)
+        if trace_end_ns is not None:
+            end_ns = min(end_ns, trace_end_ns)
+        if end_ns <= start_ns:
+            continue
+        intervals.append({"name": name, "startNs": start_ns, "endNs": end_ns})
+    return intervals
+
+
+def _slice_stats_ms(vals: list[float]) -> dict[str, Any]:
+    s = sorted(vals)
+    over8 = sum(1 for v in s if v > 8.33)
+    over16 = sum(1 for v in s if v > 16.67)
+    return {
+        "count": len(s),
+        "p50Ms": round(_percentile(s, 50), 2),
+        "p95Ms": round(_percentile(s, 95), 2),
+        "maxMs": round(s[-1], 2) if s else 0.0,
+        "over8_33ms": over8,
+        "over16_67ms": over16,
+    }
+
+
+def _max_overlapping_ms(events: list[tuple[int, int, float]], win_start: int, win_end: int) -> float:
+    best = 0.0
+    for ts, end, dur_ms in events:
+        if ts <= win_end and end >= win_start and dur_ms > best:
+            best = dur_ms
+    return round(best, 2)
+
+
+def _auto_tag_stall(
+    qp_ms: float,
+    gpu_ms: float,
+    choreo_ms: float,
+    cpu: dict[str, float],
+) -> str:
+    raster_ms = cpu.get("raster", 0.0)
+    ui_ms = cpu.get("ui", 0.0)
+    io_ms = cpu.get("io_worker", 0.0)
+    vk_ms = cpu.get("vk_res_mgr", 0.0)
+    if gpu_ms >= 12.0 and gpu_ms >= qp_ms * 1.2:
+        return "GPU_FENCE_SPIKE"
+    if vk_ms >= 1.5:
+        return "VULKAN_RESOURCE_DESTROY"
+    if io_ms >= 2.0:
+        return "IO_DECODE_CONCURRENT"
+    if choreo_ms >= 8.33 or (ui_ms >= 6.0 and ui_ms > raster_ms):
+        return "UI_FRAME_CALLBACK_SLOW"
+    if qp_ms >= 8.33 or raster_ms >= ui_ms:
+        return "RASTER_PRESENT_STALL"
+    return "GPU_FENCE_SPIKE" if gpu_ms > qp_ms else "RASTER_PRESENT_STALL"
+
+
+def _query_cpu_by_windows(
+    tp_bin: str,
+    trace_path: Path,
+    safe_pkg: str,
+    windows: list[tuple[int, int, int]],
+) -> dict[int, dict[str, float]]:
+    out: dict[int, dict[str, float]] = {
+        idx: {"raster": 0.0, "ui": 0.0, "io_worker": 0.0, "vk_res_mgr": 0.0}
+        for idx, _, _ in windows
+    }
+    if not windows:
+        return out
+    values_sql = ", ".join(f"({idx}, {s_ns}, {e_ns})" for idx, s_ns, e_ns in windows)
+    sql = f"""
+WITH windows(idx, start_ts, end_ts) AS (
+  VALUES {values_sql}
+)
+SELECT
+  w.idx AS win_idx,
+  CASE
+    WHEN t.name = '1.raster' THEN 'raster'
+    WHEN t.is_main_thread = 1 THEN 'ui'
+    WHEN t.name LIKE 'io.worker%' THEN 'io_worker'
+    WHEN t.name = 'IplrVkResMgr' THEN 'vk_res_mgr'
+  END AS bucket,
+  SUM(MIN(sc.ts + sc.dur, w.end_ts) - MAX(sc.ts, w.start_ts)) AS cpu_ns
+FROM windows w
+JOIN sched sc ON sc.ts < w.end_ts AND (sc.ts + sc.dur) > w.start_ts
+JOIN thread t ON sc.utid = t.utid
+JOIN process p ON t.upid = p.upid
+WHERE p.name = '{safe_pkg}'
+  AND sc.dur > 0
+  AND (
+    t.name IN ('1.raster', 'IplrVkResMgr')
+    OR t.is_main_thread = 1
+    OR t.name LIKE 'io.worker%'
+  )
+GROUP BY w.idx, bucket;
+"""
+    for r in _run_tp_query(tp_bin, trace_path, sql):
+        idx = int(r["win_idx"])
+        bucket = r.get("bucket") or ""
+        if idx in out and bucket in out[idx]:
+            out[idx][bucket] = round(float(r.get("cpu_ns") or 0) / 1_000_000.0, 2)
+    return out
+
+
+def analyze_phases_in_trace(
+    trace_path: Path,
+    phase_lines: list[str],
+    *,
+    pkg: str = PKG,
+    trace_processor: str | None = None,
+    top_stalls_limit: int = 15,
+) -> dict[str, Any]:
+    """Correlate CLOCK_BOOTTIME phase markers with Perfetto slices, sched CPU, and memory."""
+    tp_bin = find_trace_processor(trace_processor)
+    if not tp_bin:
+        return {"error": "trace_processor_shell not found"}
+    safe_pkg = pkg.replace("'", "''")
+
+    # Fetch counters + trace_bounds in a single trace load.
+    mem_sql = f"""
+SELECT start_ts AS ts_ns, '__trace_bounds__' AS track_name, end_ts AS val_bytes
+FROM trace_bounds
+UNION ALL
+SELECT c.ts AS ts_ns, pct.name AS track_name, c.value AS val_bytes
+FROM counter c
+JOIN process_counter_track pct ON c.track_id = pct.id
+JOIN process p ON pct.upid = p.upid
+WHERE p.name = '{safe_pkg}'
+  AND pct.name IN ('GPU Memory', 'mem.rss')
+ORDER BY ts_ns;
+"""
+    mem_rows = _run_tp_query(tp_bin, trace_path, mem_sql)
+    trace_start_ns: int | None = None
+    trace_end_ns: int | None = None
+    mem_samples: dict[str, list[tuple[int, float]]] = {"GPU Memory": [], "mem.rss": []}
+    for r in mem_rows:
+        tn = r.get("track_name") or ""
+        ts_ns = int(float(r["ts_ns"] or 0))
+        val = float(r["val_bytes"] or 0)
+        if tn == "__trace_bounds__":
+            trace_start_ns = ts_ns
+            trace_end_ns = int(val)
+        elif tn in mem_samples:
+            mem_samples[tn].append((ts_ns, val))
+
+    intervals = parse_phase_intervals(
+        phase_lines, trace_start_ns=trace_start_ns, trace_end_ns=trace_end_ns
+    )
+    if not intervals:
+        return {
+            "traceBoundsNs": [trace_start_ns, trace_end_ns],
+            "phases": [],
+            "topStalls": [],
+            "note": "No CLOCK_BOOTTIME phase markers overlapped the trace window.",
+        }
+
+    slice_sql = f"""
+SELECT
+  s.ts AS ts_ns,
+  s.dur AS dur_ns,
+  t.name AS thread_name,
+  t.is_main_thread AS is_main_thread,
+  s.name AS slice_name
+FROM slice s
+LEFT JOIN slice ps ON s.parent_id = ps.id
+JOIN thread_track tt ON s.track_id = tt.id
+JOIN thread t ON tt.utid = t.utid
+JOIN process p ON t.upid = p.upid
+WHERE p.name = '{safe_pkg}'
+  AND s.dur >= 0
+  AND COALESCE(ps.name, '') != s.name
+  AND (
+    (t.name = '1.raster' AND s.name = 'QueuePresentKHR')
+    OR (t.name = 'GPU completion' AND s.name = 'waitForever')
+    OR (t.is_main_thread = 1 AND s.name = 'AChoreographer_frameCallback64')
+  )
+ORDER BY s.ts;
+"""
+    qp_events: list[tuple[int, int, float]] = []
+    gpu_events: list[tuple[int, int, float]] = []
+    choreo_events: list[tuple[int, int, float]] = []
+    for r in _run_tp_query(tp_bin, trace_path, slice_sql):
+        ts_ns = int(float(r["ts_ns"] or 0))
+        dur_ns = int(float(r["dur_ns"] or 0))
+        end_ns = ts_ns + dur_ns
+        dur_ms = dur_ns / 1_000_000.0
+        t_name = r.get("thread_name") or ""
+        s_name = r.get("slice_name") or ""
+        if t_name == "1.raster" and s_name == "QueuePresentKHR":
+            qp_events.append((ts_ns, end_ns, dur_ms))
+        elif t_name == "GPU completion" and s_name == "waitForever":
+            gpu_events.append((ts_ns, end_ns, dur_ms))
+        elif r.get("is_main_thread") == "1" and s_name == "AChoreographer_frameCallback64":
+            choreo_events.append((ts_ns, end_ns, dur_ms))
+
+    def _mem_delta_mb(track: str, start_ns: int, end_ns: int) -> float | None:
+        samples = mem_samples.get(track) or []
+        if not samples:
+            return None
+        base_val: float | None = None
+        end_val: float | None = None
+        for ts_ns, val in samples:
+            if ts_ns <= start_ns:
+                base_val = val
+            if ts_ns < end_ns:
+                end_val = val
+                if base_val is None:
+                    base_val = val
+            else:
+                break
+        if base_val is None or end_val is None:
+            return None
+        return round((end_val - base_val) / (1024.0 * 1024.0), 2)
+
+    def _phase_for_ts(ts_ns: int) -> str:
+        for iv in intervals:
+            if iv["startNs"] <= ts_ns < iv["endNs"]:
+                return iv["name"]
+        return "unphased"
+
+    phase_cpu = _query_cpu_by_windows(
+        tp_bin,
+        trace_path,
+        safe_pkg,
+        [(i, iv["startNs"], iv["endNs"]) for i, iv in enumerate(intervals)],
+    )
+
+    phases_out: list[dict[str, Any]] = []
+    for i, iv in enumerate(intervals):
+        s_ns, e_ns = iv["startNs"], iv["endNs"]
+        qp_vals = [d for ts, _, d in qp_events if s_ns <= ts < e_ns]
+        gpu_vals = [d for ts, _, d in gpu_events if s_ns <= ts < e_ns]
+        ch_vals = [d for ts, _, d in choreo_events if s_ns <= ts < e_ns]
+        qp_stat = _slice_stats_ms(qp_vals)
+        gpu_stat = _slice_stats_ms(gpu_vals)
+        ch_stat = _slice_stats_ms(ch_vals)
+        severity = round(
+            gpu_stat["over16_67ms"] * 100.0
+            + qp_stat["over8_33ms"] * 25.0
+            + gpu_stat["p95Ms"] * 2.0
+            + qp_stat["p95Ms"] * 2.0
+            + gpu_stat["maxMs"] * 0.5,
+            2,
+        )
+        phases_out.append(
+            {
+                "name": iv["name"],
+                "startNs": s_ns,
+                "endNs": e_ns,
+                "durationSec": round((e_ns - s_ns) / 1e9, 2),
+                "severityScore": severity,
+                "queuePresent": qp_stat,
+                "gpuCompletion": gpu_stat,
+                "choreographer": ch_stat,
+                "cpuMs": phase_cpu[i],
+                "gpuMemoryDeltaMb": _mem_delta_mb("GPU Memory", s_ns, e_ns),
+                "rssDeltaMb": _mem_delta_mb("mem.rss", s_ns, e_ns),
+            }
+        )
+    phases_out.sort(key=lambda item: item["severityScore"], reverse=True)
+
+    # Deduplicate overlapping spikes within +-16ms to extract distinct Top-15 stalls.
+    candidates: list[tuple[float, int, int]] = []
+    for ts, end, dur_ms in gpu_events:
+        candidates.append((dur_ms, ts, end))
+    for ts, end, dur_ms in qp_events:
+        candidates.append((dur_ms, ts, end))
+    for ts, end, dur_ms in choreo_events:
+        candidates.append((dur_ms, ts, end))
+    candidates.sort(key=lambda item: item[0], reverse=True)
+
+    selected_anchors: list[tuple[int, int]] = []
+    dedup_pad_ns = 16_000_000
+    for _, ts, end in candidates:
+        if any(ts <= a_end + dedup_pad_ns and end >= a_ts - dedup_pad_ns for a_ts, a_end in selected_anchors):
+            continue
+        selected_anchors.append((ts, end))
+        if len(selected_anchors) >= top_stalls_limit:
+            break
+
+    stall_windows = [(i, max(0, ts - 12_000_000), end + 8_000_000) for i, (ts, end) in enumerate(selected_anchors)]
+    stall_cpu = _query_cpu_by_windows(tp_bin, trace_path, safe_pkg, stall_windows)
+    base_ts = trace_start_ns if trace_start_ns is not None else 0
+    top_stalls: list[dict[str, Any]] = []
+    for i, (a_ts, a_end) in enumerate(selected_anchors):
+        qp_ms = _max_overlapping_ms(qp_events, a_ts - 16_000_000, a_end + 8_000_000)
+        gpu_ms = _max_overlapping_ms(gpu_events, a_ts - 8_000_000, a_end + 25_000_000)
+        ch_ms = _max_overlapping_ms(choreo_events, a_ts - 20_000_000, a_end)
+        cpu = stall_cpu[i]
+        top_stalls.append(
+            {
+                "rank": i + 1,
+                "elapsedSec": round((a_ts - base_ts) / 1e9, 3),
+                "tsNs": a_ts,
+                "phase": _phase_for_ts(a_ts),
+                "queuePresentMs": qp_ms,
+                "gpuCompletionMs": gpu_ms,
+                "choreographerMs": ch_ms,
+                "cpuMs": cpu,
+                "tag": _auto_tag_stall(qp_ms, gpu_ms, ch_ms, cpu),
+            }
+        )
+
+    return {
+        "traceBoundsNs": [trace_start_ns, trace_end_ns],
+        "phases": phases_out,
+        "topStalls": top_stalls,
+    }
+
+
 def render_perfetto_start_cmd(
     config_path: str = DEVICE_PBTXT_PATH,
     trace_path: str = DEVICE_TRACE_PATH,
@@ -1416,6 +1840,46 @@ def render_markdown(report: dict[str, Any]) -> str:
             "",
             "- No Flutter engine/Dart `atrace_apps` slices emitted (expected on official `--release` builds).",
         ])
+    phase_analysis = perfetto.get("phaseAnalysis") or {}
+    pa_phases = phase_analysis.get("phases") or []
+    if pa_phases:
+        lines.extend([
+            "",
+            "## Per-Phase Bottleneck Leaderboard (sorted by jank severity)",
+            "",
+            "| Phase | Dur (s) | QP cnt | QP P50/P95/Max (ms) | QP >8.33ms | GPU P50/P95/Max (ms) | GPU >8.33/>16.67 | Choreo Max | Raster/UI/IO/VkRes CPU (ms) | GPU Mem Δ / RSS Δ (MB) |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ])
+        for ph in pa_phases:
+            qp = ph["queuePresent"]
+            gpu = ph["gpuCompletion"]
+            ch = ph["choreographer"]
+            cpu = ph["cpuMs"]
+            gm_d = "n/a" if ph.get("gpuMemoryDeltaMb") is None else f"{ph['gpuMemoryDeltaMb']:+.2f}"
+            rss_d = "n/a" if ph.get("rssDeltaMb") is None else f"{ph['rssDeltaMb']:+.2f}"
+            lines.append(
+                f"| `{ph['name']}` | {ph['durationSec']} | {qp['count']} | "
+                f"{qp['p50Ms']}/{qp['p95Ms']}/{qp['maxMs']} | {qp['over8_33ms']} | "
+                f"{gpu['p50Ms']}/{gpu['p95Ms']}/{gpu['maxMs']} | {gpu['over8_33ms']}/{gpu['over16_67ms']} | "
+                f"{ch['maxMs']} | {cpu['raster']}/{cpu['ui']}/{cpu['io_worker']}/{cpu['vk_res_mgr']} | "
+                f"{gm_d} / {rss_d} |"
+            )
+    top_stalls = phase_analysis.get("topStalls") or []
+    if top_stalls:
+        lines.extend([
+            "",
+            "## Top 15 Worst Individual Stalls (Auto-Attributed)",
+            "",
+            "| # | Elapsed (s) | Phase | QP (ms) | GPU (ms) | Choreo (ms) | Raster/UI/IO/VkRes CPU (ms) | Tag |",
+            "|---:|---:|---|---:|---:|---:|---:|---|",
+        ])
+        for st in top_stalls:
+            cpu = st["cpuMs"]
+            lines.append(
+                f"| {st['rank']} | {st['elapsedSec']} | `{st['phase']}` | "
+                f"{st['queuePresentMs']} | {st['gpuCompletionMs']} | {st['choreographerMs']} | "
+                f"{cpu['raster']}/{cpu['ui']}/{cpu['io_worker']}/{cpu['vk_res_mgr']} | `{st['tag']}` |"
+            )
     if sf_sv.get("totalFrames", 0) > 0:
         lines.extend([
             "",
@@ -1497,7 +1961,355 @@ def compare_replay_reports(before_path: Path, after_path: Path) -> str:
             lines.append(
                 f"| Slice `{key}` P95 | {fmt_delta(bs.get('p95Ms', 0), as_.get('p95Ms', 0), 'ms')} |"
             )
+    b_phases = {p["name"]: p for p in ((b_perf.get("phaseAnalysis") or {}).get("phases") or [])}
+    a_phases = {p["name"]: p for p in ((a_perf.get("phaseAnalysis") or {}).get("phases") or [])}
+    shared_phases = [name for name in a_phases if name in b_phases]
+    if shared_phases:
+        lines.extend([
+            "",
+            "## Per-Phase Deltas",
+            "",
+            "| Phase | QP P95 | QP >8.33ms | GPU P95 | GPU Max | GPU >16.67ms |",
+            "|---|---|---|---|---|---|",
+        ])
+        for name in shared_phases:
+            bp, ap = b_phases[name], a_phases[name]
+            lines.append(
+                f"| `{name}` | "
+                f"{fmt_delta(bp['queuePresent']['p95Ms'], ap['queuePresent']['p95Ms'], 'ms')} | "
+                f"{fmt_delta(bp['queuePresent']['over8_33ms'], ap['queuePresent']['over8_33ms'])} | "
+                f"{fmt_delta(bp['gpuCompletion']['p95Ms'], ap['gpuCompletion']['p95Ms'], 'ms')} | "
+                f"{fmt_delta(bp['gpuCompletion']['maxMs'], ap['gpuCompletion']['maxMs'], 'ms')} | "
+                f"{fmt_delta(bp['gpuCompletion']['over16_67ms'], ap['gpuCompletion']['over16_67ms'])} |"
+            )
     return "\n".join(lines) + "\n"
+
+
+def find_ndk_clang(explicit: str | None = None) -> str | None:
+    if explicit:
+        p = Path(explicit)
+        if p.is_file() and os.access(p, os.X_OK):
+            return str(p)
+        raise FileNotFoundError(f"NDK clang not executable: {explicit}")
+    roots: list[Path] = []
+    for env_key in ("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT"):
+        val = os.environ.get(env_key)
+        if val:
+            roots.append(Path(val))
+    if DEFAULT_NDK_ROOT.is_dir():
+        roots.extend(sorted(p for p in DEFAULT_NDK_ROOT.iterdir() if p.is_dir()))
+    candidates: list[tuple[tuple[int, ...], int, Path]] = []
+    for root in roots:
+        bin_dir = root / "toolchains" / "llvm" / "prebuilt" / "linux-x86_64" / "bin"
+        if not bin_dir.is_dir():
+            continue
+        ver_nums = tuple(int(x) for x in re.findall(r"\d+", root.name))
+        for clang in bin_dir.glob("aarch64-linux-android*-clang"):
+            m = re.match(r"^aarch64-linux-android(\d+)-clang$", clang.name)
+            if m and clang.is_file() and os.access(clang, os.X_OK):
+                candidates.append((ver_nums, int(m.group(1)), clang))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return str(candidates[0][2])
+
+
+def ensure_touch_injector(
+    serial: str | None,
+    *,
+    src_path: Path = LOCAL_TOUCH_SRC,
+    bin_path: Path = LOCAL_TOUCH_BIN,
+    device_path: str = DEVICE_TOUCH_BIN,
+    ndk_clang: str | None = None,
+) -> Path:
+    if not src_path.is_file():
+        raise FileNotFoundError(f"Touch injector source not found: {src_path}")
+    needs_build = (
+        not bin_path.is_file()
+        or src_path.stat().st_mtime > bin_path.stat().st_mtime
+    )
+    if needs_build:
+        clang = find_ndk_clang(ndk_clang)
+        if not clang:
+            raise FileNotFoundError(
+                "NDK aarch64-linux-android*-clang not found under ANDROID_NDK_HOME/ANDROID_NDK_ROOT or /opt/android-sdk/ndk"
+            )
+        bin_path.parent.mkdir(parents=True, exist_ok=True)
+        cmd = [
+            clang,
+            "-std=c11",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            str(src_path),
+            "-lm",
+            "-o",
+            str(bin_path),
+        ]
+        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+        if res.returncode != 0:
+            raise RuntimeError(f"Failed to compile touch_inject.c: {res.stderr.strip()}")
+    _adb(["push", str(bin_path), device_path], serial=serial, check=True)
+    _adb(["shell", f"chmod 755 {shlex.quote(device_path)}"], serial=serial, check=True)
+    return bin_path
+
+
+def detect_touch_device(serial: str | None, explicit: str | None = None) -> str:
+    if explicit:
+        return explicit
+    probe = _adb(
+        [
+            "shell",
+            'su -c \'for f in /sys/class/input/event*/device/name; do '
+            '[ -f "$f" ] && echo "$(basename "$(dirname "$(dirname "$f")")") $(cat "$f")"; '
+            "done'",
+        ],
+        serial=serial,
+        timeout=10.0,
+    )
+    if probe.returncode == 0:
+        for line in probe.stdout.splitlines():
+            parts = line.strip().split(None, 1)
+            if len(parts) == 2 and parts[0].startswith("event") and "touch" in parts[1].lower():
+                return f"/dev/input/{parts[0]}"
+    return DEFAULT_TOUCH_DEVICE
+
+
+def _parse_bounds(raw: str) -> tuple[int, int, int, int] | None:
+    m = _BOUNDS_RE.match(raw.strip())
+    if not m:
+        return None
+    x1, y1, x2, y2 = (int(m.group(i)) for i in range(1, 5))
+    if x2 <= x1 or y2 <= y1:
+        return None
+    return x1, y1, x2, y2
+
+
+def _node_label_text(elem: ET.Element) -> str:
+    parts = [
+        elem.attrib.get("text", ""),
+        elem.attrib.get("content-desc", ""),
+        elem.attrib.get("resource-id", ""),
+    ]
+    return " ".join(p.strip() for p in parts if p and p.strip())
+
+
+def _has_cjk_or_word_match(text: str, cjk_terms: tuple[str, ...], en_re: re.Pattern[str]) -> bool:
+    if any(term in text for term in cjk_terms):
+        return True
+    return bool(en_re.search(text))
+
+
+def _match_bottom_tab(label: str) -> str | None:
+    if not label or _has_cjk_or_word_match(label, _TAB_EXCLUDE_CJK, _TAB_EXCLUDE_EN_RE):
+        return None
+    primary = label.splitlines()[0].strip().lower()
+    for tab_key, (cjk_terms, en_terms) in _BOTTOM_TAB_LABELS.items():
+        if any(term in primary for term in cjk_terms):
+            return tab_key
+        if any(re.search(rf"\b{re.escape(term)}\b", primary) for term in en_terms):
+            return tab_key
+    return None
+
+
+def _rect_contains(rect: tuple[int, int, int, int], x: int, y: int, margin: int = 0) -> bool:
+    return (
+        rect[0] - margin <= x <= rect[2] + margin
+        and rect[1] - margin <= y <= rect[3] + margin
+    )
+
+
+def _default_home_geometry(width: int, height: int) -> dict[str, Any]:
+    tabs = {
+        key: {
+            "center": [int(round(width * xr)), int(round(height * yr))],
+            "source": "default",
+        }
+        for key, (xr, yr) in DEFAULT_BOTTOM_TAB_RATIOS.items()
+    }
+    cards = [
+        {"center": [int(round(width * FEED_TAP_X_R)), int(round(height * 0.38))], "source": "default"},
+        {"center": [int(round(width * FEED_TAP_X_R)), int(round(height * 0.60))], "source": "default"},
+    ]
+    return {"tabs": tabs, "safeCards": cards, "excludedTabRects": [], "source": "default"}
+
+
+def parse_home_geometry_xml(xml_text: str, width: int, height: int) -> dict[str, Any]:
+    """Extract safe bottom tab centers and non-bookmark feed card tap points."""
+    geo = _default_home_geometry(width, height)
+    if not xml_text or "<node" not in xml_text:
+        return geo
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return geo
+
+    discovered_tabs: dict[str, dict[str, Any]] = {}
+    excluded_tab_rects: list[list[int]] = []
+    excluded_content_rects: list[tuple[int, int, int, int]] = []
+    candidate_cards: list[tuple[int, int, int, int, str]] = []
+
+    y_tab_floor = int(height * 0.80)
+    y_content_lo = int(height * SAFE_Y_MIN_R)
+    y_content_hi = int(height * SAFE_Y_MAX_R)
+    y_excl_lo = int(height * HARD_BAN_Y_TOP_R)
+    y_excl_hi = int(height * 0.82)
+    min_card_w = int(width * 0.25)
+    max_card_w = int(width * 0.95)
+    min_card_h = int(height * 0.08)
+    max_card_h = int(height * 0.52)
+
+    parent_map = {child: parent for parent in root.iter() for child in parent}
+
+    for node in root.iter("node"):
+        bounds = _parse_bounds(node.attrib.get("bounds", ""))
+        if bounds is None:
+            continue
+        x1, y1, x2, y2 = bounds
+        cx = (x1 + x2) // 2
+        cy = (y1 + y2) // 2
+        label = _node_label_text(node)
+        bw = x2 - x1
+        bh = y2 - y1
+
+        if y1 >= y_tab_floor or cy >= int(height * 0.84):
+            if label and _has_cjk_or_word_match(label, _TAB_EXCLUDE_CJK, _TAB_EXCLUDE_EN_RE):
+                if bw < int(width * 0.5):
+                    excluded_tab_rects.append([x1, y1, x2, y2])
+                continue
+            primary_label = (node.attrib.get("text") or node.attrib.get("content-desc") or "").strip()
+            tab_key = _match_bottom_tab(primary_label)
+            if tab_key and bw < int(width * 0.45) and bh < int(height * 0.20):
+                prev = discovered_tabs.get(tab_key)
+                if prev is None or (bw * bh) < prev["_area"]:
+                    discovered_tabs[tab_key] = {
+                        "center": [cx, cy],
+                        "bounds": [x1, y1, x2, y2],
+                        "label": primary_label.splitlines()[0].strip(),
+                        "source": "uiautomator",
+                        "_area": bw * bh,
+                    }
+            continue
+
+        if y2 > y_excl_lo and y1 < y_excl_hi:
+            own_text = " ".join(
+                p.strip()
+                for p in (node.attrib.get("text", ""), node.attrib.get("content-desc", ""))
+                if p and p.strip()
+            )
+            if own_text and _has_cjk_or_word_match(own_text, _CARD_EXCLUDE_CJK, _CARD_EXCLUDE_EN_RE):
+                if bw < int(width * 0.55) and bh < int(height * 0.20):
+                    excluded_content_rects.append(bounds)
+                elif any(
+                    _has_cjk_or_word_match(line.strip(), _CARD_EXCLUDE_CJK, _CARD_EXCLUDE_EN_RE)
+                    for line in own_text.splitlines()
+                ) and bh < int(height * 0.12):
+                    excluded_content_rects.append(bounds)
+                continue
+
+            if (
+                min_card_w <= bw <= max_card_w
+                and min_card_h <= bh <= max_card_h
+                and y1 < y_content_hi
+                and y2 > y_content_lo
+                and node.attrib.get("clickable") == "true"
+            ):
+                # Skip cards that wrap another clickable card child.
+                has_clickable_card_child = any(
+                    ch is not node
+                    and ch.attrib.get("clickable") == "true"
+                    and (cb := _parse_bounds(ch.attrib.get("bounds", ""))) is not None
+                    and (cb[2] - cb[0]) >= min_card_w
+                    and (cb[3] - cb[1]) >= min_card_h
+                    for ch in node.iter("node")
+                )
+                if not has_clickable_card_child:
+                    # Also exclude if direct parent is an excluded action node.
+                    par = parent_map.get(node)
+                    par_text = _node_label_text(par) if par is not None else ""
+                    if not (
+                        par_text
+                        and len(par_text) <= 24
+                        and _has_cjk_or_word_match(par_text, _CARD_EXCLUDE_CJK, _CARD_EXCLUDE_EN_RE)
+                    ):
+                        candidate_cards.append((x1, y1, x2, y2, own_text))
+
+    for tab_key, info in discovered_tabs.items():
+        info.pop("_area", None)
+        if any(_rect_contains(tuple(er), info["center"][0], info["center"][1], margin=4) for er in excluded_tab_rects):
+            continue
+        geo["tabs"][tab_key] = info
+    geo["excludedTabRects"] = excluded_tab_rects
+
+    safe_cards: list[dict[str, Any]] = []
+    candidate_cards.sort(key=lambda item: (item[1], item[0]))
+    for x1, y1, x2, y2, own_text in candidate_cards:
+        # Target upper-left image region so tap stays clear of trailing bookmark icons.
+        tx = int(round(x1 + (x2 - x1) * 0.35))
+        ty = int(round(y1 + (y2 - y1) * 0.38))
+        tx = max(int(width * 0.12), min(int(width * 0.88), tx))
+        ty = max(y_content_lo, min(y_content_hi, ty))
+        if not (x1 <= tx <= x2 and y1 <= ty <= y2):
+            continue
+        if any(_rect_contains(er, tx, ty, margin=24) for er in excluded_content_rects):
+            continue
+        # Ensure tap x is strictly left of any trailing excluded button inside the same card band.
+        blocked_by_trailing = any(
+            er[0] >= x1
+            and er[2] <= x2 + 24
+            and er[1] <= ty + 80
+            and er[3] >= ty - 80
+            and tx + 24 >= er[0]
+            for er in excluded_content_rects
+        )
+        if blocked_by_trailing:
+            continue
+        if any(math.hypot(tx - c["center"][0], ty - c["center"][1]) < width * 0.15 for c in safe_cards):
+            continue
+        safe_cards.append(
+            {
+                "center": [tx, ty],
+                "bounds": [x1, y1, x2, y2],
+                "label": own_text.splitlines()[0].strip()[:48] if own_text else "",
+                "source": "uiautomator",
+            }
+        )
+        if len(safe_cards) >= 4:
+            break
+
+    if safe_cards:
+        geo["safeCards"] = safe_cards
+    geo["source"] = "uiautomator" if (discovered_tabs or safe_cards) else "default"
+    return geo
+
+
+def discover_home_geometry(serial: str | None, width: int, height: int) -> dict[str, Any]:
+    """Run one-shot uiautomator dump BEFORE Perfetto starts (zero tracing overhead)."""
+    dump_res = _adb(
+        ["shell", f"uiautomator dump {shlex.quote(DEVICE_UI_DUMP_PATH)} >/dev/null 2>&1 && cat {shlex.quote(DEVICE_UI_DUMP_PATH)}"],
+        serial=serial,
+        timeout=20.0,
+    )
+    if dump_res.returncode != 0 or "<node" not in dump_res.stdout:
+        return _default_home_geometry(width, height)
+    return parse_home_geometry_xml(dump_res.stdout, width, height)
+
+
+def _assert_safe_tab_point(
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    excluded_tab_rects: list[list[int]] | None = None,
+) -> None:
+    if not (0 < x < width and int(height * 0.80) <= y < height):
+        raise ValueError(f"Tab coordinate ({x}, {y}) outside bottom bar region for {width}x{height}")
+    for rect in excluded_tab_rects or []:
+        if _rect_contains(tuple(rect), x, y, margin=4):
+            raise ValueError(f"Tab coordinate ({x}, {y}) overlaps excluded tab rect {rect}")
+    if not excluded_tab_rects and x >= int(width * 0.82):
+        raise ValueError(f"Tab coordinate x={x} overlaps rightmost Me/Settings default zone")
 
 
 def _parse_screen_size(raw: str) -> tuple[int, int]:
@@ -1516,43 +2328,410 @@ def _load_touch_profile(path_str: str | None) -> tuple[dict[str, Any] | None, st
     return json.loads(p.read_text(encoding="utf-8")), str(p)
 
 
+def _resolve_mode(args: argparse.Namespace) -> tuple[str, str]:
+    scenario = args.scenario or ("touch-profile" if args.touch_profile else "quick")
+    if scenario == "touch-profile" and not args.touch_profile:
+        raise ValueError("--scenario touch-profile requires --touch-profile <json>")
+    backend = args.backend or ("ksu-evdev" if scenario == "semantic" else "cmd-input")
+    if scenario == "quick" and backend == "ksu-evdev":
+        raise ValueError("--backend ksu-evdev requires --scenario semantic or --scenario touch-profile")
+    return scenario, backend
+
+
+def _emit_ksu_prelude(touch_device: str, width: int, height: int) -> list[str]:
+    return [
+        "#!/system/bin/sh",
+        "set -u",
+        f'INJ="{DEVICE_TOUCH_BIN}"',
+        f'DEV="{touch_device}"',
+        f'LOG="{DEVICE_PHASE_LOG}"',
+        f'SCR="{width}x{height}"',
+        ': > "$LOG"',
+        'mark() { su -c "$INJ --phase-log $LOG --trace-marker --mark $1" >/dev/null; }',
+    ]
+
+
+def _append_ksu_block(lines: list[str], cmds: list[str]) -> None:
+    if not cmds:
+        return
+    lines.append('su -c "$INJ --device $DEV --screen $SCR --phase-log $LOG --trace-marker" <<\'PARFAIT_TOUCH_EOF\'')
+    lines.extend(cmds)
+    lines.append("PARFAIT_TOUCH_EOF")
+
+
+def _build_semantic_gesture_script(
+    *,
+    width: int = DEFAULT_SCREEN_W,
+    height: int = DEFAULT_SCREEN_H,
+    backend: str = "ksu-evdev",
+    touch_device: str = DEFAULT_TOUCH_DEVICE,
+    geometry: dict[str, Any] | None = None,
+    illust_ids: list[int] | None = None,
+    user_ids: list[int] | None = None,
+    pkg: str = PKG,
+) -> tuple[str, int, dict[str, Any]]:
+    """Build the full read-only semantic browsing scenario (~65-85s)."""
+    geo = geometry or _default_home_geometry(width, height)
+    tabs = geo.get("tabs") or {}
+    excluded_tab_rects = geo.get("excludedTabRects") or []
+    safe_cards = geo.get("safeCards") or _default_home_geometry(width, height)["safeCards"]
+
+    def tab_pt(key: str) -> tuple[int, int]:
+        raw = (tabs.get(key) or {}).get("center") or [
+            int(round(width * DEFAULT_BOTTOM_TAB_RATIOS[key][0])),
+            int(round(height * DEFAULT_BOTTOM_TAB_RATIOS[key][1])),
+        ]
+        x, y = int(raw[0]), int(raw[1])
+        _assert_safe_tab_point(x, y, width, height, excluded_tab_rects)
+        return x, y
+
+    tab_rec = tab_pt("recommended")
+    tab_rank = tab_pt("ranking")
+    tab_new = tab_pt("newworks")
+
+    x_mid = int(round(width * 0.50))
+    x_l = int(round(width * 0.24))
+    x_r = int(round(width * 0.76))
+    y_bot = int(round(height * 0.72))
+    y_top_min = int(round(height * SAFE_Y_MIN_R))
+    y_pager = int(round(height * 0.39))
+    y_subtab = int(round(height * 0.46))
+    y_catch = int(round(height * 0.48))
+
+    def clamp_y(val: int) -> int:
+        return max(y_top_min, min(int(round(height * SAFE_Y_MAX_R)), val))
+
+    def down_fling(idx: int, durs: tuple[int, ...], dists: tuple[int, ...]) -> tuple[int, int, int, int, int]:
+        dur = durs[idx % len(durs)]
+        dist = dists[idx % len(dists)]
+        x_jitter = ((idx % 3) - 1) * 28
+        sx = max(int(width * SAFE_X_MIN_R), min(int(width * SAFE_X_MAX_R), x_mid + x_jitter))
+        ex = max(int(width * SAFE_X_MIN_R), min(int(width * SAFE_X_MAX_R), x_mid - x_jitter))
+        sy = y_bot
+        ey = clamp_y(sy - dist)
+        _assert_safe_swipe(sx, sy, ex, ey, width, height)
+        return sx, sy, ex, ey, dur
+
+    lines = (
+        _emit_ksu_prelude(touch_device, width, height)
+        if backend == "ksu-evdev"
+        else [
+            "#!/system/bin/sh",
+            "set -u",
+            f'LOG="{DEVICE_PHASE_LOG}"',
+            ': > "$LOG"',
+            'phase() { echo "$(date +%s%3N) $1" >> "$LOG"; }',
+        ]
+    )
+    est_s = 0.0
+    block: list[str] = []
+
+    def emit_mark(name: str) -> None:
+        nonlocal block
+        if backend == "ksu-evdev":
+            if block:
+                _append_ksu_block(lines, block)
+                block = []
+            lines.append(f"mark {name}")
+        else:
+            lines.append(f"phase {name}")
+
+    def emit_phase(name: str) -> None:
+        if backend == "ksu-evdev":
+            block.append(f"PHASE {name}")
+        else:
+            lines.append(f"phase {name}")
+
+    def emit_sleep(ms: int) -> None:
+        nonlocal est_s
+        est_s += ms / 1000.0
+        if backend == "ksu-evdev":
+            block.append(f"SLEEP {ms}")
+        else:
+            lines.append(f"sleep {ms / 1000.0:.3f}")
+
+    def emit_fling(x1: int, y1: int, x2: int, y2: int, dur_ms: int, *, pager: bool = False) -> None:
+        nonlocal est_s
+        _assert_safe_swipe(x1, y1, x2, y2, width, height, pager=pager)
+        est_s += dur_ms / 1000.0
+        if backend == "ksu-evdev":
+            block.append(f"FLING {x1} {y1} {x2} {y2} {dur_ms} 1.65")
+        else:
+            lines.append(f"input swipe {x1} {y1} {x2} {y2} {dur_ms}")
+
+    def emit_drag(x1: int, y1: int, x2: int, y2: int, dur_ms: int) -> None:
+        nonlocal est_s
+        _assert_safe_swipe(x1, y1, x2, y2, width, height)
+        est_s += dur_ms / 1000.0
+        if backend == "ksu-evdev":
+            block.append(f"DRAG {x1} {y1} {x2} {y2} {dur_ms}")
+        else:
+            steps = max(4, dur_ms // 60)
+            _emit_motion_drag(lines, x1, y1, x2, y2, width, height, steps=steps, step_sleep_s=max(0.03, dur_ms / (steps * 1000.0)))
+
+    def emit_catch(x: int, y: int, dy: int, dur_ms: int) -> None:
+        nonlocal est_s
+        if abs(dy) < CATCH_DRAG_PX:
+            raise ValueError(f"Catch |dy|={abs(dy)} must be >= {CATCH_DRAG_PX}")
+        _assert_safe_point(x, y, width, height)
+        _assert_safe_point(x, y + dy, width, height)
+        est_s += dur_ms / 1000.0
+        if backend == "ksu-evdev":
+            block.append(f"CATCH {x} {y} {dy} {dur_ms}")
+        else:
+            lines.append(f"input motionevent DOWN {x} {y}")
+            lines.append("sleep 0.05")
+            lines.append(f"input motionevent MOVE {x} {y + dy}")
+            lines.append("sleep 0.02")
+            lines.append(f"input motionevent UP {x} {y + dy}")
+
+    def emit_tap(x: int, y: int, dur_ms: int = 45, *, is_tab: bool = False) -> None:
+        nonlocal est_s
+        if is_tab:
+            _assert_safe_tab_point(x, y, width, height, excluded_tab_rects)
+        else:
+            if not (int(width * 0.08) <= x <= int(width * 0.92)):
+                raise ValueError(f"Card tap x={x} outside horizontal bounds")
+            if not (y_top_min <= y <= int(round(height * SAFE_Y_MAX_R))):
+                raise ValueError(f"Card tap y={y} outside safe vertical bounds")
+        est_s += dur_ms / 1000.0 + 0.02
+        if backend == "ksu-evdev":
+            block.append(f"TAP {x} {y} {dur_ms}")
+        else:
+            lines.append(f"input tap {x} {y}")
+
+    def emit_cmd(shell_cmd: str) -> None:
+        nonlocal block
+        if backend == "ksu-evdev" and block:
+            _append_ksu_block(lines, block)
+            block = []
+        lines.append(shell_cmd)
+
+    # 1. home_deep_scroll: 12 accelerating downward flings + 3 catches + 2 drags.
+    emit_phase("home_deep_scroll")
+    emit_sleep(500)
+    home_durs = (90, 100, 85, 110, 95, 115, 88, 105, 92, 108, 98, 112)
+    home_dists = (560, 740, 830, 620, 790, 520, 850, 680, 760, 600, 820, 720)
+    home_pauses = (420, 480, 520, 390, 460, 550, 410, 500, 440, 530, 470, 430)
+    catch_after = {1, 5, 9}
+    drag_after = {3, 7}
+    for i in range(12):
+        sx, sy, ex, ey, dur = down_fling(i, home_durs, home_dists)
+        emit_fling(sx, sy, ex, ey, dur)
+        if i in catch_after:
+            emit_sleep(160)
+            emit_catch(x_mid, y_catch, -160, 120)
+            emit_sleep(380)
+        else:
+            emit_sleep(home_pauses[i])
+        if i in drag_after:
+            emit_drag(x_mid, y_bot, x_mid, clamp_y(y_bot - 640), 320)
+            emit_sleep(420)
+
+    # 2. home_subtab_swipes: 4 fast horizontal flings + 3 downward flings each.
+    emit_phase("home_subtab_swipes")
+    sub_dirs = ((x_r, x_l), (x_r, x_l), (x_l, x_r), (x_l, x_r))
+    for s_idx, (sx, ex) in enumerate(sub_dirs):
+        emit_fling(sx, y_subtab, ex, y_subtab, 80)
+        emit_sleep(700)
+        for j in range(3):
+            fx1, fy1, fx2, fy2, dur = down_fling(s_idx * 3 + j, (92, 102, 88), (640, 760, 700))
+            emit_fling(fx1, fy1, fx2, fy2, dur)
+            emit_sleep(480)
+
+    # 3. bottom_tab_ranking: 8 deep downward flings + 3 horizontal sub-tab flings + catch.
+    emit_phase("bottom_tab_ranking")
+    emit_tap(tab_rank[0], tab_rank[1], is_tab=True)
+    emit_sleep(1000)
+    for i in range(8):
+        fx1, fy1, fx2, fy2, dur = down_fling(i, (90, 104, 96, 112), (620, 780, 700, 840))
+        emit_fling(fx1, fy1, fx2, fy2, dur)
+        if i == 3:
+            emit_sleep(160)
+            emit_catch(x_mid, y_catch, -150, 115)
+            emit_sleep(420)
+        else:
+            emit_sleep(480)
+    for sx, ex in ((x_r, x_l), (x_r, x_l), (x_l, x_r)):
+        emit_fling(sx, y_subtab, ex, y_subtab, 80)
+        emit_sleep(650)
+
+    # 4. bottom_tab_newworks: 6 deep downward flings (cold avatar walls).
+    emit_phase("bottom_tab_newworks")
+    emit_tap(tab_new[0], tab_new[1], is_tab=True)
+    emit_sleep(1000)
+    for i in range(6):
+        fx1, fy1, fx2, fy2, dur = down_fling(i, (92, 105, 88, 110), (600, 760, 820, 680))
+        emit_fling(fx1, fy1, fx2, fy2, dur)
+        emit_sleep(500)
+
+    # 5. detail_hero_and_pager: return to recommended, open 2 artworks.
+    emit_mark("detail_return_home")
+    emit_tap(tab_rec[0], tab_rec[1], is_tab=True)
+    emit_sleep(900)
+    detail_targets: list[tuple[str, Any]] = [("illust", iid) for iid in (illust_ids or [])[:2]]
+    card_idx = 0
+    while len(detail_targets) < 2:
+        card = safe_cards[min(card_idx, len(safe_cards) - 1)]["center"]
+        detail_targets.append(("card", (int(card[0]), int(card[1]))))
+        card_idx += 1
+
+    for d_idx, (t_kind, t_val) in enumerate(detail_targets, start=1):
+        phase_name = f"detail_hero_and_pager_{d_idx}"
+        emit_mark(phase_name)
+        if t_kind == "illust":
+            emit_cmd(
+                f'am start -W -a android.intent.action.VIEW -d "parfait://illusts/{t_val}" {pkg} >/dev/null 2>&1 || true'
+            )
+        else:
+            emit_tap(t_val[0], t_val[1])
+        emit_sleep(1200)
+        for j in range(4):
+            fx1, fy1, fx2, fy2, dur = down_fling(j, (95, 105, 88, 110), (640, 780, 700, 820))
+            emit_fling(fx1, fy1, fx2, fy2, dur)
+            emit_sleep(480)
+        for sx, ex in ((x_r, x_l), (x_r, x_l), (x_r, x_l), (x_l, x_r), (x_l, x_r)):
+            emit_fling(sx, y_pager, ex, y_pager, 80, pager=True)
+            emit_sleep(460)
+        emit_cmd("input keyevent 4")
+        emit_sleep(750)
+
+    # 6. user_profile_wall (optional).
+    for uid in user_ids or []:
+        emit_mark(f"user_profile_wall_{uid}")
+        emit_cmd(
+            f'am start -W -a android.intent.action.VIEW -d "parfait://users/{uid}" {pkg} >/dev/null 2>&1 || true'
+        )
+        emit_sleep(1200)
+        for j in range(6):
+            fx1, fy1, fx2, fy2, dur = down_fling(j, (90, 102, 95, 110), (620, 770, 700, 820))
+            emit_fling(fx1, fy1, fx2, fy2, dur)
+            emit_sleep(480)
+        emit_cmd("input keyevent 4")
+        emit_sleep(750)
+
+    # 7. home_recovery.
+    emit_mark("home_recovery")
+    activity = ACTIVITY if pkg == PKG else f"{pkg}/.MainActivity"
+    emit_cmd(
+        f'FOCUS=$(dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus" || true)\n'
+        f'case "$FOCUS" in\n'
+        f'  *{pkg}*) ;;\n'
+        f'  *) am start -W -n {activity} >/dev/null 2>&1 || true; sleep 0.40 ;;\n'
+        f"esac"
+    )
+    emit_tap(tab_rec[0], tab_rec[1], is_tab=True)
+    emit_sleep(400)
+    emit_mark("replay_done")
+    if backend == "ksu-evdev" and block:
+        _append_ksu_block(lines, block)
+
+    summary = {
+        "scenario": "semantic",
+        "backend": backend,
+        "geometrySource": geo.get("source", "default"),
+        "tabs": {k: v["center"] for k, v in tabs.items()},
+        "detailTargets": [
+            {"kind": k, "value": v if k == "illust" else list(v)}
+            for k, v in detail_targets
+        ],
+    }
+    return "\n".join(lines) + "\n", int(math.ceil(est_s + 4.0)), summary
+
+
+def _build_selected_script(
+    scenario: str,
+    backend: str,
+    *,
+    width: int,
+    height: int,
+    rounds: int,
+    touch_device: str,
+    geometry: dict[str, Any] | None,
+    touch_profile: dict[str, Any] | None,
+    touch_profile_path: str | None,
+    illust_ids: list[int],
+    user_ids: list[int],
+    allow_feed_tap: bool,
+    max_pause_ms: int,
+) -> tuple[str, int, dict[str, Any] | None, dict[str, Any] | None]:
+    if scenario == "semantic":
+        script, est_s, sem_meta = _build_semantic_gesture_script(
+            width=width,
+            height=height,
+            backend=backend,
+            touch_device=touch_device,
+            geometry=geometry,
+            illust_ids=illust_ids,
+            user_ids=user_ids,
+        )
+        return script, est_s, None, sem_meta
+    if scenario == "touch-profile":
+        assert touch_profile is not None
+        script, est_s, stats = build_profile_gesture_script(
+            touch_profile,
+            width=width,
+            height=height,
+            illust_ids=illust_ids,
+            user_ids=user_ids,
+            allow_feed_tap=allow_feed_tap,
+            max_pause_ms=max_pause_ms,
+            backend=backend,
+            touch_device=touch_device,
+        )
+        return script, est_s, {"sourceFile": touch_profile_path, **stats}, None
+    script, est_s = build_gesture_script(
+        width=width,
+        height=height,
+        rounds=rounds,
+        illust_ids=illust_ids,
+        user_ids=user_ids,
+        allow_feed_tap=allow_feed_tap,
+    )
+    return script, est_s, None, None
+
+
 def run_replay(args: argparse.Namespace) -> dict[str, Any]:
+    scenario, backend = _resolve_mode(args)
     illust_ids = _parse_int_ids(args.illust_ids, "--illust-ids")
     user_ids = _parse_int_ids(args.user_ids, "--user-ids")
     width, height = _parse_screen_size(args.screen_size)
     out_dir = Path(args.output_dir)
     touch_profile, touch_profile_path = _load_touch_profile(args.touch_profile)
-    touch_profile_meta: dict[str, Any] | None = None
+    touch_device = args.touch_device or DEFAULT_TOUCH_DEVICE
 
     if args.dry_run:
-        if touch_profile is not None:
-            script, est_s, stats = build_profile_gesture_script(
-                touch_profile,
-                width=width,
-                height=height,
-                illust_ids=illust_ids,
-                user_ids=user_ids,
-                allow_feed_tap=args.allow_feed_tap,
-                max_pause_ms=args.max_pause_ms,
-            )
-            touch_profile_meta = {"sourceFile": touch_profile_path, **stats}
-        else:
-            script, est_s = build_gesture_script(
-                width=width,
-                height=height,
-                rounds=args.rounds,
-                illust_ids=illust_ids,
-                user_ids=user_ids,
-                allow_feed_tap=args.allow_feed_tap,
-            )
+        geometry = _default_home_geometry(width, height) if scenario == "semantic" else None
+        script, est_s, touch_profile_meta, semantic_meta = _build_selected_script(
+            scenario,
+            backend,
+            width=width,
+            height=height,
+            rounds=args.rounds,
+            touch_device=touch_device,
+            geometry=geometry,
+            touch_profile=touch_profile,
+            touch_profile_path=touch_profile_path,
+            illust_ids=illust_ids,
+            user_ids=user_ids,
+            allow_feed_tap=args.allow_feed_tap,
+            max_pause_ms=args.max_pause_ms,
+        )
         pbtxt = build_perfetto_pbtxt(
             duration_ms=(est_s + 45) * 1000,
             profile_dart=args.profile_dart,
         )
         tp = find_trace_processor(args.trace_processor)
         print("=== DRY RUN (ZERO DEVICE COMMANDS EXECUTED) ===")
-        print(f"Target pkg: {PKG} | Activity: {ACTIVITY} | Screen: {width}x{height} | Est duration: {est_s}s")
+        print(
+            f"Target pkg: {PKG} | Activity: {ACTIVITY} | Screen: {width}x{height} | "
+            f"Scenario: {scenario} | Backend: {backend} | Est duration: {est_s}s"
+        )
         print(f"Safe mode: strict read-only | allow_feed_tap={args.allow_feed_tap} | simpleperf={args.simpleperf}")
+        if backend == "ksu-evdev":
+            print(f"Touch injector: {LOCAL_TOUCH_SRC} -> {DEVICE_TOUCH_BIN} | device={touch_device}")
+        if semantic_meta is not None:
+            print(f"Semantic plan: {json.dumps(semantic_meta, ensure_ascii=False)}")
         if touch_profile_meta is not None:
             print(f"Touch profile: {json.dumps(touch_profile_meta, ensure_ascii=False)}")
         print(f"trace_processor_shell: {tp or 'NOT FOUND'}")
@@ -1587,15 +2766,23 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
             "adb shell dumpsys battery",
         ):
             print(" ", c)
-        return {"dryRun": True, "estimatedDurationSec": est_s}
+        return {"dryRun": True, "scenario": scenario, "backend": backend, "estimatedDurationSec": est_s}
 
     if args.parse_only:
         trace_path = Path(args.parse_only)
+        perfetto_summary = parse_perfetto_trace(trace_path, pkg=PKG, trace_processor=args.trace_processor)
+        if args.phase_log:
+            phase_lines = [
+                ln for ln in Path(args.phase_log).read_text(encoding="utf-8").splitlines() if ln.strip()
+            ]
+            perfetto_summary["phaseAnalysis"] = analyze_phases_in_trace(
+                trace_path, phase_lines, pkg=PKG, trace_processor=args.trace_processor
+            )
         report = {
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "label": args.label,
             "pkg": PKG,
-            "perfetto": parse_perfetto_trace(trace_path, pkg=PKG, trace_processor=args.trace_processor),
+            "perfetto": perfetto_summary,
         }
         out_dir.mkdir(parents=True, exist_ok=True)
         j_path = out_dir / f"{args.label}.json"
@@ -1608,26 +2795,25 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     serial = args.serial
     width, height, batt_before, app_pid = _check_preconditions(serial)
-    if touch_profile is not None:
-        script, est_s, stats = build_profile_gesture_script(
-            touch_profile,
-            width=width,
-            height=height,
-            illust_ids=illust_ids,
-            user_ids=user_ids,
-            allow_feed_tap=args.allow_feed_tap,
-            max_pause_ms=args.max_pause_ms,
-        )
-        touch_profile_meta = {"sourceFile": touch_profile_path, **stats}
-    else:
-        script, est_s = build_gesture_script(
-            width=width,
-            height=height,
-            rounds=args.rounds,
-            illust_ids=illust_ids,
-            user_ids=user_ids,
-            allow_feed_tap=args.allow_feed_tap,
-        )
+    if backend == "ksu-evdev":
+        ensure_touch_injector(serial)
+        touch_device = detect_touch_device(serial, args.touch_device)
+    geometry = discover_home_geometry(serial, width, height) if scenario == "semantic" else None
+    script, est_s, touch_profile_meta, semantic_meta = _build_selected_script(
+        scenario,
+        backend,
+        width=width,
+        height=height,
+        rounds=args.rounds,
+        touch_device=touch_device,
+        geometry=geometry,
+        touch_profile=touch_profile,
+        touch_profile_path=touch_profile_path,
+        illust_ids=illust_ids,
+        user_ids=user_ids,
+        allow_feed_tap=args.allow_feed_tap,
+        max_pause_ms=args.max_pause_ms,
+    )
     pbtxt = build_perfetto_pbtxt(duration_ms=(est_s + 45) * 1000, profile_dart=args.profile_dart)
 
     with tempfile.TemporaryDirectory(prefix="parfait_replay_") as td:
@@ -1676,13 +2862,21 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
     mem_after = parse_meminfo(_adb(["shell", "dumpsys", "meminfo", PKG], serial=serial).stdout)
     screenmode_after = parse_oplusscreenmode(_adb(["shell", "dumpsys", "oplusscreenmode"], serial=serial).stdout)
     batt_after = parse_battery(_adb(["shell", "dumpsys", "battery"], serial=serial).stdout)
-    phase_log = _adb(["shell", f"cat {DEVICE_PHASE_LOG} 2>/dev/null || true"], serial=serial).stdout
+    phase_log = _adb(
+        ["shell", f"cat {DEVICE_PHASE_LOG} 2>/dev/null || su -c 'cat {DEVICE_PHASE_LOG}' 2>/dev/null || true"],
+        serial=serial,
+    ).stdout
+    phase_lines = [ln for ln in phase_log.splitlines() if ln.strip()]
 
     perfetto_summary: dict[str, Any] = {}
     if not args.no_perfetto:
         pull = _adb(["pull", DEVICE_TRACE_PATH, str(local_trace)], serial=serial, timeout=120.0)
         if pull.returncode == 0 and local_trace.is_file():
             perfetto_summary = parse_perfetto_trace(local_trace, pkg=PKG, trace_processor=args.trace_processor)
+            if phase_lines:
+                perfetto_summary["phaseAnalysis"] = analyze_phases_in_trace(
+                    local_trace, phase_lines, pkg=PKG, trace_processor=args.trace_processor
+                )
         else:
             perfetto_summary = {"error": f"trace pull failed: {pull.stderr.strip()}"}
 
@@ -1694,6 +2888,8 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "label": args.label,
         "pkg": PKG,
+        "scenario": scenario,
+        "backend": backend,
         "screen": f"{width}x{height}",
         "replayDurationSec": elapsed_s,
         "battery": {"before": batt_before, "after": batt_after},
@@ -1701,8 +2897,12 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
         "oplusScreenmode": {"before": screenmode_before, "after": screenmode_after},
         "surfaceFlingerTimestats": parse_sf_timestats(sf_raw, pkg=PKG),
         "perfetto": perfetto_summary,
-        "phases": [ln for ln in phase_log.splitlines() if ln.strip()],
+        "phases": phase_lines,
     }
+    if semantic_meta is not None:
+        report["semantic"] = semantic_meta
+    if geometry is not None:
+        report["homeGeometry"] = geometry
     if touch_profile_meta is not None:
         report["touchProfile"] = touch_profile_meta
     j_path = out_dir / f"{args.label}.json"
@@ -1719,6 +2919,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--serial", default=None, help="ADB device serial")
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR))
     parser.add_argument("--screen-size", default=f"{DEFAULT_SCREEN_W}x{DEFAULT_SCREEN_H}", help="Screen WxH for --dry-run")
+    parser.add_argument(
+        "--scenario",
+        choices=("semantic", "quick", "touch-profile"),
+        default=None,
+        help="Replay scenario (default: touch-profile if --touch-profile set, else quick)",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=("ksu-evdev", "cmd-input"),
+        default=None,
+        help="Touch injection backend (default: ksu-evdev for semantic, else cmd-input)",
+    )
+    parser.add_argument("--touch-device", default=None, help="Override evdev path (default: auto-detect, fallback /dev/input/event6)")
+    parser.add_argument("--phase-log", default=None, help="Optional pulled phase log for --parse-only phase correlation")
     parser.add_argument("--rounds", type=int, default=2, help="Number of Home browsing rounds")
     parser.add_argument("--illust-ids", default="", help="Comma-separated public SFW illust IDs for parfait://illusts/<id>")
     parser.add_argument("--user-ids", default="", help="Comma-separated public user IDs for parfait://users/<id>")
