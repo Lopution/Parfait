@@ -295,7 +295,7 @@ void main() {
 
       await tester.tapAndSettle(
         find.descendant(
-          of: find.byType(ListView).first,
+          of: find.bySubtype<ListView>().first,
           matching: find.text(zh.watchLaterTitle),
         ),
       );

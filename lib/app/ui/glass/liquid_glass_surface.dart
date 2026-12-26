@@ -30,7 +30,9 @@ export 'liquid_glass_geometry.dart'
         superellipseOctant;
 export 'liquid_glass_layers.dart'
     show
+        LiquidGlassBoundaryLayer,
         LiquidGlassCapture,
+        LiquidGlassCaptureBoundary,
         LiquidGlassDebug,
         LiquidGlassFade,
         LiquidGlassFadeLayer,
@@ -60,6 +62,8 @@ class LiquidGlassPane {
   final VoidCallback onReady;
 
   final _layer = LayerHandle<LiquidGlassLayer>();
+  (Size, BorderRadius, double)? _shadowCutoutKey;
+  Path? _shadowCutoutPath;
 
   void paint(
     PaintingContext context,
@@ -96,20 +100,23 @@ class LiquidGlassPane {
     }
   }
 
-  void clear() => _layer.layer = null;
+  void clear() {
+    _layer.layer = null;
+    _shadowCutoutKey = null;
+    _shadowCutoutPath = null;
+  }
 
   void dispose() {
     LiquidGlassProgram.forget(onReady);
     clear();
   }
 
-  static void _paintShadows(
+  void _paintShadows(
     Canvas canvas,
     Rect rect,
     BorderRadius corners,
     List<BoxShadow> shadows,
   ) {
-    final shape = ParfaitShape.superellipse(corners);
     final reach = shadows.fold(
       0.0,
       (reach, shadow) => math.max(
@@ -117,18 +124,29 @@ class LiquidGlassPane {
         shadow.offset.distance + shadow.spreadRadius + shadow.blurRadius * 2,
       ),
     );
-    canvas
-      ..save()
-      ..clipPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(rect.inflate(reach))
-          ..addPath(shape.getOuterPath(rect), Offset.zero),
-      );
+    final localRect = Offset.zero & rect.size;
+    final key = (rect.size, corners, reach);
+    var cutout = _shadowCutoutPath;
+    if (cutout == null || _shadowCutoutKey != key) {
+      cutout = Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(localRect.inflate(reach))
+        ..addPath(
+          ParfaitShape.superellipse(corners).getOuterPath(localRect),
+          Offset.zero,
+        );
+      _shadowCutoutKey = key;
+      _shadowCutoutPath = cutout;
+    }
+    canvas.save();
+    if (rect.topLeft != Offset.zero) {
+      canvas.translate(rect.left, rect.top);
+    }
+    canvas.clipPath(cutout);
     for (final shadow in shadows) {
       canvas.drawRSuperellipse(
         corners.toRSuperellipse(
-          rect.shift(shadow.offset).inflate(shadow.spreadRadius),
+          localRect.shift(shadow.offset).inflate(shadow.spreadRadius),
         ),
         shadow.toPaint(),
       );
@@ -347,14 +365,11 @@ class _LiquidGlassPaneHostState extends State<_LiquidGlassPaneHost>
     with SingleTickerProviderStateMixin {
   AnimationController? _pressController;
 
-  double get _pressValue => _pressController?.value ?? (widget.pressed ? 1 : 0);
-
   @override
   void initState() {
     super.initState();
     if (widget.enabled && widget.glow == null && widget.pressed) {
-      _pressController = AnimationController(vsync: this, value: 1)
-        ..addListener(_onPressTick);
+      _pressController = AnimationController(vsync: this, value: 1);
     }
   }
 
@@ -382,7 +397,7 @@ class _LiquidGlassPaneHostState extends State<_LiquidGlassPaneHost>
     final controller = _pressController ??= AnimationController(
       vsync: this,
       value: pressed ? 0.0 : 1.0,
-    )..addListener(_onPressTick);
+    );
     if (spring == null) {
       controller.value = target;
       return;
@@ -400,21 +415,15 @@ class _LiquidGlassPaneHostState extends State<_LiquidGlassPaneHost>
     );
   }
 
-  void _onPressTick() {
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
   @override
   void dispose() {
-    _pressController?.removeListener(_onPressTick);
     _pressController?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final activePress = widget.enabled && widget.glow == null;
     return _LiquidGlassRenderWidget(
       enabled: widget.enabled,
       group: widget.group,
@@ -422,7 +431,8 @@ class _LiquidGlassPaneHostState extends State<_LiquidGlassPaneHost>
       borderRadius: widget.borderRadius,
       shadows: widget.shadows,
       rim: widget.rim,
-      press: widget.enabled && widget.glow == null ? _pressValue : 0,
+      pressListenable: activePress ? _pressController : null,
+      fallbackPress: activePress && widget.pressed ? 1.0 : 0.0,
       fading: !widget.pressed,
       glow: widget.glow,
       hold: widget.hold,
@@ -440,7 +450,8 @@ class _LiquidGlassRenderWidget extends SingleChildRenderObjectWidget {
     required this.borderRadius,
     required this.shadows,
     required this.rim,
-    required this.press,
+    required this.pressListenable,
+    required this.fallbackPress,
     required this.fading,
     required this.glow,
     required this.hold,
@@ -454,7 +465,8 @@ class _LiquidGlassRenderWidget extends SingleChildRenderObjectWidget {
   final BorderRadius? borderRadius;
   final List<BoxShadow> shadows;
   final LiquidGlassRim? rim;
-  final double press;
+  final Animation<double>? pressListenable;
+  final double fallbackPress;
   final bool fading;
   final LiquidGlassGlow? glow;
   final Rect? hold;
@@ -469,7 +481,8 @@ class _LiquidGlassRenderWidget extends SingleChildRenderObjectWidget {
         borderRadius: borderRadius,
         shadows: shadows,
         rim: rim,
-        press: press,
+        pressListenable: pressListenable,
+        fallbackPress: fallbackPress,
         fading: fading,
         glow: glow,
         hold: hold,
@@ -488,7 +501,8 @@ class _LiquidGlassRenderWidget extends SingleChildRenderObjectWidget {
       ..borderRadius = borderRadius
       ..shadows = shadows
       ..rim = rim
-      ..press = press
+      ..pressListenable = pressListenable
+      ..fallbackPress = fallbackPress
       ..fading = fading
       ..glow = glow
       ..hold = hold
@@ -504,7 +518,8 @@ class _RenderLiquidGlass extends RenderProxyBox {
     required BorderRadius? borderRadius,
     required List<BoxShadow> shadows,
     required LiquidGlassRim? rim,
-    required double press,
+    required Animation<double>? pressListenable,
+    required double fallbackPress,
     required bool fading,
     required LiquidGlassGlow? glow,
     required Rect? hold,
@@ -515,13 +530,16 @@ class _RenderLiquidGlass extends RenderProxyBox {
        _borderRadius = borderRadius,
        _shadows = shadows,
        _rim = rim,
-       _press = press,
+       _pressListenable = pressListenable,
+       _fallbackPress = fallbackPress,
        _fading = fading,
        _glow = glow,
        _hold = hold,
        _steadyFrost = steadyFrost;
 
   late final _pane = LiquidGlassPane(markNeedsPaint);
+
+  double get _press => _pressListenable?.value ?? _fallbackPress;
 
   bool _enabled;
   set enabled(bool value) {
@@ -581,12 +599,24 @@ class _RenderLiquidGlass extends RenderProxyBox {
     markNeedsPaint();
   }
 
-  double _press;
-  set press(double value) {
-    if (value == _press) return;
-    _press = value;
-    if (value == 0) _touch = null;
-    markNeedsPaint();
+  Animation<double>? _pressListenable;
+  set pressListenable(Animation<double>? value) {
+    if (identical(value, _pressListenable)) return;
+    if (attached) {
+      _pressListenable?.removeListener(_onPressChanged);
+      value?.addListener(_onPressChanged);
+    }
+    _pressListenable = value;
+    _onPressChanged();
+  }
+
+  double _fallbackPress;
+  set fallbackPress(double value) {
+    if (value == _fallbackPress) return;
+    _fallbackPress = value;
+    if (_pressListenable == null) {
+      _onPressChanged();
+    }
   }
 
   bool _fading;
@@ -605,6 +635,23 @@ class _RenderLiquidGlass extends RenderProxyBox {
 
   Offset? _touch;
 
+  void _onPressChanged() {
+    if (_press == 0) _touch = null;
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _pressListenable?.addListener(_onPressChanged);
+  }
+
+  @override
+  void detach() {
+    _pressListenable?.removeListener(_onPressChanged);
+    super.detach();
+  }
+
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
     if (event is PointerDownEvent || event is PointerMoveEvent) {
@@ -622,6 +669,7 @@ class _RenderLiquidGlass extends RenderProxyBox {
 
   @override
   void dispose() {
+    _pressListenable?.removeListener(_onPressChanged);
     _pane.dispose();
     super.dispose();
   }
@@ -631,6 +679,7 @@ class _RenderLiquidGlass extends RenderProxyBox {
     if (!_enabled || size.isEmpty) {
       _pane.clear();
     } else {
+      final press = _press;
       final rect = offset & size;
       final half = size.shortestSide * 0.5;
       final radius = _borderRadius ?? BorderRadius.circular(half);
@@ -649,8 +698,8 @@ class _RenderLiquidGlass extends RenderProxyBox {
               reach:
                   size.height /
                   math.sqrt2 *
-                  (1 + (_fading ? _glowSpread * (1 - _press) : 0)),
-              strength: _press * 0.16,
+                  (1 + (_fading ? _glowSpread * (1 - press) : 0)),
+              strength: press * 0.16,
             ),
       );
       if (_rim case final rim?) {

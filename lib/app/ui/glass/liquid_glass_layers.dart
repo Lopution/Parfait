@@ -147,55 +147,64 @@ typedef GlassPlacement = ({
   double blurSigma,
 });
 
-List<double> _mappingUniforms(GlassMapping mapping) {
-  assert(() {
-    LiquidGlassDebug.mappingExpansions++;
-    return true;
-  }());
-  List<double> slot(GlassSample sample) => [
-    sample.origin.dx,
-    sample.origin.dy,
-    sample.step.dx,
-    sample.step.dy,
-    sample.centers.left,
-    sample.centers.top,
-    sample.centers.right,
-    sample.centers.bottom,
-  ];
-  final (:sample, :dpPerPixel, :heldFrost, :haze, :veil) = mapping;
-  return [
-    ...slot(sample),
-    dpPerPixel,
-    heldFrost,
-    ...slot(haze?.sample ?? _noSample),
-    haze?.share ?? 0,
-    veil.r,
-    veil.g,
-    veil.b,
-    veil.a,
-  ];
-}
-
-/// Serializes shader uniforms `uSize` through `uShape` (33 floats).
-List<double> glassUniformsToShape(
+/// Writes shader uniforms `uSize` through `uShape` (33 floats) directly to
+/// [shader] and returns the next float slot index (`33`).
+int writeGlassUniformsToShape(
+  ui.FragmentShader shader,
   ui.Image atlas,
   Offset frame,
   GlassMapping mapping,
   Size pane,
   LiquidGlassStyle style,
-) => [
-  atlas.width.toDouble(),
-  atlas.height.toDouble(),
-  frame.dx,
-  frame.dy,
-  1,
-  1,
-  ..._mappingUniforms(mapping),
-  pane.width,
-  pane.height,
-  style.bevel,
-  style.blur,
-];
+) {
+  assert(() {
+    LiquidGlassDebug.mappingExpansions++;
+    return true;
+  }());
+  var i = 0;
+  void writeSample(GlassSample sample) {
+    shader
+      ..setFloat(i++, sample.origin.dx)
+      ..setFloat(i++, sample.origin.dy)
+      ..setFloat(i++, sample.step.dx)
+      ..setFloat(i++, sample.step.dy)
+      ..setFloat(i++, sample.centers.left)
+      ..setFloat(i++, sample.centers.top)
+      ..setFloat(i++, sample.centers.right)
+      ..setFloat(i++, sample.centers.bottom);
+  }
+
+  final (:sample, :dpPerPixel, :heldFrost, :haze, :veil) = mapping;
+  shader
+    ..setFloat(i++, atlas.width.toDouble())
+    ..setFloat(i++, atlas.height.toDouble())
+    ..setFloat(i++, frame.dx)
+    ..setFloat(i++, frame.dy)
+    ..setFloat(i++, 1)
+    ..setFloat(i++, 1);
+  writeSample(sample);
+  shader
+    ..setFloat(i++, dpPerPixel)
+    ..setFloat(i++, heldFrost);
+  writeSample(haze?.sample ?? _noSample);
+  shader
+    ..setFloat(i++, haze?.share ?? 0)
+    ..setFloat(i++, veil.r)
+    ..setFloat(i++, veil.g)
+    ..setFloat(i++, veil.b)
+    ..setFloat(i++, veil.a)
+    ..setFloat(i++, pane.width)
+    ..setFloat(i++, pane.height)
+    ..setFloat(i++, style.bevel)
+    ..setFloat(i++, style.blur);
+  return i;
+}
+
+const int _kLookGlowCenterX = 62;
+const int _kLookGlowCenterY = 63;
+const int _kLookGlowStrength = 64;
+const int _kLookGlowReach = 66;
+const int _kLookGlowWash = 67;
 
 /// Leaf compositing layer drawing one glass pane from its host-published atlas.
 ///
@@ -300,7 +309,6 @@ class LiquidGlassLayer extends Layer {
     size: rect.size,
     geometry: shape.geometry,
     style: resolvedStyle,
-    glow: glow,
     skipsRim: !kDebugMode || LiquidGlassDebug.skipRimOverride != false,
   );
 
@@ -341,6 +349,7 @@ class LiquidGlassLayer extends Layer {
       blendMode,
       activeProgram,
       look,
+      glow,
       contrastImage,
       contrastUv,
       mapping,
@@ -355,19 +364,6 @@ class LiquidGlassLayer extends Layer {
     if (activeProgram == null) {
       _frostFrom(canvas, atlas, mapping, blend, resolvedStyle);
     } else {
-      final uniforms = <double>[
-        ...glassUniformsToShape(
-          atlas,
-          -rect.topLeft,
-          mapping,
-          rect.size,
-          resolvedStyle,
-        ),
-        ..._cachedLook(look),
-        contrastUv?.dx ?? 0,
-        contrastUv?.dy ?? 0,
-        fade,
-      ];
       final shader = _captureShader ??= activeProgram.fragmentShader();
       shader
         ..setImageSampler(0, atlas, filterQuality: FilterQuality.low)
@@ -376,9 +372,29 @@ class LiquidGlassLayer extends Layer {
           contrastImage ?? atlas,
           filterQuality: FilterQuality.none,
         );
-      for (final (index, value) in uniforms.indexed) {
-        shader.setFloat(index, value);
+      final lookOffset = writeGlassUniformsToShape(
+        shader,
+        atlas,
+        -rect.topLeft,
+        mapping,
+        rect.size,
+        resolvedStyle,
+      );
+      final lookUniforms = _cachedLook(look);
+      for (var i = 0; i < lookUniforms.length; i++) {
+        shader.setFloat(lookOffset + i, lookUniforms[i]);
       }
+      shader
+        ..setFloat(lookOffset + _kLookGlowCenterX, glow.center.dx)
+        ..setFloat(lookOffset + _kLookGlowCenterY, glow.center.dy)
+        ..setFloat(lookOffset + _kLookGlowStrength, glow.strength)
+        ..setFloat(lookOffset + _kLookGlowReach, glow.reach)
+        ..setFloat(lookOffset + _kLookGlowWash, glow.wash);
+      final tailOffset = lookOffset + lookUniforms.length;
+      shader
+        ..setFloat(tailOffset, contrastUv?.dx ?? 0)
+        ..setFloat(tailOffset + 1, contrastUv?.dy ?? 0)
+        ..setFloat(tailOffset + 2, fade);
       final paint = Paint()
         ..shader = shader
         ..blendMode = blend;
@@ -511,12 +527,11 @@ typedef _LookInput = ({
   Size size,
   GlassGeometry geometry,
   LiquidGlassStyle style,
-  LiquidGlassGlow glow,
   bool skipsRim,
 });
 
 List<double> _look(_LookInput input) {
-  final (:size, :geometry, :style, :glow, :skipsRim) = input;
+  final (:size, :geometry, :style, :skipsRim) = input;
   final (:corners, :rim, :inscribed) = geometry;
   final inner = !skipsRim || inscribed == null
       ? Rect.zero
@@ -527,7 +542,7 @@ List<double> _look(_LookInput input) {
           style,
           shine: rim != null,
         );
-  return [
+  final values = <double>[
     corners.topLeft.x,
     corners.topRight.x,
     corners.bottomRight.x,
@@ -543,12 +558,12 @@ List<double> _look(_LookInput input) {
     style.rim,
     style.rimWidth,
     style.endShade,
-    glow.center.dx,
-    glow.center.dy,
-    glow.strength,
+    0.0, // _kLookGlowCenterX
+    0.0, // _kLookGlowCenterY
+    0.0, // _kLookGlowStrength
     style.contrast,
-    glow.reach,
-    glow.wash,
+    0.0, // _kLookGlowReach
+    0.0, // _kLookGlowWash
     style.hairline,
     style.dispersion,
     style.rimBlur,
@@ -567,6 +582,8 @@ List<double> _look(_LookInput input) {
     inner.right,
     inner.bottom,
   ];
+  assert(values[_kLookGlowStrength + 1] == style.contrast);
+  return values;
 }
 
 /// Keeps descendant panes on one capture level (iOS `GlassEffectContainer`),
@@ -803,6 +820,72 @@ class _RenderLiquidGlassVeil extends RenderProxyBox {
 class LiquidGlassVeilLayer extends ContainerLayer {
   Color color = _transparent;
   Rect rect = Rect.zero;
+}
+
+/// Scopes descendant glass capture to an opaque route's local coordinate space
+/// so translating the route during slide transitions reuses cached atlases and
+/// contrast bakes while overlays above continue sampling across the boundary.
+class LiquidGlassCaptureBoundary extends SingleChildRenderObjectWidget {
+  const LiquidGlassCaptureBoundary({
+    super.key,
+    this.enabled = true,
+    super.child,
+  });
+
+  final bool enabled;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderLiquidGlassCaptureBoundary(enabled: enabled);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderLiquidGlassCaptureBoundary).enabled = enabled;
+  }
+}
+
+class _RenderLiquidGlassCaptureBoundary extends RenderProxyBox {
+  _RenderLiquidGlassCaptureBoundary({required bool enabled})
+    : _enabled = enabled;
+
+  final _layer = LayerHandle<LiquidGlassBoundaryLayer>();
+
+  bool _enabled;
+  set enabled(bool value) {
+    if (value == _enabled) return;
+    _enabled = value;
+    if (!value) _layer.layer = null;
+    markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => _enabled;
+
+  @override
+  void dispose() {
+    _layer.layer = null;
+    super.dispose();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!_enabled) {
+      _layer.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    final layer = _layer.layer ??= LiquidGlassBoundaryLayer();
+    layer
+      ..offset = offset
+      ..bounds = Offset.zero & size;
+    context.pushLayer(layer, super.paint, Offset.zero);
+  }
+}
+
+/// Local glass capture root pushed by [LiquidGlassCaptureBoundary].
+class LiquidGlassBoundaryLayer extends OffsetLayer {
+  Rect bounds = Rect.zero;
 }
 
 /// Suppresses GPU translucency in a subtree (outgoing branch transitions or

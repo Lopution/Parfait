@@ -196,9 +196,17 @@ class LiquidGlassHostLayer extends ContainerLayer {
 
   final _atlases = <({int id, ui.Image image, List<_Band> bands})>[];
   final _contrasts = <({ui.Image image, List<Object?> key})?>[];
+  ui.FragmentProgram? _contrastProgram;
+  ui.FragmentShader? _contrastShader;
   int _captureSeq = 0;
 
   var _panes = <LiquidGlassLayer>{};
+
+  void _disposeContrastShader() {
+    _contrastShader?.dispose();
+    _contrastShader = null;
+    _contrastProgram = null;
+  }
 
   @override
   void addToScene(ui.SceneBuilder builder) {
@@ -231,13 +239,15 @@ class LiquidGlassHostLayer extends ContainerLayer {
       contrast?.image.dispose();
     }
     _contrasts.clear();
+    _disposeContrastShader();
     super.dispose();
   }
 
   void _capture() {
     final pass = ++LiquidGlassLayer.activeHostPass;
     final found = <GlassCaptureEntry>[];
-    _gather(this, Matrix4.identity(), this, Matrix4.identity(), [], found);
+    final identity = Matrix4.identity();
+    _gather(this, identity, this, identity, identity, found);
     final panes = {for (final entry in found) entry.pane};
     for (final pane in _panes.difference(panes)) {
       pane.dropCaptured();
@@ -262,8 +272,7 @@ class LiquidGlassHostLayer extends ContainerLayer {
     for (final (index, entry) in placed.indexed) {
       final group = entry.group;
       for (final before in placed.take(index)) {
-        if ((identical(entry.root, this) ||
-                before.ancestors.contains(entry.root)) &&
+        if ((identical(entry.root, this) || before.hasAncestor(entry.root)) &&
             (group == null || !identical(before.group, group)) &&
             before.device.overlaps(entry.reach)) {
           entry.level = math.max(entry.level, before.level + 1);
@@ -313,6 +322,9 @@ class LiquidGlassHostLayer extends ContainerLayer {
     while (_contrasts.length > levels) {
       _contrasts.removeLast()?.image.dispose();
     }
+    if (levels == 0) {
+      _disposeContrastShader();
+    }
     assert(() {
       LiquidGlassDebug.captures++;
       LiquidGlassDebug.lastCapture = (
@@ -339,15 +351,15 @@ class LiquidGlassHostLayer extends ContainerLayer {
     Matrix4 toHost,
     ContainerLayer root,
     Matrix4 rootToHost,
-    List<ContainerLayer> chain,
+    Matrix4 toRoot,
     List<GlassCaptureEntry> found,
   ) {
-    chain.add(layer);
+    final inLocalRoot = root is LiquidGlassBoundaryLayer;
     for (Layer? child = layer.firstChild; child != null;) {
       switch (child) {
         case final LiquidGlassLayer pane:
           final style = pane.style.toStandard();
-          final storage = toHost.storage;
+          final storage = (inLocalRoot ? toRoot : toHost).storage;
           final stretch = math.max(storage[0].abs(), storage[5].abs());
           found.add(
             GlassCaptureEntry(
@@ -359,57 +371,103 @@ class LiquidGlassHostLayer extends ContainerLayer {
                     )
                   : style,
               toHost,
+              toRoot,
+              this,
               root,
               rootToHost,
-              chain.toSet(),
               pane.group,
             ),
           );
+        case final LiquidGlassBoundaryLayer boundary:
+          final nextToHost = glassTransformWithin(boundary, toHost);
+          _gather(
+            boundary,
+            nextToHost,
+            boundary,
+            nextToHost,
+            Matrix4.identity(),
+            found,
+          );
         case final ContainerLayer container:
+          final nextToHost = glassTransformWithin(container, toHost);
           final offscreen = glassDrawsOffscreen(container);
           _gather(
             container,
-            glassTransformWithin(container, toHost),
+            nextToHost,
             offscreen ? container : root,
             offscreen ? toHost : rootToHost,
-            chain,
+            offscreen
+                ? nextToHost
+                : inLocalRoot
+                ? glassTransformWithin(container, toRoot)
+                : nextToHost,
             found,
           );
       }
       child = child.nextSibling;
     }
-    chain.removeLast();
   }
 
   bool _place(GlassCaptureEntry entry) {
     final pane = entry.pane;
-    final style = entry.style;
-    final hazed = entry.hazed;
-    final blur = hazed ? style.hazeBlur : style.blur;
-    final storage = entry.toHost.storage;
-    final stretch = math.max(storage[0].abs(), storage[5].abs());
-    final device = entry.device;
-    if (storage[0] == 0 ||
-        storage[5] == 0 ||
-        !stretch.isFinite ||
-        device.isEmpty ||
-        !device.overlaps(bounds)) {
+    bool drop() {
       pane
         ..heldPlacement = null
         ..heldHazePlacement = null;
       return false;
     }
+
+    final style = entry.style;
+    final hazed = entry.hazed;
+    final blur = hazed ? style.hazeBlur : style.blur;
+    final hostStorage = entry.toHost.storage;
+    final hostStretch = math.max(hostStorage[0].abs(), hostStorage[5].abs());
+    final device = entry.device;
+    if (hostStorage[0] == 0 ||
+        hostStorage[5] == 0 ||
+        !hostStretch.isFinite ||
+        device.isEmpty ||
+        !device.overlaps(bounds)) {
+      return drop();
+    }
     final hold = pane.hold;
-    final sweep = hold == null
+    final hostSweep = hold == null
         ? device
         : device.expandToInclude(MatrixUtils.transformRect(entry.toHost, hold));
     final bend = math.max(0.0, -style.refraction) + style.dispersion;
-    final reach = (3 * (blur + style.rimBlur) + bend + 2) * stretch;
-    entry.reach = sweep.inflate(
-      (_levelReach * (blur + style.rimBlur) + bend) * stretch,
+    entry.reach = hostSweep.inflate(
+      (_levelReach * (blur + style.rimBlur) + bend) * hostStretch,
     );
-    final needed = device.inflate(reach).intersect(bounds);
-    final covered = sweep.inflate(reach).intersect(bounds);
+    final boundary = entry.root is LiquidGlassBoundaryLayer
+        ? entry.root as LiquidGlassBoundaryLayer
+        : null;
+    final captureBounds = boundary?.bounds ?? bounds;
+    final captureTransform = entry.captureTransform;
+    final captureStorage = captureTransform.storage;
+    final captureStretch = boundary == null
+        ? hostStretch
+        : math.max(captureStorage[0].abs(), captureStorage[5].abs());
+    if (boundary != null &&
+        (captureStorage[0] == 0 ||
+            captureStorage[5] == 0 ||
+            !captureStretch.isFinite ||
+            captureBounds.isEmpty)) {
+      return drop();
+    }
+    final spaceDevice = boundary == null
+        ? device
+        : MatrixUtils.transformRect(captureTransform, pane.rect);
+    final spaceSweep = hold == null
+        ? spaceDevice
+        : spaceDevice.expandToInclude(
+            MatrixUtils.transformRect(captureTransform, hold),
+          );
+    final reach = (3 * (blur + style.rimBlur) + bend + 2) * captureStretch;
+    final needed = spaceDevice.inflate(reach).intersect(captureBounds);
+    final covered = spaceSweep.inflate(reach).intersect(captureBounds);
+    if (covered.isEmpty) {
+      return drop();
+    }
     final longest = math.max(covered.width, covered.height) * devicePixelRatio;
     final hasShader =
         pane.program != null && ui.ImageFilter.isShaderFilterSupported;
@@ -421,13 +479,14 @@ class LiquidGlassHostLayer extends ContainerLayer {
         _maxDivisor,
         math.max(
           1,
-          (captured * stretch * devicePixelRatio / _captureFrost).floor(),
+          (captured * captureStretch * devicePixelRatio / _captureFrost)
+              .floor(),
         ),
       ),
       (longest / _maxCaptureSide).ceil(),
     );
     final scale = devicePixelRatio / divisor;
-    final frost = captured * stretch * scale;
+    final frost = captured * captureStretch * scale;
     final softness = divisor > 1 ? _captureSoftness : 0.0;
     final blurSigma = frost > softness
         ? math.sqrt(frost * frost - softness * softness)
@@ -501,12 +560,20 @@ class LiquidGlassHostLayer extends ContainerLayer {
       for (final entry in entries) {
         final place = entry.place.shift(-rect.topLeft);
         final baseFill = identical(entry.root, this) ? backdropBaseColor : null;
+        final hasRootTransform =
+            !entry.usesLocalRoot && !entry.rootToHost.isIdentity();
         drawn
           ..add(place)
           ..add(entry.slot)
           ..add(baseFill)
-          ..addAll(entry.rootToHost.storage);
-        entry.veil = LiquidGlassReplay(null, drawn, entry).run();
+          ..add(hasRootTransform);
+        if (hasRootTransform) {
+          drawn.addAll(entry.rootToHost.storage);
+        }
+        final ops = <GlassReplayOp>[];
+        entry
+          ..veil = LiquidGlassReplay(drawn, ops, entry).run()
+          ..replayOps = ops;
       }
       bands.add((rect: rect, sigma: sigma, drawn: drawn));
       bandEntries.add(entries);
@@ -579,9 +646,11 @@ class LiquidGlassHostLayer extends ContainerLayer {
           bandCanvas
             ..translate(place.left, place.top)
             ..scale(entry.texelsPerDp)
-            ..translate(-entry.slot.left, -entry.slot.top)
-            ..transform(entry.rootToHost.storage);
-          LiquidGlassReplay(bandCanvas, null, entry).run();
+            ..translate(-entry.slot.left, -entry.slot.top);
+          if (!entry.usesLocalRoot && !entry.rootToHost.isIdentity()) {
+            bandCanvas.transform(entry.rootToHost.storage);
+          }
+          replayGlassOps(bandCanvas, entry.replayOps!);
           bandCanvas.restore();
         }
         final picture = bandRecorder.endRecording();
@@ -663,7 +732,13 @@ class LiquidGlassHostLayer extends ContainerLayer {
       LiquidGlassDebug.contrastBakes++;
       return true;
     }());
-    final shader = targets.first.pane.program!.fragmentShader();
+    final program = targets.first.pane.program!;
+    if (!identical(_contrastProgram, program)) {
+      _contrastShader?.dispose();
+      _contrastProgram = program;
+      _contrastShader = program.fragmentShader();
+    }
+    final shader = _contrastShader!;
     shader
       ..setImageSampler(0, atlas, filterQuality: FilterQuality.low)
       ..setImageSampler(1, atlas, filterQuality: FilterQuality.none);
@@ -671,16 +746,14 @@ class LiquidGlassHostLayer extends ContainerLayer {
     final canvas = Canvas(recorder);
     for (final (index, entry) in targets.indexed) {
       // Negative width activates the shader's 5-point contrast average pass.
-      final uniforms = glassUniformsToShape(
+      writeGlassUniformsToShape(
+        shader,
         atlas,
         Offset.zero,
         _mappingOf(entry, dpPerPixel: 1),
         Size(-entry.pane.rect.width, entry.pane.rect.height),
         entry.style,
       );
-      for (final (slot, value) in uniforms.indexed) {
-        shader.setFloat(slot, value);
-      }
       canvas.drawRect(
         Rect.fromLTWH(index.toDouble(), 0, 1, 1),
         Paint()
@@ -689,7 +762,6 @@ class LiquidGlassHostLayer extends ContainerLayer {
       );
     }
     final picture = recorder.endRecording();
-    shader.dispose();
     final image = picture.toImageSync(targets.length, 1);
     picture.dispose();
     existing?.image.dispose();
@@ -716,7 +788,9 @@ class LiquidGlassHostLayer extends ContainerLayer {
             (devicePixelRatio * math.max(storage[0].abs(), storage[5].abs())),
         veil: entry.veil,
       ),
-      identical(entry.root, this) ? BlendMode.srcOver : BlendMode.src,
+      identical(entry.root, this) || entry.usesLocalRoot
+          ? BlendMode.srcOver
+          : BlendMode.src,
       entry.style,
       contrastImage: contrastImage,
       contrastUv: contrastUv,
@@ -744,7 +818,7 @@ class LiquidGlassHostLayer extends ContainerLayer {
 
   GlassSample _sampling(GlassCaptureEntry slot) {
     final pane = slot.pane;
-    final storage = slot.toHost.storage;
+    final storage = slot.captureTransform.storage;
     final place = slot.place;
     final scale = slot.texelsPerDp;
     final texelsPerPaneX = storage[0] * scale;

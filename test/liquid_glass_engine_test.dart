@@ -1,10 +1,15 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:parfait/app/app.dart' show AppChrome;
 import 'package:parfait/app/motion/motion_tokens.dart';
+import 'package:parfait/app/motion/removal.dart';
+import 'package:parfait/app/navigation/func_page.dart';
 import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/settings/settings_group.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/settings/appearance_providers.dart';
 
@@ -474,6 +479,236 @@ void main() {
       expect(find.byType(LiquidGlassHost), findsOneWidget);
       expect(_layersOf<LiquidGlassHostLayer>(tester), hasLength(1));
       expect(_layersOf<LiquidGlassLayer>(tester), hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'LiquidGlassCaptureBoundary reuses atlas and contrast across route slides, recaptures on inner change, and preserves overlay capture above',
+    (tester) async {
+      await tester.runAsync(LiquidGlassProgram.warmUp);
+      final colors = ParfaitThemeData.resolve(
+        brightness: Brightness.light,
+      ).colors;
+      final style = LiquidGlassStyle.pill(colors);
+      final slideX = ValueNotifier<double>(0);
+      final bgColor = ValueNotifier<Color>(const Color(0xFF224466));
+      final showOverlay = ValueNotifier<bool>(false);
+      addTearDown(slideX.dispose);
+      addTearDown(bgColor.dispose);
+      addTearDown(showOverlay.dispose);
+
+      await tester.pumpWidget(
+        localizedApp(
+          home: LiquidGlassHost(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ValueListenableBuilder<double>(
+                  valueListenable: slideX,
+                  builder: (_, dx, child) =>
+                      Transform.translate(offset: Offset(dx, 0), child: child),
+                  child: RepaintBoundary(
+                    child: LiquidGlassCaptureBoundary(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ValueListenableBuilder<Color>(
+                            valueListenable: bgColor,
+                            builder: (_, color, _) => ColoredBox(color: color),
+                          ),
+                          Positioned(
+                            left: 40,
+                            top: 80,
+                            width: 160,
+                            height: 52,
+                            child: LiquidGlass(
+                              style: style,
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: showOverlay,
+                  builder: (_, visible, _) => visible
+                      ? Positioned(
+                          left: 60,
+                          top: 90,
+                          width: 140,
+                          height: 48,
+                          child: LiquidGlass(
+                            style: LiquidGlassStyle.regular(colors),
+                            child: const SizedBox.expand(),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(_layersOf<LiquidGlassBoundaryLayer>(tester), hasLength(1));
+      final recordersAfterFrame1 = LiquidGlassDebug.atlasRecorders;
+      final bakesAfterFrame1 = LiquidGlassDebug.contrastBakes;
+      final slotFrame1 = LiquidGlassDebug.lastCapture!.panes.single.slot;
+      expect(recordersAfterFrame1, greaterThan(0));
+      if (ui.ImageFilter.isShaderFilterSupported) {
+        expect(bakesAfterFrame1, greaterThan(0));
+      }
+
+      // 60-frame opaque route slide: zero extra atlas snapshots or contrast bakes.
+      for (var frame = 1; frame <= 60; frame++) {
+        slideX.value = frame * 3.0;
+        await tester.pump();
+      }
+      expect(LiquidGlassDebug.atlasRecorders, recordersAfterFrame1);
+      expect(LiquidGlassDebug.contrastBakes, bakesAfterFrame1);
+      expect(LiquidGlassDebug.lastCapture!.panes.single.slot, slotFrame1);
+
+      // Content changing inside the boundary immediately triggers recapture.
+      bgColor.value = const Color(0xFFAA4422);
+      await tester.pump();
+      expect(
+        LiquidGlassDebug.atlasRecorders,
+        greaterThan(recordersAfterFrame1),
+      );
+      if (ui.ImageFilter.isShaderFilterSupported) {
+        expect(LiquidGlassDebug.contrastBakes, greaterThan(bakesAfterFrame1));
+      }
+
+      // Overlay pane above the boundary still captures across it on level 1.
+      slideX.value = 0;
+      showOverlay.value = true;
+      await tester.pump();
+      expect(LiquidGlassDebug.lastCapture!.panes.map((p) => p.level).toList(), [
+        0,
+        1,
+      ]);
+      final overlayRecordersBefore = LiquidGlassDebug.atlasRecorders;
+      slideX.value = 24;
+      await tester.pump();
+      expect(
+        LiquidGlassDebug.atlasRecorders,
+        greaterThan(overlayRecordersBefore),
+      );
+
+      // FuncPage enables LiquidGlassCaptureBoundary only for opaque,
+      // non-shared-element, non-bounded-overlay routes.
+      for (final (page, expected) in const [
+        (FuncPage<void>(child: SizedBox.expand()), 1),
+        (FuncPage<void>(sharedElement: true, child: SizedBox.expand()), 0),
+        (FuncPage<void>(opaque: false, child: SizedBox.expand()), 0),
+        (
+          FuncPage<void>(boundedOverlayOnWide: true, child: SizedBox.expand()),
+          0,
+        ),
+      ]) {
+        await tester.pumpWidget(
+          localizedApp(
+            home: Builder(
+              builder: (ctx) => Navigator(
+                key: ValueKey(page),
+                onGenerateRoute: (_) => page.createRoute(ctx),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          _layersOf<LiquidGlassBoundaryLayer>(tester),
+          hasLength(expected),
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'LiquidGlass press glow ticks repaint without rebuilding child or recomputing static look',
+    (tester) async {
+      await tester.runAsync(LiquidGlassProgram.warmUp);
+      final colors = ParfaitThemeData.resolve(
+        brightness: Brightness.light,
+      ).colors;
+      var childBuilds = 0;
+
+      Widget buildGlass(bool pressed) => localizedApp(
+        home: LiquidGlassHost(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const ColoredBox(color: Color(0xFF224466)),
+              Center(
+                child: SizedBox(
+                  width: 160,
+                  height: 52,
+                  child: LiquidGlass(
+                    style: LiquidGlassStyle.pill(colors),
+                    pressed: pressed,
+                    child: Builder(
+                      builder: (_) {
+                        childBuilds++;
+                        return const SizedBox.expand();
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildGlass(false));
+      await tester.pump();
+      final looksBefore = LiquidGlassDebug.lookRecomputes;
+      await tester.pumpWidget(buildGlass(true));
+      final buildsAtPress = childBuilds;
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(childBuilds, buildsAtPress);
+      expect(LiquidGlassDebug.lookRecomputes, looksBefore);
+      expect(
+        _layersOf<LiquidGlassLayer>(tester).single.glow.strength,
+        greaterThan(0),
+      );
+    },
+  );
+
+  testWidgets(
+    'SettingsGroup mounts zero TweenAnimationBuilder without RemovalScope and animates dividers inside RemovalScope',
+    (tester) async {
+      final rows = const [Text('Row A'), Text('Row B'), Text('Row C')];
+      await tester.pumpWidget(
+        localizedApp(home: SettingsGroup(children: rows)),
+      );
+      expect(find.byType(TweenAnimationBuilder<double>), findsNothing);
+      final staticDividers = tester
+          .widgetList<SizedBox>(find.byType(SizedBox))
+          .where((box) => box.height == 0.75);
+      expect(staticDividers, hasLength(2));
+
+      final controller = RemovalController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        localizedApp(
+          home: RemovalScope(
+            controller: controller,
+            child: SettingsGroup(
+              children: [
+                Removable(id: 'a', child: const Text('Row A')),
+                Removable(id: 'b', child: const Text('Row B')),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(TweenAnimationBuilder<double>), findsNWidgets(2));
     },
   );
 }
