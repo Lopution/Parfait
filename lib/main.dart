@@ -19,6 +19,7 @@ import 'core/network/native_runtime_gate.dart';
 import 'core/platform/app_root_pipeline_owner.dart';
 import 'core/platform/app_storage_paths.dart';
 import 'core/platform/native_warmup.dart';
+import 'core/platform/performance_hint_bridge.dart';
 import 'core/platform/platform_caps.dart';
 import 'core/platform/raster_affinity.dart';
 import 'core/platform/touch_resampler.dart';
@@ -167,6 +168,7 @@ Future<void> _run({
   // ready on the first frame.
   await (NativeRuntimeGate.ready = native.ParfaitTransport.init());
   if (PlatformCaps.system().isAndroid) unawaited(freeRasterThreads());
+  installPerformanceHintBridge();
   // The desktop window is placed before the first frame: the saved size and
   // position, fitted to a display's work area, instead of the runner's
   // phone-adjacent default. A failure keeps the runner's window and is

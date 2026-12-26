@@ -14,6 +14,8 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : FlutterActivity() {
     private var transferClipboard: AccountTransferClipboardChannel.Sweeper? = null
     private var localNetwork: LocalNetworkChannel? = null
+    private var performanceHint: PerformanceHintChannel? = null
+    private var votedRefreshRateHz: Float? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -29,7 +31,21 @@ class MainActivity : FlutterActivity() {
         AccessibilityChannel.configure(this, flutterEngine)
         NetworkIdentityChannel.configure(this, flutterEngine)
         DisplayPolicyChannel.configure(flutterEngine)
+        performanceHint =
+            PerformanceHintChannel.configure(this, flutterEngine).also { channel ->
+                votedRefreshRateHz?.let(channel::updateTargetRefreshRate)
+            }
         RemovedWidgetCleanup.runInBackground(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        performanceHint?.onResume()
+    }
+
+    override fun onPause() {
+        performanceHint?.onPause()
+        super.onPause()
     }
 
     // Android 10+ lets only the focused app see the clipboard, so an
@@ -41,6 +57,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        performanceHint?.onDestroy()
+        performanceHint = null
         transferClipboard?.dispose()
         // The engine, and the Dart call waiting on an open picker, go with
         // this activity; a kept slot would answer every later pick busy.
@@ -100,6 +118,8 @@ class MainActivity : FlutterActivity() {
         // stutter on ColorOS/LTPO panels).
         val targetRate =
             if (active.refreshRate > 120.5f) sameResMax else minOf(sameResMax, 120f)
+        votedRefreshRateHz = targetRate
+        performanceHint?.updateTargetRefreshRate(targetRate)
         try {
             surface.setFrameRate(targetRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
         } catch (t: Throwable) {
