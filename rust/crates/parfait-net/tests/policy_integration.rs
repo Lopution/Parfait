@@ -647,8 +647,8 @@ async fn continuation_opener_retains_net_15_range_note_and_concurrent_side_effec
 
     // Read chunk 1 ("1234"), then drive continuation hop 2 (returns 200 -> NET-15 mismatch).
     assert_eq!(
-        cf_stream.next_chunk().await.unwrap(),
-        Some(b"1234".to_vec())
+        cf_stream.next_chunk().await.unwrap().as_deref(),
+        Some(b"1234".as_slice())
     );
     let _ = cf_stream.next_chunk().await.unwrap_err();
     drop(cf_stream);

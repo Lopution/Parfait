@@ -455,9 +455,45 @@ async fn cache_file_deleted_behind_index_misses_and_frees_budget() {
     let path = cache.store_bytes(url, pattern_bytes(0, 400)).await.unwrap();
     fs::remove_file(&path).unwrap();
 
+    // Hot-path trusted lookup avoids stat() on indexed entries.
+    assert_eq!(
+        cache.lookup_entry_trusted(url, false).await,
+        Some((path.clone(), 400))
+    );
+    // Verified lookup still detects external deletion and frees budget.
     assert!(cache.lookup(url).await.is_none());
     assert_eq!(cache.entry_count(), 0);
     assert_eq!(cache.total_bytes(), 0);
+}
+
+#[tokio::test]
+async fn cache_batched_deferred_scan_and_clear_handle_more_than_one_batch() {
+    let dir = TestDir::new("parfait-dcache-batch");
+    let seed = DiskImageCache::open(dir.path()).expect("seed");
+    for i in 0..80u32 {
+        seed.store_bytes(&format!("https://i.pximg.net/batch/{i}.jpg"), vec![1u8; 32])
+            .await
+            .unwrap();
+    }
+    // Add a subdirectory and a stale .tmp file to verify file_type() filtering.
+    fs::create_dir_all(dir.path().join("ignored_subdir")).unwrap();
+    let stale_tmp = dir.path().join(format!(
+        "{}.tmp-stale",
+        DiskImageCache::key_for("https://i.pximg.net/t.jpg")
+    ));
+    fs::write(&stale_tmp, b"partial").unwrap();
+
+    let deferred = DiskImageCache::open_deferred(dir.path()).expect("open deferred");
+    deferred.finish_scan().await;
+    assert_eq!(deferred.entry_count(), 80);
+    assert_eq!(deferred.total_bytes(), 80 * 32);
+    assert!(!stale_tmp.exists());
+    assert!(dir.path().join("ignored_subdir").is_dir());
+
+    deferred.clear().await.expect("clear");
+    assert_eq!(deferred.entry_count(), 0);
+    assert_eq!(deferred.total_bytes(), 0);
+    assert!(dir.path().join("ignored_subdir").is_dir());
 }
 
 #[tokio::test]
@@ -472,7 +508,7 @@ async fn cache_buffered_multi_chunk_write_over_256kib_commits_exact_bytes() {
     let expected: Vec<u8> = chunks.iter().flat_map(|c| c.iter().copied()).collect();
     let stream = futures_util::stream::iter(chunks.into_iter().map(Ok::<Bytes, Infallible>));
 
-    let path = cache
+    let (path, written) = cache
         .store(
             "https://i.pximg.net/img-original/img/buffered.png",
             stream,
@@ -480,6 +516,7 @@ async fn cache_buffered_multi_chunk_write_over_256kib_commits_exact_bytes() {
         )
         .await
         .expect("store buffered");
+    assert_eq!(written, expected.len() as u64);
     assert_eq!(fs::metadata(&path).unwrap().len(), expected.len() as u64);
     assert_eq!(fs::read(&path).unwrap(), expected);
 }
@@ -549,7 +586,8 @@ async fn cache_open_deferred_keeps_active_tmp_files_and_avoids_double_counting_c
     tx.send(Ok(Bytes::copy_from_slice(&bytes_b[256..])))
         .unwrap();
     drop(tx);
-    let stored_b = store_task.await.unwrap().expect("store b succeeds");
+    let (stored_b, stored_b_len) = store_task.await.unwrap().expect("store b succeeds");
+    assert_eq!(stored_b_len, bytes_b.len() as u64);
     assert_eq!(fs::read(&stored_b).unwrap(), bytes_b);
     assert_eq!(cache.entry_count(), 2);
     assert_eq!(cache.total_bytes(), (bytes_a.len() + bytes_b.len()) as u64);
@@ -1726,7 +1764,12 @@ async fn pipeline_end_to_end_cache_scheduler_and_hedge_winner_commits_cleanly_wi
                 Arc::new(move |body, expected_len| {
                     let store_cache = store_cache.clone();
                     let store_url = store_url.clone();
-                    Box::pin(async move { store_cache.store(&store_url, body, expected_len).await })
+                    Box::pin(async move {
+                        store_cache
+                            .store(&store_url, body, expected_len)
+                            .await
+                            .map(|(path, _)| path)
+                    })
                 });
             HedgedImageFetch::new(url, flight, budget, backend, store_fn)
                 .run()

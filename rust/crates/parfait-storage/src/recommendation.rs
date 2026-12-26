@@ -1,8 +1,9 @@
 //! `recommendation.db` (schema v2, 6 tables, `PRAGMA foreign_keys = ON`)
 //! + direct `build_profile_from_db` bridge to `parfait-core::recommend`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use parfait_core::recommend::{
     build_negative_skip_evidence, build_taste_profile, encode_recommendation_tags,
@@ -13,7 +14,9 @@ use parfait_core::recommend::{
     SIGNAL_HALF_LIFE_DAYS, WORK_DISLIKE_TTL_DAYS,
 };
 use rusqlite::types::Value;
-use rusqlite::{params, params_from_iter, OptionalExtension, Transaction};
+use rusqlite::{
+    params, params_from_iter, Connection, OptionalExtension, Transaction, TransactionBehavior,
+};
 
 use crate::connection::{DatabaseTarget, DowngradePolicy, SchemaSpec, StorageDatabase};
 use crate::error::{validate_account_id, StorageError, StorageResult};
@@ -43,6 +46,7 @@ pub const RECOMMENDATION_SCHEMA: SchemaSpec = SchemaSpec {
     downgrade_policy: DowngradePolicy::Refuse,
     on_create: create_schema,
     on_upgrade: upgrade_schema,
+    ensure_indexes: Some(ensure_indexes),
 };
 
 fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {
@@ -72,7 +76,7 @@ fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {
         CREATE UNIQUE INDEX rec_signal_events_identity
         ON rec_signal_events (account_id, content_type, work_id, signal_kind);
         CREATE INDEX rec_signal_events_recent
-        ON rec_signal_events (account_id, content_type, occurred_at DESC);
+        ON rec_signal_events (account_id, content_type, occurred_at DESC, id DESC);
 
         CREATE TABLE rec_soft_dislikes (
             account_id TEXT NOT NULL,
@@ -148,6 +152,39 @@ fn upgrade_schema(tx: &Transaction<'_>, old_version: i32, _new_version: i32) -> 
             tx.execute("ALTER TABLE rec_impressions ADD COLUMN tags_text TEXT", [])?;
         }
     }
+    tx.execute_batch(
+        "DROP INDEX IF EXISTS rec_signal_events_recent;
+         CREATE INDEX IF NOT EXISTS rec_signal_events_recent
+         ON rec_signal_events (account_id, content_type, occurred_at DESC, id DESC);",
+    )?;
+    Ok(())
+}
+
+fn has_recent_signal_id_desc_index(conn: &Connection) -> StorageResult<bool> {
+    let sql: Option<String> = conn
+        .query_row(
+            "SELECT sql FROM sqlite_master
+             WHERE type = 'index' AND name = 'rec_signal_events_recent'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(sql.is_some_and(|s| s.to_ascii_lowercase().contains("id desc")))
+}
+
+fn ensure_indexes(conn: &mut Connection) -> StorageResult<()> {
+    if has_recent_signal_id_desc_index(conn)? {
+        return Ok(());
+    }
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if !has_recent_signal_id_desc_index(&tx)? {
+        tx.execute_batch(
+            "DROP INDEX IF EXISTS rec_signal_events_recent;
+             CREATE INDEX IF NOT EXISTS rec_signal_events_recent
+             ON rec_signal_events (account_id, content_type, occurred_at DESC, id DESC);",
+        )?;
+    }
+    tx.commit()?;
     Ok(())
 }
 
@@ -199,24 +236,104 @@ impl RecommendationBackupData {
 /// Persistent store over `recommendation.db`.
 pub struct RecommendationStore {
     db: StorageDatabase,
+    signal_count_bounds: Mutex<HashMap<(String, RecommendationContentType), usize>>,
+    impression_count_bounds: Mutex<HashMap<(String, RecommendationContentType), usize>>,
 }
 
 impl RecommendationStore {
     pub fn open_in_memory() -> Self {
-        Self {
-            db: StorageDatabase::in_memory(RECOMMENDATION_SCHEMA),
-        }
+        Self::open(DatabaseTarget::InMemory)
     }
 
     pub fn open_file(path: impl Into<PathBuf>) -> Self {
-        Self {
-            db: StorageDatabase::file(path, RECOMMENDATION_SCHEMA),
-        }
+        Self::open(DatabaseTarget::File(path.into()))
     }
 
     pub fn open(target: DatabaseTarget) -> Self {
         Self {
             db: StorageDatabase::new(target, RECOMMENDATION_SCHEMA),
+            signal_count_bounds: Mutex::new(HashMap::new()),
+            impression_count_bounds: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn invalidate_signal_bound(&self, account_id: &str, content_type: RecommendationContentType) {
+        self.signal_count_bounds
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&(account_id.to_owned(), content_type));
+    }
+
+    fn invalidate_account_bounds(&self, account_id: &str, include_signals: bool) {
+        if include_signals {
+            self.signal_count_bounds
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .retain(|(acc, _), _| acc != account_id);
+        }
+        self.impression_count_bounds
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|(acc, _), _| acc != account_id);
+    }
+
+    fn maybe_prune_signals(
+        &self,
+        tx: &Transaction<'_>,
+        account_id: &str,
+        content_type: RecommendationContentType,
+        added: usize,
+        force_recount: bool,
+    ) -> StorageResult<usize> {
+        let cached = if force_recount {
+            None
+        } else {
+            self.signal_count_bounds
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&(account_id.to_owned(), content_type))
+                .copied()
+        };
+        let next_bound = match cached {
+            Some(prev) => prev.saturating_add(added),
+            None => count_signals_tx(tx, account_id, content_type)?,
+        };
+        if next_bound <= MAX_SIGNALS_PER_ACCOUNT {
+            return Ok(next_bound);
+        }
+        let deleted = prune_signals(tx, account_id, content_type, MAX_SIGNALS_PER_ACCOUNT)?;
+        if deleted > 0 {
+            Ok(MAX_SIGNALS_PER_ACCOUNT)
+        } else {
+            count_signals_tx(tx, account_id, content_type)
+        }
+    }
+
+    fn maybe_prune_impressions(
+        &self,
+        tx: &Transaction<'_>,
+        account_id: &str,
+        content_type: RecommendationContentType,
+        added: usize,
+    ) -> StorageResult<usize> {
+        let cached = self
+            .impression_count_bounds
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&(account_id.to_owned(), content_type))
+            .copied();
+        let next_bound = match cached {
+            Some(prev) => prev.saturating_add(added),
+            None => count_impressions_tx(tx, account_id, content_type)?,
+        };
+        if next_bound <= MAX_IMPRESSIONS_PER_ACCOUNT {
+            return Ok(next_bound);
+        }
+        let deleted = prune_impressions(tx, account_id, content_type, MAX_IMPRESSIONS_PER_ACCOUNT)?;
+        if deleted > 0 {
+            Ok(MAX_IMPRESSIONS_PER_ACCOUNT)
+        } else {
+            count_impressions_tx(tx, account_id, content_type)
         }
     }
 
@@ -237,7 +354,7 @@ impl RecommendationStore {
         }
         let tags_text = encode_recommendation_tags(&signal.tags);
 
-        self.db.with_tx(|tx| {
+        let next_bound = self.db.with_tx(|tx| {
             let mut effective_weight = signal.weight;
             let mut effective_subtype = signal.work_subtype;
             let mut effective_author_id = signal.author_id;
@@ -245,12 +362,14 @@ impl RecommendationStore {
             let mut effective_tags_text = tags_text;
 
             if signal.signal_kind == RecommendationSignalKind::Dwell {
-                let existing = tx
+                let mut select_stmt = tx.prepare(
+                    "SELECT weight, occurred_at, work_subtype, author_id, author_name, tags_text
+                     FROM rec_signal_events
+                     WHERE account_id = ?1 AND content_type = ?2 AND work_id = ?3 AND signal_kind = ?4
+                     LIMIT 1",
+                )?;
+                let existing = select_stmt
                     .query_row(
-                        "SELECT weight, occurred_at, work_subtype, author_id, author_name, tags_text
-                         FROM rec_signal_events
-                         WHERE account_id = ?1 AND content_type = ?2 AND work_id = ?3 AND signal_kind = ?4
-                         LIMIT 1",
                         params![
                             signal.account_id,
                             signal.content_type.as_str(),
@@ -269,6 +388,7 @@ impl RecommendationStore {
                         },
                     )
                     .optional()?;
+                drop(select_stmt);
 
                 if let Some((old_weight, old_micros, old_subtype, old_author_id, old_author_name, old_tags)) =
                     existing
@@ -294,27 +414,32 @@ impl RecommendationStore {
                 }
             }
 
-            tx.execute(
+            let mut upsert = tx.prepare(
                 "INSERT OR REPLACE INTO rec_signal_events
                  (account_id, content_type, work_subtype, work_id, author_id, author_name,
                   signal_kind, weight, tags_text, occurred_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                params![
-                    signal.account_id,
-                    signal.content_type.as_str(),
-                    effective_subtype.as_str(),
-                    signal.work_id,
-                    effective_author_id,
-                    effective_author_name,
-                    signal.signal_kind.as_str(),
-                    effective_weight,
-                    effective_tags_text,
-                    signal.occurred_at_micros,
-                ],
             )?;
-            prune_signals(tx, &signal.account_id, signal.content_type, MAX_SIGNALS_PER_ACCOUNT)?;
-            Ok(())
-        })
+            upsert.execute(params![
+                signal.account_id,
+                signal.content_type.as_str(),
+                effective_subtype.as_str(),
+                signal.work_id,
+                effective_author_id,
+                effective_author_name,
+                signal.signal_kind.as_str(),
+                effective_weight,
+                effective_tags_text,
+                signal.occurred_at_micros,
+            ])?;
+            drop(upsert);
+            self.maybe_prune_signals(tx, &signal.account_id, signal.content_type, 1, false)
+        })?;
+        self.signal_count_bounds
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((signal.account_id.clone(), signal.content_type), next_bound);
+        Ok(())
     }
 
     pub fn record_signals_batch(&self, signals: &[RecommendationSignal]) -> StorageResult<()> {
@@ -325,8 +450,8 @@ impl RecommendationStore {
         if valid.is_empty() {
             return Ok(());
         }
-        self.db.with_tx(|tx| {
-            let mut touched = HashSet::new();
+        let updated_bounds = self.db.with_tx(|tx| {
+            let mut touched: HashMap<(&str, RecommendationContentType), usize> = HashMap::new();
             let mut stmt = tx.prepare(
                 "INSERT OR REPLACE INTO rec_signal_events
                  (account_id, content_type, work_subtype, work_id, author_id, author_name,
@@ -334,7 +459,9 @@ impl RecommendationStore {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             )?;
             for signal in &valid {
-                touched.insert((signal.account_id.as_str(), signal.content_type));
+                *touched
+                    .entry((signal.account_id.as_str(), signal.content_type))
+                    .or_insert(0) += 1;
                 stmt.execute(params![
                     signal.account_id,
                     signal.content_type.as_str(),
@@ -349,11 +476,22 @@ impl RecommendationStore {
                 ])?;
             }
             drop(stmt);
-            for (account_id, content_type) in touched {
-                prune_signals(tx, account_id, content_type, MAX_SIGNALS_PER_ACCOUNT)?;
+            let mut bounds = Vec::with_capacity(touched.len());
+            for ((account_id, content_type), added) in touched {
+                let next_bound =
+                    self.maybe_prune_signals(tx, account_id, content_type, added, false)?;
+                bounds.push(((account_id.to_owned(), content_type), next_bound));
             }
-            Ok(())
-        })
+            Ok(bounds)
+        })?;
+        let mut cache = self
+            .signal_count_bounds
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        for (key, bound) in updated_bounds {
+            cache.insert(key, bound);
+        }
+        Ok(())
     }
 
     pub fn remove_signals_for_work(
@@ -380,10 +518,14 @@ impl RecommendationStore {
         for &kind in signal_kinds {
             args.push(Value::Text(kind.as_str().to_owned()));
         }
-        self.db.with_conn(|conn| {
+        let deleted = self.db.with_conn(|conn| {
             let deleted = conn.execute(&sql, params_from_iter(args.iter()))?;
             Ok(deleted)
-        })
+        })?;
+        if deleted > 0 {
+            self.invalidate_signal_bound(account_id, content_type);
+        }
+        Ok(deleted)
     }
 
     pub fn remove_signals_for_works(
@@ -398,7 +540,7 @@ impl RecommendationStore {
         if ids.is_empty() {
             return Ok(0);
         }
-        self.db.with_tx(|tx| {
+        let deleted = self.db.with_tx(|tx| {
             let mut deleted = 0;
             for chunk in ids.chunks(200) {
                 let placeholders = vec!["?"; chunk.len()].join(", ");
@@ -417,7 +559,11 @@ impl RecommendationStore {
                 deleted += tx.execute(&sql, params_from_iter(args.iter()))?;
             }
             Ok(deleted)
-        })
+        })?;
+        if deleted > 0 {
+            self.invalidate_signal_bound(account_id, content_type);
+        }
+        Ok(deleted)
     }
 
     pub fn remove_signals_by_kind(
@@ -427,14 +573,18 @@ impl RecommendationStore {
         signal_kind: RecommendationSignalKind,
     ) -> StorageResult<usize> {
         validate_account_id(account_id)?;
-        self.db.with_conn(|conn| {
+        let deleted = self.db.with_conn(|conn| {
             let deleted = conn.execute(
                 "DELETE FROM rec_signal_events
                  WHERE account_id = ?1 AND content_type = ?2 AND signal_kind = ?3",
                 params![account_id, content_type.as_str(), signal_kind.as_str()],
             )?;
             Ok(deleted)
-        })
+        })?;
+        if deleted > 0 {
+            self.invalidate_signal_bound(account_id, content_type);
+        }
+        Ok(deleted)
     }
 
     pub fn load_recent_signals(
@@ -741,7 +891,8 @@ impl RecommendationStore {
         if valid.is_empty() {
             return Ok(());
         }
-        self.db.with_tx(|tx| {
+        let added = valid.len();
+        let next_bound = self.db.with_tx(|tx| {
             let mut stmt = tx.prepare(
                 "INSERT INTO rec_impressions
                    (account_id, content_type, work_id, author_id, tags_text, last_shown_at, show_count)
@@ -763,9 +914,13 @@ impl RecommendationStore {
                 ])?;
             }
             drop(stmt);
-            prune_impressions(tx, account_id, content_type, MAX_IMPRESSIONS_PER_ACCOUNT)?;
-            Ok(())
-        })
+            self.maybe_prune_impressions(tx, account_id, content_type, added)
+        })?;
+        self.impression_count_bounds
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((account_id.to_owned(), content_type), next_bound);
+        Ok(())
     }
 
     pub fn load_recent_impression_details(
@@ -886,7 +1041,9 @@ impl RecommendationStore {
                 tx.execute(&sql, params![account_id])?;
             }
             Ok(())
-        })
+        })?;
+        self.invalidate_account_bounds(account_id, false);
+        Ok(())
     }
 
     pub fn clear_account_data(&self, account_id: &str, now_micros: i64) -> StorageResult<()> {
@@ -911,7 +1068,9 @@ impl RecommendationStore {
                 params![account_id, now_micros, now_micros],
             )?;
             Ok(())
-        })
+        })?;
+        self.invalidate_account_bounds(account_id, true);
+        Ok(())
     }
 
     /// Replaces `'dwell'` and `'watch_later'` signals atomically while keeping
@@ -923,7 +1082,7 @@ impl RecommendationStore {
         now_micros: i64,
     ) -> StorageResult<usize> {
         validate_account_id(account_id)?;
-        self.db.with_tx(|tx| {
+        let next_bound = self.db.with_tx(|tx| {
             tx.execute(
                 "DELETE FROM rec_signal_events
                  WHERE account_id = ?1 AND content_type = 'illust'
@@ -951,11 +1110,12 @@ impl RecommendationStore {
                 ])?;
             }
             drop(stmt);
-            prune_signals(
+            let next_bound = self.maybe_prune_signals(
                 tx,
                 account_id,
                 RecommendationContentType::Illust,
-                MAX_SIGNALS_PER_ACCOUNT,
+                rebuilt.len(),
+                true,
             )?;
             tx.execute(
                 "INSERT INTO rec_account_meta (account_id, last_rebuilt_at)
@@ -964,8 +1124,16 @@ impl RecommendationStore {
                    last_rebuilt_at = excluded.last_rebuilt_at",
                 params![account_id, now_micros],
             )?;
-            Ok(rebuilt.len())
-        })
+            Ok(next_bound)
+        })?;
+        self.signal_count_bounds
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(
+                (account_id.to_owned(), RecommendationContentType::Illust),
+                next_bound,
+            );
+        Ok(rebuilt.len())
     }
 
     pub fn export_backup(&self, account_id: &str) -> StorageResult<RecommendationBackupData> {
@@ -1148,13 +1316,39 @@ impl RecommendationStore {
     }
 }
 
+fn count_signals_tx(
+    tx: &Transaction<'_>,
+    account_id: &str,
+    content_type: RecommendationContentType,
+) -> StorageResult<usize> {
+    let mut stmt = tx.prepare(
+        "SELECT COUNT(*) FROM rec_signal_events
+         WHERE account_id = ?1 AND content_type = ?2",
+    )?;
+    let count: i64 = stmt.query_row(params![account_id, content_type.as_str()], |r| r.get(0))?;
+    Ok(usize::try_from(count.max(0)).unwrap_or(usize::MAX))
+}
+
+fn count_impressions_tx(
+    tx: &Transaction<'_>,
+    account_id: &str,
+    content_type: RecommendationContentType,
+) -> StorageResult<usize> {
+    let mut stmt = tx.prepare(
+        "SELECT COUNT(*) FROM rec_impressions
+         WHERE account_id = ?1 AND content_type = ?2",
+    )?;
+    let count: i64 = stmt.query_row(params![account_id, content_type.as_str()], |r| r.get(0))?;
+    Ok(usize::try_from(count.max(0)).unwrap_or(usize::MAX))
+}
+
 fn prune_signals(
     tx: &Transaction<'_>,
     account_id: &str,
     content_type: RecommendationContentType,
     max_signals: usize,
-) -> StorageResult<()> {
-    tx.execute(
+) -> StorageResult<usize> {
+    let mut stmt = tx.prepare(
         "DELETE FROM rec_signal_events
          WHERE id IN (
            SELECT id FROM rec_signal_events
@@ -1162,9 +1356,13 @@ fn prune_signals(
            ORDER BY occurred_at DESC, id DESC
            LIMIT -1 OFFSET ?3
          )",
-        params![account_id, content_type.as_str(), max_signals as i64],
     )?;
-    Ok(())
+    let deleted = stmt.execute(params![
+        account_id,
+        content_type.as_str(),
+        max_signals as i64
+    ])?;
+    Ok(deleted)
 }
 
 fn prune_impressions(
@@ -1172,8 +1370,8 @@ fn prune_impressions(
     account_id: &str,
     content_type: RecommendationContentType,
     max_impressions: usize,
-) -> StorageResult<()> {
-    tx.execute(
+) -> StorageResult<usize> {
+    let mut stmt = tx.prepare(
         "DELETE FROM rec_impressions
          WHERE rowid IN (
            SELECT rowid FROM rec_impressions
@@ -1181,9 +1379,13 @@ fn prune_impressions(
            ORDER BY last_shown_at DESC
            LIMIT -1 OFFSET ?3
          )",
-        params![account_id, content_type.as_str(), max_impressions as i64],
     )?;
-    Ok(())
+    let deleted = stmt.execute(params![
+        account_id,
+        content_type.as_str(),
+        max_impressions as i64
+    ])?;
+    Ok(deleted)
 }
 
 fn load_recent_signals_conn(

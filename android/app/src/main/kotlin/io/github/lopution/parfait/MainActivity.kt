@@ -10,13 +10,16 @@ import android.view.SurfaceHolder
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterSurfaceView
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var transferClipboard: AccountTransferClipboardChannel.Sweeper? = null
     private var localNetwork: LocalNetworkChannel? = null
+    private var cachedProcessTextActions: Map<*, *>? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        installProcessTextActionCache(flutterEngine)
         MediaStoreChannel.configure(this, flutterEngine)
         AndroidIntentChannel.configure(this, flutterEngine)
         ReverseImageInputChannel.configure(this, flutterEngine)
@@ -30,6 +33,56 @@ class MainActivity : FlutterActivity() {
         NetworkIdentityChannel.configure(this, flutterEngine)
         DisplayPolicyChannel.configure(flutterEngine)
         RemovedWidgetCleanup.runInBackground(this)
+    }
+
+    // Flutter's ProcessTextPlugin caches ResolveInfos per engine lifetime but
+    // calls ResolveInfo.loadLabel(packageManager) on every queryTextActions()
+    // invocation (every EditableText mount). Cache the returned label map for
+    // the same engine lifetime while forwarding processTextAction unchanged.
+    private fun installProcessTextActionCache(flutterEngine: FlutterEngine) {
+        cachedProcessTextActions = null
+        val processTextChannel = flutterEngine.processTextChannel
+        val delegate = processTextChannel.parsingMethodHandler
+        processTextChannel.channel.setMethodCallHandler { call, result ->
+            if (call.method == "ProcessText.queryTextActions") {
+                cachedProcessTextActions?.let { cached ->
+                    result.success(cached)
+                    return@setMethodCallHandler
+                }
+                delegate.onMethodCall(
+                    call,
+                    object : MethodChannel.Result {
+                        override fun success(value: Any?) {
+                            if (value is Map<*, *>) {
+                                cachedProcessTextActions = value
+                            }
+                            result.success(value)
+                        }
+
+                        override fun error(
+                            errorCode: String,
+                            errorMessage: String?,
+                            errorDetails: Any?,
+                        ) {
+                            result.error(errorCode, errorMessage, errorDetails)
+                        }
+
+                        override fun notImplemented() {
+                            result.notImplemented()
+                        }
+                    },
+                )
+            } else {
+                delegate.onMethodCall(call, result)
+            }
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        cachedProcessTextActions = null
+        val processTextChannel = flutterEngine.processTextChannel
+        processTextChannel.channel.setMethodCallHandler(processTextChannel.parsingMethodHandler)
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     // Android 10+ lets only the focused app see the clipboard, so an

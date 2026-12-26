@@ -1684,7 +1684,7 @@ pub async fn policy_execute_stream(
         &mut outcome.stream,
         parfait_net::client::STREAM_COALESCE_BYTES,
         parfait_net::client::STREAM_COALESCE_IDLE,
-        |chunk| sink.add(stream_chunk_event(chunk)).is_ok(),
+        |chunk| sink.add(stream_chunk_event(chunk.into())).is_ok(),
     )
     .await
     {
@@ -1772,7 +1772,7 @@ pub async fn policy_execute_continued_fetch(
                 &mut plain.stream,
                 parfait_net::client::STREAM_COALESCE_BYTES,
                 parfait_net::client::STREAM_COALESCE_IDLE,
-                |chunk| sink.add(stream_chunk_event(chunk)).is_ok(),
+                |chunk| sink.add(stream_chunk_event(chunk.into())).is_ok(),
             )
             .await
             {
@@ -1824,7 +1824,7 @@ pub async fn policy_execute_continued_fetch(
                 &mut stream,
                 parfait_net::client::STREAM_COALESCE_BYTES,
                 parfait_net::client::STREAM_COALESCE_IDLE,
-                |chunk| sink.add(stream_chunk_event(chunk)).is_ok(),
+                |chunk| sink.add(stream_chunk_event(chunk.into())).is_ok(),
             )
             .await
             {

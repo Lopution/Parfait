@@ -4,7 +4,9 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+
 import 'transport.dart';
 
 // These functions are ignored because they are not marked as `pub`: `default_serves_ranges`, `diagnostic_to_json`, `dns_source_name`, `encode_json`, `encode_side_effects`, `failure_kind_name`, `headers_to_dtos`, `into_policy_request`, `invalid`, `ip_family_name`, `map_continued_fetch_error`, `parse_content_length_header`, `parse_dns_source`, `parse_failure_kind`, `parse_mode`, `parse_policy_config`, `parse_purpose`, `parse_route_kind`, `purpose_name`, `route_from_json`, `route_to_json`, `side_effects_to_json`, `stream_chunk_event`, `stream_done_event`, `stream_error_event`
@@ -220,19 +222,9 @@ class PolicyBufferedResponseDto {
           sideEffectsJson == other.sideEffectsJson;
 }
 
-enum PolicyDestinationPurposeDto {
-  appApi,
-  oAuth,
-  accountsWeb,
-  pixivWeb,
-  image,
-}
+enum PolicyDestinationPurposeDto { appApi, oAuth, accountsWeb, pixivWeb, image }
 
-enum PolicyDnsSourceDto {
-  none,
-  system,
-  doh,
-}
+enum PolicyDnsSourceDto { none, system, doh }
 
 enum PolicyErrorKindDto {
   disposed,
@@ -460,12 +452,7 @@ class PolicyStreamEventDto {
           error == other.error;
 }
 
-enum PolicyStreamEventKindDto {
-  head,
-  chunk,
-  done,
-  error,
-}
+enum PolicyStreamEventKindDto { head, chunk, done, error }
 
 class ResolvedHostDto {
   final String host;

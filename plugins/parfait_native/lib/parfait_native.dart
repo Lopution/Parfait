@@ -182,6 +182,9 @@ export 'src/rust/api/recommend.dart'
         recommendRankCandidatesAsync;
 export 'src/rust/api/storage.dart'
     show
+        FeedRawSnapshotDto,
+        FeedReadRawOutcomeDto,
+        FeedReadRawOutcomeKindDto,
         NativeStorageDb,
         RecDbProfileAndSkipOutputDto,
         StorageDbKindDto,
@@ -193,6 +196,10 @@ export 'src/rust/api/storage.dart'
         storageCallSync,
         storageCloseAsync,
         storageCloseSync,
+        storageFeedsReadRawAsync,
+        storageFeedsReadRawSync,
+        storageFeedsWriteEncodedAsync,
+        storageFeedsWriteEncodedSync,
         storageIsClosedSync,
         storageMigrateLegacyFileAsync,
         storageMigrateLegacyFileSync,
@@ -201,7 +208,11 @@ export 'src/rust/api/storage.dart'
         storageRecBuildProfileAndSkipAsync,
         storageRecBuildProfileAndSkipSync,
         storageRecBuildProfileAsync,
-        storageRecBuildProfileSync;
+        storageRecBuildProfileSync,
+        storageRecReadSeedCacheJsonAsync,
+        storageRecReadSeedCacheJsonSync,
+        storageRecWriteSeedCacheJsonAsync,
+        storageRecWriteSeedCacheJsonSync;
 export 'src/rust/api/ugoira.dart'
     show
         NativeUgoiraArchive,

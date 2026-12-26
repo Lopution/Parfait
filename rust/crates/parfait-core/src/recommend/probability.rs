@@ -111,6 +111,29 @@ pub fn predict_action_probabilities(
     corpus_size: usize,
     now_micros: i64,
 ) -> PredictionOutput {
+    predict_action_probabilities_with_df(
+        candidate,
+        canonical_tags,
+        profile,
+        skip_evidence,
+        followed_author_ids,
+        |key| df_map.get(key).copied().unwrap_or(0),
+        corpus_size,
+        now_micros,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn predict_action_probabilities_with_df(
+    candidate: &CandidateWork,
+    canonical_tags: &[String],
+    profile: &TasteProfile,
+    skip_evidence: &NegativeSkipEvidence,
+    followed_author_ids: &HashSet<i64>,
+    df_lookup: impl Fn(&str) -> usize,
+    corpus_size: usize,
+    now_micros: i64,
+) -> PredictionOutput {
     let author_id = candidate.author_id;
     let is_followed = candidate.source.is_in_network()
         || followed_author_ids.contains(&author_id)
@@ -135,11 +158,19 @@ pub fn predict_action_probabilities(
     };
 
     let (dwell_tag_score, dwell_matched) =
-        top_tag_affinity(canonical_tags, dwell_tag_weights, df_map, corpus_size);
-    let (bookmark_tag_score, bookmark_matched) =
-        top_tag_affinity(canonical_tags, bookmark_tag_weights, df_map, corpus_size);
-    let (download_tag_score, _) =
-        top_tag_affinity(canonical_tags, download_tag_weights, df_map, corpus_size);
+        top_tag_affinity(canonical_tags, dwell_tag_weights, &df_lookup, corpus_size);
+    let (bookmark_tag_score, bookmark_matched) = top_tag_affinity(
+        canonical_tags,
+        bookmark_tag_weights,
+        &df_lookup,
+        corpus_size,
+    );
+    let (download_tag_score, _) = top_tag_affinity(
+        canonical_tags,
+        download_tag_weights,
+        &df_lookup,
+        corpus_size,
+    );
 
     let dislike_author = profile
         .disliked_author_penalties
@@ -264,7 +295,7 @@ fn head_author_evidence(
 fn top_tag_affinity(
     canonical_tags: &[String],
     weights: &HashMap<String, f64>,
-    df_map: &HashMap<String, usize>,
+    df_lookup: &impl Fn(&str) -> usize,
     corpus_size: usize,
 ) -> (f64, Vec<String>) {
     if canonical_tags.is_empty() || weights.is_empty() {
@@ -278,8 +309,7 @@ fn top_tag_affinity(
         if w <= 0.0 {
             continue;
         }
-        let specificity =
-            tag_specificity_multiplier(key, df_map.get(key).copied().unwrap_or(0), corpus_size);
+        let specificity = tag_specificity_multiplier(key, df_lookup(key), corpus_size);
         hits.push((key.as_str(), w * specificity));
     }
     if hits.is_empty() {

@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:parfait_native/parfait_native.dart' as native;
 
 import '../platform/app_storage_paths.dart';
 import 'feed_database.dart';
@@ -70,30 +71,38 @@ class FeedSnapshotStore {
     Duration maxAge = maxAge,
   }) async {
     final db = await _database.database;
-    final res =
-        (await db.call({
-              'op': 'feeds_read_raw',
-              'account_id': accountId,
-              'feed_key': feedKey,
-              'now_ms': _now().millisecondsSinceEpoch,
-              'max_age_ms': maxAge.inMilliseconds,
-            }))!
-            as Map<String, Object?>;
-    final outcome = res['outcome']! as String;
-    if (outcome == 'discarded') {
+    final nowMs = _now().millisecondsSinceEpoch;
+    final maxAgeMs = maxAge.inMilliseconds;
+    final res = await db.runNative<native.FeedReadRawOutcomeDto>(
+      (handle, useSync) => useSync
+          ? native.storageFeedsReadRawSync(
+              db: handle,
+              accountId: accountId,
+              feedKey: feedKey,
+              nowMs: nowMs,
+              maxAgeMs: maxAgeMs,
+            )
+          : native.storageFeedsReadRawAsync(
+              db: handle,
+              accountId: accountId,
+              feedKey: feedKey,
+              nowMs: nowMs,
+              maxAgeMs: maxAgeMs,
+            ),
+    );
+    if (res.kind == native.FeedReadRawOutcomeKindDto.discarded) {
       _discardedCount++;
       return null;
     }
-    if (outcome != 'hit') return null;
-    final snap = res['snapshot']! as Map<String, Object?>;
+    if (res.kind != native.FeedReadRawOutcomeKindDto.hit) return null;
+    final snap = res.snapshot;
+    if (snap == null) return null;
     return RawFeedSnapshot(
-      idsJson: snap['ids_json']! as String,
-      entitiesJson: snap['entities_json']! as String,
-      cursor: snap['cursor'] as String?,
-      savedAt: DateTime.fromMillisecondsSinceEpoch(
-        (snap['saved_at_ms']! as num).toInt(),
-      ),
-      snapshotVersion: (snap['snapshot_version']! as num).toInt(),
+      idsJson: snap.idsJson,
+      entitiesJson: snap.entitiesJson,
+      cursor: snap.cursor,
+      savedAt: DateTime.fromMillisecondsSinceEpoch(snap.savedAtMs),
+      snapshotVersion: snap.snapshotVersion,
     );
   }
 
@@ -163,17 +172,32 @@ class FeedSnapshotStore {
     int snapshotVersion = 1,
   }) async {
     final db = await _database.database;
-    await db.call({
-      'op': 'feeds_write_encoded',
-      'account_id': accountId,
-      'feed_key': feedKey,
-      'ids_json': snapshot.ids,
-      'entities_json': snapshot.entities,
-      'cursor': cursor,
-      'saved_at_ms': _now().millisecondsSinceEpoch,
-      'snapshot_version': snapshotVersion,
-      'max_entries_per_account': maxEntriesPerAccount,
-    });
+    final savedAtMs = _now().millisecondsSinceEpoch;
+    await db.runNative<void>(
+      (handle, useSync) => useSync
+          ? native.storageFeedsWriteEncodedSync(
+              db: handle,
+              accountId: accountId,
+              feedKey: feedKey,
+              idsJson: snapshot.ids,
+              entitiesJson: snapshot.entities,
+              cursor: cursor,
+              savedAtMs: savedAtMs,
+              snapshotVersion: snapshotVersion,
+              maxEntriesPerAccount: maxEntriesPerAccount,
+            )
+          : native.storageFeedsWriteEncodedAsync(
+              db: handle,
+              accountId: accountId,
+              feedKey: feedKey,
+              idsJson: snapshot.ids,
+              entitiesJson: snapshot.entities,
+              cursor: cursor,
+              savedAtMs: savedAtMs,
+              snapshotVersion: snapshotVersion,
+              maxEntriesPerAccount: maxEntriesPerAccount,
+            ),
+    );
   }
 
   Future<void> clearAccount(String accountId) async {

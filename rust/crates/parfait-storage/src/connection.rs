@@ -25,6 +25,7 @@ pub const RAW_SCHEMA: SchemaSpec = SchemaSpec {
     downgrade_policy: DowngradePolicy::Refuse,
     on_create: |_| Ok(()),
     on_upgrade: |_, _, _| Ok(()),
+    ensure_indexes: None,
 };
 
 /// Where a database connection lives.
@@ -55,6 +56,10 @@ pub struct SchemaSpec {
     pub downgrade_policy: DowngradePolicy,
     pub on_create: fn(&Transaction<'_>) -> StorageResult<()>,
     pub on_upgrade: fn(&Transaction<'_>, i32, i32) -> StorageResult<()>,
+    /// Optional idempotent secondary-index check run after version validation
+    /// and migrations so existing same-version DBs gain new indexes without
+    /// mutating `user_version` or touching future-version files.
+    pub ensure_indexes: Option<fn(&mut Connection) -> StorageResult<()>>,
 }
 
 enum ConnectionState {
@@ -381,6 +386,10 @@ fn open_and_migrate(target: &DatabaseTarget, spec: SchemaSpec) -> StorageResult<
         migrate_under_immediate_lock(&mut conn, spec)?;
     }
 
+    if let Some(ensure_indexes) = spec.ensure_indexes {
+        ensure_indexes(&mut conn)?;
+    }
+
     Ok(conn)
 }
 
@@ -482,6 +491,8 @@ fn configure_connection(
     // SQLITE-01: configure busy_timeout and disk WAL + synchronous=NORMAL
     // BEFORE caller onConfigure (PRAGMA foreign_keys = ON).
     conn.pragma_update(None, "busy_timeout", 5000)?;
+    conn.pragma_update(None, "temp_store", "MEMORY")?;
+    conn.pragma_update(None, "cache_size", -4000_i64)?;
     if matches!(target, DatabaseTarget::File(_)) {
         enable_wal_mode(conn)?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;

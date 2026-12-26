@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use rusqlite::{params, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
 use crate::connection::{DatabaseTarget, DowngradePolicy, SchemaSpec, StorageDatabase};
 use crate::error::StorageResult;
@@ -19,7 +19,16 @@ pub const LOCAL_NOVEL_SCHEMA: SchemaSpec = SchemaSpec {
     downgrade_policy: DowngradePolicy::Refuse,
     on_create: create_schema,
     on_upgrade: upgrade_schema,
+    ensure_indexes: Some(ensure_indexes),
 };
+
+const CREATE_SECONDARY_INDEXES_SQL: &str = "
+CREATE INDEX IF NOT EXISTS local_novels_imported_order
+ON local_novels (imported_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS local_novels_pixiv_novel
+ON local_novels (pixiv_novel_id);
+CREATE INDEX IF NOT EXISTS local_novels_pixiv_series
+ON local_novels (pixiv_series_id, pixiv_novel_id);";
 
 fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {
     tx.execute_batch(
@@ -37,6 +46,7 @@ fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {
             pixiv_series_title TEXT
         );",
     )?;
+    tx.execute_batch(CREATE_SECONDARY_INDEXES_SQL)?;
     Ok(())
 }
 
@@ -62,6 +72,27 @@ fn upgrade_schema(tx: &Transaction<'_>, old_version: i32, _new_version: i32) -> 
             [],
         )?;
     }
+    tx.execute_batch(CREATE_SECONDARY_INDEXES_SQL)?;
+    Ok(())
+}
+
+fn ensure_indexes(conn: &mut Connection) -> StorageResult<()> {
+    let count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master
+         WHERE type = 'index' AND name IN (
+           'local_novels_imported_order',
+           'local_novels_pixiv_novel',
+           'local_novels_pixiv_series'
+         )",
+        [],
+        |r| r.get(0),
+    )?;
+    if count >= 3 {
+        return Ok(());
+    }
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    tx.execute_batch(CREATE_SECONDARY_INDEXES_SQL)?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -160,17 +191,14 @@ impl LocalNovelStore {
 
     pub fn get(&self, id: i64) -> StorageResult<Option<LocalNovelRow>> {
         self.db.with_conn(|conn| {
-            let row = conn
-                .query_row(
-                    "SELECT id, title, author, path, char_count, imported_at, read_offset,
-                            encoding, pixiv_novel_id, pixiv_series_id, pixiv_series_title
-                     FROM local_novels
-                     WHERE id = ?1
-                     LIMIT 1",
-                    params![id],
-                    novel_from_row,
-                )
-                .optional()?;
+            let mut stmt = conn.prepare(
+                "SELECT id, title, author, path, char_count, imported_at, read_offset,
+                        encoding, pixiv_novel_id, pixiv_series_id, pixiv_series_title
+                 FROM local_novels
+                 WHERE id = ?1
+                 LIMIT 1",
+            )?;
+            let row = stmt.query_row(params![id], novel_from_row).optional()?;
             Ok(row)
         })
     }
@@ -180,16 +208,15 @@ impl LocalNovelStore {
         pixiv_novel_id: i64,
     ) -> StorageResult<Option<LocalNovelRow>> {
         self.db.with_conn(|conn| {
-            let row = conn
-                .query_row(
-                    "SELECT id, title, author, path, char_count, imported_at, read_offset,
-                            encoding, pixiv_novel_id, pixiv_series_id, pixiv_series_title
-                     FROM local_novels
-                     WHERE pixiv_novel_id = ?1
-                     LIMIT 1",
-                    params![pixiv_novel_id],
-                    novel_from_row,
-                )
+            let mut stmt = conn.prepare(
+                "SELECT id, title, author, path, char_count, imported_at, read_offset,
+                        encoding, pixiv_novel_id, pixiv_series_id, pixiv_series_title
+                 FROM local_novels
+                 WHERE pixiv_novel_id = ?1
+                 LIMIT 1",
+            )?;
+            let row = stmt
+                .query_row(params![pixiv_novel_id], novel_from_row)
                 .optional()?;
             Ok(row)
         })
@@ -200,16 +227,15 @@ impl LocalNovelStore {
         pixiv_series_id: i64,
     ) -> StorageResult<Option<LocalNovelRow>> {
         self.db.with_conn(|conn| {
-            let row = conn
-                .query_row(
-                    "SELECT id, title, author, path, char_count, imported_at, read_offset,
-                            encoding, pixiv_novel_id, pixiv_series_id, pixiv_series_title
-                     FROM local_novels
-                     WHERE pixiv_novel_id IS NULL AND pixiv_series_id = ?1
-                     LIMIT 1",
-                    params![pixiv_series_id],
-                    novel_from_row,
-                )
+            let mut stmt = conn.prepare(
+                "SELECT id, title, author, path, char_count, imported_at, read_offset,
+                        encoding, pixiv_novel_id, pixiv_series_id, pixiv_series_title
+                 FROM local_novels
+                 WHERE pixiv_novel_id IS NULL AND pixiv_series_id = ?1
+                 LIMIT 1",
+            )?;
+            let row = stmt
+                .query_row(params![pixiv_series_id], novel_from_row)
                 .optional()?;
             Ok(row)
         })

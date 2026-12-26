@@ -325,7 +325,7 @@ pub async fn transport_request_stream(
                 kind: TransportStreamEventKindDto::Chunk,
                 status_code: None,
                 headers: None,
-                chunk: Some(chunk),
+                chunk: Some(chunk.into()),
                 error_kind: None,
                 error_message: None,
             })

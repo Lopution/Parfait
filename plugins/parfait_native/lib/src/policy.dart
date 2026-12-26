@@ -109,9 +109,6 @@ abstract final class ParfaitPolicyHttp {
         cancelToken: cancel.token,
       );
       onSideEffectsJson(res.sideEffectsJson);
-      onSideEffectsJson(
-        policyControlSync(policy: policy, requestJson: _drainSideEffectsJson),
-      );
       final headers = foldHeaders(res.headers);
       return http.StreamedResponse(
         http.ByteStream.fromBytes(res.body),

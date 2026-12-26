@@ -9,6 +9,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::{Duration, Instant};
 
+use bytes::Bytes;
 use tokio_util::sync::CancellationToken;
 
 use crate::client::{StreamResponseHead, StreamingResponse};
@@ -55,7 +56,7 @@ pub type BodyOutcomeCallback = Box<dyn FnOnce(BodyOutcome) + Send>;
 
 /// Boxed future yielding the next decoded response chunk.
 pub type ChunkFuture<'a> =
-    Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, TransportError>> + Send + 'a>>;
+    Pin<Box<dyn Future<Output = Result<Option<Bytes>, TransportError>> + Send + 'a>>;
 
 /// Chunk source abstraction allowing [`IdleGuardedStream`] to wrap both live
 /// [`StreamingResponse`] and deterministic test streams.
@@ -168,7 +169,7 @@ impl<S: AsyncChunkStream> IdleGuardedStream<S> {
     }
 
     /// Reads the next chunk while enforcing the per-chunk `idle_timeout` (`NET-05`).
-    pub async fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, TransportError> {
+    pub async fn next_chunk(&mut self) -> Result<Option<Bytes>, TransportError> {
         if self.closed {
             return Ok(None);
         }
@@ -260,14 +261,11 @@ mod tests {
     use crate::client::HttpProtocolVersion;
 
     struct ChannelStream {
-        rx: mpsc::UnboundedReceiver<Result<Vec<u8>, TransportError>>,
+        rx: mpsc::UnboundedReceiver<Result<Bytes, TransportError>>,
     }
 
     impl AsyncChunkStream for ChannelStream {
-        fn next_chunk(
-            &mut self,
-        ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, TransportError>> + Send + '_>>
-        {
+        fn next_chunk(&mut self) -> ChunkFuture<'_> {
             Box::pin(async move {
                 match self.rx.recv().await {
                     Some(Ok(bytes)) => Ok(Some(bytes)),
@@ -289,7 +287,7 @@ mod tests {
     #[tokio::test]
     async fn idle_guard_times_out_stalled_body_and_aborts_token() {
         let (tx, rx) = mpsc::unbounded_channel();
-        tx.send(Ok(vec![1, 2, 3])).unwrap();
+        tx.send(Ok(Bytes::from_static(&[1, 2, 3]))).unwrap();
         let abort = CancellationToken::new();
         let outcome = Arc::new(Mutex::new(None));
         let outcome_ref = Arc::clone(&outcome);
@@ -310,7 +308,10 @@ mod tests {
             Some(Box::new(move |o| *outcome_ref.lock().unwrap() = Some(o))),
         );
 
-        assert_eq!(stream.next_chunk().await.unwrap(), Some(vec![1, 2, 3]));
+        assert_eq!(
+            stream.next_chunk().await.unwrap(),
+            Some(Bytes::from_static(&[1, 2, 3]))
+        );
         let err = stream.next_chunk().await.unwrap_err();
         assert!(matches!(err, TransportError::Timeout(_)));
         assert!(abort.is_cancelled());
