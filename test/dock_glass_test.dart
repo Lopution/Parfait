@@ -264,4 +264,45 @@ void main() {
       expect(_layersOf<LiquidGlassLayer>(tester), hasLength(1));
     },
   );
+
+  testWidgets(
+    'quick tap on FuncBottomNavDock lets swell reach snap threshold before settling back to 0',
+    (tester) async {
+      setViewSize(tester, const Size(390, 844));
+      await tester.pumpWidget(
+        _dockHarness(
+          brightness: Brightness.light,
+          glassMode: GlassMaterialMode.standard,
+        ),
+      );
+      await tester.pump();
+
+      final dockRect = tester.getRect(find.byType(FuncBottomNavDock));
+      final surface = tester.widget<FuncBottomNavSurface>(
+        find.byType(FuncBottomNavSurface),
+      );
+      final swell = surface.swell!;
+      expect(swell.value, 0.0);
+
+      final gesture = await tester.startGesture(
+        Offset(dockRect.left + 40, dockRect.center.dy),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      final atRelease = swell.value;
+      expect(atRelease, lessThan(0.975));
+      await gesture.up();
+
+      var peakAfterRelease = atRelease;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (swell.value > peakAfterRelease) {
+          peakAfterRelease = swell.value;
+        }
+      }
+      expect(peakAfterRelease, greaterThanOrEqualTo(0.975));
+
+      await tester.pumpAndSettle();
+      expect(swell.value, closeTo(0.0, 1e-3));
+    },
+  );
 }

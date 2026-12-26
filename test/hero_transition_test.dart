@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/motion/hero_transition.dart';
+import 'package:parfait/app/motion/scroll_hide.dart' show ScrollHiddenChrome;
 import 'package:parfait/app/navigation/func_page.dart';
 import 'package:parfait/app/navigation/home_shell_metrics.dart';
 import 'package:parfait/app/navigation/route_extras.dart';
@@ -632,6 +633,17 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 120));
       expectLiveFlight();
+      final firstFadeLayer = _layersOf<LiquidGlassFadeLayer>(tester).single;
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(
+        identical(
+          _layersOf<LiquidGlassFadeLayer>(tester).single,
+          firstFadeLayer,
+        ),
+        isTrue,
+        reason:
+            'RenderLiftedFloatingGlass reuses its cached LiquidGlassFadeLayer',
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(liftedKey), findsNothing);
 
@@ -644,6 +656,177 @@ void main() {
       expectLiveFlight();
       await tester.pumpAndSettle();
       expect(find.byKey(liftedKey), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Hero flight does not lift a scroll-hidden or off-screen floating LiftableBar',
+    (tester) async {
+      setViewSize(tester, const Size(390, 844));
+      final heroes = HeroController();
+      final extent = ValueNotifier<double>(70);
+      addTearDown(heroes.dispose);
+      addTearDown(extent.dispose);
+      addTearDown(LiquidGlassDebug.reset);
+
+      late BuildContext root;
+      late Route<dynamic> homeRoute;
+      const destinations = [
+        FuncBottomNavDestination(
+          icon: AppIcons.home,
+          selectedIcon: AppIcons.homeFilled,
+          label: 'Home',
+        ),
+        FuncBottomNavDestination(
+          icon: AppIcons.search,
+          selectedIcon: AppIcons.searchFilled,
+          label: 'Search',
+        ),
+      ];
+      await tester.pumpWidget(
+        localizedApp(
+          home: GlassScope(
+            mode: GlassMaterialMode.standard,
+            child: BottomBarStyleScope(
+              floatingBottomBar: true,
+              child: LiquidGlassHost(
+                child: HomeShellChrome(
+                  bottomBarExtent: 70,
+                  bottomBarVisibleExtent: extent,
+                  bottomBarVisibility: kAlwaysDismissedAnimation,
+                  onBranchRootScroll: (_) => false,
+                  child: Builder(
+                    builder: (context) {
+                      root = context;
+                      return Navigator(
+                        observers: [heroes],
+                        onGenerateRoute: (_) => homeRoute = FuncPage<void>(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              const ColoredBox(color: Color(0xFF335577)),
+                              SingleChildScrollView(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 120),
+                                  child: SizedBox(
+                                    width: 160,
+                                    height: 200,
+                                    child: Hero(
+                                      tag: 'hidden-bar-hero',
+                                      flightShuttleBuilder:
+                                          illustHeroFlightShuttleBuilder,
+                                      child: const IllustHeroCardFrame(
+                                        child: ColoredBox(
+                                          color: Color(0xFFDD4455),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Align(
+                                alignment: Alignment.bottomCenter,
+                                child: ScrollHiddenChrome(
+                                  visibility: kAlwaysDismissedAnimation,
+                                  child: FuncBottomNav(
+                                    destinations: destinations,
+                                    selectedIndex: 0,
+                                    onSelected: (_) {},
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ).createRoute(root),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        LiftableBar.describeFloatingLiveIn([
+          homeRoute,
+        ], screenSize: const Size(390, 844)),
+        isNull,
+      );
+
+      final nav = tester.state<NavigatorState>(find.byType(Navigator).last);
+      unawaited(
+        nav.push(
+          FuncPage<void>(
+            sharedElement: true,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Color(0xFF1A2230)),
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    width: 390,
+                    height: 420,
+                    child: Hero(
+                      tag: 'hidden-bar-hero',
+                      flightShuttleBuilder: illustHeroFlightShuttleBuilder,
+                      child: const ColoredBox(color: Color(0xFFDD4455)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ).createRoute(root),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.byKey(const ValueKey('illust-hero-shuttle')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('hero-lifted-floating-glass')),
+        findsNothing,
+      );
+      await tester.pumpAndSettle();
+
+      // An offscreen floating LiftableBar (even without ScrollHiddenChrome
+      // Visibility) is also filtered out by screenSize intersection.
+      late BuildContext offscreenCtx;
+      await tester.pumpWidget(
+        localizedApp(
+          home: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: 0,
+                top: 900,
+                width: 240,
+                height: 56,
+                child: LiftableBar(
+                  floating: true,
+                  floatingBuilder: (_) =>
+                      const SizedBox(width: 240, height: 56),
+                  child: Builder(
+                    builder: (context) {
+                      offscreenCtx = context;
+                      return const SizedBox(width: 240, height: 56);
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        LiftableBar.describeFloatingLiveIn([
+          ModalRoute.of(offscreenCtx)!,
+        ], screenSize: const Size(390, 844)),
+        isNull,
+      );
       expect(tester.takeException(), isNull);
     },
   );

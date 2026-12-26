@@ -71,51 +71,60 @@ class HistoryBody extends ConsumerWidget {
       retryLabel: l10n.retry,
       useBodySnapshot: false,
       listenRefreshError: false,
-      loadingBuilder: (_) => _withHeaderSlivers(const FeedLoading()),
-      dataBuilder: (context, ref, state) {
-        if (state.ids.isEmpty) {
-          if (feedQuery.hasFilter) {
-            return _withHeaderSlivers(
-              FeedEmpty(
-                icon: feedQuery.query.isNotEmpty
-                    ? AppIcons.searchOff
-                    : AppIcons.history,
-                title: l10n.historyFilterEmpty,
-                actionLabel: l10n.historyClearFilter,
-                actionIcon: UiIcons.reset,
-                onAction: onClearFilter,
-              ),
-            );
-          }
-          // With local recording off nothing will show up here: say so and
-          // offer the switch instead.
-          final recording = ref.watch(
-            settingsProvider.select(
-              (async) => async.value?.enableHistory ?? true,
-            ),
-          );
+      // Keep the scrollable header + filter bar visible immediately on filter
+      // or search changes while deferring only the inner spinner by 150ms.
+      loadingGrace: Duration.zero,
+      loadingBuilder: (_) => _withHeaderSlivers(
+        DelayedLoadingGate(builder: (_) => const FeedLoading()),
+      ),
+      emptyBuilder: (context, _) {
+        if (feedQuery.hasFilter) {
           return _withHeaderSlivers(
             FeedEmpty(
-              icon: AppIcons.history,
-              title: l10n.historyEmpty,
-              detail: recording
-                  ? null
-                  : l10n.historyEmptyRecordingOff(l10n.historyRecordLocal),
-              actionLabel: recording ? null : l10n.historyTurnOnRecording,
-              actionIcon: AppIcons.history,
-              onAction: recording
-                  ? null
-                  : () => unawaited(
-                      persistSettings(
-                        context,
-                        () => ref
-                            .read(settingsProvider.notifier)
-                            .patch((s) => s.copyWith(enableHistory: true)),
-                      ),
-                    ),
+              icon: feedQuery.query.isNotEmpty
+                  ? AppIcons.searchOff
+                  : AppIcons.history,
+              title: l10n.historyFilterEmpty,
+              actionLabel: l10n.historyClearFilter,
+              actionIcon: UiIcons.reset,
+              onAction: onClearFilter,
             ),
           );
         }
+        return _withHeaderSlivers(
+          Consumer(
+            builder: (context, ref, _) {
+              // With local recording off nothing will show up here: say so and
+              // offer the switch instead.
+              final recording = ref.watch(
+                settingsProvider.select(
+                  (async) => async.value?.enableHistory ?? true,
+                ),
+              );
+              return FeedEmpty(
+                icon: AppIcons.history,
+                title: l10n.historyEmpty,
+                detail: recording
+                    ? null
+                    : l10n.historyEmptyRecordingOff(l10n.historyRecordLocal),
+                actionLabel: recording ? null : l10n.historyTurnOnRecording,
+                actionIcon: AppIcons.history,
+                onAction: recording
+                    ? null
+                    : () => unawaited(
+                        persistSettings(
+                          context,
+                          () => ref
+                              .read(settingsProvider.notifier)
+                              .patch((s) => s.copyWith(enableHistory: true)),
+                        ),
+                      ),
+              );
+            },
+          ),
+        );
+      },
+      dataBuilder: (context, ref, state) {
         final entries = [
           for (final key in state.ids)
             if (controller().recordFor(key) case final record?)

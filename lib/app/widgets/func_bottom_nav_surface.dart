@@ -337,6 +337,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   double _pressY = 0;
   bool _dragging = false;
   bool _dropping = false;
+  bool _droppingSwell = false;
   double _dockWidth = 0;
   VelocityTracker? _velocityTracker;
 
@@ -379,6 +380,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       ..addListener(_driveJelly)
       ..addListener(_maybeDropLift);
     _lift.addListener(_maybeDropLift);
+    _swell.addListener(_maybeDropSwell);
     _glow.addListener(_updateTouchGlow);
     _glowSpread.addListener(_updateTouchGlow);
   }
@@ -421,6 +423,9 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _lift
       ..removeListener(_maybeDropLift)
       ..dispose();
+    _swell
+      ..removeListener(_maybeDropSwell)
+      ..dispose();
     _glow
       ..removeListener(_updateTouchGlow)
       ..dispose();
@@ -428,7 +433,6 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       ..removeListener(_updateTouchGlow)
       ..dispose();
     for (final c in <ChangeNotifier>[
-      _swell,
       _stretch,
       _jelly,
       _glowCenter,
@@ -493,6 +497,19 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _clearStaleCommit();
   }
 
+  void _maybeDropSwell() {
+    if (_pointer != null || !_droppingSwell) return;
+    final spring = MotionTokens.spring(context, MotionSpring.dockPress);
+    if (spring == null || !MotionScope.pressFeedbackOf(context)) {
+      _droppingSwell = false;
+      _swell.jumpTo(0);
+      return;
+    }
+    if (_swell.target > 0 && _swell.value < _liftSnapThreshold) return;
+    _droppingSwell = false;
+    _swell.springTo(0, spring);
+  }
+
   double _slotPositionForDx(double dx, TextDirection direction) {
     final slotWidth = _trackWidth / math.max(1, widget.count);
     final rawDx = direction == TextDirection.rtl ? _dockWidth - dx : dx;
@@ -523,6 +540,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _pressY = event.localPosition.dy;
     _dragging = false;
     _dropping = false;
+    _droppingSwell = false;
     _glowCenter.value = _clampGlow(event.localPosition);
 
     final pos = _slotPositionForDx(
@@ -624,7 +642,8 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
     _syncActiveSlot();
 
     _stretch.springTo(0, MotionTokens.spring(context, MotionSpring.dockPress));
-    _swell.springTo(0, MotionTokens.spring(context, MotionSpring.dockPress));
+    _droppingSwell = _swell.target > 0 || _swell.value > 0;
+    _maybeDropSwell();
     final glowOut = MotionTokens.spring(context, MotionSpring.dockGlowOut);
     _glow.springTo(0, glowOut);
     _glowSpread.springTo(1, glowOut);

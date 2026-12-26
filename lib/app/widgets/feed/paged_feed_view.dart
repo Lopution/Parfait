@@ -129,6 +129,7 @@ class PagedFeedView extends ConsumerWidget {
     this.refreshErrorAction,
     this.onAsyncErrorRetry,
     this.fadeFromLoading = true,
+    this.loadingGrace = loadingGraceDelay,
   });
 
   /// Grace period before mounting [loadingBuilder] so cached/fast loads paint
@@ -156,6 +157,7 @@ class PagedFeedView extends ConsumerWidget {
   final String? refreshErrorAction;
   final VoidCallback? onAsyncErrorRetry;
   final bool fadeFromLoading;
+  final Duration loadingGrace;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -210,7 +212,12 @@ class PagedFeedView extends ConsumerWidget {
       },
     );
     final body = isLoading
-        ? _DelayedLoadingGate(delay: loadingGraceDelay, builder: loadingBuilder)
+        ? (loadingGrace <= Duration.zero
+              ? loadingBuilder(context)
+              : DelayedLoadingGate(
+                  delay: loadingGrace,
+                  builder: loadingBuilder,
+                ))
         : rawBody;
     final content = fadeFromLoading && !hasOwnFade
         ? StateFade(kind: isLoading, child: body)
@@ -227,22 +234,26 @@ class PagedFeedView extends ConsumerWidget {
 
 /// Defers building the loading placeholder until [delay] has elapsed so fast
 /// loads never flash a spinner or skeleton. Cancels its timer when disposed or
-/// when [PagedFeedView] leaves the loading state.
-class _DelayedLoadingGate extends StatefulWidget {
-  const _DelayedLoadingGate({required this.delay, required this.builder});
+/// when its host leaves the loading state.
+class DelayedLoadingGate extends StatefulWidget {
+  const DelayedLoadingGate({
+    super.key,
+    this.delay = PagedFeedView.loadingGraceDelay,
+    required this.builder,
+  });
 
   final Duration delay;
   final WidgetBuilder builder;
 
   @override
-  State<_DelayedLoadingGate> createState() => _DelayedLoadingGateState();
+  State<DelayedLoadingGate> createState() => _DelayedLoadingGateState();
 }
 
-class _DelayedLoadingGateState extends State<_DelayedLoadingGate>
+class _DelayedLoadingGateState extends State<DelayedLoadingGate>
     with TickerModeWatch {
   Timer? _timer;
   VoidCallback? _stillHold;
-  var _visible = false;
+  late var _visible = widget.delay <= Duration.zero;
 
   void _syncHold() {
     if (!_visible && tickersEnabled) {
@@ -256,13 +267,15 @@ class _DelayedLoadingGateState extends State<_DelayedLoadingGate>
   @override
   void initState() {
     super.initState();
-    _timer = Timer(widget.delay, () {
-      _timer = null;
-      if (mounted) {
-        setState(() => _visible = true);
-        _syncHold();
-      }
-    });
+    if (!_visible) {
+      _timer = Timer(widget.delay, () {
+        _timer = null;
+        if (mounted) {
+          setState(() => _visible = true);
+          _syncHold();
+        }
+      });
+    }
   }
 
   @override

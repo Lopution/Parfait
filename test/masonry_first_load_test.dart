@@ -5,17 +5,47 @@ import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/motion/state_fade.dart';
 import 'package:parfait/app/ui/theme/parfait_theme_data.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
+import 'package:parfait/app/widgets/parfait_large_title_header.dart';
 import 'package:parfait/app/widgets/skeleton/func_skeleton.dart';
+import 'package:parfait/core/history/history_models.dart';
 import 'package:parfait/core/paging/paged_feed_controller.dart';
+import 'package:parfait/features/history/history_body.dart';
+import 'package:parfait/features/profile/profile_filtered_feed.dart';
 import 'package:parfait/features/ranking/ranking_podium.dart';
 import 'package:parfait/features/ranking/ranking_podium_skeleton.dart';
 import 'package:parfait/l10n/app_localizations.dart';
+
+import 'helpers/history_world.dart';
 
 class _FeedStateBox extends Notifier<AsyncValue<PagedFeedState>> {
   @override
   AsyncValue<PagedFeedState> build() => const AsyncLoading();
 
   void emit(AsyncValue<PagedFeedState> next) => state = next;
+}
+
+class _ProfileFeedHarnessController extends PagedFeedController {
+  @override
+  String get feedKey => 'test-profile-filtered';
+
+  @override
+  Future<PagedFeedState> build() async => const PagedFeedState(
+    ids: [],
+    initialPhase: FeedPhase.idle,
+    exhausted: true,
+  );
+
+  @override
+  Future<FeedPage> fetchPageForContext(FeedRequestContext context) async =>
+      FeedPage(ids: const [], nextCursor: null);
+
+  @override
+  Future<void> loadMore() async {}
+
+  @override
+  Future<void> refresh() async {}
+
+  void emit(PagedFeedState next) => state = AsyncData(next);
 }
 
 Widget _app(
@@ -215,6 +245,179 @@ void main() {
                 initialPhase: FeedPhase.idle,
                 exhausted: true,
               ),
+            ),
+          );
+      await tester.pumpAndSettle();
+      expect(find.byType(FeedEmpty), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.byType(FeedEmpty),
+          matching: find.byType(StateFade),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FeedEmpty),
+          matching: find.byType(StateFade),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'HistoryBody keeps header and filter bar visible during 150ms grace and avoids double StateFade on empty',
+    (tester) async {
+      final (repository, container) = (await tester.runAsync(() async {
+        final repo = await openHistoryRepository(const []);
+        final c = await makeHistoryWorld(repo);
+        return (repo, c);
+      }))!;
+
+      Widget buildHistoryBody(HistoryFeedQuery query) =>
+          UncontrolledProviderScope(
+            container: container,
+            child: _app(
+              HistoryBody(
+                generation: 0,
+                feedQuery: query,
+                managing: false,
+                selectedKeys: const {},
+                headerSliver: const SliverParfaitLargeTitleHeader(
+                  title: Text('History Title'),
+                ),
+                filterSliver: const SliverToBoxAdapter(
+                  child: Text('History Filter Bar'),
+                ),
+                onToggle: (_, _) {},
+                onEnterManaging: (_) {},
+                onClearFilter: () {},
+              ),
+            ),
+          );
+
+      // Filtered query: header + filter bar stay visible immediately during
+      // the 150ms grace while only FeedLoading waits.
+      await tester.pumpWidget(
+        buildHistoryBody(HistoryFeedQuery(accountId: '100', query: 'no-match')),
+      );
+      expect(find.text('History Title'), findsOneWidget);
+      expect(find.text('History Filter Bar'), findsOneWidget);
+      expect(find.byType(FeedLoading), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 149));
+      expect(find.text('History Title'), findsOneWidget);
+      expect(find.text('History Filter Bar'), findsOneWidget);
+      expect(find.byType(FeedLoading), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(find.text('History Title'), findsOneWidget);
+      expect(find.text('History Filter Bar'), findsOneWidget);
+      expect(find.byType(FeedLoading), findsOneWidget);
+
+      await settleHistory(tester, repository);
+      await tester.pumpAndSettle();
+      expect(find.text('History Title'), findsOneWidget);
+      expect(find.text('History Filter Bar'), findsOneWidget);
+      expect(find.byType(FeedEmpty), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.byType(FeedEmpty),
+          matching: find.byType(StateFade),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FeedEmpty),
+          matching: find.byType(StateFade),
+        ),
+        findsOneWidget,
+      );
+
+      // Unfiltered empty state also keeps a single StateFade.
+      await tester.pumpWidget(
+        buildHistoryBody(HistoryFeedQuery(accountId: '100')),
+      );
+      await settleHistory(tester, repository);
+      await tester.pumpAndSettle();
+      expect(find.byType(FeedEmpty), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.byType(FeedEmpty),
+          matching: find.byType(StateFade),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FeedEmpty),
+          matching: find.byType(StateFade),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'buildProfileFilteredFeed avoids double StateFade on empty and filtered-empty states',
+    (tester) async {
+      final provider =
+          AsyncNotifierProvider<_ProfileFeedHarnessController, PagedFeedState>(
+            _ProfileFeedHarnessController.new,
+          );
+      final container = ProviderContainer.test();
+
+      Widget buildFeed({String? localFilter}) => UncontrolledProviderScope(
+        container: container,
+        child: _app(
+          buildProfileFilteredFeed<String>(
+            provider: provider,
+            controller: (ref) => ref.read(provider.notifier),
+            loadingBuilder: (_) => const Text('profile-loader'),
+            loadItems: (_, ids) => [for (final id in ids) 'work-$id'],
+            matchesFilter: (item, query) => item.contains(query),
+            sliverBuilder: (_, items, _) => SliverList.list(
+              children: [for (final item in items) Text(item)],
+            ),
+            scrollKey: const PageStorageKey('profile-filtered-test'),
+            restorationId: 'profile-filtered-test',
+            filterKeyPrefix: 'profile-filtered-test',
+            localFilter: localFilter,
+            isNested: false,
+            deferredCache: false,
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildFeed());
+      await tester.pumpAndSettle();
+      expect(find.byType(FeedEmpty), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.byType(FeedEmpty),
+          matching: find.byType(StateFade),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(FeedEmpty),
+          matching: find.byType(StateFade),
+        ),
+        findsOneWidget,
+      );
+
+      // Non-empty feed with non-matching localFilter also avoids double StateFade.
+      await tester.pumpWidget(buildFeed(localFilter: 'nomatch'));
+      container
+          .read(provider.notifier)
+          .emit(
+            const PagedFeedState(
+              ids: [1, 2],
+              initialPhase: FeedPhase.idle,
+              exhausted: true,
             ),
           );
       await tester.pumpAndSettle();

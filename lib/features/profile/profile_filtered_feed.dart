@@ -42,6 +42,9 @@ Widget buildProfileFilteredFeed<T>({
       retryLabel: l10n.profileRetry,
       useBodySnapshot: false,
       listenRefreshError: false,
+      // dataBuilder hosts FeedAllHidden/ProfileFilteredEmptyState/FeedEmpty
+      // inside PagedFeedScrollHost, each owning StateFade.onMount (FEED-14).
+      fadeFromLoading: false,
       loadingBuilder: loadingBuilder,
       dataBuilder: (context, ref, feed) {
         final loaded = loadItems(ref, feed.ids);

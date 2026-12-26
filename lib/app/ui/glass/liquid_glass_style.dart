@@ -78,12 +78,6 @@ Color _shiftColorTone(Color base, double delta) {
 Color darkGlassTint(ParfaitColorTokens colors) =>
     _shiftColorTone(colors.surfaces.group, _darkGlassTintOverCard);
 
-/// Translucent control/field fill over glass (13% black light / white dark).
-Color glassFillOf(ParfaitColorTokens colors) =>
-    (colors.brightness == Brightness.dark ? _white : _black).withValues(
-      alpha: 0.13,
-    );
-
 /// Single wide iOS 27 drop shadow for menus and alerts (glass or solid).
 List<BoxShadow> glassMenuShadows(
   ParfaitColorTokens colors, [
@@ -228,61 +222,9 @@ class LiquidGlassStyle {
           );
   }
 
-  /// iOS 27 touch-selection edit menu glass.
-  factory LiquidGlassStyle.editMenu(ParfaitColorTokens colors) {
-    final dark = colors.brightness == Brightness.dark;
-    return dark
-        ? const LiquidGlassStyle(
-            tint: Color(0x85454545),
-            contrast: -0.33,
-            blur: 0,
-            haze: 0.71,
-            hazeBlur: 15.6,
-            saturation: 1.8,
-            brightness: 1.55,
-            rim: 0.28,
-            rimWidth: 1.2,
-            rimTail: 0.17,
-            rimFocus: 1,
-            rimAdded: 0.38,
-            hairlineSide: 0.75,
-          )
-        : const LiquidGlassStyle(
-            tint: Color(0x85FFFFFF),
-            blur: 0,
-            haze: 0.71,
-            hazeBlur: 15.6,
-            saturation: 1.97,
-            brightness: 0.98,
-            rim: 0.28,
-            rimWidth: 1.2,
-            rimTail: 0.17,
-            rimFocus: 1,
-            rimAdded: 0.38,
-            hairline: 0.25,
-            hairlineSide: 0.75,
-          );
-  }
-
   /// Alert dialog glass (wider blur than [menu]); pairs with [LiquidGlassRim.alert].
   factory LiquidGlassStyle.alert(ParfaitColorTokens colors) =>
       LiquidGlassStyle.menu(colors).copyWith(blur: 16);
-
-  /// Tinted glass control fill.
-  factory LiquidGlassStyle.tinted(ParfaitColorTokens colors, Color color) {
-    final dark = colors.brightness == Brightness.dark;
-    return LiquidGlassStyle(
-      tint: color.withValues(alpha: 0.82),
-      saturation: 1.2,
-      rim: dark ? 0.14 : 0.2,
-      rimWidth: 1.2,
-      rimTail: 0.17,
-      rimFocus: 1,
-      rimAdded: 0.38,
-      hairline: dark ? 0 : 0.34,
-      hairlineSide: dark ? 0.73 : 0.5,
-    );
-  }
 
   /// Clear outward-refracting raised selection lens (dock platter / switch thumb).
   factory LiquidGlassStyle.lens(ParfaitColorTokens colors) {

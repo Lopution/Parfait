@@ -16,15 +16,13 @@ import 'liquid_glass_geometry.dart';
 import 'liquid_glass_layers.dart';
 import 'liquid_glass_style.dart';
 
-export 'elastic_press.dart' show ElasticHover, ElasticPress, ElasticPressHandle;
+export 'elastic_press.dart' show ElasticPress, ElasticPressHandle;
 export 'liquid_glass_capture.dart' show LiquidGlassHost, LiquidGlassHostLayer;
 export 'liquid_glass_geometry.dart'
     show
         LiquidGlassCorners,
-        LiquidGlassGoo,
         LiquidGlassShape,
         PlacedGlassCorners,
-        PlacedGlassGoo,
         PlacedGlassShape,
         SuperellipseOctant,
         liquidGlassCornerCurves,
@@ -37,7 +35,6 @@ export 'liquid_glass_layers.dart'
         LiquidGlassFade,
         LiquidGlassFadeLayer,
         LiquidGlassGroup,
-        LiquidGlassGroupLayer,
         LiquidGlassLayer,
         LiquidGlassPaneLayer,
         LiquidGlassProgram,
@@ -50,7 +47,6 @@ export 'liquid_glass_style.dart'
         LiquidGlassRim,
         LiquidGlassStyle,
         darkGlassTint,
-        glassFillOf,
         glassMenuShadows;
 
 const double _glowSpread = 3;

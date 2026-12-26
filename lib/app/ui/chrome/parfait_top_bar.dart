@@ -350,6 +350,8 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
   final _scrolledUnder = ValueNotifier<bool>(false);
   final _largeTitleCollapse = ValueNotifier<double>(0.0);
   final _titleCollapsed = ValueNotifier<bool>(false);
+  double _lastVerticalExtent = 0.0;
+  double _lastVerticalMaxExtent = 0.0;
 
   @override
   void didChangeDependencies() {
@@ -363,8 +365,12 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
   void didUpdateWidget(ParfaitTopBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.largeTitle != oldWidget.largeTitle) {
-      _titleCollapsed.value = false;
-      _largeTitleCollapse.value = 0.0;
+      if (widget.largeTitle) {
+        _syncLargeTitleCollapse(_lastVerticalExtent, _lastVerticalMaxExtent);
+      } else {
+        _titleCollapsed.value = false;
+        _largeTitleCollapse.value = 0.0;
+      }
     }
   }
 
@@ -375,6 +381,26 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
     _largeTitleCollapse.dispose();
     _titleCollapsed.dispose();
     super.dispose();
+  }
+
+  void _syncLargeTitleCollapse(double extent, double maxScrollExtent) {
+    final raw = (extent / ParfaitTopBar._inlineCollapseDistance).clamp(
+      0.0,
+      1.0,
+    );
+    // Commit exact endpoints immediately and suppress sub-0.005 jitter while
+    // keeping inline collapse continuous.
+    final current = _largeTitleCollapse.value;
+    if (raw == 0.0 || raw == 1.0
+        ? raw != current
+        : (raw - current).abs() >= 0.005) {
+      _largeTitleCollapse.value = raw;
+    }
+    if (maxScrollExtent <= 0 || extent <= ParfaitTopBar._largeTitleHideExtent) {
+      if (_titleCollapsed.value) _titleCollapsed.value = false;
+    } else if (extent >= ParfaitTopBar._largeTitleRevealExtent) {
+      if (!_titleCollapsed.value) _titleCollapsed.value = true;
+    }
   }
 
   void _handleScrollNotification(ScrollNotification notification) {
@@ -389,28 +415,14 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       AxisDirection.up => m.extentAfter > 0,
       AxisDirection.left || AxisDirection.right => _scrolledUnder.value,
     };
-    if (!widget.largeTitle || m.axis != Axis.vertical) return;
+    if (m.axis != Axis.vertical) return;
     final extent = m.axisDirection == AxisDirection.up
         ? m.extentAfter
         : m.extentBefore;
-    final raw = (extent / ParfaitTopBar._inlineCollapseDistance).clamp(
-      0.0,
-      1.0,
-    );
-    // Commit exact endpoints immediately and suppress sub-0.005 jitter while
-    // keeping inline collapse continuous.
-    final current = _largeTitleCollapse.value;
-    if (raw == 0.0 || raw == 1.0
-        ? raw != current
-        : (raw - current).abs() >= 0.005) {
-      _largeTitleCollapse.value = raw;
-    }
-    if (m.maxScrollExtent <= 0 ||
-        extent <= ParfaitTopBar._largeTitleHideExtent) {
-      if (_titleCollapsed.value) _titleCollapsed.value = false;
-    } else if (extent >= ParfaitTopBar._largeTitleRevealExtent) {
-      if (!_titleCollapsed.value) _titleCollapsed.value = true;
-    }
+    _lastVerticalExtent = extent;
+    _lastVerticalMaxExtent = m.maxScrollExtent;
+    if (!widget.largeTitle) return;
+    _syncLargeTitleCollapse(extent, m.maxScrollExtent);
   }
 
   static Brightness _estimateBrightness(Color color) =>

@@ -339,4 +339,43 @@ void main() {
     expect(find.byType(FeedEmpty), findsOneWidget);
     expect(find.text('登录'), findsOneWidget);
   });
+
+  testWidgets(
+    'ParfaitTopBar preserves revealed compact title when exiting selection mode while scrolled',
+    (tester) async {
+      await _seedPage(tester, [for (var i = 1; i <= 24; i++) historyRecord(i)]);
+
+      DirectAnimatedOpacity compactTitleOpacity() => tester.widget(
+        find.descendant(
+          of: find.byType(AppTopBar),
+          matching: find.byType(DirectAnimatedOpacity),
+        ),
+      );
+
+      expect(compactTitleOpacity().opacity, 0.0);
+
+      // Scroll past the 32dp reveal threshold.
+      await tester.drag(find.byType(Scrollable), const Offset(0, -240));
+      await tester.pumpAndSettle();
+      expect(compactTitleOpacity().opacity, 1.0);
+
+      // Enter selection mode (largeTitle: true -> false) while scrolled.
+      await tester.tap(find.widgetWithText(ParfaitButton, '管理'));
+      await tester.pumpAndSettle();
+      expect(_selectionTitle('已选 0 项'), findsOneWidget);
+
+      // Exit selection mode (largeTitle: false -> true): compact title stays revealed.
+      final popped = await tester.binding.handlePopRoute();
+      expect(popped, isTrue);
+      await tester.pump();
+      expect(compactTitleOpacity().opacity, 1.0);
+      await tester.pumpAndSettle();
+      expect(compactTitleOpacity().opacity, 1.0);
+
+      // Scrolling back to top (<= 20dp) hides the compact title again.
+      await tester.drag(find.byType(Scrollable), const Offset(0, 400));
+      await tester.pumpAndSettle();
+      expect(compactTitleOpacity().opacity, 0.0);
+    },
+  );
 }

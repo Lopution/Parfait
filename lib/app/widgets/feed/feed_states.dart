@@ -24,7 +24,8 @@ import '../../ui/theme/parfait_theme_data.dart';
 
 export 'feed_body_slice.dart'
     show FeedBodySnapshot, FeedRefreshErrorListener, ProviderFeedTail;
-export 'paged_feed_view.dart' show PagedFeedScrollHost, PagedFeedView;
+export 'paged_feed_view.dart'
+    show DelayedLoadingGate, PagedFeedScrollHost, PagedFeedView;
 
 /// Shared feed-tail widget: load-more spinner, load-more error + retry,
 /// "continue" once automatic paging paused, and the exhausted marker.

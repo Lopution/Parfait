@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../navigation/route_animation.dart';
 import '../ui/glass/liquid_glass_layers.dart'
-    show LiquidGlassFade, LiquidGlassPaneLayer;
+    show LiquidGlassFadeLayer, LiquidGlassPaneLayer;
 import '../ui/tokens/parfait_shape.dart';
 
 export 'hero_chrome.dart' show HeroChrome;
@@ -295,6 +295,17 @@ class LiftableBar extends StatefulWidget {
     return EdgeInsets.fromLTRB(left, top, right, bottom);
   }
 
+  static bool _isHiddenBar(RenderObject ro) {
+    for (RenderObject? node = ro.parent; node != null; node = node.parent) {
+      if (node is RenderOffstage && node.offstage) return true;
+      if (node is RenderOpacity && node.opacity == 0.0) return true;
+      if (node is RenderAnimatedOpacity && node.opacity.value == 0.0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static Iterable<
     ({_LiftableBarState state, RenderRepaintBoundary ro, Rect rect})
   >
@@ -307,7 +318,8 @@ class LiftableBar extends StatefulWidget {
             !ro.attached ||
             !ro.hasSize ||
             ro.size.width < 1 ||
-            ro.size.height < 1) {
+            ro.size.height < 1 ||
+            _isHiddenBar(ro)) {
           continue;
         }
         final rect = MatrixUtils.transformRect(
@@ -319,16 +331,20 @@ class LiftableBar extends StatefulWidget {
     }
   }
 
-  /// Screen-space bounds and live [floatingBuilder] of the active floating bar
-  /// on [routes], used to mount a live-glass copy above the Hero shuttle.
+  /// Screen-space bounds and live [floatingBuilder] of the active visible
+  /// floating bar on [routes], used to mount a live-glass copy above the Hero
+  /// shuttle. Returns null when the bar is hidden or scrolled off [screenSize].
   static ({Rect rect, WidgetBuilder builder})? describeFloatingLiveIn(
-    List<Route<dynamic>> routes,
-  ) {
+    List<Route<dynamic>> routes, {
+    required Size screenSize,
+  }) {
+    final screen = Offset.zero & screenSize;
     for (final bar in _floatingBarsOf(routes)) {
       final builder = bar.state.widget.floatingBuilder;
-      if (builder != null) {
-        return (rect: bar.rect, builder: builder);
-      }
+      if (builder == null) continue;
+      final visible = bar.rect.intersect(screen);
+      if (visible.width < 1 || visible.height < 1) continue;
+      return (rect: bar.rect, builder: builder);
     }
     return null;
   }
@@ -366,7 +382,12 @@ class LiftableBar extends StatefulWidget {
     required double dpr,
     required ui.Image Function(Rect screenRect) captureScreenRect,
   }) {
-    final isolated = captureFloatingIn(routes, band, dpr);
+    final isolated = captureFloatingIn(
+      routes,
+      band,
+      dpr,
+      screenSize: screenSize,
+    );
     if (isolated != null) {
       return (
         rect: isolated.rect,
@@ -438,9 +459,15 @@ class LiftableBar extends StatefulWidget {
   static ({Rect rect, ui.Image image})? captureFloatingIn(
     List<Route<dynamic>> routes,
     Rect band,
-    double pixelRatio,
-  ) {
+    double pixelRatio, {
+    Size? screenSize,
+  }) {
+    final screen = screenSize == null ? null : Offset.zero & screenSize;
     for (final (:state, :ro, :rect) in _floatingBarsOf(routes)) {
+      if (screen != null) {
+        final visible = rect.intersect(screen);
+        if (visible.width < 1 || visible.height < 1) continue;
+      }
       // Read the already-composited layer directly without triggering repaint.
       // ignore: invalid_use_of_protected_member
       final layer = ro.layer;
@@ -602,6 +629,7 @@ class RenderLiftedFloatingGlass extends RenderProxyBox {
        _shown = shown;
 
   final _transform = LayerHandle<TransformLayer>();
+  final _fade = LayerHandle<LiquidGlassFadeLayer>();
 
   Rect _rect;
   set rect(Rect value) {
@@ -647,6 +675,7 @@ class RenderLiftedFloatingGlass extends RenderProxyBox {
   @override
   void dispose() {
     _transform.layer = null;
+    _fade.layer = null;
     super.dispose();
   }
 
@@ -657,6 +686,7 @@ class RenderLiftedFloatingGlass extends RenderProxyBox {
     final alpha = ui.Color.getAlphaFromOpacity(shown * shown);
     if (c == null || _rect.isEmpty || alpha <= 0) {
       _transform.layer = null;
+      _fade.layer = null;
       return;
     }
     final screenOrigin = localToGlobal(Offset.zero);
@@ -666,12 +696,22 @@ class RenderLiftedFloatingGlass extends RenderProxyBox {
       true,
       offset,
       Matrix4.translationValues(dx, dy, 0),
-      (ctx, innerOffset) => LiquidGlassFade.push(
-        ctx,
-        innerOffset,
-        alpha,
-        (fadeCtx, fadeOffset) => fadeCtx.paintChild(c, fadeOffset),
-      ),
+      (ctx, innerOffset) {
+        if (alpha >= 255) {
+          _fade.layer = null;
+          ctx.paintChild(c, innerOffset);
+          return;
+        }
+        final layer = _fade.layer ??= LiquidGlassFadeLayer();
+        layer
+          ..alpha = alpha
+          ..offset = innerOffset;
+        ctx.pushLayer(
+          layer,
+          (fadeCtx, fadeOffset) => fadeCtx.paintChild(c, fadeOffset),
+          Offset.zero,
+        );
+      },
       oldLayer: _transform.layer,
     );
   }

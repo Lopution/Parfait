@@ -40,11 +40,10 @@ class LiquidGlassHost extends StatefulWidget {
   final Color? backdropBaseColor;
   final Widget child;
 
-  /// Returns true if an enclosing [LiquidGlassHost] (or [BackdropGroup]) is
-  /// already present above [context].
+  /// Returns true if an enclosing [LiquidGlassHost] is already present above
+  /// [context].
   static bool hasAncestor(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_LiquidGlassHostScope>() != null ||
-      context.getInheritedWidgetOfExactType<BackdropGroup>() != null;
+      context.getInheritedWidgetOfExactType<_LiquidGlassHostScope>() != null;
 
   @override
   State<LiquidGlassHost> createState() => _LiquidGlassHostState();
@@ -341,9 +340,8 @@ class LiquidGlassHostLayer extends ContainerLayer {
     ContainerLayer root,
     Matrix4 rootToHost,
     List<ContainerLayer> chain,
-    List<GlassCaptureEntry> found, {
-    Object? inheritedGroup,
-  }) {
+    List<GlassCaptureEntry> found,
+  ) {
     chain.add(layer);
     for (Layer? child = layer.firstChild; child != null;) {
       switch (child) {
@@ -364,18 +362,8 @@ class LiquidGlassHostLayer extends ContainerLayer {
               root,
               rootToHost,
               chain.toSet(),
-              pane.group ?? inheritedGroup,
+              pane.group,
             ),
-          );
-        case final LiquidGlassGroupLayer groupLayer:
-          _gather(
-            groupLayer,
-            glassTransformWithin(groupLayer, toHost),
-            root,
-            rootToHost,
-            chain,
-            found,
-            inheritedGroup: groupLayer.token ?? groupLayer,
           );
         case final ContainerLayer container:
           final offscreen = glassDrawsOffscreen(container);
@@ -386,7 +374,6 @@ class LiquidGlassHostLayer extends ContainerLayer {
             offscreen ? toHost : rootToHost,
             chain,
             found,
-            inheritedGroup: inheritedGroup,
           );
       }
       child = child.nextSibling;
@@ -402,7 +389,11 @@ class LiquidGlassHostLayer extends ContainerLayer {
     final storage = entry.toHost.storage;
     final stretch = math.max(storage[0].abs(), storage[5].abs());
     final device = entry.device;
-    if (stretch == 0 || device.isEmpty || !device.overlaps(bounds)) {
+    if (storage[0] == 0 ||
+        storage[5] == 0 ||
+        !stretch.isFinite ||
+        device.isEmpty ||
+        !device.overlaps(bounds)) {
       pane
         ..heldPlacement = null
         ..heldHazePlacement = null;

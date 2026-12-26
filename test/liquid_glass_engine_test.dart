@@ -56,7 +56,6 @@ void main() {
       expect(lensStd.endShade, 0.045);
 
       expect(darkGlassTint(dark), isNot(dark.surfaces.group));
-      expect(glassFillOf(light).a, closeTo(0.13, 1e-3));
       expect(glassMenuShadows(dark).single.blurRadius, 29);
 
       final curves = liquidGlassCornerCurves(
@@ -244,7 +243,7 @@ void main() {
   );
 
   testWidgets(
-    'ElasticPress clamps uniform scale <= 0.25, honors reduced motion, and LensGlass mounts with LensContent.lit',
+    'ElasticPress clamps uniform scale <= 0.25, honors reduced motion, and LensGlass mounts with LensContent.litColor',
     (tester) async {
       expect(ElasticPress.growthOf(20), closeTo(0.25, 1e-9));
       expect(ElasticPress.growthOf(200), closeTo(16 / 200, 1e-9));
@@ -254,33 +253,47 @@ void main() {
           reduce: reduce,
           child: const Center(
             child: ElasticPress(
-              child: SizedBox(
-                key: Key('press-target'),
-                width: 160,
-                height: 52,
-                child: ColoredBox(color: Color(0xFF334455)),
+              child: RepaintBoundary(
+                child: SizedBox(
+                  key: Key('press-target'),
+                  width: 160,
+                  height: 52,
+                  child: ColoredBox(color: Color(0xFF334455)),
+                ),
               ),
             ),
           ),
         ),
       );
 
+      List<TransformLayer> pressTransforms() {
+        final rootLayer = tester.binding.renderViews.first.debugLayer;
+        return _layersOf<TransformLayer>(tester)
+            .where(
+              (l) =>
+                  !identical(l, rootLayer) &&
+                  l.transform != null &&
+                  l.transform!.storage[0] > 1.0,
+            )
+            .toList();
+      }
+
       await tester.pumpWidget(pressHarness(reduce: false));
-      final pressBox = tester.renderObject<RenderBox>(
-        find.byKey(const Key('press-target')),
-      );
       final gesture = await tester.startGesture(
         tester.getCenter(find.byType(ElasticPress)),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
-      expect(ElasticPress.liftOf(pressBox), greaterThan(0));
-      final swollen = ElasticPress.paintBoundsOf(pressBox);
-      expect(swollen.width, greaterThan(160));
-      expect(swollen.width / 160, lessThanOrEqualTo(1.25));
+      final swollen = pressTransforms();
+      expect(swollen, isNotEmpty);
+      final scaleX = swollen.last.transform!.storage[0];
+      final scaleY = swollen.last.transform!.storage[5];
+      expect(scaleX, greaterThan(1.0));
+      expect(scaleX, lessThanOrEqualTo(1.25));
+      expect(scaleX, closeTo(scaleY, 1e-6));
       await gesture.up();
       await tester.pumpAndSettle();
-      expect(ElasticPress.liftOf(pressBox), 0);
+      expect(pressTransforms(), isEmpty);
 
       // Reduced motion suppresses press swell cleanly.
       await tester.pumpWidget(pressHarness(reduce: true));
@@ -289,17 +302,11 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
-      expect(
-        ElasticPress.liftOf(
-          tester.renderObject<RenderBox>(find.byKey(const Key('press-target'))),
-        ),
-        0,
-      );
+      expect(pressTransforms(), isEmpty);
       await reducedGesture.up();
       await tester.pumpAndSettle();
 
-      // LensGlass mounts on its own capture level above a pill and LensContent.lit boosts dark color.
-      Color? litDark;
+      // LensGlass mounts on its own capture level above a pill and LensContent.litColor boosts dark color.
       final darkTheme = ParfaitThemeData.resolve(brightness: Brightness.dark);
       await tester.pumpWidget(
         localizedApp(
@@ -335,20 +342,6 @@ void main() {
                         ),
                       ),
                     ),
-                    LensContent(
-                      rect: const Rect.fromLTWH(0, 0, 84, 52),
-                      textDirection: TextDirection.ltr,
-                      style: LiquidGlassStyle.lensContent(darkTheme.colors),
-                      child: Builder(
-                        builder: (ctx) {
-                          litDark = LensContent.lit(
-                            ctx,
-                            const Color(0xFF606060),
-                          );
-                          return const SizedBox.shrink();
-                        },
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -361,7 +354,83 @@ void main() {
         0,
         1,
       ]);
-      expect(litDark!.r, greaterThan(const Color(0xFF606060).r));
+      final litDark = LensContent.litColor(
+        const Color(0xFF606060),
+        brightness: LiquidGlassStyle.lensContent(darkTheme.colors).brightness,
+      );
+      expect(litDark.r, greaterThan(const Color(0xFF606060).r));
+    },
+  );
+
+  testWidgets(
+    'LiquidGlassHost.hasAncestor ignores bare BackdropGroup and _place skips single-axis zero-scale transforms',
+    (tester) async {
+      bool? underBareBackdropGroup;
+      await tester.pumpWidget(
+        localizedApp(
+          home: BackdropGroup(
+            child: Builder(
+              builder: (context) {
+                underBareBackdropGroup = LiquidGlassHost.hasAncestor(context);
+                return const ParfaitScaffold(body: SizedBox.shrink());
+              },
+            ),
+          ),
+        ),
+      );
+      expect(underBareBackdropGroup, isFalse);
+      expect(find.byType(LiquidGlassHost), findsOneWidget);
+
+      final colors = ParfaitThemeData.resolve(
+        brightness: Brightness.light,
+      ).colors;
+      final zeroDiagonalShear = Matrix4.identity()
+        ..setEntry(0, 0, 0.0)
+        ..setEntry(0, 1, 1.0);
+      await tester.pumpWidget(
+        localizedApp(
+          home: LiquidGlassHost(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Color(0xFF335577)),
+                Center(
+                  child: Transform(
+                    transform: Matrix4.diagonal3Values(0.0, 1.0, 1.0),
+                    child: SizedBox(
+                      width: 120,
+                      height: 48,
+                      child: LiquidGlass(
+                        style: LiquidGlassStyle.regular(colors),
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ),
+                Center(
+                  child: Transform(
+                    transform: zeroDiagonalShear,
+                    child: SizedBox(
+                      width: 120,
+                      height: 48,
+                      child: LiquidGlass(
+                        style: LiquidGlassStyle.regular(colors),
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(LiquidGlassDebug.lastCapture!.panes, isEmpty);
+      for (final pane in _layersOf<LiquidGlassLayer>(tester)) {
+        expect(pane.debugCaptureId, isNull);
+      }
     },
   );
 

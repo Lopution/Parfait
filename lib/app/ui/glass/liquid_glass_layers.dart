@@ -69,7 +69,6 @@ abstract final class LiquidGlassProgram {
   static Future<void>? _loading;
   static var _failed = false;
   static final Set<VoidCallback> _waiting = <VoidCallback>{};
-  static final List<VoidCallback> _listeners = <VoidCallback>[];
 
   static ui.FragmentProgram? get current => _program;
 
@@ -94,16 +93,6 @@ abstract final class LiquidGlassProgram {
     return _loading ??= _load(reportError: false);
   }
 
-  static void addListener(VoidCallback listener) {
-    if (!_listeners.contains(listener)) {
-      _listeners.add(listener);
-    }
-  }
-
-  static void removeListener(VoidCallback listener) {
-    _listeners.remove(listener);
-  }
-
   static Future<void> _load({required bool reportError}) async {
     try {
       final program = await ui.FragmentProgram.fromAsset(assetPath);
@@ -112,10 +101,6 @@ abstract final class LiquidGlassProgram {
       final waiting = _waiting.toList();
       _waiting.clear();
       for (final cb in waiting) {
-        cb();
-      }
-      final listeners = List<VoidCallback>.of(_listeners);
-      for (final cb in listeners) {
         cb();
       }
     } on Object catch (error, stack) {
@@ -532,7 +517,7 @@ typedef _LookInput = ({
 
 List<double> _look(_LookInput input) {
   final (:size, :geometry, :style, :glow, :skipsRim) = input;
-  final (:corners, :rim, :inscribed, :pills) = geometry;
+  final (:corners, :rim, :inscribed) = geometry;
   final inner = !skipsRim || inscribed == null
       ? Rect.zero
       : liquidGlassInner(
@@ -574,9 +559,9 @@ List<double> _look(_LookInput input) {
     style.rimFocus,
     style.rimAdded,
     style.effectiveHairlineSide,
-    pills == null ? 0.0 : 1.0,
+    0.0,
     ...rim?.uniforms(size, corners.topLeft.x) ?? kGlassNoShine,
-    ...pills?.values ?? kGlassNoGoo,
+    ...kGlassNoGoo,
     inner.left,
     inner.top,
     inner.right,
@@ -603,18 +588,6 @@ class LiquidGlassGroup extends InheritedWidget {
       !identical(shared, oldWidget.shared);
 }
 
-/// Optional explicit container layer marking a shared glass group boundary.
-class LiquidGlassGroupLayer extends ContainerLayer {
-  LiquidGlassGroupLayer({this.token});
-
-  Object? token;
-
-  @override
-  void addToScene(ui.SceneBuilder builder) {
-    addChildrenToScene(builder);
-  }
-}
-
 /// Transparent-root fade for glass subtrees with zero resting `OpacityLayer`:
 /// - At `alpha == 0`: skips painting and releases layer.
 /// - At `alpha == 255`: paints child directly with zero `OpacityLayer`.
@@ -631,30 +604,6 @@ class LiquidGlassFade extends SingleChildRenderObjectWidget {
 
   final Animation<double> opacity;
   final bool alwaysIncludeSemantics;
-
-  /// Render-object helper matching [PaintingContext.pushOpacity] with zero
-  /// resting layer at `alpha == 0` or `alpha == 255`.
-  static void push(
-    PaintingContext context,
-    Offset offset,
-    int alpha,
-    PaintingContextCallback painter,
-  ) {
-    if (alpha <= 0) {
-      return;
-    }
-    if (alpha >= 255) {
-      painter(context, offset);
-      return;
-    }
-    context.pushLayer(
-      LiquidGlassFadeLayer()
-        ..alpha = alpha
-        ..offset = offset,
-      painter,
-      Offset.zero,
-    );
-  }
 
   @override
   RenderObject createRenderObject(BuildContext context) =>

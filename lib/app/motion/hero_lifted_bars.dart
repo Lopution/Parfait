@@ -16,14 +16,12 @@ class _LiftedBars {
     this.bars,
     this.background, {
     required this.routes,
-    bool liftedFloating = false,
     this.floatingGlass,
-  }) : _liftedFloating = liftedFloating;
+  });
 
   final List<Route<dynamic>> routes;
   final List<_LiftedBar> bars;
   final Color background;
-  final bool _liftedFloating;
   final _LiftedFloatingGlassSpec? floatingGlass;
 
   List<Rect> get rects => [
@@ -31,9 +29,7 @@ class _LiftedBars {
       if (!b.transparent) b.rect,
   ];
   bool get hasFloating =>
-      _liftedFloating ||
-      floatingGlass != null ||
-      bars.any((b) => b.transparent);
+      floatingGlass != null || bars.any((b) => b.transparent);
 
   void dispose() {
     for (final bar in bars) {
@@ -88,12 +84,10 @@ class _LiftedBars {
     final cappedDpr = math.min(MediaQuery.devicePixelRatioOf(card), 1.5);
     final captured = <_LiftedBar>[];
     _LiftedFloatingGlassSpec? floatingGlass;
-    var liftedFloating = false;
     for (final (:rect, :up) in bands) {
       if (!up && LiftableBar.hasFloating(routes)) {
-        liftedFloating = true;
         final live = glassActive
-            ? LiftableBar.describeFloatingLiveIn(routes)
+            ? LiftableBar.describeFloatingLiveIn(routes, screenSize: size)
             : null;
         if (live != null) {
           floatingGlass = (
@@ -147,7 +141,6 @@ class _LiftedBars {
       captured,
       ParfaitTheme.colorsOf(card).surfaces.pageGallery,
       routes: routes,
-      liftedFloating: liftedFloating,
       floatingGlass: floatingGlass,
     );
   }

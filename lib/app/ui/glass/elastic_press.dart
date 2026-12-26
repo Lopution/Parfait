@@ -63,53 +63,6 @@ class ElasticPress extends StatefulWidget {
     return math.min(_pressGrowth * 2, maxGrowth / side);
   }
 
-  /// Where [box] paints under enclosing [ElasticPress]es, in its coordinates.
-  static Rect paintBoundsOf(RenderBox box) {
-    final bounds = Offset.zero & box.size;
-    var painted = Matrix4.identity();
-    RenderObject from = box;
-    for (var node = box.parent; node != null; node = node.parent) {
-      if (node is _RenderPressTransform && node.hasSize) {
-        painted = node._transform.multiplied(
-          from.getTransformTo(node).multiplied(painted),
-        );
-        from = node;
-      }
-    }
-    final rest = Matrix4.tryInvert(box.getTransformTo(from));
-    if (identical(from, box) || rest == null) {
-      return bounds;
-    }
-    return MatrixUtils.transformRect(rest.multiplied(painted), bounds);
-  }
-
-  /// Registers [onMove] on enclosing [ElasticPress] transforms until the
-  /// returned disposer is invoked.
-  static VoidCallback followPresses(RenderObject box, VoidCallback onMove) {
-    final presses = [
-      for (var node = box.parent; node != null; node = node.parent)
-        if (node is _RenderPressTransform) node,
-    ];
-    for (final press in presses) {
-      press._followers.add(onMove);
-    }
-    return () {
-      for (final press in presses) {
-        press._followers.remove(onMove);
-      }
-    };
-  }
-
-  /// Current press lift (excluding hover) of the nearest enclosing press.
-  static double liftOf(RenderBox box) {
-    for (var node = box.parent; node != null; node = node.parent) {
-      if (node is _RenderPressTransform) {
-        return node._press;
-      }
-    }
-    return 0;
-  }
-
   @override
   State<ElasticPress> createState() => _ElasticPressState();
 }
@@ -325,7 +278,6 @@ class _ElasticPressState extends State<ElasticPress>
       animation: _motion,
       builder: (_, child) => _PressTransform(
         lift: _lift.value + (1 - _lift.value) * _hover.value,
-        press: _lift.value,
         pull: Offset(_pullX.value, _pullY.value),
         maxGrowth: widget.maxGrowth,
         panelOf: widget.panelOf,
@@ -342,70 +294,23 @@ class _ElasticPressState extends State<ElasticPress>
   }
 }
 
-/// Lifts the enclosing [ElasticPress] partway while a pointer hovers over
-/// [child], matching iPadOS pointer lift.
-class ElasticHover extends StatefulWidget {
-  const ElasticHover({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  State<ElasticHover> createState() => _ElasticHoverState();
-}
-
-class _ElasticHoverState extends State<ElasticHover> {
-  ElasticPressHandle? _entered;
-
-  void _handleEnter(PointerEnterEvent event) {
-    if (_entered != null) {
-      return;
-    }
-    _entered = ElasticPress.maybeOf(context)?..hover(true);
-  }
-
-  void _handleExit(PointerExitEvent event) => _leave();
-
-  void _leave() {
-    _entered?.hover(false);
-    _entered = null;
-  }
-
-  @override
-  void dispose() {
-    _leave();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      opaque: false,
-      onEnter: _handleEnter,
-      onExit: _handleExit,
-      child: widget.child,
-    );
-  }
-}
-
 class _PressTransform extends SingleChildRenderObjectWidget {
   const _PressTransform({
     required this.lift,
-    double? press,
     required this.pull,
     this.maxGrowth = _maxPressGrowth,
     this.panelOf,
     super.child,
-  }) : press = press ?? lift;
+  });
 
   final double lift;
-  final double press;
   final Offset pull;
   final double maxGrowth;
   final Rect Function(RenderBox box)? panelOf;
 
   @override
   RenderObject createRenderObject(BuildContext context) {
-    return _RenderPressTransform(lift: lift, press: press, pull: pull)
+    return _RenderPressTransform(lift: lift, pull: pull)
       ..maxGrowth = maxGrowth
       ..panelOf = panelOf;
   }
@@ -417,7 +322,6 @@ class _PressTransform extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..lift = lift
-      ..press = press
       ..pull = pull
       ..maxGrowth = maxGrowth
       ..panelOf = panelOf;
@@ -425,35 +329,21 @@ class _PressTransform extends SingleChildRenderObjectWidget {
 }
 
 class _RenderPressTransform extends RenderProxyBox {
-  _RenderPressTransform({
-    required double lift,
-    required double press,
-    required Offset pull,
-  }) : _lift = lift,
-       _press = press,
-       _pull = pull;
+  _RenderPressTransform({required double lift, required Offset pull})
+    : _lift = lift,
+      _pull = pull;
 
   double _lift;
-  double _press;
   Offset _pull;
   double maxGrowth = _maxPressGrowth;
   Rect Function(RenderBox box)? panelOf;
-  final _followers = <VoidCallback>[];
 
   set lift(double value) {
     if (value == _lift) {
       return;
     }
     _lift = value;
-    _moved();
-  }
-
-  set press(double value) {
-    if (value == _press) {
-      return;
-    }
-    _press = value;
-    _moved();
+    markNeedsPaint();
   }
 
   set pull(Offset value) {
@@ -461,14 +351,7 @@ class _RenderPressTransform extends RenderProxyBox {
       return;
     }
     _pull = value;
-    _moved();
-  }
-
-  void _moved() {
     markNeedsPaint();
-    for (final follower in _followers) {
-      follower();
-    }
   }
 
   Matrix4 get _transform {

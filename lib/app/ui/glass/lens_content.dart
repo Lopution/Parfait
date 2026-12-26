@@ -62,37 +62,9 @@ class LensGlass extends StatelessWidget {
   }
 }
 
-/// Content clipped to a raised lens pill under Parfait's `standard` tier,
-/// publishing the lens brightness boost (`1.33x` in dark mode) via [lit]
-/// without allocating a second offscreen content-warp pane.
-class LensContent extends StatelessWidget {
-  const LensContent({
-    super.key,
-    required this.rect,
-    required this.textDirection,
-    required this.style,
-    required this.child,
-  });
-
-  /// Lens bounds from the start edge of [textDirection].
-  final Rect rect;
-  final TextDirection textDirection;
-  final LiquidGlassStyle style;
-  final Widget child;
-
-  /// Boosts [color] by the ambient [LensContent] brightness factor (e.g.
-  /// `1.33x` in dark mode) for `standard`-tier unwarped magnified lens strips.
-  static Color lit(BuildContext context, Color color) {
-    final light =
-        context.dependOnInheritedWidgetOfExactType<_LensLight>()?.light ?? 1.0;
-    return Color.from(
-      alpha: color.a,
-      red: math.min(color.r * light, 1.0),
-      green: math.min(color.g * light, 1.0),
-      blue: math.min(color.b * light, 1.0),
-    );
-  }
-
+/// Brightness boost helper for content magnified under a raised [LensGlass]
+/// (`1.33x` in dark mode).
+abstract final class LensContent {
   /// Directly boosts [color] by [brightness] (clamped to `[0, 1]`), for callers
   /// baking dark-mode lens brightness directly into cached label strips.
   static Color litColor(Color color, {required double brightness}) =>
@@ -102,45 +74,4 @@ class LensContent extends StatelessWidget {
         green: math.min(color.g * brightness, 1.0),
         blue: math.min(color.b * brightness, 1.0),
       );
-
-  @override
-  Widget build(BuildContext context) {
-    return _LensLight(
-      light: style.brightness,
-      child: ClipPath(clipper: _LensClip(rect, textDirection), child: child),
-    );
-  }
-}
-
-class _LensLight extends InheritedWidget {
-  const _LensLight({required this.light, required super.child});
-
-  final double light;
-
-  @override
-  bool updateShouldNotify(_LensLight oldWidget) => light != oldWidget.light;
-}
-
-class _LensClip extends CustomClipper<Path> {
-  const _LensClip(this.rect, this.textDirection);
-
-  final Rect rect;
-  final TextDirection textDirection;
-
-  @override
-  Path getClip(Size size) =>
-      ParfaitShape.superellipse(ParfaitShape.pill).getOuterPath(
-        textDirection == TextDirection.ltr
-            ? rect
-            : Rect.fromLTRB(
-                size.width - rect.right,
-                rect.top,
-                size.width - rect.left,
-                rect.bottom,
-              ),
-      );
-
-  @override
-  bool shouldReclip(_LensClip oldClipper) =>
-      rect != oldClipper.rect || textDirection != oldClipper.textDirection;
 }
