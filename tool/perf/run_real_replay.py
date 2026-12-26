@@ -53,7 +53,6 @@ PERFETTO_PREBUILT_DIR = Path.home() / ".local" / "share" / "perfetto" / "prebuil
 DEVICE_TMP_DIR = "/data/local/tmp"
 DEVICE_TRACE_PATH = "/data/misc/perfetto-traces/parfait_replay.perfetto-trace"
 DEVICE_PBTXT_PATH = f"{DEVICE_TMP_DIR}/parfait_replay_config.pbtxt"
-DEVICE_PB_PATH = f"{DEVICE_TMP_DIR}/parfait_replay_config.pb"
 DEVICE_SCRIPT_PATH = f"{DEVICE_TMP_DIR}/parfait_replay_gestures.sh"
 DEVICE_PHASE_LOG = f"{DEVICE_TMP_DIR}/parfait_replay_phases.log"
 DEVICE_SIMPLEPERF_PATH = f"{DEVICE_TMP_DIR}/parfait_replay.perf.data"
@@ -77,6 +76,17 @@ TRACKED_SLICE_SPECS: tuple[tuple[str, str], ...] = (
 )
 
 _GLYPH_ATLAS_KEYS = ("createGlyphAtlas", "updateAtlasBitmap", "bulkUpdateAtlasBitmap")
+_MAIN_THREAD_SPEC = "__main__"
+VULKAN_RELEASE_SLICE_SPECS: tuple[tuple[str, str, str], ...] = (
+    ("rasterAcquireNextImage", "1.raster", "AcquireNextImageKHR"),
+    ("rasterQueueSubmit", "1.raster", "QueueSubmit"),
+    ("rasterQueuePresent", "1.raster", "QueuePresentKHR"),
+    ("rasterWaitForever", "1.raster", "waitForever"),
+    ("rasterQueueBuffer", "1.raster", "queueBuffer"),
+    ("gpuCompletionWaitForever", "GPU completion", "waitForever"),
+    ("mainChoreographerFrameCallback", _MAIN_THREAD_SPEC, "AChoreographer_frameCallback64"),
+)
+_VULKAN_TAIL_DIFF_KEYS = ("rasterQueuePresent", "gpuCompletionWaitForever")
 
 
 def _resolve_adb_bin() -> str:
@@ -905,6 +915,81 @@ WHERE p.name LIKE '%{safe_pkg}%'
     except Exception as exc:
         errors["slices"] = str(exc)
 
+    # 2b. Vulkan / Choreographer hardware slices emitted even on official --release APKs.
+    # Deduplicate self-nested slices (e.g. outer queueBuffer wrapping inner queueBuffer).
+    vk_clauses: list[str] = []
+    for _, thread_spec, slice_name in VULKAN_RELEASE_SLICE_SPECS:
+        safe_slice = slice_name.replace("'", "''")
+        if thread_spec == _MAIN_THREAD_SPEC:
+            vk_clauses.append(f"(t.is_main_thread = 1 AND s.name = '{safe_slice}')")
+        else:
+            safe_thread = thread_spec.replace("'", "''")
+            vk_clauses.append(f"(t.name = '{safe_thread}' AND s.name = '{safe_slice}')")
+    vk_sql = f"""
+SELECT
+  t.name AS thread_name,
+  t.is_main_thread AS is_main_thread,
+  s.name AS slice_name,
+  s.dur AS dur_ns
+FROM slice s
+LEFT JOIN slice ps ON s.parent_id = ps.id
+JOIN thread_track tt ON s.track_id = tt.id
+JOIN thread t ON tt.utid = t.utid
+JOIN process p ON t.upid = p.upid
+WHERE p.name LIKE '%{safe_pkg}%'
+  AND s.dur >= 0
+  AND COALESCE(ps.name, '') != s.name
+  AND ({' OR '.join(vk_clauses)});
+"""
+    try:
+        rows = _run_tp_query(tp_bin, trace_path, vk_sql)
+        vk_buckets: dict[str, list[float]] = {k: [] for k, _, _ in VULKAN_RELEASE_SLICE_SPECS}
+        observed_threads: dict[str, str] = {}
+        exact_lookup = {
+            (thread_spec, slice_name): key
+            for key, thread_spec, slice_name in VULKAN_RELEASE_SLICE_SPECS
+            if thread_spec != _MAIN_THREAD_SPEC
+        }
+        main_lookup = {
+            slice_name: key
+            for key, thread_spec, slice_name in VULKAN_RELEASE_SLICE_SPECS
+            if thread_spec == _MAIN_THREAD_SPEC
+        }
+        for r in rows:
+            t_name = r.get("thread_name") or ""
+            s_name = r.get("slice_name") or ""
+            key = exact_lookup.get((t_name, s_name))
+            if key is None and r.get("is_main_thread") == "1":
+                key = main_lookup.get(s_name)
+            if key is None:
+                continue
+            dur_ms = float(r.get("dur_ns") or 0) / 1_000_000.0
+            vk_buckets[key].append(dur_ms)
+            if key not in observed_threads and t_name:
+                observed_threads[key] = t_name
+        vk_summary: dict[str, dict[str, Any]] = {}
+        for key, thread_spec, slice_name in VULKAN_RELEASE_SLICE_SPECS:
+            vals = sorted(vk_buckets[key])
+            over_833 = sum(1 for v in vals if v > 8.33)
+            over_1667 = sum(1 for v in vals if v > 16.67)
+            vk_summary[key] = {
+                "thread": observed_threads.get(key) or ("main" if thread_spec == _MAIN_THREAD_SPEC else thread_spec),
+                "slice": slice_name,
+                "count": len(vals),
+                "totalMs": round(sum(vals), 2),
+                "p50Ms": round(_percentile(vals, 50), 2),
+                "p95Ms": round(_percentile(vals, 95), 2),
+                "p99Ms": round(_percentile(vals, 99), 2),
+                "maxMs": round(vals[-1], 2) if vals else 0.0,
+                "over8_33ms": over_833,
+                "over16_67ms": over_1667,
+                "over8_33msPct": round(over_833 * 100.0 / len(vals), 2) if vals else 0.0,
+            }
+        out["vulkanReleaseSlices"] = vk_summary
+        out["queriesOk"].append("vulkanReleaseSlices")
+    except Exception as exc:
+        errors["vulkanReleaseSlices"] = str(exc)
+
     # 3. CPU cluster residency (cpu0..5 vs cpu6..7)
     cpu_sql = f"""
 SELECT
@@ -966,18 +1051,18 @@ GROUP BY pct.name;
     return out
 
 
-def render_perfetto_start_cmd() -> str:
+def render_perfetto_start_cmd(
+    config_path: str = DEVICE_PBTXT_PATH,
+    trace_path: str = DEVICE_TRACE_PATH,
+) -> str:
+    quoted_cfg = shlex.quote(config_path)
+    quoted_trace = shlex.quote(trace_path)
     return (
-        f"BEFORE=$(pidof perfetto 2>/dev/null || true); "
-        f"if /system/bin/perfetto --convert_txt -c {DEVICE_PBTXT_PATH} -o {DEVICE_PB_PATH} 2>/dev/null "
-        f"&& [ -s {DEVICE_PB_PATH} ]; then "
-        f"/system/bin/perfetto --background-wait -c {DEVICE_PB_PATH} -o {DEVICE_TRACE_PATH}; "
-        f"else "
-        f"/system/bin/perfetto --background-wait --txt -c {DEVICE_PBTXT_PATH} -o {DEVICE_TRACE_PATH}; "
-        f"fi; "
-        f"AFTER=$(pidof perfetto 2>/dev/null || true); "
-        f"NEW_PID=''; for p in $AFTER; do case \" $BEFORE \" in *\" $p \"*) ;; *) NEW_PID=$p ;; esac; done; "
-        f'echo "$NEW_PID"'
+        "BEFORE=$(pidof perfetto 2>/dev/null || true); "
+        f"cat {quoted_cfg} | /system/bin/perfetto --background-wait --txt -c - -o {quoted_trace}; "
+        "AFTER=$(pidof perfetto 2>/dev/null || true); "
+        "NEW_PID=''; for p in $AFTER; do case \" $BEFORE \" in *\" $p \"*) ;; *) NEW_PID=$p ;; esac; done; "
+        'echo "$NEW_PID"'
     )
 
 
@@ -1005,7 +1090,8 @@ def _check_preconditions(serial: str | None) -> tuple[int, int, dict[str, Any], 
 
 
 def render_markdown(report: dict[str, Any]) -> str:
-    ft = (report.get("perfetto") or {}).get("frameTimeline") or {}
+    perfetto = report.get("perfetto") or {}
+    ft = perfetto.get("frameTimeline") or {}
     hz = ft.get("effectiveHzSplit") or {}
     sf_sv = (report.get("surfaceFlingerTimestats") or {}).get("surfaceView") or {}
     lines = [
@@ -1014,7 +1100,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- **Timestamp:** {report.get('timestamp', '')} | **Package:** `{report.get('pkg', PKG)}` | **Screen:** `{report.get('screen', '')}`",
         f"- **Battery:** `{((report.get('battery') or {}).get('before') or {}).get('temperatureC')}°C` → `{((report.get('battery') or {}).get('after') or {}).get('temperatureC')}°C`",
     ]
-    if ft:
+    if ft.get("totalFrames", 0) > 0:
         d = ft["durationMs"]
         lines.extend([
             "",
@@ -1024,8 +1110,32 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"- Duration P50/P95/P99/Max: `{d['p50']} / {d['p95']} / {d['p99']} / {d['max']} ms` | Hitch: **{ft['hitch120HzMsPerSec']} ms/s**",
             f"- Effective Hz split: `120Hz={hz.get('hz120Pct', 0)}%` ({hz.get('hz120Frames', 0)}), `60Hz ADFR={hz.get('hz60AdfrPct', 0)}%` ({hz.get('hz60AdfrFrames', 0)}), `>25ms={hz.get('slowPct', 0)}%` ({hz.get('slowOver25msFrames', 0)})",
         ])
-    slices = (report.get("perfetto") or {}).get("slices") or {}
-    if slices:
+    elif ft:
+        lines.extend([
+            "",
+            "## FrameTimeline (120Hz budget = 8.33ms)",
+            "",
+            "- No `actual_frame_timeline_slice` rows emitted (expected on Android 17 Vulkan `SurfaceView` `--release`).",
+        ])
+    vk_slices = perfetto.get("vulkanReleaseSlices") or {}
+    vk_rows = [stat for stat in vk_slices.values() if stat.get("count", 0) > 0]
+    if vk_rows:
+        lines.extend([
+            "",
+            "## Vulkan Release Hardware Slices (120Hz budget = 8.33ms)",
+            "",
+            "| Thread | Slice | Count | P50 / P95 / P99 / Max (ms) | >8.33ms | >16.67ms |",
+            "|---|---|---:|---:|---:|---:|",
+        ])
+        for stat in vk_rows:
+            lines.append(
+                f"| `{stat['thread']}` | `{stat['slice']}` | {stat['count']} | "
+                f"{stat['p50Ms']} / {stat['p95Ms']} / {stat['p99Ms']} / {stat['maxMs']} | "
+                f"{stat['over8_33ms']} ({stat['over8_33msPct']}%) | {stat['over16_67ms']} |"
+            )
+    slices = perfetto.get("slices") or {}
+    nonzero_slices = [(key, stat) for key, stat in slices.items() if stat.get("count", 0) > 0]
+    if nonzero_slices:
         lines.extend([
             "",
             "## Engine & Dart Slices",
@@ -1033,11 +1143,17 @@ def render_markdown(report: dict[str, Any]) -> str:
             "| Slice | Count | Total (ms) | P50 (ms) | P95 (ms) | Max (ms) |",
             "|---|---:|---:|---:|---:|---:|",
         ])
-        for key, stat in slices.items():
-            if stat.get("count", 0) > 0:
-                lines.append(
-                    f"| `{key}` | {stat['count']} | {stat['totalMs']} | {stat['p50Ms']} | {stat['p95Ms']} | {stat['maxMs']} |"
-                )
+        for key, stat in nonzero_slices:
+            lines.append(
+                f"| `{key}` | {stat['count']} | {stat['totalMs']} | {stat['p50Ms']} | {stat['p95Ms']} | {stat['maxMs']} |"
+            )
+    elif slices:
+        lines.extend([
+            "",
+            "## Engine & Dart Slices",
+            "",
+            "- No Flutter engine/Dart `atrace_apps` slices emitted (expected on official `--release` builds).",
+        ])
     if sf_sv.get("totalFrames", 0) > 0:
         lines.extend([
             "",
@@ -1067,10 +1183,14 @@ def compare_replay_reports(before_path: Path, after_path: Path) -> str:
         sign = "+" if diff > 0 else ""
         return f"{ov}{unit} → **{nv}{unit}** ({sign}{pct:.1f}%)"
 
-    b_ft = (b.get("perfetto") or {}).get("frameTimeline") or {}
-    a_ft = (a.get("perfetto") or {}).get("frameTimeline") or {}
-    b_sl = (b.get("perfetto") or {}).get("slices") or {}
-    a_sl = (a.get("perfetto") or {}).get("slices") or {}
+    b_perf = b.get("perfetto") or {}
+    a_perf = a.get("perfetto") or {}
+    b_ft = b_perf.get("frameTimeline") or {}
+    a_ft = a_perf.get("frameTimeline") or {}
+    b_vk = b_perf.get("vulkanReleaseSlices") or {}
+    a_vk = a_perf.get("vulkanReleaseSlices") or {}
+    b_sl = b_perf.get("slices") or {}
+    a_sl = a_perf.get("slices") or {}
     b_sf = (b.get("surfaceFlingerTimestats") or {}).get("surfaceView") or {}
     a_sf = (a.get("surfaceFlingerTimestats") or {}).get("surfaceView") or {}
     lines = [
@@ -1079,7 +1199,7 @@ def compare_replay_reports(before_path: Path, after_path: Path) -> str:
         "| Metric | Before → After (Δ) |",
         "|---|---|",
     ]
-    if b_ft and a_ft:
+    if b_ft.get("totalFrames", 0) and a_ft.get("totalFrames", 0):
         lines.append(f"| FrameTimeline P95 | {fmt_delta(b_ft['durationMs']['p95'], a_ft['durationMs']['p95'], 'ms')} |")
         lines.append(f"| FrameTimeline P99 | {fmt_delta(b_ft['durationMs']['p99'], a_ft['durationMs']['p99'], 'ms')} |")
         lines.append(f"| FrameTimeline Max | {fmt_delta(b_ft['durationMs']['max'], a_ft['durationMs']['max'], 'ms')} |")
@@ -1095,6 +1215,17 @@ def compare_replay_reports(before_path: Path, after_path: Path) -> str:
         lines.append(
             f"| SF P95 (present2present) | {fmt_delta((b_sf.get('present2presentMs') or {}).get('p95', 0), (a_sf.get('present2presentMs') or {}).get('p95', 0), 'ms')} |"
         )
+    for key, thread_spec, slice_name in VULKAN_RELEASE_SLICE_SPECS:
+        bv, av = b_vk.get(key) or {}, a_vk.get(key) or {}
+        if not (bv.get("count", 0) or av.get("count", 0)):
+            continue
+        thread_label = "main" if thread_spec == _MAIN_THREAD_SPEC else thread_spec
+        label = f"`{thread_label}: {slice_name}`"
+        lines.append(f"| Vulkan {label} P95 | {fmt_delta(bv.get('p95Ms', 0), av.get('p95Ms', 0), 'ms')} |")
+        if key in _VULKAN_TAIL_DIFF_KEYS:
+            lines.append(f"| Vulkan {label} P99 | {fmt_delta(bv.get('p99Ms', 0), av.get('p99Ms', 0), 'ms')} |")
+            lines.append(f"| Vulkan {label} Max | {fmt_delta(bv.get('maxMs', 0), av.get('maxMs', 0), 'ms')} |")
+        lines.append(f"| Vulkan {label} >8.33ms % | {fmt_delta(bv.get('over8_33msPct', 0), av.get('over8_33msPct', 0), '%')} |")
     for key in ("saveLayer", "glyphAtlas", "sceneDisplayLag", "decompressTexture", "uploadTextureToPrivate", "dartSemantics"):
         bs, as_ = b_sl.get(key) or {}, a_sl.get(key) or {}
         if bs.get("count", 0) or as_.get("count", 0):
