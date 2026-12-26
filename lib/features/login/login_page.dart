@@ -267,7 +267,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         _finishLoginSuccess(hadUsableAccount: hadUsableAccount);
       } on AccountTransferException catch (error) {
         if (mounted) {
-          showAppSnackBar(context, _loginTransferErrorText(error.code));
+          showAppSnackBar(context, _loginText(error.code.labelKey));
         }
       } finally {
         if (mounted) setState(() => _clipboardBusy = false);
@@ -276,22 +276,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   String _loginText(String key) => l10nLookup(context.l10n, key);
-
-  String _loginTransferErrorText(AccountTransferErrorCode code) =>
-      _loginText(switch (code) {
-        AccountTransferErrorCode.corrupt => 'accountTransferCorrupt',
-        AccountTransferErrorCode.credentialInvalid =>
-          'accountTransferCredentialInvalid',
-        AccountTransferErrorCode.verificationUnavailable =>
-          'accountTransferVerificationUnavailable',
-        AccountTransferErrorCode.noUsableAccount => 'accountTransferNoAccount',
-        AccountTransferErrorCode.credentialUnavailable =>
-          'accountTransferCredentialUnavailable',
-        AccountTransferErrorCode.clipboardUnavailable =>
-          'accountTransferClipboardUnavailable',
-        AccountTransferErrorCode.storageFailure =>
-          'accountTransferStorageFailure',
-      });
 
   @override
   Widget build(BuildContext context) {
