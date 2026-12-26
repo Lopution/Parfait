@@ -52,6 +52,7 @@ import 'navigation/keyboard_back.dart';
 import 'navigation/routes.dart';
 import 'startup_gate.dart';
 import 'theme/system_colors.dart';
+import 'ui/glass/liquid_glass_capture.dart';
 import 'ui/theme/glass_scope.dart';
 import 'ui/theme/material_host_adapter.dart';
 import 'ui/theme/parfait_theme_data.dart';
@@ -695,30 +696,35 @@ class _AppChromeState extends ConsumerState<AppChrome> {
   Widget build(BuildContext context) {
     final platform = Theme.of(context).platform;
     final glassMode = ref.watch(glassMaterialModeProvider);
+    final canvasColor = ParfaitTheme.colorsOf(context).surfaces.pageGallery;
     return GlassScope(
       mode: glassMode,
-      child: DesktopSystemBarsScope(
-        controller: _systemBars,
-        child: DesktopWindowBinding(
-          onOpenDownloads: () => openDownloadsFromRouter(widget.router),
-          child: FormFactorScope(
-            choice: widget.settings.interfaceForm,
-            child: FuncSystemBars(
-              background: Theme.of(context).brightness,
-              child: MotionScope(
-                reduce: widget.settings.reduceMotion,
-                speed: widget.settings.animationSpeed,
-                pressFeedback: widget.settings.pressFeedback,
-                child: BottomBarStyleScope(
-                  floatingBottomBar: widget.settings.floatingBottomBar,
-                  // Third-party widgets (flutter_staggered_grid_view,
-                  // WebView plugins) still read inherited Material theme defaults.
-                  // ignore: deprecated_member_use
-                  child: MaterialUiCompatibilityBridge(
-                    child: TouchExplorationScope(
-                      child: Builder(
-                        builder: (scopeContext) =>
-                            _buildScopedChrome(scopeContext, platform),
+      child: LiquidGlassHost(
+        enabled: glassMode != GlassMaterialMode.none,
+        backdropBaseColor: canvasColor,
+        child: DesktopSystemBarsScope(
+          controller: _systemBars,
+          child: DesktopWindowBinding(
+            onOpenDownloads: () => openDownloadsFromRouter(widget.router),
+            child: FormFactorScope(
+              choice: widget.settings.interfaceForm,
+              child: FuncSystemBars(
+                background: Theme.of(context).brightness,
+                child: MotionScope(
+                  reduce: widget.settings.reduceMotion,
+                  speed: widget.settings.animationSpeed,
+                  pressFeedback: widget.settings.pressFeedback,
+                  child: BottomBarStyleScope(
+                    floatingBottomBar: widget.settings.floatingBottomBar,
+                    // Third-party widgets (flutter_staggered_grid_view,
+                    // WebView plugins) still read inherited Material theme defaults.
+                    // ignore: deprecated_member_use
+                    child: MaterialUiCompatibilityBridge(
+                      child: TouchExplorationScope(
+                        child: Builder(
+                          builder: (scopeContext) =>
+                              _buildScopedChrome(scopeContext, platform),
+                        ),
                       ),
                     ),
                   ),

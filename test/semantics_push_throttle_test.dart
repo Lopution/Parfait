@@ -332,7 +332,7 @@ void main() {
   );
 
   testWidgets(
-    'RouteAnimationScope transition defers LiquidGlassSurface backdrop and snaps StateFade until settled',
+    'RouteAnimationScope transition keeps LiquidGlassSurface live while snapping StateFade',
     (tester) async {
       int glassPaneLayers() {
         var count = 0;
@@ -385,9 +385,10 @@ void main() {
       routeAnim.forward();
       await tester.pumpWidget(harness('skeleton'));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(glassPaneLayers(), 0);
+      // Live glass stays mounted across route flights (no opaque degradation).
+      expect(glassPaneLayers(), 1);
 
-      // Kind change mid-route-flight snaps directly to 1.0 (0 OpacityLayer stall).
+      // Kind change mid-route-flight still snaps StateFade directly to 1.0.
       await tester.pumpWidget(harness('content'));
       await tester.pump();
       final fade = tester.widget<DirectFadeTransition>(
@@ -399,9 +400,8 @@ void main() {
             .first,
       );
       expect(fade.opacity.value, 1.0);
-      expect(glassPaneLayers(), 0);
+      expect(glassPaneLayers(), 1);
 
-      // Settling the route animation seamlessly activates live glass backdrop.
       await tester.pumpAndSettle();
       expect(routeAnim.status, AnimationStatus.completed);
       expect(glassPaneLayers(), 1);

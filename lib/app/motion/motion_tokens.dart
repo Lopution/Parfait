@@ -267,10 +267,28 @@ enum MotionSpring {
   expressiveSpatialFast(0.6, 800),
 
   /// Elastic dock press & overdrag bounce (whole-dock swell and settle).
-  dockPress(0.6, 360),
+  dockPress(0.593, 311),
+
+  /// High-stiffness critically damped pointer tracking for elastic drag pull.
+  dockTrack(1.0, 2742),
+
+  /// Tightly damped drag follow for the lifted dock selection lens.
+  dockFollow(0.9, 1024),
+
+  /// Critically damped dock lens lift/drop spring (~250ms UIKit profile).
+  dockLift(1.0, 632),
+
+  /// Lightly underdamped dock lens destination travel (~400ms, bounce 0.15).
+  dockTravel(0.85, 247),
 
   /// Soft underdamped jelly wobble coupled to sliding-lens velocity & braking.
-  dockJelly(0.42, 140);
+  dockJelly(0.4, 100),
+
+  /// Fast critically damped finger-glow onset (~100ms UIKit profile).
+  dockGlowIn(1.0, 3948),
+
+  /// Smooth critically damped finger-glow decay (~500ms UIKit profile).
+  dockGlowOut(1.0, 158);
 
   const MotionSpring(this.dampingRatio, this.stiffness);
 

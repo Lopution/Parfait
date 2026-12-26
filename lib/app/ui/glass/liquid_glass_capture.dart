@@ -1,36 +1,50 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/parfait_theme_data.dart';
-import 'liquid_glass_pane.dart';
+import 'liquid_glass_layers.dart';
+import 'liquid_glass_replay.dart';
 
-export 'liquid_glass_pane.dart'
-    show
-        LiquidGlassPaneLayer,
-        LiquidGlassProgram,
-        LiquidGlassSurfaceGroup,
-        LiquidGlassSurfaceGroupLayer;
+const double _captureFrost = 2;
+const int _maxDivisor = 8;
+const double _maxCaptureSide = 2048;
+const double _captureSoftness = 0.5;
+const double _atlasStep = 32;
+const double _levelReach = 2.5;
+const double _heldFrostShare = 0.9;
+const _transparent = Color(0x00000000);
 
-/// Shared host capturing downscaled local backdrop textures for descendant
-/// [LiquidGlassPaneLayer]s without creating any engine `BackdropFilterLayer`.
+/// Shared capture host rendering descendant [LiquidGlassLayer] panes from
+/// pixel-snapped, level-ordered backdrop atlases with zero `BackdropFilterLayer`.
 ///
-/// Keeps a stable [BackdropGroup] wrapper so ambient host detection in
-/// `ParfaitScaffold` and existing key-stability invariants remain intact at
-/// zero GPU cost.
+/// Always keeps a stable [BackdropGroup] and ancestor marker mounted so
+/// toggling [enabled] never remounts descendants or invalidates [BackdropKey].
+/// When [enabled] is false (`GlassMaterialMode.none`), no host layer is pushed
+/// and zero capture work runs.
 class LiquidGlassHost extends StatefulWidget {
   const LiquidGlassHost({
     super.key,
+    this.enabled = true,
     this.backdropBaseColor,
     required this.child,
   });
 
-  /// Opaque base color painted underneath replayed child layers during local
-  /// backdrop capture (for scaffolds whose page fill sits above the host).
+  final bool enabled;
+
+  /// Optional opaque base fill painted underneath top-level (`root == host`)
+  /// slots when a scaffold's page background sits above this fallback host.
   final Color? backdropBaseColor;
   final Widget child;
+
+  /// Returns true if an enclosing [LiquidGlassHost] (or [BackdropGroup]) is
+  /// already present above [context].
+  static bool hasAncestor(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_LiquidGlassHostScope>() != null ||
+      context.getInheritedWidgetOfExactType<BackdropGroup>() != null;
 
   @override
   State<LiquidGlassHost> createState() => _LiquidGlassHostState();
@@ -43,694 +57,719 @@ class _LiquidGlassHostState extends State<LiquidGlassHost> {
   Widget build(BuildContext context) {
     final baseColor =
         widget.backdropBaseColor ??
-        ParfaitTheme.maybeOf(context)?.colors.surfaces.pageGallery ??
-        const Color(0xFFFFFFFF);
-    return BackdropGroup(
-      backdropKey: _backdropKey,
-      child: _LiquidGlassHostBox(
-        backdropBaseColor: baseColor,
-        child: widget.child,
+        ParfaitTheme.maybeOf(context)?.colors.surfaces.pageGallery;
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+    return _LiquidGlassHostScope(
+      child: BackdropGroup(
+        backdropKey: _backdropKey,
+        child: _LiquidGlassHostBox(
+          enabled: widget.enabled,
+          devicePixelRatio: dpr,
+          backdropBaseColor: baseColor,
+          child: widget.child,
+        ),
       ),
     );
   }
 }
 
-class _LiquidGlassHostBox extends SingleChildRenderObjectWidget {
-  const _LiquidGlassHostBox({
-    required this.backdropBaseColor,
-    required super.child,
-  });
-
-  final Color backdropBaseColor;
+class _LiquidGlassHostScope extends InheritedWidget {
+  const _LiquidGlassHostScope({required super.child});
 
   @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderLiquidGlassHost(backdropBaseColor);
+  bool updateShouldNotify(_LiquidGlassHostScope oldWidget) => false;
+}
+
+class _LiquidGlassHostBox extends SingleChildRenderObjectWidget {
+  const _LiquidGlassHostBox({
+    required this.enabled,
+    required this.devicePixelRatio,
+    required this.backdropBaseColor,
+    super.child,
+  });
+
+  final bool enabled;
+  final double devicePixelRatio;
+  final Color? backdropBaseColor;
+
+  @override
+  _RenderLiquidGlassHost createRenderObject(BuildContext context) =>
+      _RenderLiquidGlassHost(
+        enabled: enabled,
+        devicePixelRatio: devicePixelRatio,
+        backdropBaseColor: backdropBaseColor,
+      );
 
   @override
   void updateRenderObject(
     BuildContext context,
-    covariant _RenderLiquidGlassHost renderObject,
+    _RenderLiquidGlassHost renderObject,
   ) {
-    renderObject.backdropBaseColor = backdropBaseColor;
+    renderObject
+      ..enabled = enabled
+      ..devicePixelRatio = devicePixelRatio
+      ..backdropBaseColor = backdropBaseColor;
   }
 }
 
 class _RenderLiquidGlassHost extends RenderProxyBox {
-  _RenderLiquidGlassHost(this._backdropBaseColor);
+  _RenderLiquidGlassHost({
+    required bool enabled,
+    required double devicePixelRatio,
+    required Color? backdropBaseColor,
+  }) : _enabled = enabled,
+       _devicePixelRatio = devicePixelRatio,
+       _backdropBaseColor = backdropBaseColor;
 
-  Color _backdropBaseColor;
-  set backdropBaseColor(Color value) {
-    if (_backdropBaseColor == value) return;
+  final _layer = LayerHandle<LiquidGlassHostLayer>();
+
+  bool _enabled;
+  set enabled(bool value) {
+    if (value == _enabled) {
+      return;
+    }
+    _enabled = value;
+    markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  double _devicePixelRatio;
+  set devicePixelRatio(double value) {
+    if (value == _devicePixelRatio) {
+      return;
+    }
+    _devicePixelRatio = value;
+    markNeedsPaint();
+  }
+
+  Color? _backdropBaseColor;
+  set backdropBaseColor(Color? value) {
+    if (value == _backdropBaseColor) {
+      return;
+    }
     _backdropBaseColor = value;
     markNeedsPaint();
   }
 
   @override
-  bool get alwaysNeedsCompositing => true;
+  bool get alwaysNeedsCompositing => _enabled;
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (child == null) {
-      layer = null;
+    if (!_enabled) {
+      _release();
+      super.paint(context, offset);
       return;
     }
-    assert(needsCompositing);
-    final hostLayer = layer is _LiquidGlassHostLayer
-        ? layer! as _LiquidGlassHostLayer
-        : _LiquidGlassHostLayer();
-    hostLayer.backdropBaseColor = _backdropBaseColor;
-    layer = hostLayer;
-    context.pushLayer(hostLayer, super.paint, offset);
-  }
-}
-
-typedef _DiscoveredPane = ({
-  LiquidGlassPaneLayer pane,
-  Layer stopLayer,
-  Matrix4 paneToHost,
-});
-
-typedef _PaneCapture = ({
-  int captureId,
-  int fingerprint,
-  int outW,
-  int outH,
-  ui.Image image,
-});
-
-class _LiquidGlassHostLayer extends ContainerLayer {
-  static const double _baseScale = 0.50;
-  static const int _maxCapturePixels = 256 * 256;
-  static const int _maxCaptureDim = 512;
-
-  Color _backdropBaseColor = const Color(0xFFFFFFFF);
-  set backdropBaseColor(Color value) {
-    if (_backdropBaseColor == value) return;
-    _backdropBaseColor = value;
-    markNeedsAddToScene();
+    final layer = _layer.layer ??= LiquidGlassHostLayer();
+    layer
+      ..devicePixelRatio = _devicePixelRatio
+      ..backdropBaseColor = _backdropBaseColor
+      ..bounds = offset & size;
+    context.pushLayer(layer, super.paint, offset);
   }
 
-  final Map<LiquidGlassPaneLayer, _PaneCapture> _captures =
-      <LiquidGlassPaneLayer, _PaneCapture>{};
-  int _captureSeq = 0;
-
-  ui.Picture? _baseFillPicture;
-  Color? _baseFillColor;
-  ui.ImageFilter? _cachedBlurFilter;
-  double _cachedBlurSigma = -1;
-
-  ui.Picture _ensureBaseFillPicture(Color color) {
-    if (_baseFillPicture != null && _baseFillColor == color) {
-      return _baseFillPicture!;
+  void _release() {
+    if (_layer.layer != null) {
+      _layer.layer = null;
+      LiquidGlassLayer.activeHostPass++;
     }
-    _baseFillPicture?.dispose();
-    final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawColor(color, BlendMode.src);
-    _baseFillPicture = recorder.endRecording();
-    _baseFillColor = color;
-    return _baseFillPicture!;
-  }
-
-  ui.ImageFilter _ensureBlurFilter(double sigma) {
-    final quantized = (sigma * 4.0).round() / 4.0;
-    if (_cachedBlurFilter != null && _cachedBlurSigma == quantized) {
-      return _cachedBlurFilter!;
-    }
-    _cachedBlurSigma = quantized;
-    _cachedBlurFilter = ui.ImageFilter.blur(
-      sigmaX: quantized,
-      sigmaY: quantized,
-      tileMode: ui.TileMode.clamp,
-    );
-    return _cachedBlurFilter!;
-  }
-
-  @override
-  void addToScene(ui.SceneBuilder builder) {
-    final panes = <_DiscoveredPane>[];
-    _discoverPanes(this, 0.0, 0.0, null, null, panes);
-
-    if (panes.isEmpty) {
-      _clearAllCaptures();
-      addChildrenToScene(builder);
-      return;
-    }
-
-    final livePanes = <LiquidGlassPaneLayer>{};
-    for (final entry in panes) {
-      livePanes.add(entry.pane);
-      _updatePaneCapture(entry);
-    }
-
-    if (_captures.length > livePanes.length) {
-      final stale = <LiquidGlassPaneLayer>[
-        for (final key in _captures.keys)
-          if (!livePanes.contains(key)) key,
-      ];
-      for (final key in stale) {
-        _captures.remove(key)?.image.dispose();
-      }
-    }
-
-    addChildrenToScene(builder);
-  }
-
-  void _discoverPanes(
-    ContainerLayer container,
-    double tx,
-    double ty,
-    Matrix4? matrix,
-    LiquidGlassSurfaceGroupLayer? enclosingGroup,
-    List<_DiscoveredPane> out,
-  ) {
-    for (
-      var child = container.firstChild;
-      child != null;
-      child = child.nextSibling
-    ) {
-      if (child is _LiquidGlassHostLayer) continue;
-
-      if (child is LiquidGlassPaneLayer) {
-        out.add((
-          pane: child,
-          stopLayer: enclosingGroup ?? child,
-          paneToHost: matrix != null
-              ? matrix.clone()
-              : Matrix4.translationValues(tx, ty, 0.0),
-        ));
-        // Glass panes are leaf chrome; do not recurse inside them.
-        continue;
-      }
-
-      if (child is! ContainerLayer) continue;
-      if (child is OpacityLayer && (child.alpha ?? 255) == 0) continue;
-
-      final nextGroup = child is LiquidGlassSurfaceGroupLayer
-          ? child
-          : enclosingGroup;
-      if (matrix == null) {
-        final offset = _pureTranslationOffset(child);
-        if (offset != null) {
-          _discoverPanes(
-            child,
-            tx + offset.dx,
-            ty + offset.dy,
-            null,
-            nextGroup,
-            out,
-          );
-          continue;
-        }
-      }
-      final childTransform = _layerLocalTransform(child);
-      if (childTransform == null) {
-        _discoverPanes(child, tx, ty, matrix, nextGroup, out);
-      } else {
-        final base = matrix != null
-            ? matrix.clone()
-            : Matrix4.translationValues(tx, ty, 0.0);
-        base.multiply(childTransform);
-        _discoverPanes(child, 0.0, 0.0, base, nextGroup, out);
-      }
-    }
-  }
-
-  void _updatePaneCapture(_DiscoveredPane discovered) {
-    final pane = discovered.pane;
-    if (pane.size.isEmpty) {
-      pane.clearBackdrop();
-      return;
-    }
-
-    final localRect = pane.offset & pane.size;
-    final hostRect = MatrixUtils.transformRect(
-      discovered.paneToHost,
-      localRect,
-    );
-    if (!hostRect.isFinite || hostRect.isEmpty) {
-      pane.clearBackdrop();
-      return;
-    }
-
-    final margin = pane.blurSigma * 1.5 + pane.refractionDepth + 2.0;
-    final captureRect = hostRect.inflate(margin);
-    var scale = _baseScale;
-    final projectedPixels =
-        captureRect.width * scale * captureRect.height * scale;
-    if (projectedPixels > _maxCapturePixels) {
-      scale = math
-          .sqrt(
-            _maxCapturePixels /
-                math.max(1.0, captureRect.width * captureRect.height),
-          )
-          .clamp(0.125, _baseScale);
-    }
-
-    final outW = (captureRect.width * scale).ceil().clamp(1, _maxCaptureDim);
-    final outH = (captureRect.height * scale).ceil().clamp(1, _maxCaptureDim);
-    final actualW = outW / scale;
-    final actualH = outH / scale;
-
-    final p0 = MatrixUtils.transformPoint(discovered.paneToHost, pane.offset);
-    final pX =
-        MatrixUtils.transformPoint(
-          discovered.paneToHost,
-          pane.offset + const Offset(1, 0),
-        ) -
-        p0;
-    final pY =
-        MatrixUtils.transformPoint(
-          discovered.paneToHost,
-          pane.offset + const Offset(0, 1),
-        ) -
-        p0;
-    final uvOffset = Offset(
-      (p0.dx - captureRect.left) / actualW,
-      (p0.dy - captureRect.top) / actualH,
-    );
-    final uvScale = Offset(pX.dx / actualW, pY.dy / actualH);
-
-    var fp = _mixHash(
-      _backdropBaseColor.toARGB32(),
-      (captureRect.left * 4).round(),
-    );
-    fp = _mixHash(fp, (captureRect.top * 4).round());
-    fp = _mixHash(fp, outW);
-    fp = _mixHash(fp, outH);
-    fp = _mixHash(fp, (pane.blurSigma * 4).round());
-
-    final hasher = _FingerprintState(fp);
-    _walkBackdrop(
-      this,
-      discovered.stopLayer,
-      captureRect,
-      0.0,
-      0.0,
-      null,
-      state: hasher,
-    );
-
-    final cached = _captures[pane];
-    if (cached != null &&
-        cached.fingerprint == hasher.hash &&
-        cached.outW == outW &&
-        cached.outH == outH) {
-      pane.updateBackdrop(
-        captureId: cached.captureId,
-        image: cached.image,
-        uvOffset: uvOffset,
-        uvScale: uvScale,
-      );
-      return;
-    }
-
-    final captureBuilder = ui.SceneBuilder();
-    captureBuilder.pushClipRect(
-      Rect.fromLTWH(0, 0, outW.toDouble(), outH.toDouble()),
-      clipBehavior: Clip.hardEdge,
-    );
-    final scaledSigma = pane.blurSigma * scale;
-    final hasBlur = scaledSigma > 0.1;
-    if (hasBlur) {
-      captureBuilder.pushImageFilter(_ensureBlurFilter(scaledSigma));
-    }
-    captureBuilder.addPicture(
-      Offset.zero,
-      _ensureBaseFillPicture(_backdropBaseColor),
-    );
-    final captureMatrix = Matrix4.diagonal3Values(scale, scale, 1.0)
-      ..translateByDouble(-captureRect.left, -captureRect.top, 0.0, 1.0);
-    captureBuilder.pushTransform(captureMatrix.storage);
-
-    _walkBackdrop(
-      this,
-      discovered.stopLayer,
-      captureRect,
-      0.0,
-      0.0,
-      null,
-      builder: captureBuilder,
-    );
-
-    captureBuilder.pop(); // captureMatrix
-    if (hasBlur) captureBuilder.pop();
-    captureBuilder.pop(); // clipRect
-
-    final scene = captureBuilder.build();
-    final ui.Image capturedImage;
-    try {
-      capturedImage = scene.toImageSync(outW, outH);
-    } finally {
-      scene.dispose();
-    }
-
-    cached?.image.dispose();
-    final nextId = ++_captureSeq;
-    _captures[pane] = (
-      captureId: nextId,
-      fingerprint: hasher.hash,
-      outW: outW,
-      outH: outH,
-      image: capturedImage,
-    );
-    pane.updateBackdrop(
-      captureId: nextId,
-      image: capturedImage,
-      uvOffset: uvOffset,
-      uvScale: uvScale,
-    );
-  }
-
-  static bool _rectOverlaps(
-    Rect rect,
-    double tx,
-    double ty,
-    Matrix4? matrix,
-    Rect target,
-  ) {
-    if (matrix == null) {
-      return rect.left + tx < target.right &&
-          rect.right + tx > target.left &&
-          rect.top + ty < target.bottom &&
-          rect.bottom + ty > target.top;
-    }
-    return MatrixUtils.transformRect(matrix, rect).overlaps(target);
-  }
-
-  static Offset? _pureTranslationOffset(ContainerLayer layer) {
-    if (layer is TransformLayer || layer is FollowerLayer) return null;
-    if (layer is OffsetLayer) return layer.offset;
-    if (layer is LeaderLayer) return layer.offset;
-    return Offset.zero;
-  }
-
-  /// Traverses layers strictly before [stopLayer] whose bounds intersect
-  /// [captureRect]. Either mixes content hashes into [state] or replays them
-  /// directly onto [builder] without calling `Layer.addToScene` (preserving
-  /// retained `_engineLayer` state). Returns `true` once [stopLayer] is hit.
-  bool _walkBackdrop(
-    ContainerLayer container,
-    Layer stopLayer,
-    Rect captureRect,
-    double tx,
-    double ty,
-    Matrix4? matrix, {
-    _FingerprintState? state,
-    ui.SceneBuilder? builder,
-  }) {
-    for (
-      var child = container.firstChild;
-      child != null;
-      child = child.nextSibling
-    ) {
-      if (identical(child, stopLayer)) return true;
-      if (child is LiquidGlassPaneLayer) continue;
-
-      if (child is PictureLayer) {
-        final picture = child.picture;
-        if (picture == null) continue;
-        final bounds = child.canvasBounds;
-        if (bounds.isFinite &&
-            !bounds.isEmpty &&
-            !_rectOverlaps(bounds, tx, ty, matrix, captureRect)) {
-          continue;
-        }
-        if (state != null) state.mix(identityHashCode(picture));
-        if (builder != null) {
-          builder.addPicture(
-            Offset.zero,
-            picture,
-            isComplexHint: child.isComplexHint,
-            willChangeHint: child.willChangeHint,
-          );
-        }
-        continue;
-      }
-
-      if (child is TextureLayer) {
-        if (!_rectOverlaps(child.rect, tx, ty, matrix, captureRect)) continue;
-        if (state != null) {
-          state.mix(child.textureId);
-          state.mix(child.rect.hashCode);
-        }
-        if (builder != null) {
-          builder.addTexture(
-            child.textureId,
-            offset: child.rect.topLeft,
-            width: child.rect.width,
-            height: child.rect.height,
-            freeze: child.freeze,
-            filterQuality: child.filterQuality,
-          );
-        }
-        continue;
-      }
-
-      if (child is! ContainerLayer) continue;
-      if (child is OpacityLayer && (child.alpha ?? 255) == 0) continue;
-      if (child is FollowerLayer &&
-          child.link.leader == null &&
-          !(child.showWhenUnlinked ?? true)) {
-        continue;
-      }
-
-      final clipBounds = _describeClipBounds(child);
-      if (clipBounds != null &&
-          (clipBounds.isEmpty ||
-              !_rectOverlaps(clipBounds, tx, ty, matrix, captureRect))) {
-        if (_containsLayer(child, stopLayer)) return true;
-        continue;
-      }
-
-      if (state != null) _mixLayerState(child, state);
-      final pushed = builder != null && _pushReplayLayer(child, builder);
-      final bool stopped;
-      if (matrix == null) {
-        final offset = _pureTranslationOffset(child);
-        if (offset != null) {
-          stopped = _walkBackdrop(
-            child,
-            stopLayer,
-            captureRect,
-            tx + offset.dx,
-            ty + offset.dy,
-            null,
-            state: state,
-            builder: builder,
-          );
-        } else {
-          final localTransform = _layerLocalTransform(child);
-          final nextMatrix = localTransform == null
-              ? null
-              : (Matrix4.translationValues(tx, ty, 0.0)
-                  ..multiply(localTransform));
-          stopped = _walkBackdrop(
-            child,
-            stopLayer,
-            captureRect,
-            nextMatrix == null ? tx : 0.0,
-            nextMatrix == null ? ty : 0.0,
-            nextMatrix,
-            state: state,
-            builder: builder,
-          );
-        }
-      } else {
-        final localTransform = _layerLocalTransform(child);
-        final nextMatrix = localTransform == null
-            ? matrix
-            : (matrix.clone()..multiply(localTransform));
-        stopped = _walkBackdrop(
-          child,
-          stopLayer,
-          captureRect,
-          0.0,
-          0.0,
-          nextMatrix,
-          state: state,
-          builder: builder,
-        );
-      }
-      if (pushed) builder.pop();
-      if (stopped) return true;
-    }
-    return false;
-  }
-
-  static bool _pushReplayLayer(ContainerLayer layer, ui.SceneBuilder builder) {
-    switch (layer) {
-      case TransformLayer():
-        final m = _layerLocalTransform(layer);
-        if (m == null) return false;
-        builder.pushTransform(m.storage);
-        return true;
-      case OpacityLayer(:final alpha, :final offset):
-        if ((alpha ?? 255) < 255) {
-          builder.pushOpacity(alpha!, offset: offset);
-          return true;
-        }
-        if (offset != Offset.zero) {
-          builder.pushOffset(offset.dx, offset.dy);
-          return true;
-        }
-        return false;
-      case ImageFilterLayer(:final imageFilter?, :final offset):
-        builder.pushImageFilter(imageFilter, offset: offset);
-        return true;
-      case OffsetLayer(:final offset) when offset != Offset.zero:
-        builder.pushOffset(offset.dx, offset.dy);
-        return true;
-      case ClipRectLayer(:final clipRect?, :final clipBehavior):
-        builder.pushClipRect(clipRect, clipBehavior: clipBehavior);
-        return true;
-      case ClipRRectLayer(:final clipRRect?, :final clipBehavior):
-        builder.pushClipRRect(clipRRect, clipBehavior: clipBehavior);
-        return true;
-      case ClipRSuperellipseLayer(
-        :final clipRSuperellipse?,
-        :final clipBehavior,
-      ):
-        builder.pushClipRSuperellipse(
-          clipRSuperellipse,
-          clipBehavior: clipBehavior,
-        );
-        return true;
-      case ClipPathLayer(:final clipPath?, :final clipBehavior):
-        builder.pushClipPath(clipPath, clipBehavior: clipBehavior);
-        return true;
-      case ColorFilterLayer(:final colorFilter?):
-        builder.pushColorFilter(colorFilter);
-        return true;
-      case ShaderMaskLayer(:final shader?, :final maskRect?, :final blendMode?):
-        builder.pushShaderMask(shader, maskRect, blendMode);
-        return true;
-      case LeaderLayer(:final offset) when offset != Offset.zero:
-        builder.pushOffset(offset.dx, offset.dy);
-        return true;
-      case FollowerLayer():
-        final m = _layerLocalTransform(layer);
-        if (m == null) return false;
-        builder.pushTransform(m.storage);
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  static Matrix4? _layerLocalTransform(ContainerLayer layer) => switch (layer) {
-    TransformLayer(:final transform?, :final offset) =>
-      offset == Offset.zero
-          ? transform
-          : (Matrix4.translationValues(offset.dx, offset.dy, 0.0)
-              ..multiply(transform)),
-    OffsetLayer(:final offset) when offset != Offset.zero =>
-      Matrix4.translationValues(offset.dx, offset.dy, 0.0),
-    LeaderLayer(:final offset) when offset != Offset.zero =>
-      Matrix4.translationValues(offset.dx, offset.dy, 0.0),
-    FollowerLayer() =>
-      layer.getLastTransform() ??
-          ((layer.unlinkedOffset ?? Offset.zero) == Offset.zero
-              ? null
-              : Matrix4.translationValues(
-                  layer.unlinkedOffset!.dx,
-                  layer.unlinkedOffset!.dy,
-                  0.0,
-                )),
-    _ => null,
-  };
-
-  static Rect? _describeClipBounds(ContainerLayer layer) => switch (layer) {
-    ClipRectLayer(:final clipRect) => clipRect,
-    ClipRRectLayer(:final clipRRect) => clipRRect?.outerRect,
-    ClipRSuperellipseLayer(:final clipRSuperellipse) =>
-      clipRSuperellipse?.outerRect,
-    ClipPathLayer(:final clipPath) => clipPath?.getBounds(),
-    _ => null,
-  };
-
-  static bool _containsLayer(ContainerLayer root, Layer target) {
-    for (
-      var child = root.firstChild;
-      child != null;
-      child = child.nextSibling
-    ) {
-      if (identical(child, target)) return true;
-      if (child is ContainerLayer && _containsLayer(child, target)) return true;
-    }
-    return false;
-  }
-
-  static void _mixLayerState(ContainerLayer layer, _FingerprintState state) {
-    switch (layer) {
-      case TransformLayer(:final offset, :final transform):
-        state
-          ..mix((offset.dx * 8).round())
-          ..mix((offset.dy * 8).round());
-        final s = transform?.storage;
-        if (s != null) {
-          state
-            ..mix((s[0] * 1024).round())
-            ..mix((s[1] * 1024).round())
-            ..mix((s[4] * 1024).round())
-            ..mix((s[5] * 1024).round())
-            ..mix((s[12] * 8).round())
-            ..mix((s[13] * 8).round());
-        }
-      case OpacityLayer(:final alpha, :final offset):
-        state
-          ..mix(alpha ?? 255)
-          ..mix((offset.dx * 8).round())
-          ..mix((offset.dy * 8).round());
-      case ImageFilterLayer(:final imageFilter, :final offset):
-        state
-          ..mix(imageFilter.hashCode)
-          ..mix((offset.dx * 8).round())
-          ..mix((offset.dy * 8).round());
-      case OffsetLayer(:final offset):
-        state
-          ..mix((offset.dx * 8).round())
-          ..mix((offset.dy * 8).round());
-      case ClipRectLayer(:final clipRect):
-        state.mix(clipRect.hashCode);
-      case ClipRRectLayer(:final clipRRect):
-        state.mix(clipRRect.hashCode);
-      case ClipRSuperellipseLayer(:final clipRSuperellipse):
-        state.mix(clipRSuperellipse.hashCode);
-      case ColorFilterLayer(:final colorFilter):
-        state.mix(colorFilter.hashCode);
-      default:
-        break;
-    }
-  }
-
-  static int _mixHash(int hash, int value) =>
-      ((hash ^ value) * 0x01000193) & 0x7FFFFFFF;
-
-  void _clearAllCaptures() {
-    if (_captures.isEmpty) return;
-    for (final capture in _captures.values) {
-      capture.image.dispose();
-    }
-    _captures.clear();
   }
 
   @override
   void dispose() {
-    _clearAllCaptures();
-    _baseFillPicture?.dispose();
-    _baseFillPicture = null;
-    _baseFillColor = null;
-    _cachedBlurFilter = null;
+    _release();
     super.dispose();
   }
 }
 
-final class _FingerprintState {
-  _FingerprintState(this.hash);
-  int hash;
+/// Multi-level `standard`-tier glass capture host layer.
+///
+/// Captures what lies behind every descendant [LiquidGlassLayer] into pooled
+/// blurred band atlases, supports [LiquidGlassGroup] exclusion, transparent
+/// [LiquidGlassFadeLayer] passthrough, uniform [LiquidGlassVeilLayer] folding,
+/// Impeller per-band dirty carry-over, 1px `uContrast` baking, `hold` +
+/// `steadyFrost` retention, and stale pane disposal.
+class LiquidGlassHostLayer extends ContainerLayer {
+  double devicePixelRatio = 1;
+  Color? backdropBaseColor;
+  Rect bounds = Rect.zero;
 
-  void mix(int value) {
-    hash = ((hash ^ value) * 0x01000193) & 0x7FFFFFFF;
+  final _atlases = <({int id, ui.Image image, List<_Band> bands})>[];
+  final _contrasts = <({ui.Image image, List<Object?> key})?>[];
+  int _captureSeq = 0;
+
+  var _panes = <LiquidGlassLayer>{};
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    if (!_hasHostAbove) {
+      _capture();
+    }
+    super.addToScene(builder);
+  }
+
+  bool get _hasHostAbove {
+    for (Layer? above = parent; above != null; above = above.parent) {
+      if (above is LiquidGlassHostLayer) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    for (final pane in _panes) {
+      pane.dropCaptured();
+    }
+    _panes = {};
+    for (final atlas in _atlases) {
+      atlas.image.dispose();
+    }
+    _atlases.clear();
+    for (final contrast in _contrasts) {
+      contrast?.image.dispose();
+    }
+    _contrasts.clear();
+    super.dispose();
+  }
+
+  void _capture() {
+    final pass = ++LiquidGlassLayer.activeHostPass;
+    final found = <GlassCaptureEntry>[];
+    _gather(this, Matrix4.identity(), this, Matrix4.identity(), [], found);
+    final panes = {for (final entry in found) entry.pane};
+    for (final pane in _panes.difference(panes)) {
+      pane.dropCaptured();
+    }
+    _panes = panes;
+    final placed = <GlassCaptureEntry>[];
+    for (final entry in found) {
+      if (_place(entry)) {
+        placed.add(entry);
+        // Under Parfait's standard tier, `entry.style` has `haze == 0`.
+        if (entry.style.haze > 0) {
+          final haze = GlassCaptureEntry.hazeOf(entry);
+          if (_place(haze)) {
+            entry.haze = haze;
+          }
+        }
+      } else {
+        entry.pane.captureNothing(pass);
+      }
+    }
+    var levels = 0;
+    for (final (index, entry) in placed.indexed) {
+      final group = entry.group;
+      for (final before in placed.take(index)) {
+        if ((identical(entry.root, this) ||
+                before.ancestors.contains(entry.root)) &&
+            (group == null || !identical(before.group, group)) &&
+            before.device.overlaps(entry.reach)) {
+          entry.level = math.max(entry.level, before.level + 1);
+        }
+      }
+      levels = math.max(levels, entry.level + 1);
+    }
+    var snapshots = 0;
+    var keptBands = 0;
+    for (var level = 0; level < levels; level++) {
+      final members = [
+        for (final entry in placed)
+          if (entry.level == level) entry,
+      ];
+      final (:id, :atlas, :taken, :kept) = _snapshot(level, [
+        for (final entry in members) ...[entry, ?entry.haze],
+      ]);
+      if (taken) {
+        snapshots++;
+        keptBands += kept;
+      }
+      final contrastImage = _bakeContrast(level, atlas, members);
+      var contrastIndex = 0;
+      for (final entry in members) {
+        entry.atlas = atlas;
+        Offset? contrastUv;
+        if (contrastImage != null &&
+            entry.pane.program != null &&
+            ui.ImageFilter.isShaderFilterSupported &&
+            entry.style.contrast != 0) {
+          contrastUv = Offset((contrastIndex + 0.5) / contrastImage.width, 0.5);
+          contrastIndex++;
+        }
+        _publish(
+          pass,
+          entry,
+          atlas,
+          captureId: id,
+          contrastImage: contrastUv != null ? contrastImage : null,
+          contrastUv: contrastUv,
+        );
+      }
+    }
+    while (_atlases.length > levels) {
+      _atlases.removeLast().image.dispose();
+    }
+    while (_contrasts.length > levels) {
+      _contrasts.removeLast()?.image.dispose();
+    }
+    assert(() {
+      LiquidGlassDebug.captures++;
+      LiquidGlassDebug.lastCapture = (
+        snapshots: snapshots,
+        keptBands: keptBands,
+        panes: [
+          for (final entry in placed)
+            (
+              pane: entry.device,
+              slot: entry.slot,
+              place: entry.place,
+              scale: entry.texelsPerDp,
+              level: entry.level,
+              atlas: entry.atlas!,
+            ),
+        ],
+      );
+      return true;
+    }());
+  }
+
+  void _gather(
+    ContainerLayer layer,
+    Matrix4 toHost,
+    ContainerLayer root,
+    Matrix4 rootToHost,
+    List<ContainerLayer> chain,
+    List<GlassCaptureEntry> found, {
+    Object? inheritedGroup,
+  }) {
+    chain.add(layer);
+    for (Layer? child = layer.firstChild; child != null;) {
+      switch (child) {
+        case final LiquidGlassLayer pane:
+          final style = pane.style.toStandard();
+          final storage = toHost.storage;
+          final stretch = math.max(storage[0].abs(), storage[5].abs());
+          found.add(
+            GlassCaptureEntry(
+              pane,
+              pane.steadyFrost && stretch > 0
+                  ? style.copyWith(
+                      blur: style.blur / stretch,
+                      hazeBlur: style.hazeBlur / stretch,
+                    )
+                  : style,
+              toHost,
+              root,
+              rootToHost,
+              chain.toSet(),
+              pane.group ?? inheritedGroup,
+            ),
+          );
+        case final LiquidGlassGroupLayer groupLayer:
+          _gather(
+            groupLayer,
+            glassTransformWithin(groupLayer, toHost),
+            root,
+            rootToHost,
+            chain,
+            found,
+            inheritedGroup: groupLayer.token ?? groupLayer,
+          );
+        case final ContainerLayer container:
+          final offscreen = glassDrawsOffscreen(container);
+          _gather(
+            container,
+            glassTransformWithin(container, toHost),
+            offscreen ? container : root,
+            offscreen ? toHost : rootToHost,
+            chain,
+            found,
+            inheritedGroup: inheritedGroup,
+          );
+      }
+      child = child.nextSibling;
+    }
+    chain.removeLast();
+  }
+
+  bool _place(GlassCaptureEntry entry) {
+    final pane = entry.pane;
+    final style = entry.style;
+    final hazed = entry.hazed;
+    final blur = hazed ? style.hazeBlur : style.blur;
+    final storage = entry.toHost.storage;
+    final stretch = math.max(storage[0].abs(), storage[5].abs());
+    final device = entry.device;
+    if (stretch == 0 || device.isEmpty || !device.overlaps(bounds)) {
+      pane
+        ..heldPlacement = null
+        ..heldHazePlacement = null;
+      return false;
+    }
+    final hold = pane.hold;
+    final sweep = hold == null
+        ? device
+        : device.expandToInclude(MatrixUtils.transformRect(entry.toHost, hold));
+    final bend = math.max(0.0, -style.refraction) + style.dispersion;
+    final reach = (3 * (blur + style.rimBlur) + bend + 2) * stretch;
+    entry.reach = sweep.inflate(
+      (_levelReach * (blur + style.rimBlur) + bend) * stretch,
+    );
+    final needed = device.inflate(reach).intersect(bounds);
+    final covered = sweep.inflate(reach).intersect(bounds);
+    final longest = math.max(covered.width, covered.height) * devicePixelRatio;
+    final hasShader =
+        pane.program != null && ui.ImageFilter.isShaderFilterSupported;
+    final captured = !hazed && hold != null && hasShader
+        ? math.min(blur, pane.holdFrost ?? blur)
+        : blur;
+    final divisor = math.max(
+      math.min(
+        _maxDivisor,
+        math.max(
+          1,
+          (captured * stretch * devicePixelRatio / _captureFrost).floor(),
+        ),
+      ),
+      (longest / _maxCaptureSide).ceil(),
+    );
+    final scale = devicePixelRatio / divisor;
+    final frost = captured * stretch * scale;
+    final softness = divisor > 1 ? _captureSoftness : 0.0;
+    final blurSigma = frost > softness
+        ? math.sqrt(frost * frost - softness * softness)
+        : 0.0;
+    final held = hazed ? pane.heldHazePlacement : pane.heldPlacement;
+    final GlassPlacement placement;
+    if (hold != null &&
+        held != null &&
+        held.texelsPerDp == scale &&
+        held.blurSigma >= blurSigma &&
+        blurSigma >= held.blurSigma * _heldFrostShare &&
+        glassRectEncloses(held.slot, needed)) {
+      placement = held;
+    } else {
+      final left = (covered.left * scale).floorToDouble();
+      final top = (covered.top * scale).floorToDouble();
+      final right = (covered.right * scale).ceilToDouble();
+      final bottom = (covered.bottom * scale).ceilToDouble();
+      placement = (
+        slot: Rect.fromLTRB(
+          left / scale,
+          top / scale,
+          right / scale,
+          bottom / scale,
+        ),
+        texels: Size(right - left, bottom - top),
+        texelsPerDp: scale,
+        heldFrost: math.max(frost, softness),
+        blurSigma: blurSigma,
+      );
+    }
+    if (hazed) {
+      pane.heldHazePlacement = hold == null ? null : placement;
+    } else {
+      pane.heldPlacement = hold == null ? null : placement;
+    }
+    entry
+      ..texelsPerDp = placement.texelsPerDp
+      ..heldFrost = placement.heldFrost
+      ..blurSigma = placement.blurSigma
+      ..slot = placement.slot
+      ..texels = placement.texels;
+    return true;
+  }
+
+  ({int id, ui.Image atlas, bool taken, int kept}) _snapshot(
+    int level,
+    List<GlassCaptureEntry> members,
+  ) {
+    final classes = <Object, List<GlassCaptureEntry>>{};
+    for (final entry in members) {
+      (classes[entry.blurSigma == 0 ? entry : entry.blurSigma] ??= []).add(
+        entry,
+      );
+    }
+    double step(double extent) => (extent / _atlasStep).ceil() * _atlasStep;
+    final bands = <_Band>[];
+    final bandEntries = <List<GlassCaptureEntry>>[];
+    var top = 0.0;
+    for (final entries in classes.values) {
+      var bottom = 0.0;
+      var width = 0.0;
+      for (final entry in entries) {
+        entry.place = Offset(0, top + bottom) & entry.texels;
+        bottom += entry.texels.height;
+        width = math.max(width, entry.texels.width);
+      }
+      final rect = Rect.fromLTWH(0, top, step(width), step(bottom));
+      final sigma = entries.first.blurSigma;
+      final drawn = <Object?>[sigma, rect.size];
+      for (final entry in entries) {
+        final place = entry.place.shift(-rect.topLeft);
+        final baseFill = identical(entry.root, this) ? backdropBaseColor : null;
+        drawn
+          ..add(place)
+          ..add(entry.slot)
+          ..add(baseFill)
+          ..addAll(entry.rootToHost.storage);
+        entry.veil = LiquidGlassReplay(null, drawn, entry).run();
+      }
+      bands.add((rect: rect, sigma: sigma, drawn: drawn));
+      bandEntries.add(entries);
+      top = rect.bottom;
+    }
+    final size = Size(
+      bands.fold(0.0, (width, band) => math.max(width, band.rect.width)),
+      top,
+    );
+    final previous = level < _atlases.length ? _atlases[level] : null;
+    final last = previous?.bands ?? const <_Band>[];
+    if (previous != null &&
+        previous.image.width == size.width &&
+        previous.image.height == size.height &&
+        last.length == bands.length &&
+        bands.indexed.every(
+          (band) =>
+              band.$2.rect == last[band.$1].rect &&
+              listEquals(band.$2.drawn, last[band.$1].drawn),
+        )) {
+      return (id: previous.id, atlas: previous.image, taken: false, kept: 0);
+    }
+    // Skia retains draw references inside images; carry bands only on Impeller.
+    final carry =
+        (kDebugMode ? LiquidGlassDebug.carryBandsOverride : null) ??
+        ui.ImageFilter.isShaderFilterSupported;
+    final recorder = ui.PictureRecorder();
+    assert(() {
+      LiquidGlassDebug.atlasRecorders++;
+      return true;
+    }());
+    final canvas = Canvas(recorder);
+    var kept = 0;
+    for (final (index, band) in bands.indexed) {
+      final old = carry
+          ? last.where((old) => listEquals(old.drawn, band.drawn)).firstOrNull
+          : null;
+      if (old != null) {
+        canvas.drawImageRect(
+          previous!.image,
+          old.rect,
+          band.rect,
+          Paint()
+            ..filterQuality = FilterQuality.none
+            ..blendMode = BlendMode.src,
+        );
+        kept++;
+      } else {
+        final bandRecorder = ui.PictureRecorder();
+        assert(() {
+          LiquidGlassDebug.atlasRecorders++;
+          return true;
+        }());
+        final bandCanvas = Canvas(bandRecorder)
+          ..drawRect(
+            Offset.zero & band.rect.size,
+            Paint()
+              ..color = _transparent
+              ..blendMode = BlendMode.src,
+          );
+        for (final entry in bandEntries[index]) {
+          final place = entry.place.shift(-band.rect.topLeft);
+          bandCanvas
+            ..save()
+            ..clipRect(place);
+          if (backdropBaseColor case final baseFill?
+              when identical(entry.root, this)) {
+            bandCanvas.drawRect(place, Paint()..color = baseFill);
+          }
+          bandCanvas
+            ..translate(place.left, place.top)
+            ..scale(entry.texelsPerDp)
+            ..translate(-entry.slot.left, -entry.slot.top)
+            ..transform(entry.rootToHost.storage);
+          LiquidGlassReplay(bandCanvas, null, entry).run();
+          bandCanvas.restore();
+        }
+        final picture = bandRecorder.endRecording();
+        final sigma = band.sigma;
+        canvas
+          ..save()
+          ..clipRect(band.rect);
+        if (sigma > 0) {
+          canvas.saveLayer(
+            band.rect,
+            Paint()
+              ..imageFilter = ui.ImageFilter.blur(
+                sigmaX: sigma,
+                sigmaY: sigma,
+                tileMode: TileMode.clamp,
+              ),
+          );
+        }
+        // Impeller filters a layer under the transform current at restore.
+        canvas
+          ..save()
+          ..translate(band.rect.left, band.rect.top)
+          ..drawPicture(picture)
+          ..restore();
+        if (sigma > 0) {
+          canvas.restore();
+        }
+        canvas.restore();
+        picture.dispose();
+      }
+    }
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(size.width.toInt(), size.height.toInt());
+    picture.dispose();
+    final nextId = ++_captureSeq;
+    if (previous == null) {
+      _atlases.add((id: nextId, image: image, bands: bands));
+    } else {
+      previous.image.dispose();
+      _atlases[level] = (id: nextId, image: image, bands: bands);
+    }
+    return (id: nextId, atlas: image, taken: true, kept: kept);
+  }
+
+  ui.Image? _bakeContrast(
+    int level,
+    ui.Image atlas,
+    List<GlassCaptureEntry> members,
+  ) {
+    while (_contrasts.length <= level) {
+      _contrasts.add(null);
+    }
+    final targets = <GlassCaptureEntry>[
+      for (final entry in members)
+        if (entry.pane.program != null &&
+            ui.ImageFilter.isShaderFilterSupported &&
+            entry.style.contrast != 0)
+          entry,
+    ];
+    final existing = _contrasts[level];
+    if (targets.isEmpty) {
+      existing?.image.dispose();
+      _contrasts[level] = null;
+      return null;
+    }
+    final key = <Object?>[atlas];
+    for (final entry in targets) {
+      final haze = entry.haze;
+      key
+        ..add(entry.pane.rect.size)
+        ..add(entry.style.blur)
+        ..add(haze == null ? null : (_sampling(haze), entry.style.haze))
+        ..add(_sampling(entry));
+    }
+    if (existing != null && listEquals(existing.key, key)) {
+      return existing.image;
+    }
+    assert(() {
+      LiquidGlassDebug.contrastBakes++;
+      return true;
+    }());
+    final shader = targets.first.pane.program!.fragmentShader();
+    shader
+      ..setImageSampler(0, atlas, filterQuality: FilterQuality.low)
+      ..setImageSampler(1, atlas, filterQuality: FilterQuality.none);
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    for (final (index, entry) in targets.indexed) {
+      // Negative width activates the shader's 5-point contrast average pass.
+      final uniforms = glassUniformsToShape(
+        atlas,
+        Offset.zero,
+        _mappingOf(entry, dpPerPixel: 1),
+        Size(-entry.pane.rect.width, entry.pane.rect.height),
+        entry.style,
+      );
+      for (final (slot, value) in uniforms.indexed) {
+        shader.setFloat(slot, value);
+      }
+      canvas.drawRect(
+        Rect.fromLTWH(index.toDouble(), 0, 1, 1),
+        Paint()
+          ..shader = shader
+          ..blendMode = BlendMode.src,
+      );
+    }
+    final picture = recorder.endRecording();
+    shader.dispose();
+    final image = picture.toImageSync(targets.length, 1);
+    picture.dispose();
+    existing?.image.dispose();
+    _contrasts[level] = (image: image, key: key);
+    return image;
+  }
+
+  void _publish(
+    int pass,
+    GlassCaptureEntry entry,
+    ui.Image atlas, {
+    required int captureId,
+    ui.Image? contrastImage,
+    Offset? contrastUv,
+  }) {
+    final storage = entry.toHost.storage;
+    entry.pane.captureFrom(
+      pass,
+      atlas,
+      _mappingOf(
+        entry,
+        dpPerPixel:
+            1 /
+            (devicePixelRatio * math.max(storage[0].abs(), storage[5].abs())),
+        veil: entry.veil,
+      ),
+      identical(entry.root, this) ? BlendMode.srcOver : BlendMode.src,
+      entry.style,
+      contrastImage: contrastImage,
+      contrastUv: contrastUv,
+      captureId: captureId,
+      slotTexels: entry.texels,
+    );
+  }
+
+  GlassMapping _mappingOf(
+    GlassCaptureEntry entry, {
+    required double dpPerPixel,
+    Color veil = _transparent,
+  }) {
+    final haze = entry.haze;
+    return (
+      sample: _sampling(entry),
+      dpPerPixel: dpPerPixel,
+      heldFrost: entry.heldFrost,
+      haze: haze == null
+          ? null
+          : (sample: _sampling(haze), share: entry.style.haze),
+      veil: veil,
+    );
+  }
+
+  GlassSample _sampling(GlassCaptureEntry slot) {
+    final pane = slot.pane;
+    final storage = slot.toHost.storage;
+    final place = slot.place;
+    final scale = slot.texelsPerDp;
+    final texelsPerPaneX = storage[0] * scale;
+    final texelsPerPaneY = storage[5] * scale;
+    final originX =
+        place.left +
+        (storage[0] * pane.rect.left + storage[12] - slot.slot.left) * scale;
+    final originY =
+        place.top +
+        (storage[5] * pane.rect.top + storage[13] - slot.slot.top) * scale;
+    return (
+      origin: Offset(-originX / texelsPerPaneX, -originY / texelsPerPaneY),
+      step: Offset(1 / texelsPerPaneX, 1 / texelsPerPaneY),
+      centers: place.deflate(0.5),
+    );
   }
 }
+
+typedef _Band = ({Rect rect, double sigma, List<Object?> drawn});

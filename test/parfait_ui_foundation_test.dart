@@ -824,26 +824,25 @@ void main() {
                 b.decoration is ShapeDecoration &&
                 (b.decoration as ShapeDecoration).gradient != null,
           );
-      await tester.pumpWidget(mountedHarness(GlassMaterialMode.none));
-      await tester.pumpWidget(mountedHarness(GlassMaterialMode.standard));
-      await tester.pump();
-      final activeCounts = _offscreen(tester);
-      expect(activeCounts['backdrop'] ?? 0, 0);
-      expect(activeCounts['glassPane'] ?? 0, 1);
-      expect(hasGlassSheen(), isFalse);
-      final shadowDecorations = tester
+      List<BoxDecoration> boxShadows() => tester
           .widgetList<DecoratedBox>(
             find.descendant(
               of: find.byType(LiquidGlassSurface),
               matching: find.byType(DecoratedBox),
             ),
           )
-          .map((box) => box.decoration)
+          .map((b) => b.decoration)
           .whereType<BoxDecoration>()
-          .where((d) => d.boxShadow != null && d.boxShadow!.isNotEmpty)
+          .where((d) => d.boxShadow?.isNotEmpty ?? false)
           .toList();
-      expect(shadowDecorations, hasLength(1));
-      expect(shadowDecorations.single.borderRadius, ParfaitShape.pill);
+      await tester.pumpWidget(mountedHarness(GlassMaterialMode.none));
+      expect(boxShadows().single.borderRadius, ParfaitShape.pill);
+      await tester.pumpWidget(mountedHarness(GlassMaterialMode.standard));
+      await tester.pump();
+      expect(_offscreen(tester)['backdrop'] ?? 0, 0);
+      expect(_offscreen(tester)['glassPane'] ?? 0, 1);
+      expect(hasGlassSheen(), isFalse);
+      expect(boxShadows(), isEmpty);
       expect(
         LiquidGlassSurface.resolveEffectiveMode(glassCtx),
         GlassMaterialMode.standard,
