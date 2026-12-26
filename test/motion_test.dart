@@ -10,7 +10,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/haptics/app_haptics.dart';
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/motion/drag_to_dismiss.dart';
-import 'package:parfait/app/motion/hero_chrome.dart' show DirectFadeTransition;
 import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/motion/press_scale.dart';
 import 'package:parfait/app/motion/removal.dart';
@@ -741,10 +740,10 @@ void main() {
         _wrap(Reveal(child: shown ? const Text('note') : null), reduce: reduce);
 
     double opacity(WidgetTester tester) => tester
-        .widget<FadeTransition>(
+        .widget<DirectFadeTransition>(
           find.descendant(
             of: find.byType(Reveal),
-            matching: find.byType(FadeTransition),
+            matching: find.byType(DirectFadeTransition),
           ),
         )
         .opacity

@@ -34,9 +34,6 @@ final _modifierLogicalKeys = <LogicalKeyboardKey>{
   LogicalKeyboardKey.metaRight,
 };
 
-bool _isContextOnScreen(BuildContext context) =>
-    isRenderBoxVisibleOnScreen(context);
-
 /// Marks a visible search entry (`SearchFieldButton` / narrow header icon) so
 /// `Ctrl/Cmd+F` and `/` trigger it directly when on screen.
 class SearchShortcutAnchor extends StatefulWidget {
@@ -62,7 +59,7 @@ class _SearchShortcutAnchorState extends State<SearchShortcutAnchor> {
   static bool triggerActive() {
     for (var i = _anchors.length - 1; i >= 0; i--) {
       final anchor = _anchors[i];
-      if (anchor.mounted && _isContextOnScreen(anchor.context)) {
+      if (anchor.mounted && isRenderBoxVisibleOnScreen(anchor.context)) {
         anchor.widget.onTrigger();
         return true;
       }
@@ -129,26 +126,22 @@ class KeyboardBack extends StatefulWidget {
 class _KeyboardBackState extends State<KeyboardBack>
     with WidgetsBindingObserver {
   static Future<Object?> Function(MethodCall)? _activeChannelHandler;
-  Future<Object?> Function(MethodCall)? _registeredHandler;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    final handler = _handleNavigationCommand;
-    _registeredHandler = handler;
-    _activeChannelHandler = handler;
-    _navigationCommandsChannel.setMethodCallHandler(handler);
+    _activeChannelHandler = _handleNavigationCommand;
+    _navigationCommandsChannel.setMethodCallHandler(_handleNavigationCommand);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    if (identical(_activeChannelHandler, _registeredHandler)) {
+    if (_activeChannelHandler == _handleNavigationCommand) {
       _activeChannelHandler = null;
       _navigationCommandsChannel.setMethodCallHandler(null);
     }
-    _registeredHandler = null;
     super.dispose();
   }
 
@@ -496,14 +489,6 @@ class _BackAction extends Action<_BackIntent> {
         FeedSelectionAnchor.clearActiveSelection()) {
       return null;
     }
-    final tabs = DesktopWorkspaceTabsController.active;
-    if (tabs != null &&
-        tabs.isOnSecondaryTab &&
-        !tabs.hasSecondaryModalOverlay &&
-        !tabs.canActiveSecondaryPop &&
-        !hasModalOrRootOverlay(router)) {
-      return null;
-    }
     return _popRouteOrSecondary(router);
   }
 }
@@ -534,13 +519,10 @@ bool hasModalOrRootOverlay(GoRouter router, {bool checkFocusRoute = true}) {
   // Root-navigator pushes inside a stack (e.g. fullscreen image viewers) sit
   // above the branch navigator and must not be bypassed by shell shortcuts.
   final lastMatch = config.lastOrNull;
-  if (lastMatch != null &&
+  return lastMatch != null &&
       lastMatch.route.parentNavigatorKey ==
           router.routerDelegate.navigatorKey &&
-      !overlayRootPaths.contains(path)) {
-    return true;
-  }
-  return false;
+      !overlayRootPaths.contains(path);
 }
 
 bool _canUseShellShortcut(GoRouter router) =>

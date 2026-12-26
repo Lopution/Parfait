@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/widgets.dart';
 
+import '../../../core/platform/app_root_pipeline_owner.dart';
 import '../../../l10n/context.dart';
 import '../../motion/motion_tokens.dart';
 import '../chrome/parfait_scaffold.dart';
@@ -161,6 +162,7 @@ class ParfaitSheetState extends State<ParfaitSheet>
   final _handleFocused = ValueNotifier<bool>(false);
   bool _popping = false;
   bool _scrollDraggingSheet = false;
+  VoidCallback? _semanticsHold;
 
   static const double _overpullLimit = 28.0;
 
@@ -206,8 +208,15 @@ class ParfaitSheetState extends State<ParfaitSheet>
     if (!_popping) setExpanded(_expandController.value < 0.5);
   }
 
+  void _releaseSemantics() {
+    final release = _semanticsHold;
+    _semanticsHold = null;
+    release?.call();
+  }
+
   @override
   void dispose() {
+    _releaseSemantics();
     _expandController.removeListener(_syncExpanded);
     _dismissController.removeListener(_syncDismissProgress);
     _expanded.dispose();
@@ -263,7 +272,9 @@ class ParfaitSheetState extends State<ParfaitSheet>
   }
 
   void _handleDragStart(DragStartDetails _) {
-    if (!_popping) _stopAnimations();
+    if (_popping) return;
+    _semanticsHold ??= AppRootPipelineOwner.holdSemantics();
+    _stopAnimations();
   }
 
   void _handleDragUpdate(DragUpdateDetails d) {
@@ -271,10 +282,12 @@ class ParfaitSheetState extends State<ParfaitSheet>
   }
 
   void _handleDragEnd(DragEndDetails d) {
+    _releaseSemantics();
     if (!_popping) _settleAfterDrag(d.velocity.pixelsPerSecond.dy);
   }
 
   void _handleDragCancel() {
+    _releaseSemantics();
     if (!_popping) _settleAfterDrag(0.0);
   }
 

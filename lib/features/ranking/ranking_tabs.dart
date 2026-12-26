@@ -460,10 +460,7 @@ class _RankingTabsState<M extends RankingCategory>
   bool _prepareTab(int index) {
     final mode = _modes[index];
     if (_loadedModes.contains(mode)) return false;
-    setState(() {
-      _touchLoaded(mode);
-      _evictExcessModes();
-    });
+    setState(() => _touchLoaded(mode));
     return true;
   }
 

@@ -1,68 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter/rendering.dart';
-
-class HeroRectClip extends SingleChildRenderObjectWidget {
-  const HeroRectClip({
-    super.key,
-    required this.globalRect,
-    required super.child,
-  });
-
-  final Rect globalRect;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderHeroRectClip(globalRect);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    covariant RenderObject renderObject,
-  ) {
-    (renderObject as _RenderHeroRectClip).globalRect = globalRect;
-  }
-}
-
-class _RenderHeroRectClip extends RenderProxyBox {
-  _RenderHeroRectClip(this._globalRect);
-
-  Rect _globalRect;
-
-  set globalRect(Rect value) {
-    if (value == _globalRect) return;
-    _globalRect = value;
-    markNeedsPaint();
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (child == null || size.isEmpty) {
-      layer = null;
-      return;
-    }
-    final globalOrigin = localToGlobal(Offset.zero);
-    final clipRect = _globalRect;
-    // Keep the boundary itself rather than intersecting it with the current
-    // shuttle bounds. The latter changes every frame by design; the former
-    // is the UI occlusion contract we need to keep stable in both directions.
-    // The shuttle cuts its own image to its bounds.
-    final localClip = clipRect.shift(-globalOrigin);
-    if (localClip.isEmpty) {
-      layer = null;
-      return;
-    }
-    layer = context.pushClipRect(
-      needsCompositing,
-      offset,
-      localClip,
-      super.paint,
-      clipBehavior: Clip.hardEdge,
-      oldLayer: layer as ClipRectLayer?,
-    );
-  }
-}
 
 /// Pure-Dart port of Flutter's `MaterialRectCenterArcTween` (`0` `material_ui`):
 /// moves [Rect.center] along a circular arc (sweep `<= 90°`) while linearly

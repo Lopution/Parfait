@@ -32,6 +32,7 @@ import '../../../core/illust/illust_download_controller.dart';
 import '../illust_actions.dart';
 import '../../../core/image/image_demand.dart';
 import '../../../core/image/image_worker_providers.dart';
+import '../../../core/platform/app_root_pipeline_owner.dart';
 import 'image_viewer_actions.dart';
 import '../../../app/system_ui.dart';
 import '../../../l10n/lookup.dart';
@@ -198,6 +199,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
   DesktopCommandBarController? _commandBarController;
   ModalRoute<dynamic>? _observedRoute;
   Animation<double>? _observedAnimation;
+  VoidCallback? _semanticsHold;
 
   int get _pageCount => _pagesOf(_viewer);
 
@@ -325,8 +327,15 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     });
   }
 
+  void _releaseSemantics() {
+    final release = _semanticsHold;
+    _semanticsHold = null;
+    release?.call();
+  }
+
   @override
   void dispose() {
+    _releaseSemantics();
     _observedAnimation?.removeStatusListener(_onRouteAnimationStatus);
     _observedAnimation = null;
     _observedRoute = null;
@@ -357,6 +366,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
   void _onPageChanged() {
     final page = _pageController.page?.round() ?? _activePage;
     if (page != _activePage) {
+      _releaseSemantics();
       _targetZoomMatrices.clear();
       setState(() {
         _transformationFor(_activePage).removeListener(_onTransformed);
@@ -388,7 +398,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     final demand = container.read(imageWorkerProvider).demand
       ..setPrefetchWindow(this, neighbours.values.toSet());
     _prefetchDemand = demand;
-    final previewWidth = viewerPreviewDecodeWidth(context, listen: false);
+    final mediumWidth = PixivImage.screenDecodeWidthOf(context, listen: false);
     for (final MapEntry(key: neighbour, value: url) in neighbours.entries) {
       unawaited(
         PixivImage.preload(
@@ -396,7 +406,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
           url,
           tierKey: _viewer.tierKeyForPage?.call(neighbour),
           tier: IllustImageTier.medium,
-          memCacheWidth: previewWidth,
+          memCacheWidth: mediumWidth,
         ).catchError((_) => ImagePreloadResult.failed),
       );
     }
@@ -422,8 +432,11 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
   void _prefetchScrubWindow(int page) {
     final entity = _viewer.entity;
     if (!mounted || entity == null) return;
+    final candidates = _scrubPage.value != null
+        ? [page]
+        : [page - 1, page, page + 1];
     final urls = <int, String>{};
-    for (final candidate in [page - 1, page, page + 1]) {
+    for (final candidate in candidates) {
       if (candidate < 0 || candidate >= _pageCount) continue;
       final url = entity.squareUrlAt(candidate);
       if (url != null && url.isNotEmpty) urls[candidate] = url;
@@ -454,7 +467,15 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
   void _onTransformed() {
     final scale = _transformationFor(_activePage).value.getMaxScaleOnAxis();
     if (scale >= ImageViewerPage.fullDecodeScale &&
-        _fullDecode.add(_activePage)) {
+        !_fullDecode.contains(_activePage) &&
+        shouldPromoteViewerFullDecode(
+          context,
+          _viewer.entity,
+          _activePage,
+          scale,
+          _stageSize(),
+        )) {
+      _fullDecode.add(_activePage);
       setState(() {});
     }
     final zoomed = _activeZoomed;
@@ -971,9 +992,8 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
                                 ),
                                 Positioned.fill(child: content),
                                 Positioned.fill(
-                                  child: DirectOpacity(
+                                  child: ViewerHudOpacity(
                                     opacity: motionEnabled ? hudOpacity : 1.0,
-                                    alwaysIncludeSemantics: true,
                                     child: hud,
                                   ),
                                 ),
@@ -1156,18 +1176,11 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
     _showInfo(entity);
   }
 
-  /// Pointer-signal zoom: the wheel scales the active page around the
-  /// pointer position (same semantics as the pinch), Shift+wheel turns the
-  /// page instead. This Listener sits deeper than the PageView's own
-  /// scrollable, and the pointer-signal resolver is first-registered
-  /// first-served — a wheel tick never reaches the pager.
+  /// Pointer-signal zoom (wheel scales around pointer, Shift+wheel turns page).
+  /// Registered synchronously via the resolver so this deeper listener wins
+  /// before the pager's Scrollable can flip the wheel into a scroll.
   void _onPagePointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent || _pageCount == 0) return;
-    // Route through the pointer-signal resolver: this listener sits deeper in
-    // the hit-test path than the pager's Scrollable, so registering here wins
-    // the event outright. Acting synchronously would still let the Scrollable
-    // register afterwards and fire its own shift+wheel axis-flip scroll, which
-    // would goIdle() the page animation we just started.
     GestureBinding.instance.pointerSignalResolver.register(
       event,
       _handlePagePointerSignal,
@@ -1219,20 +1232,17 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
               minScale: ImageViewerPage.minScale,
               maxScale: ImageViewerPage.maxScale,
               panEnabled: _isZoomed(page),
-              onInteractionStart: (_) => _stopZoomAnimation(page),
-              // Tight constraints (U3): Center alone gives loose
-              // constraints, so RenderImage laid out at its intrinsic
-              // size (original pixels / DPR) and BoxFit.contain had
-              // nothing to fill. Expanding forces the image to fill
-              // the viewport, giving the zoom a real target.
+              onInteractionStart: (_) {
+                _stopZoomAnimation(page);
+                _semanticsHold ??= AppRootPipelineOwner.holdSemantics();
+              },
+              onInteractionEnd: (_) => _releaseSemantics(),
+              // Expand so BoxFit.contain fills the viewport rather than
+              // laying out at intrinsic pixel size under loose constraints.
               child: MousePageDragSurface(
                 controller: _pageController,
                 enabled: _pageCount > 1 && !_isZoomed(page),
                 child: SizedBox.expand(
-                  // transitionKey hooks the viewer into the detail page's
-                  // quality history — the last decoded tier paints as the
-                  // placeholder while the requested tier resolves, so a
-                  // large->original hand-off never shows a grey box.
                   child: PixivImage(
                     url: _viewer.urls[page],
                     fit: BoxFit.contain,

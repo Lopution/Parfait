@@ -12,7 +12,6 @@ import '../../../core/share/share_service.dart';
 import '../../../l10n/context.dart';
 import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
-import '../../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../motion/motion_tokens.dart';
 import '../../pixiv_image.dart';
 import '../../ui/containers/parfait_row.dart';

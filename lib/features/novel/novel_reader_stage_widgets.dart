@@ -244,10 +244,8 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
       anchorContext: anchorContext,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          void preview(NovelReaderSettings next) {
-            if (next == draft) return;
-            setSheetState(() => draft = next);
-            _previewSettings(next);
+          void setDraft(NovelReaderSettings next) {
+            if (next != draft) setSheetState(() => draft = next);
           }
 
           void apply(NovelReaderSettings next) {
@@ -285,7 +283,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                   max: NovelReaderSettings.maxFontSize,
                   divisions: 18,
                   onChanged: (v) =>
-                      preview(draft.copyWith(fontSize: v.roundToDouble())),
+                      setDraft(draft.copyWith(fontSize: v.roundToDouble())),
                   onChangeEnd: (v) =>
                       apply(draft.copyWith(fontSize: v.roundToDouble())),
                 ),
@@ -296,7 +294,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                   min: NovelReaderSettings.minLineHeight,
                   max: NovelReaderSettings.maxLineHeight,
                   divisions: 11,
-                  onChanged: (v) => preview(
+                  onChanged: (v) => setDraft(
                     draft.copyWith(lineHeight: (v * 10).round() / 10),
                   ),
                   onChangeEnd: (v) =>

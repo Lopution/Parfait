@@ -317,7 +317,7 @@ class PromptHostState extends State<PromptHost>
                     ),
                     child: _CoveredByModals(
                       cover: _cover,
-                      child: FadeTransition(
+                      child: DirectFadeTransition(
                         opacity: _presence,
                         // Pure translation keeps the OpacityLayer's pixel size
                         // constant across frames (ScaleTransition inside
@@ -541,7 +541,7 @@ class _CoveredByModals extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
+  Widget build(BuildContext context) => DirectFadeTransition(
     opacity: cover,
     child: _CoverHitGate(cover: cover, child: child),
   );

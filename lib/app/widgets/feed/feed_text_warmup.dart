@@ -88,6 +88,7 @@ class FeedTextWarmup {
   bool _waiting = false;
   bool _waitingMotion = false;
   bool _disposed = false;
+  late final VoidCallback _onMotionSettledCallback = _onMotionSettled;
 
   /// Queues [texts], the lines of feed item [item], behind any still
   /// pending.
@@ -123,8 +124,8 @@ class FeedTextWarmup {
   void _setMotionWait(bool on) {
     if (_waitingMotion == on) return;
     (_waitingMotion = on)
-        ? AppRootPipelineOwner.addMotionListener(_onMotionSettled)
-        : AppRootPipelineOwner.removeMotionListener(_onMotionSettled);
+        ? AppRootPipelineOwner.addMotionListener(_onMotionSettledCallback)
+        : AppRootPipelineOwner.removeMotionListener(_onMotionSettledCallback);
   }
 
   void dispose() {
@@ -262,6 +263,7 @@ class FeedTextWindow {
   BuildContext? _hostContext;
   bool _waitingMotion = false;
   bool _fillPending = false;
+  late final VoidCallback _onMotionSettledCallback = _onMotionSettled;
 
   /// Follows a feed of [count] items whose first is [head]. A different
   /// head or fewer items is a replaced feed (a refresh), which starts over.
@@ -301,8 +303,8 @@ class FeedTextWindow {
   void _setMotionWait(bool on) {
     if (_waitingMotion == on) return;
     (_waitingMotion = on)
-        ? AppRootPipelineOwner.addMotionListener(_onMotionSettled)
-        : AppRootPipelineOwner.removeMotionListener(_onMotionSettled);
+        ? AppRootPipelineOwner.addMotionListener(_onMotionSettledCallback)
+        : AppRootPipelineOwner.removeMotionListener(_onMotionSettledCallback);
   }
 
   void _onMotionSettled() {

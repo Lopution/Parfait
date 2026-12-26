@@ -34,7 +34,7 @@ Widget buildDialogSpringTransition(
           end: Offset.zero,
         ).chain(CurveTween(curve: motionCurve)),
       ),
-      child: FadeTransition(
+      child: DirectFadeTransition(
         opacity: animation.drive(CurveTween(curve: fadeCurve)),
         child: child,
       ),

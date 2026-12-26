@@ -114,7 +114,8 @@ class _UgoiraProgressScrubberState extends State<UgoiraProgressScrubber> {
 
   bool _dragging = false;
 
-  void _seekFromLocal(Offset localPosition, double width) {
+  void _seekFromLocal(Offset localPosition) {
+    final width = context.size?.width ?? 0;
     if (width <= 0) return;
     final raw = (localPosition.dx / width).clamp(0.0, 1.0);
     final fraction = Directionality.of(context) == TextDirection.rtl
@@ -123,10 +124,10 @@ class _UgoiraProgressScrubberState extends State<UgoiraProgressScrubber> {
     widget.onScrubFraction(fraction);
   }
 
-  void _startDrag(Offset localPosition, double width) {
+  void _startDrag(Offset localPosition) {
     if (!_dragging) setState(() => _dragging = true);
     widget.onScrubStart();
-    _seekFromLocal(localPosition, width);
+    _seekFromLocal(localPosition);
   }
 
   void _endDrag() {
@@ -135,84 +136,99 @@ class _UgoiraProgressScrubberState extends State<UgoiraProgressScrubber> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final barHeight = _dragging ? _dragTrackHeight : _restTrackHeight;
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (details) {
-              widget.onScrubStart();
-              _seekFromLocal(details.localPosition, width);
-              widget.onScrubEnd();
-            },
-            onHorizontalDragStart: (details) =>
-                _startDrag(details.localPosition, width),
-            onHorizontalDragUpdate: (details) =>
-                _seekFromLocal(details.localPosition, width),
-            onHorizontalDragEnd: (_) => _endDrag(),
-            onHorizontalDragCancel: _endDrag,
-            child: SizedBox(
-              height: _hitHeight,
-              width: double.infinity,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    ParfaitSpacing.xs,
-                    0,
-                    ParfaitSpacing.xs,
-                    ParfaitSpacing.xxs,
-                  ),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: const Color(0x73000000),
-                      borderRadius: ParfaitShape.pill,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(ParfaitSpacing.xxs),
-                      child: SizedBox(
-                        height: barHeight,
-                        width: double.infinity,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: const Color(0x47FFFFFF),
-                            borderRadius: ParfaitShape.pill,
-                          ),
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: ListenableBuilder(
-                              listenable: widget.progressListenable,
-                              builder: (context, child) => FractionallySizedBox(
-                                widthFactor: widget.progressOf().clamp(
-                                  0.0,
-                                  1.0,
-                                ),
-                                heightFactor: 1,
-                                child: child,
-                              ),
-                              child: const DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Color(0xFFFFFFFF),
-                                  borderRadius: ParfaitShape.pill,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapUp: (details) {
+        widget.onScrubStart();
+        _seekFromLocal(details.localPosition);
+        widget.onScrubEnd();
+      },
+      onHorizontalDragStart: (details) => _startDrag(details.localPosition),
+      onHorizontalDragUpdate: (details) =>
+          _seekFromLocal(details.localPosition),
+      onHorizontalDragEnd: (_) => _endDrag(),
+      onHorizontalDragCancel: _endDrag,
+      child: SizedBox(
+        height: _hitHeight,
+        width: double.infinity,
+        child: CustomPaint(
+          painter: UgoiraProgressPainter(
+            progressListenable: widget.progressListenable,
+            progressOf: widget.progressOf,
+            textDirection: Directionality.of(context),
+            barHeight: _dragging ? _dragTrackHeight : _restTrackHeight,
+          ),
+        ),
       ),
+    ),
+  );
+}
+
+/// Paints the scrubber scrim, track, and fill directly on canvas via [repaint]
+/// so playback frame ticks avoid widget rebuilds and per-frame layout.
+@visibleForTesting
+class UgoiraProgressPainter extends CustomPainter {
+  UgoiraProgressPainter({
+    required this.progressListenable,
+    required this.progressOf,
+    required this.textDirection,
+    required this.barHeight,
+  }) : super(repaint: progressListenable);
+
+  static final _scrimPaint = Paint()..color = const Color(0x73000000);
+  static final _trackPaint = Paint()..color = const Color(0x47FFFFFF);
+  static final _fillPaint = Paint()..color = const Color(0xFFFFFFFF);
+
+  final Listenable progressListenable;
+  final double Function() progressOf;
+  final TextDirection textDirection;
+  final double barHeight;
+
+  double get progress => progressOf().clamp(0.0, 1.0);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const hPad = ParfaitSpacing.xs;
+    const innerPad = ParfaitSpacing.xxs;
+    final outerHeight = barHeight + innerPad * 2;
+    final outerTop = size.height - innerPad - outerHeight;
+    final outerRect = Rect.fromLTWH(
+      hPad,
+      outerTop,
+      (size.width - hPad * 2).clamp(0.0, double.infinity),
+      outerHeight,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(outerRect, ParfaitShape.pill.topLeft),
+      _scrimPaint,
+    );
+    final trackRect = outerRect.deflate(innerPad);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(trackRect, ParfaitShape.pill.topLeft),
+      _trackPaint,
+    );
+    final p = progress;
+    if (p <= 0 || trackRect.width <= 0) return;
+    final fillWidth = trackRect.width * p;
+    final left = textDirection == TextDirection.rtl
+        ? trackRect.right - fillWidth
+        : trackRect.left;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(left, trackRect.top, fillWidth, barHeight),
+        ParfaitShape.pill.topLeft,
+      ),
+      _fillPaint,
     );
   }
+
+  @override
+  bool shouldRepaint(UgoiraProgressPainter oldDelegate) =>
+      oldDelegate.progressListenable != progressListenable ||
+      oldDelegate.progressOf != progressOf ||
+      oldDelegate.textDirection != textDirection ||
+      oldDelegate.barHeight != barHeight;
 }
 
 class UgoiraPlayOverlay extends StatelessWidget {

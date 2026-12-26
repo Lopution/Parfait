@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,6 +27,7 @@ import 'icons/ui_icons.dart';
 
 export '../core/image/image_demand.dart' show ImageFetchPriority;
 export 'widgets/image_load_progress.dart';
+export 'widgets/pixiv_image_surface.dart' show AspectFitBox;
 
 /// Outcome of [PixivImage.preload].
 enum ImagePreloadResult {
@@ -67,7 +67,9 @@ class PixivImage extends ConsumerStatefulWidget {
     this.progress,
     this.blur,
     this.worker,
-  }) : _explicitMemCacheWidth = memCacheWidth,
+  }) : placeholderAspectRatio = null,
+       placeholderIcon = null,
+       _explicitMemCacheWidth = memCacheWidth,
        _logicalDecodeWidth = null,
        _useScreenDecodeWidth = false,
        assert(
@@ -93,6 +95,7 @@ class PixivImage extends ConsumerStatefulWidget {
     this.height,
     this.placeholderColor,
     this.placeholderWidget,
+    this.placeholderIcon,
     this.transitionKey,
     this.tierKey,
     this.tier,
@@ -106,6 +109,7 @@ class PixivImage extends ConsumerStatefulWidget {
        filterBlendMode = null,
        filterQuality = FilterQuality.low,
        progress = null,
+       placeholderAspectRatio = null,
        _explicitMemCacheWidth = decodeWidth,
        _logicalDecodeWidth = decodeWidth == null ? layoutWidth : null,
        _useScreenDecodeWidth = false;
@@ -116,13 +120,13 @@ class PixivImage extends ConsumerStatefulWidget {
     Key? key,
     required double size,
     BoxFit fit = BoxFit.cover,
-    Widget? placeholderWidget,
+    PlaceholderIconSpec? placeholderIcon,
   }) : this.feed(
          url,
          key: key,
          layoutWidth: size,
          fit: fit,
-         placeholderWidget: placeholderWidget,
+         placeholderIcon: placeholderIcon,
        );
 
   /// Detail variant: decode at the screen width.
@@ -139,6 +143,7 @@ class PixivImage extends ConsumerStatefulWidget {
     this.tierUpgrade = true,
     this.placeholderColor,
     this.placeholderWidget,
+    this.placeholderAspectRatio,
     this.progress,
     // Hero hand-off phase: decode at the source card's width so the first
     // frame is the exact cache entry the feed already decoded — without
@@ -152,6 +157,7 @@ class PixivImage extends ConsumerStatefulWidget {
        filterQuality = FilterQuality.low,
        blur = null,
        worker = null,
+       placeholderIcon = null,
        _explicitMemCacheWidth = decodeWidth,
        _logicalDecodeWidth = null,
        _useScreenDecodeWidth = decodeWidth == null;
@@ -282,6 +288,8 @@ class PixivImage extends ConsumerStatefulWidget {
   /// Optional custom placeholder (avatar shimmer etc.). When null the
   /// default [ColoredBox] with [placeholderColor] is used.
   final Widget? placeholderWidget;
+  final double? placeholderAspectRatio;
+  final PlaceholderIconSpec? placeholderIcon;
 
   /// When false the image appears instantly instead of crossfading in.
   ///
@@ -365,18 +373,13 @@ class PixivImage extends ConsumerStatefulWidget {
   @override
   ConsumerState<PixivImage> createState() => _PixivImageState();
 
-  // Keep this bounded: a long feed can create many Hero tags over time.
-  // (url, decodeWidth) per transition key — the placeholder for a quality
-  // hand-off must decode the previous tier at the SAME width it was decoded
-  // before, or it misses the decoded cache entry and shows the flat color
-  // box while it re-decodes (the first-open flash after the Hero lands).
+  // Bounded (url, decodeWidth) history per transition key so hand-offs hit the cached entry.
   static final LinkedHashMap<Object, List<_HistoryEntry>> _transitionHistory =
       LinkedHashMap<Object, List<_HistoryEntry>>();
   static const _maxTransitionKeys = 256;
   static const _maxUrlsPerKey = 4;
 
-  /// The provider the widget resolves for [url], wrapped the way the
-  /// widget wraps it — the same key is the same decoded entry.
+  /// Provider for [url], wrapped identically to [build].
   static ImageProvider _imageProvider(
     String url,
     int? decodeWidth, {
@@ -384,11 +387,14 @@ class PixivImage extends ConsumerStatefulWidget {
     ImageFetchPriority priority = ImageFetchPriority.foreground,
     double? blurPerWidth,
   }) {
+    final track =
+        priority == ImageFetchPriority.background && worker.demand.wants(url);
     final base = WorkerImageProvider(
       worker,
       url,
       priority: priority,
       maxDecodePixels: decodeWidth == null ? 24000000 : null,
+      isWanted: track ? () => worker.demand.wants(url) : null,
     );
     final ImageProvider decoded = decodeWidth == null
         ? base
@@ -646,6 +652,7 @@ class PixivImage extends ConsumerStatefulWidget {
         // A dropped fetch is the scheduler working as intended.
         if (error is ImageFetchDropped) {
           failure = ImagePreloadResult.dropped;
+          unawaited(imageProvider.evict());
           return;
         }
         failure = ImagePreloadResult.failed;
@@ -1133,11 +1140,13 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
             filterBlendMode: widget.filterBlendMode,
             filterQuality: widget.filterQuality,
           );
+    final noStandIn =
+        transitionPlaceholder == null && widget.placeholderIcon == null;
     _trackProgress(
       current,
       worker,
       blurPerWidth: blurPerWidth,
-      showHandshake: !currentLive && transitionPlaceholder == null,
+      showHandshake: !currentLive && noStandIn,
     );
     // A tier/width hand-off swaps onto an already-decoded frame. Fading the
     // new frame in leaves a half-transparent composite over the dissolving
@@ -1179,37 +1188,31 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
         : Duration.zero;
     // An image waiting for its retry still reads as loading: a stall the
     // retry fixes never flashes the broken icon.
-    Widget failed(BuildContext context, Object error) =>
-        _retrying(error, current, worker, blurPerWidth: blurPerWidth)
-        ? (transitionPlaceholder ?? ColoredBox(color: placeholderColor))
-        : ColoredBox(
-            color: placeholderColor,
-            child: _errorView(current, worker, blurPerWidth: blurPerWidth),
-          );
+    Widget failed(BuildContext context, Object error) {
+      if (!_retrying(error, current, worker, blurPerWidth: blurPerWidth)) {
+        return ColoredBox(
+          color: placeholderColor,
+          child: _errorView(current, worker, blurPerWidth: blurPerWidth),
+        );
+      }
+      if (transitionPlaceholder case final p?) return p;
+      final icon = widget.placeholderIcon;
+      final box = ColoredBox(
+        color: placeholderColor,
+        child: icon == null
+            ? null
+            : Center(
+                child: Icon(icon.icon, size: icon.size, color: icon.color),
+              ),
+      );
+      if (widget.placeholderAspectRatio case final r? when r > 0) {
+        return AspectRatio(aspectRatio: r, child: box);
+      }
+      return box;
+    }
+
     // Avoid double-rendering spinners when a preview stand-in is already on
     // screen or when an external `ImageLoadProgressOverlay` owns progress.
-    final WidgetBuilder? customPlaceholder = transitionPlaceholder != null
-        ? (_) => transitionPlaceholder
-        : _slowHandshake && widget.progress == null
-        ? (_) => ColoredBox(
-            color: placeholderColor,
-            child: LayoutBuilder(
-              builder: (context, c) =>
-                  math.min(c.maxWidth, c.maxHeight) < _retryButtonMinSize
-                  ? const SizedBox.shrink()
-                  : Center(
-                      child: ParfaitSpinner(
-                        size: 16,
-                        strokeWidth: 2,
-                        color: ParfaitTheme.colorsOf(
-                          context,
-                        ).textSecondary.withValues(alpha: 0.55),
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-            ),
-          )
-        : null;
     return PixivImageSurface(
       key: ValueKey((_load, blurPerWidth != null)),
       image: PixivImage._imageProvider(
@@ -1219,7 +1222,12 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
         blurPerWidth: blurPerWidth,
       ),
       placeholderColor: placeholderColor,
-      customPlaceholderBuilder: customPlaceholder,
+      customPlaceholderBuilder: transitionPlaceholder != null
+          ? (_) => transitionPlaceholder
+          : null,
+      placeholderAspectRatio: widget.placeholderAspectRatio,
+      placeholderIcon: widget.placeholderIcon,
+      showSlowSpinner: noStandIn && _slowHandshake && widget.progress == null,
       errorBuilder: failed,
       width: widget.width,
       height: widget.height,
@@ -1237,43 +1245,5 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
           PixivImage._recordFrame(current, widget.tierKey, effectiveTier),
       onLoadSettled: _onSurfaceLoadSettled,
     );
-  }
-}
-
-/// Sizes its child to the largest box within the constraints that keeps
-/// the child's natural aspect ratio, scaling up as well as down: what
-/// [BoxFit.contain] does to an image's pixels, done to its layout box. A
-/// decoded image alone only ever shrinks to fit, so an image with fewer
-/// pixels than the column stayed small, and one pinned to the column width
-/// under a height cap left bars beside it.
-///
-/// The natural size is the child's dry layout under unbounded constraints
-/// (an image's pixel size); the child must support dry layout.
-class AspectFitBox extends SingleChildRenderObjectWidget {
-  const AspectFitBox({super.key, super.child});
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderAspectFitBox();
-}
-
-class _RenderAspectFitBox extends RenderProxyBox {
-  Size _fit(BoxConstraints constraints) {
-    final natural = child?.getDryLayout(const BoxConstraints());
-    if (natural == null || natural.isEmpty) return constraints.smallest;
-    final scale = math.min(
-      constraints.maxWidth / natural.width,
-      constraints.maxHeight / natural.height,
-    );
-    return constraints.constrain(scale.isFinite ? natural * scale : natural);
-  }
-
-  @override
-  Size computeDryLayout(BoxConstraints constraints) => _fit(constraints);
-
-  @override
-  void performLayout() {
-    size = _fit(constraints);
-    child?.layout(BoxConstraints.tight(size));
   }
 }

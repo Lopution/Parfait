@@ -262,7 +262,7 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage>
         }
       } on AccountTransferException catch (error) {
         if (!mounted) return;
-        showAppSnackBar(context, _transferErrorText(context, error.code));
+        showAppSnackBar(context, settingsText(context, error.code.labelKey));
       } on Object catch (error, stack) {
         if (!mounted) return;
         showErrorSnackBar(
@@ -275,23 +275,6 @@ class _AccountSettingsPageState extends ConsumerState<AccountSettingsPage>
     }());
   }
 }
-
-String _transferErrorText(
-  BuildContext context,
-  AccountTransferErrorCode code,
-) => settingsText(context, switch (code) {
-  AccountTransferErrorCode.corrupt => 'accountTransferCorrupt',
-  AccountTransferErrorCode.credentialInvalid =>
-    'accountTransferCredentialInvalid',
-  AccountTransferErrorCode.verificationUnavailable =>
-    'accountTransferVerificationUnavailable',
-  AccountTransferErrorCode.noUsableAccount => 'accountTransferNoAccount',
-  AccountTransferErrorCode.credentialUnavailable =>
-    'accountTransferCredentialUnavailable',
-  AccountTransferErrorCode.clipboardUnavailable =>
-    'accountTransferClipboardUnavailable',
-  AccountTransferErrorCode.storageFailure => 'accountTransferStorageFailure',
-});
 
 /// Server-authoritative display preferences of the current account. The
 /// toggles update optimistically through [ServerDisplaySettingsController]

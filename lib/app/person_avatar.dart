@@ -22,8 +22,8 @@ class PersonAvatar extends StatelessWidget {
 
   Widget neutral(BuildContext context) {
     final colors = ParfaitTheme.colorsOf(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(color: colors.surfaces.inset),
+    return ColoredBox(
+      color: colors.surfaces.inset,
       child: Center(
         child: Icon(
           AppIcons.user,
@@ -56,7 +56,11 @@ class PersonAvatar extends StatelessWidget {
                 child: PixivImage.avatar(
                   imageUrl!,
                   size: radius * 2,
-                  placeholderWidget: neutral(context),
+                  placeholderIcon: (
+                    icon: AppIcons.user,
+                    size: radius,
+                    color: colors.textSecondary.withValues(alpha: 0.55),
+                  ),
                 ),
               ),
       ),

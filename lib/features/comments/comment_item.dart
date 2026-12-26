@@ -49,10 +49,12 @@ class _CommentItemState extends ConsumerState<CommentItem>
   Widget build(BuildContext context) {
     final parfait = ParfaitTheme.of(context);
     final colors = parfait.colors;
-    final account = ref.watch(accountStoreProvider).value?.usableCurrent;
+    final accountUserId = ref.watch(
+      accountStoreProvider.select((s) => s.value?.usableCurrent?.userId),
+    );
     final canDelete =
         widget.comment.user.id > 0 &&
-        account?.userId == widget.comment.user.id &&
+        accountUserId == widget.comment.user.id &&
         widget.onDelete != null;
     final showTranslate = widget.comment.content.trim().isNotEmpty;
     final byAuthor =

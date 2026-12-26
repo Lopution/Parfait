@@ -13,6 +13,7 @@ import '../entity/illust_store.dart';
 import '../history/history_models.dart';
 import '../history/history_repository.dart';
 import '../log.dart';
+import 'recommendation_maintenance.dart' show splitRecommendationTags;
 import 'recommendation_models.dart';
 import 'recommendation_repository.dart';
 import 'taste_profile_engine.dart';
@@ -65,7 +66,7 @@ class RecommendationSignalBridge {
     }
     final tags = live != null
         ? [for (final t in live.tags) t.name]
-        : _splitTags(record.snapshot.tagsText);
+        : splitRecommendationTags(record.snapshot.tagsText);
     final subtype = live != null
         ? WorkSubtype.fromIllustType(live.type)
         : WorkSubtype.unknown;
@@ -159,16 +160,10 @@ class RecommendationSignalBridge {
     final now = _now();
     final signals = [
       for (final entity in list)
-        RecommendationSignal(
+        RecommendationSignal.fromIllust(
           accountId: accountId,
-          contentType: RecommendationContentType.illust,
-          workSubtype: WorkSubtype.fromIllustType(entity.type),
-          workId: entity.id,
-          authorId: entity.user.id,
-          authorName: entity.user.name,
-          signalKind: RecommendationSignalKind.watchLater,
-          weight: RecommendationSignalKind.watchLater.baseWeight,
-          tags: [for (final t in entity.tags) t.name],
+          entity: entity,
+          kind: RecommendationSignalKind.watchLater,
           occurredAt: now,
         ),
     ];
@@ -220,16 +215,10 @@ class RecommendationSignalBridge {
     required RecommendationSignalKind kind,
   }) {
     _tagFold.observeEntities([entity]);
-    final signal = RecommendationSignal(
+    final signal = RecommendationSignal.fromIllust(
       accountId: accountId,
-      contentType: RecommendationContentType.illust,
-      workSubtype: WorkSubtype.fromIllustType(entity.type),
-      workId: entity.id,
-      authorId: entity.user.id,
-      authorName: entity.user.name,
-      signalKind: kind,
-      weight: kind.baseWeight,
-      tags: [for (final t in entity.tags) t.name],
+      entity: entity,
+      kind: kind,
       occurredAt: _now(),
     );
     unawaited(
@@ -243,13 +232,5 @@ class RecommendationSignalBridge {
     } on Object catch (error) {
       log('recommendation signal write ($label) failed: $error');
     }
-  }
-
-  static List<String> _splitTags(String? raw) {
-    if (raw == null || raw.isEmpty) return const [];
-    return [
-      for (final line in raw.split('\n'))
-        if (line.trim().isNotEmpty) line.trim(),
-    ];
   }
 }

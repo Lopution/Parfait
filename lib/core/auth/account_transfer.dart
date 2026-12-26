@@ -5,13 +5,17 @@ import 'credential.dart';
 
 /// Publicly observable outcomes of the account-transfer boundary.
 enum AccountTransferErrorCode {
-  corrupt,
-  credentialInvalid,
-  verificationUnavailable,
-  noUsableAccount,
-  credentialUnavailable,
-  clipboardUnavailable,
-  storageFailure,
+  corrupt('accountTransferCorrupt'),
+  credentialInvalid('accountTransferCredentialInvalid'),
+  verificationUnavailable('accountTransferVerificationUnavailable'),
+  noUsableAccount('accountTransferNoAccount'),
+  credentialUnavailable('accountTransferCredentialUnavailable'),
+  clipboardUnavailable('accountTransferClipboardUnavailable'),
+  storageFailure('accountTransferStorageFailure');
+
+  const AccountTransferErrorCode(this.labelKey);
+
+  final String labelKey;
 }
 
 /// Safe, bounded error for the clipboard transfer flow.

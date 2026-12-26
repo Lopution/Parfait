@@ -12,9 +12,11 @@ import 'package:parfait/app/widgets/author_summary.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
 import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_task.dart';
+import 'package:parfait/core/platform/app_root_pipeline_owner.dart';
 import 'package:parfait/features/illust/viewer/image_viewer_page.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
+import 'helpers/app_root_binding.dart';
 import 'helpers/detail_world.dart';
 import 'helpers/illust_fixtures.dart';
 import 'helpers/image_network.dart';
@@ -38,6 +40,7 @@ Future<void> _doubleTapPage(WidgetTester tester) async {
 }
 
 void main() {
+  AppRootTestBinding();
   VisibilityDetectorController.instance.updateInterval = Duration.zero;
 
   group('ImageViewerPage (R3)', () {
@@ -270,6 +273,51 @@ void main() {
       }
     });
 
+    testWidgets(
+      'viewer skips duplicate full decode until zoom exceeds preview',
+      (tester) async {
+        final (container, _, _) = await makeWorld();
+        PixivImage page() => tester.widget<PixivImage>(find.byType(PixivImage));
+        Future<void> pumpEntity(int w, int h) async {
+          final entity = parseIllust(illustJson(77, width: w, height: h));
+          await tester.pumpWidget(
+            localizedApp(
+              container: container,
+              builder: promptHostBuilder,
+              home: ImageViewerPage(
+                key: ValueKey((w, h)),
+                urls: [twoPages.first],
+                entity: entity,
+              ),
+            ),
+          );
+          await tester.pump();
+        }
+
+        await pumpEntity(1200, 1800);
+        final preview = ImageViewerPage.previewDecodeWidth(
+          tester.element(find.byType(PageView)),
+        );
+        var zoom = tester
+            .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+            .transformationController!;
+        zoom.value = Matrix4.diagonal3Values(2.5, 2.5, 1);
+        await tester.pump();
+        expect(page().memCacheWidth, preview);
+
+        await pumpEntity(2600, 3600);
+        zoom = tester
+            .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+            .transformationController!;
+        zoom.value = Matrix4.diagonal3Values(1.5, 1.5, 1);
+        await tester.pump();
+        expect(page().memCacheWidth, preview);
+        zoom.value = Matrix4.diagonal3Values(2.0, 2.0, 1);
+        await tester.pump();
+        expect(page().memCacheWidth, isNull);
+      },
+    );
+
     testWidgets('system back while zoomed resets to fit and keeps the route', (
       tester,
     ) async {
@@ -414,6 +462,33 @@ void main() {
         expect(tester.getSize(scrimBox), const Size(800, 600));
         await gesture.up();
         await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'InteractiveViewer pan/zoom holds semantics and releases on end and dispose',
+      (tester) async {
+        await pumpViewer(tester, urls: [twoPages.first]);
+        expect(AppRootPipelineOwner.isMotionActive, isFalse);
+
+        final viewer = tester.widget<InteractiveViewer>(
+          find.byType(InteractiveViewer),
+        );
+        viewer.onInteractionStart!(ScaleStartDetails());
+        viewer.onInteractionStart!(ScaleStartDetails());
+        expect(AppRootPipelineOwner.isMotionActive, isTrue);
+
+        viewer.onInteractionEnd!(ScaleEndDetails());
+        await tester.binding.delayed(kSemanticsPushInterval * 2);
+        await tester.pump();
+        expect(AppRootPipelineOwner.isMotionActive, isFalse);
+
+        viewer.onInteractionStart!(ScaleStartDetails());
+        expect(AppRootPipelineOwner.isMotionActive, isTrue);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.binding.delayed(kSemanticsPushInterval * 2);
+        await tester.pump();
+        expect(AppRootPipelineOwner.isMotionActive, isFalse);
       },
     );
   });

@@ -14,6 +14,7 @@ import '../../../../core/download/download_task.dart' show DownloadEvent;
 import '../../../../core/download/download_providers.dart';
 import '../../../../core/entity/illust_entity.dart';
 import '../../../../core/illust/illust_download_controller.dart';
+import '../../../../core/settings/theme_appearance_settings.dart';
 import '../../../../core/ugoira/ugoira_providers.dart';
 import '../../../../l10n/context.dart';
 
@@ -106,6 +107,7 @@ class _DetailActionBarState extends State<DetailActionBar> {
     final colors = theme.colors;
     return LiquidGlassSurface(
       borderRadius: ParfaitShape.pill,
+      modeOverride: GlassMaterialMode.none,
       opaqueColor: colors.surfaces.floating,
       shadows: theme.isDark
           ? ParfaitElevation.floatingDark

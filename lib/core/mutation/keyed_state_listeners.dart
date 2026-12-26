@@ -7,12 +7,13 @@ library;
 
 /// Mixin providing per-key callbacks cleaned up when widgets unmount.
 mixin KeyedStateListeners<K> {
-  final Map<K, Set<void Function()>> _keyListeners = {};
+  final Map<K, List<void Function()>> _keyListeners = {};
 
   bool get hasKeyListeners => _keyListeners.isNotEmpty;
 
   void addKeyListener(K key, void Function() listener) {
-    (_keyListeners[key] ??= {}).add(listener);
+    final bucket = _keyListeners[key] ??= [];
+    if (!bucket.contains(listener)) bucket.add(listener);
   }
 
   void removeKeyListener(K key, void Function() listener) {
@@ -38,7 +39,7 @@ mixin KeyedStateListeners<K> {
 
   void notifyAllKeys() {
     if (_keyListeners.isEmpty) return;
-    for (final bucket in List<Set<void Function()>>.of(_keyListeners.values)) {
+    for (final bucket in List<List<void Function()>>.of(_keyListeners.values)) {
       for (final listener in List<void Function()>.of(bucket)) {
         listener();
       }

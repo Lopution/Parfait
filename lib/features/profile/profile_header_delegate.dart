@@ -405,24 +405,31 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
   }
 
   @override
-  bool shouldRebuild(covariant ReplicaProfileHeaderDelegate oldDelegate) =>
-      oldDelegate.user != user ||
-      oldDelegate.isMe != isMe ||
-      oldDelegate.selectedTabIndex != selectedTabIndex ||
-      oldDelegate.onEditProfile != onEditProfile ||
-      oldDelegate.isFollowed != isFollowed ||
-      oldDelegate.followRestrict != followRestrict ||
-      oldDelegate.onToggleFollow != onToggleFollow ||
-      oldDelegate.onFollowPrivately != onFollowPrivately ||
-      oldDelegate.onCopyLink != onCopyLink ||
-      oldDelegate.onDownloadAll != onDownloadAll ||
-      oldDelegate.isMuted != isMuted ||
-      oldDelegate.onToggleMute != onToggleMute ||
-      oldDelegate.onShare != onShare ||
-      !listEquals(oldDelegate.stats, stats) ||
-      oldDelegate.expandedExtent != expandedExtent ||
-      oldDelegate.onExpandedExtentMeasured != onExpandedExtentMeasured ||
-      oldDelegate.topInset != topInset;
+  bool shouldRebuild(covariant ReplicaProfileHeaderDelegate oldDelegate) {
+    final sameUser = oldDelegate.user == user;
+    final sameId =
+        sameUser &&
+        oldDelegate.isMe == isMe &&
+        oldDelegate.onEditProfile == onEditProfile &&
+        oldDelegate.onToggleFollow == onToggleFollow &&
+        oldDelegate.onShare == onShare &&
+        listEquals(oldDelegate.stats, stats);
+    if (sameUser) _bgCache ??= oldDelegate._bgCache;
+    if (sameId) _idCache ??= oldDelegate._idCache;
+    _backCache ??= oldDelegate._backCache;
+    return !sameId ||
+        oldDelegate.selectedTabIndex != selectedTabIndex ||
+        oldDelegate.isFollowed != isFollowed ||
+        oldDelegate.followRestrict != followRestrict ||
+        oldDelegate.onFollowPrivately != onFollowPrivately ||
+        oldDelegate.onCopyLink != onCopyLink ||
+        oldDelegate.onDownloadAll != onDownloadAll ||
+        oldDelegate.isMuted != isMuted ||
+        oldDelegate.onToggleMute != onToggleMute ||
+        oldDelegate.expandedExtent != expandedExtent ||
+        oldDelegate.onExpandedExtentMeasured != onExpandedExtentMeasured ||
+        oldDelegate.topInset != topInset;
+  }
 }
 
 /// The status bar style over the profile header. While the cover sits under

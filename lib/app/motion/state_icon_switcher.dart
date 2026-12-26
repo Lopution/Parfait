@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import 'hero_chrome.dart' show DirectFadeTransition;
 import 'motion_tokens.dart';
 import 'spring_pop.dart';
 

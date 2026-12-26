@@ -204,25 +204,11 @@ typedef DownloadStats = ({int active, int failed, int total});
 /// changes so progress ticks never rebuild rail or dashboard rows.
 final downloadStatsProvider = StreamProvider.autoDispose<DownloadStats>((ref) {
   final manager = ref.watch(downloadManagerProvider);
-  DownloadStats snapshot() {
-    final tasks = manager.tasks;
-    var active = 0;
-    var failed = 0;
-    for (final task in tasks) {
-      if (!isTerminal(task.status)) {
-        active++;
-      } else if (task.status == DownloadStatus.failed) {
-        failed++;
-      }
-    }
-    return (active: active, failed: failed, total: tasks.length);
-  }
-
   final controller = StreamController<DownloadStats>();
-  var last = snapshot();
+  var last = manager.stats;
   controller.add(last);
   final sub = manager.changes.listen((_) {
-    final next = snapshot();
+    final next = manager.stats;
     if (next == last) return;
     controller.add(last = next);
   });

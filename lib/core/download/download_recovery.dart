@@ -503,8 +503,8 @@ class PreferencesDownloadRecoveryStore implements DownloadRecoveryStore {
 
   // Insertion-ordered cache keyed by jobId; each entry keeps its serialized
   // JSON so unchanged records are never re-encoded on subsequent writes.
-  LinkedHashMap<String, _CachedRecoveryEntry> _cache = LinkedHashMap();
-  Queue<(String, int)> _terminalQueue = Queue();
+  final LinkedHashMap<String, _CachedRecoveryEntry> _cache = LinkedHashMap();
+  final Queue<(String, int)> _terminalQueue = Queue();
 
   @override
   Future<List<DownloadRecoveryRecord>> load() async {
@@ -521,32 +521,64 @@ class PreferencesDownloadRecoveryStore implements DownloadRecoveryStore {
     if (records.isEmpty) return Future<void>.value();
     return _enqueue(() async {
       await _ensureLoaded();
-      final nextCache = LinkedHashMap<String, _CachedRecoveryEntry>.of(_cache);
-      final nextTerminals = Queue<(String, int)>.of(_terminalQueue);
-      var nextGen = _generation;
+      final updates = <String, (DownloadRecoveryRecord, String)>{};
       for (final record in records) {
-        final encoded = jsonEncode(record.toJson());
-        final gen = ++nextGen;
-        nextCache.remove(record.jobId);
-        nextCache[record.jobId] = _CachedRecoveryEntry(record, encoded, gen);
-        if (_isTerminalStatus(record.status)) {
-          nextTerminals.addLast((record.jobId, gen));
+        updates
+          ..remove(record.jobId)
+          ..[record.jobId] = (record, jsonEncode(record.toJson()));
+      }
+      updates.removeWhere((id, pair) => _cache[id]?.encoded == pair.$2);
+      if (updates.isEmpty) return;
+      var overflow =
+          _cache.length +
+          updates.keys.where((id) => !_cache.containsKey(id)).length -
+          _maxRecords;
+      final evict = <String>{};
+      var scanned = 0;
+      for (final (id, gen) in _terminalQueue) {
+        if (overflow <= 0) break;
+        scanned++;
+        if (!updates.containsKey(id) &&
+            _cache[id]?.generation == gen &&
+            evict.add(id)) {
+          overflow--;
         }
       }
-      while (nextCache.length > _maxRecords && nextTerminals.isNotEmpty) {
-        final (candidateId, gen) = nextTerminals.removeFirst();
-        final existing = nextCache[candidateId];
-        if (existing != null && existing.generation == gen) {
-          nextCache.remove(candidateId);
+      for (final e in updates.entries) {
+        if (overflow <= 0) break;
+        if (_isTerminalStatus(e.value.$1.status) && evict.add(e.key)) {
+          overflow--;
         }
       }
+      final kept = [
+        for (final e in updates.entries)
+          if (!evict.contains(e.key)) e.value,
+      ];
       await _preferences.setStringList(_storageKey, [
-        for (final entry in nextCache.values) entry.encoded,
+        for (final e in _cache.values)
+          if (!updates.containsKey(e.record.jobId) &&
+              !evict.contains(e.record.jobId))
+            e.encoded,
+        for (final (_, encoded) in kept) encoded,
       ]);
-      _cache = nextCache;
-      _terminalQueue = nextTerminals;
-      _generation = nextGen;
+      while (scanned-- > 0) {
+        _terminalQueue.removeFirst();
+      }
+      evict.forEach(_cache.remove);
+      for (final (record, encoded) in kept) {
+        _put(record, encoded);
+      }
     });
+  }
+
+  void _put(DownloadRecoveryRecord record, String encoded) {
+    final gen = ++_generation;
+    _cache
+      ..remove(record.jobId)
+      ..[record.jobId] = _CachedRecoveryEntry(record, encoded, gen);
+    if (_isTerminalStatus(record.status)) {
+      _terminalQueue.addLast((record.jobId, gen));
+    }
   }
 
   @override
@@ -558,21 +590,16 @@ class PreferencesDownloadRecoveryStore implements DownloadRecoveryStore {
     if (ids.isEmpty) return Future<void>.value();
     return _enqueue(() async {
       await _ensureLoaded();
-      final nextCache = LinkedHashMap<String, _CachedRecoveryEntry>.of(_cache);
-      var removedAny = false;
-      for (final id in ids) {
-        if (nextCache.remove(id) != null) removedAny = true;
-      }
-      if (!removedAny) return;
-      if (nextCache.isEmpty) {
-        await _preferences.remove(_storageKey);
-      } else {
-        await _preferences.setStringList(_storageKey, [
-          for (final entry in nextCache.values) entry.encoded,
-        ]);
-      }
-      _cache = nextCache;
-      if (nextCache.isEmpty) _terminalQueue.clear();
+      final remaining = [
+        for (final e in _cache.values)
+          if (!ids.contains(e.record.jobId)) e.encoded,
+      ];
+      if (remaining.length == _cache.length) return;
+      await (remaining.isEmpty
+          ? _preferences.remove(_storageKey)
+          : _preferences.setStringList(_storageKey, remaining));
+      ids.forEach(_cache.remove);
+      if (_cache.isEmpty) _terminalQueue.clear();
     });
   }
 
@@ -589,15 +616,12 @@ class PreferencesDownloadRecoveryStore implements DownloadRecoveryStore {
     _terminalQueue.clear();
     if (raw != null) {
       for (final encoded in raw) {
-        final record = DownloadRecoveryRecord.fromJson(
-          (jsonDecode(encoded) as Map).cast<String, dynamic>(),
+        _put(
+          DownloadRecoveryRecord.fromJson(
+            (jsonDecode(encoded) as Map).cast<String, dynamic>(),
+          ),
+          encoded,
         );
-        final gen = ++_generation;
-        _cache.remove(record.jobId);
-        _cache[record.jobId] = _CachedRecoveryEntry(record, encoded, gen);
-        if (_isTerminalStatus(record.status)) {
-          _terminalQueue.addLast((record.jobId, gen));
-        }
       }
     }
     _loaded = true;

@@ -105,6 +105,7 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
     with SingleTickerProviderStateMixin {
   late final ParfaitTabController _tabController;
   late final SearchKeywordController _textController;
+  late final ValueNotifier<Object> _bodyKey;
   late final FocusNode _focusNode;
   late int _selectedIndex;
 
@@ -133,6 +134,7 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
         selection: TextSelection.collapsed(offset: initial.length),
       )
       ..addListener(_complete);
+    _bodyKey = ValueNotifier(_computeBodyKey(_textController.value));
     _focusNode = FocusNode();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -149,6 +151,7 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
       ..removeListener(_onTabChanged)
       ..dispose();
     _textController.dispose();
+    _bodyKey.dispose();
     _focusNode.dispose();
     super.dispose();
   }
@@ -224,17 +227,29 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
     });
   }
 
+  Object _computeBodyKey(TextEditingValue value) {
+    final text = value.text;
+    if (text.trim().isEmpty) return true;
+    if (searchShortcutFor(text, type) case final shortcut?) return shortcut;
+    if (type == SearchResultType.user) return false;
+    final range = keywordAtCaret(value);
+    final blank =
+        range == null || completionQueryOf(range.textInside(text)).isEmpty;
+    return (blank, blank ? '' : otherKeywords(text, range).join('\x00'));
+  }
+
   /// Asks autocomplete for the keyword at the caret whenever the text or
   /// the caret moves to another one. An id or a link opens directly; tag
   /// suggestions for it would only fill the list with noise.
   void _complete() {
+    final value = _textController.value;
+    _bodyKey.value = _computeBodyKey(value);
     if (type == SearchResultType.user) {
       if (ref.read(searchAutocompleteProvider).keyword.isNotEmpty) {
         ref.read(searchAutocompleteProvider.notifier).update('');
       }
       return;
     }
-    final value = _textController.value;
     final range = keywordAtCaret(value);
     final query = range == null || searchShortcutFor(value.text, type) != null
         ? ''
@@ -371,10 +386,10 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
                   context.l10n.searchUserFiltersUnavailable,
                 ),
         ),
-        body: ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _textController,
-          builder: (context, value, _) => _SearchInputBody(
-            value: value,
+        body: ValueListenableBuilder<Object>(
+          valueListenable: _bodyKey,
+          builder: (context, _, _) => _SearchInputBody(
+            controller: _textController,
             type: type,
             onSearch: _search,
             onFill: _fill,
@@ -401,7 +416,7 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
 /// a space for the next keyword.
 class _SearchInputBody extends ConsumerWidget {
   const _SearchInputBody({
-    required this.value,
+    required this.controller,
     required this.type,
     required this.onSearch,
     required this.onFill,
@@ -412,7 +427,7 @@ class _SearchInputBody extends ConsumerWidget {
     this.shrinkWrap = false,
   });
 
-  final TextEditingValue value;
+  final TextEditingController controller;
   final SearchResultType type;
   final ValueChanged<String> onSearch;
   final ValueChanged<String> onFill;
@@ -430,6 +445,7 @@ class _SearchInputBody extends ConsumerWidget {
     // Watched before any return: the autocomplete state lives only while
     // the page listens.
     final state = ref.watch(searchAutocompleteProvider);
+    final value = controller.value;
     final text = value.text;
     if (text.trim().isEmpty) {
       return _SearchStart(
@@ -469,11 +485,12 @@ class _SearchInputBody extends ConsumerWidget {
     final operatorBar = SearchOperatorBar(
       onInsertOr: onInsertOr,
       onInsertExclude: () {
-        final trimmed = text.trimRight();
+        final current = controller.value.text;
+        final trimmed = current.trimRight();
         final next = trimmed.isEmpty
             ? '-'
             : trimmed.endsWith('-')
-            ? text
+            ? current
             : '$trimmed -';
         onComplete(
           TextEditingValue(
@@ -581,15 +598,20 @@ class _SearchInputBody extends ConsumerWidget {
         centered(Text(context.l10n.searchNoSuggestions)),
       );
     }
-    void complete(String suggestion, {bool exclude = false}) => onComplete(
-      replaceKeyword(
-        value,
-        keyword,
-        suggestion,
-        thenSeparate: true,
-        exclude: exclude,
-      ),
-    );
+    void complete(String s, {bool exclude = false, bool submit = false}) {
+      final live = controller.value;
+      if (keywordAtCaret(live) case final range?) {
+        final next = replaceKeyword(
+          live,
+          range,
+          s,
+          thenSeparate: !submit,
+          exclude: exclude,
+        );
+        submit ? onSearch(next.text.trim()) : onComplete(next);
+      }
+    }
+
     // No dividers: rows of one list, like M3's search view.
     return wrapWithOperators(
       ListView.builder(
@@ -618,9 +640,7 @@ class _SearchInputBody extends ConsumerWidget {
               subtitle: suggestion.translatedName == null
                   ? null
                   : Text(suggestion.keyword),
-              onTap: () => onSearch(
-                replaceKeyword(value, keyword, suggestion.keyword).text.trim(),
-              ),
+              onTap: () => complete(suggestion.keyword, submit: true),
               onLongPress: () {
                 AppHaptics.longPress();
                 complete(suggestion.keyword);

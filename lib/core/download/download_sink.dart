@@ -96,7 +96,8 @@ abstract interface class RawDownloadSinkFactory {
 }
 
 /// Minimum payload sent for a platform-channel download write.
-const downloadChannelWriteSize = 256 * 1024;
+/// Sized at 128 KiB to stay below Dart VM's 256 KiB old-gen allocation cliff.
+const downloadChannelWriteSize = 128 * 1024;
 
 class _CoalescingChannelWriter {
   _CoalescingChannelWriter(this._write);
@@ -105,6 +106,7 @@ class _CoalescingChannelWriter {
   Uint8List? _buffer;
   var _pendingLength = 0;
   var _flushedLength = 0;
+  var _flushing = false, _discarded = false;
 
   /// Bytes the platform layer acknowledged. This is the only count a
   /// `Range` header may skip — buffered bytes are not yet durable.
@@ -122,11 +124,19 @@ class _CoalescingChannelWriter {
       offset += count;
 
       if (_pendingLength == downloadChannelWriteSize) {
-        final chunk = buf;
+        final canReuse = !_flushing;
         _buffer = null;
         _pendingLength = 0;
-        await _write(chunk);
-        _flushedLength += chunk.length;
+        if (canReuse) _flushing = true;
+        try {
+          await _write(buf);
+          _flushedLength += buf.length;
+        } finally {
+          if (canReuse) {
+            _flushing = false;
+            if (!_discarded) _buffer ??= buf;
+          }
+        }
       }
     }
   }
@@ -145,6 +155,7 @@ class _CoalescingChannelWriter {
   }
 
   void discard() {
+    _discarded = true;
     _buffer = null;
     _pendingLength = 0;
   }

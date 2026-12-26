@@ -371,20 +371,26 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     final coverUrl = onHeroPhase
         ? widget.heroImageUrl!
         : (widget.detailUrl ?? widget.previewUrl);
+    final tag = widget.heroTag;
+    Widget clipLeaf(Widget leaf) => tag == null
+        ? leaf
+        : ClipRSuperellipse(borderRadius: ParfaitShape.artwork, child: leaf);
     final image = Stack(
       fit: StackFit.expand,
       children: [
         Positioned.fill(
-          child: PixivImage.hero(
-            coverUrl,
-            tag: widget.heroTag,
-            fit: BoxFit.fitWidth,
-            tierKey: '${widget.illustId}_0',
-            tier: onHeroPhase ? widget.heroTier : widget.tier,
-            // A recorded higher tier must not replace the feed URL during
-            // the flight — the upgrade would point at an undecoded entry.
-            tierUpgrade: !onHeroPhase,
-            decodeWidth: onHeroPhase ? widget.heroDecodeWidth : null,
+          child: clipLeaf(
+            PixivImage.hero(
+              coverUrl,
+              tag: tag,
+              fit: BoxFit.fitWidth,
+              tierKey: '${widget.illustId}_0',
+              tier: onHeroPhase ? widget.heroTier : widget.tier,
+              // A recorded higher tier must not replace the feed URL during
+              // the flight — the upgrade would point at an undecoded entry.
+              tierUpgrade: !onHeroPhase,
+              decodeWidth: onHeroPhase ? widget.heroDecodeWidth : null,
+            ),
           ),
         ),
         Positioned.fill(
@@ -394,10 +400,12 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
               builder: (context, _, _) {
                 final frame = _currentImage(_scheduler, _cache);
                 if (frame == null) return const SizedBox.shrink();
-                return RawImage(
-                  image: frame,
-                  fit: BoxFit.fitWidth,
-                  width: double.infinity,
+                return clipLeaf(
+                  RawImage(
+                    image: frame,
+                    fit: BoxFit.fitWidth,
+                    width: double.infinity,
+                  ),
                 );
               },
             ),
@@ -405,7 +413,6 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
         ),
       ],
     );
-    final tag = widget.heroTag;
     if (tag == null) return image;
     final popUrl = widget.heroPopUrl;
     final popChild = popUrl == null
@@ -426,13 +433,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
       reverseCurve: curve,
       createRectTween: illustHeroRectTween,
       flightShuttleBuilder: widget.flightShuttleBuilder,
-      child: IllustHeroFlightChild(
-        popChild: popChild,
-        child: ClipRSuperellipse(
-          borderRadius: ParfaitShape.artwork,
-          child: image,
-        ),
-      ),
+      child: IllustHeroFlightChild(popChild: popChild, child: image),
     );
   }
 
@@ -478,6 +479,12 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     setState(() {});
   }
 
+  UgoiraFailure get _canceledFailure => (
+    message: context.l10n.ugoiraLoadCanceled,
+    details: null,
+    categorized: false,
+  );
+
   void _cancelLoad() {
     final token = _loadCancelToken;
     if (token == null) return;
@@ -488,25 +495,15 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     _releaseLoadedResources();
     setState(() {
       _loading = false;
-      _failure = (
-        message: context.l10n.ugoiraLoadCanceled,
-        details: null,
-        categorized: false,
-      );
+      _failure = _canceledFailure;
     });
   }
 
-  Future<void> _loadAndPlay() async {
-    await _load(play: true);
-  }
+  Future<void> _loadAndPlay() => _loadFuture ??= _performLoad();
 
-  Future<void> _load({required bool play}) {
-    return _loadFuture ??= _performLoad(play: play);
-  }
-
-  Future<void> _performLoad({required bool play}) async {
+  Future<void> _performLoad() async {
     if (!mounted) return;
-    _playRequested = play;
+    _playRequested = true;
     _frameReady = false;
     _failedFrames.clear();
     if (_scheduler != null) _releaseLoadedResources();
@@ -555,13 +552,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
       }
     } on ApiCancelled {
       if (!_disposed && mounted && identical(_loadCancelToken, cancelToken)) {
-        setState(() {
-          _failure = (
-            message: context.l10n.ugoiraLoadCanceled,
-            details: null,
-            categorized: false,
-          );
-        });
+        setState(() => _failure = _canceledFailure);
       }
     } catch (error) {
       if (!_disposed && mounted && !cancelToken.isCancelled) {
@@ -625,10 +616,14 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
     final cache = _cache;
     if (cache == null) return;
     final index = scheduler.currentIndex;
-    if (_failedFrames.contains(index)) {
+    void pauseOnFailure() {
       _playRequested = false;
       if (scheduler.isPlaying) scheduler.pause();
       if (mounted) setState(() {});
+    }
+
+    if (_failedFrames.contains(index)) {
+      pauseOnFailure();
       return;
     }
     if (cache.peek(index) == null) {
@@ -643,11 +638,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
           !_appResumed ||
           cache.peek(index) == null ||
           _failedFrames.contains(index)) {
-        if (_failedFrames.contains(index)) {
-          _playRequested = false;
-          if (scheduler.isPlaying) scheduler.pause();
-          if (mounted) setState(() {});
-        }
+        if (_failedFrames.contains(index)) pauseOnFailure();
         return;
       }
     }

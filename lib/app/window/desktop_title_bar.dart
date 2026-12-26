@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/platform/desktop_window_channel.dart';
 import '../layout/window_layout_spec.dart';
-import '../motion/hero_chrome.dart' show DirectAnimatedOpacity;
 import '../motion/motion_tokens.dart';
 import '../system_ui.dart';
 import '../ui/theme/parfait_theme_data.dart';

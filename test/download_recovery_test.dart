@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/download_world.dart' show recoveryRecord;
+import 'helpers/test_preferences.dart';
 import 'helpers/waits.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:parfait/core/download/download_manager.dart';
@@ -349,6 +350,35 @@ void main() {
       final persistedRecords = await reloaded.load();
       expect(persistedRecords, hasLength(128));
       expect(persistedRecords.map((record) => record.jobId), contains('job-0'));
+    },
+  );
+
+  test(
+    'recovery store skips unchanged writes and preserves cache on write failure',
+    () async {
+      final prefs = GatedPreferences(
+        keys: {PreferencesDownloadRecoveryStore.defaultStorageKey},
+      );
+      installPreferencesForTest(prefs);
+      final store = PreferencesDownloadRecoveryStore(
+        preferences: SharedPreferencesAsync(),
+      );
+      final rec = _recoveryRecord(1, status: DownloadStatus.running);
+      await store.upsert(rec);
+      expect(prefs.writes, 1);
+
+      await store.upsert(rec);
+      expect(prefs.writes, 1);
+
+      final fail = Completer<void>()..completeError(StateError('disk full'));
+      fail.future.ignore();
+      prefs.writeGate = fail.future;
+      final updated = _recoveryRecord(1, status: DownloadStatus.succeeded);
+      await expectLater(store.upsert(updated), throwsStateError);
+      prefs.writeGate = null;
+
+      final loaded = await store.load();
+      expect(loaded.single.status, DownloadStatus.running);
     },
   );
 

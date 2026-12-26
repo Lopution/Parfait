@@ -23,38 +23,25 @@ import 'app_localizations.dart';
 /// en_US, ja_JP and ru_RU have no regional variant of their own.
 const appLocalizationsDelegates = <LocalizationsDelegate<dynamic>>[
   AppLocalizations.delegate,
-  _MaterialDelegate(),
-  _CupertinoDelegate(),
-  _WidgetsDelegate(),
+  _AppDelegate<MaterialLocalizations>(_loadMaterial),
+  _AppDelegate<CupertinoLocalizations>(_loadCupertino),
+  _AppDelegate<WidgetsLocalizations>(_loadWidgets),
 ];
 
-typedef _Material =
-    GlobalMaterialLocalizations Function({
-      required intl.DateFormat fullYearFormat,
-      required intl.DateFormat compactDateFormat,
-      required intl.DateFormat shortDateFormat,
-      required intl.DateFormat mediumDateFormat,
-      required intl.DateFormat longDateFormat,
-      required intl.DateFormat yearMonthFormat,
-      required intl.DateFormat shortMonthDayFormat,
-      required intl.NumberFormat decimalFormat,
-      required intl.NumberFormat twoDigitZeroPaddedFormat,
-    });
-
-typedef _Cupertino =
-    GlobalCupertinoLocalizations Function({
-      required intl.DateFormat fullYearFormat,
-      required intl.DateFormat dayFormat,
-      required intl.DateFormat weekdayFormat,
-      required intl.DateFormat mediumDateFormat,
-      required intl.DateFormat singleDigitHourFormat,
-      required intl.DateFormat singleDigitMinuteFormat,
-      required intl.DateFormat doubleDigitMinuteFormat,
-      required intl.DateFormat singleDigitSecondFormat,
-      required intl.NumberFormat decimalFormat,
-    });
-
 const _languages = {'zh', 'en', 'ja', 'ru'};
+
+T _pickLocale<T>(
+  Locale locale, {
+  required T zh,
+  required T ja,
+  required T ru,
+  required T en,
+}) => switch (locale.languageCode) {
+  'zh' => zh,
+  'ja' => ja,
+  'ru' => ru,
+  _ => en,
+};
 
 /// The locale the formats use, once the date data is loaded; intl falls
 /// back to the language when it has no data for the region.
@@ -63,89 +50,69 @@ String _formatLocale(Locale locale) {
   return intl.Intl.canonicalizedLocale(locale.toString());
 }
 
-class _MaterialDelegate extends LocalizationsDelegate<MaterialLocalizations> {
-  const _MaterialDelegate();
-
-  @override
-  bool isSupported(Locale locale) => _languages.contains(locale.languageCode);
-
-  @override
-  Future<MaterialLocalizations> load(Locale locale) {
-    final _Material create = switch (locale.languageCode) {
-      'zh' => MaterialLocalizationZh.new,
-      'ja' => MaterialLocalizationJa.new,
-      'ru' => MaterialLocalizationRu.new,
-      _ => MaterialLocalizationEn.new,
-    };
-    final name = _formatLocale(locale);
-    return SynchronousFuture(
-      create(
-        fullYearFormat: intl.DateFormat.y(name),
-        compactDateFormat: intl.DateFormat.yMd(name),
-        shortDateFormat: intl.DateFormat.yMMMd(name),
-        mediumDateFormat: intl.DateFormat.MMMEd(name),
-        longDateFormat: intl.DateFormat.yMMMMEEEEd(name),
-        yearMonthFormat: intl.DateFormat.yMMMM(name),
-        shortMonthDayFormat: intl.DateFormat.MMMd(name),
-        decimalFormat: intl.NumberFormat.decimalPattern(name),
-        twoDigitZeroPaddedFormat: intl.NumberFormat('00', name),
-      ),
-    );
-  }
-
-  @override
-  bool shouldReload(_MaterialDelegate old) => false;
+MaterialLocalizations _loadMaterial(Locale locale) {
+  final create = _pickLocale(
+    locale,
+    zh: MaterialLocalizationZh.new,
+    ja: MaterialLocalizationJa.new,
+    ru: MaterialLocalizationRu.new,
+    en: MaterialLocalizationEn.new,
+  );
+  final name = _formatLocale(locale);
+  return create(
+    fullYearFormat: intl.DateFormat.y(name),
+    compactDateFormat: intl.DateFormat.yMd(name),
+    shortDateFormat: intl.DateFormat.yMMMd(name),
+    mediumDateFormat: intl.DateFormat.MMMEd(name),
+    longDateFormat: intl.DateFormat.yMMMMEEEEd(name),
+    yearMonthFormat: intl.DateFormat.yMMMM(name),
+    shortMonthDayFormat: intl.DateFormat.MMMd(name),
+    decimalFormat: intl.NumberFormat.decimalPattern(name),
+    twoDigitZeroPaddedFormat: intl.NumberFormat('00', name),
+  );
 }
 
-class _CupertinoDelegate extends LocalizationsDelegate<CupertinoLocalizations> {
-  const _CupertinoDelegate();
-
-  @override
-  bool isSupported(Locale locale) => _languages.contains(locale.languageCode);
-
-  @override
-  Future<CupertinoLocalizations> load(Locale locale) {
-    final _Cupertino create = switch (locale.languageCode) {
-      'zh' => CupertinoLocalizationZh.new,
-      'ja' => CupertinoLocalizationJa.new,
-      'ru' => CupertinoLocalizationRu.new,
-      _ => CupertinoLocalizationEn.new,
-    };
-    final name = _formatLocale(locale);
-    return SynchronousFuture(
-      create(
-        fullYearFormat: intl.DateFormat.y(name),
-        dayFormat: intl.DateFormat.d(name),
-        weekdayFormat: intl.DateFormat.E(name),
-        mediumDateFormat: intl.DateFormat.MMMEd(name),
-        singleDigitHourFormat: intl.DateFormat('HH', name),
-        singleDigitMinuteFormat: intl.DateFormat.m(name),
-        doubleDigitMinuteFormat: intl.DateFormat('mm', name),
-        singleDigitSecondFormat: intl.DateFormat.s(name),
-        decimalFormat: intl.NumberFormat.decimalPattern(name),
-      ),
-    );
-  }
-
-  @override
-  bool shouldReload(_CupertinoDelegate old) => false;
+CupertinoLocalizations _loadCupertino(Locale locale) {
+  final create = _pickLocale(
+    locale,
+    zh: CupertinoLocalizationZh.new,
+    ja: CupertinoLocalizationJa.new,
+    ru: CupertinoLocalizationRu.new,
+    en: CupertinoLocalizationEn.new,
+  );
+  final name = _formatLocale(locale);
+  return create(
+    fullYearFormat: intl.DateFormat.y(name),
+    dayFormat: intl.DateFormat.d(name),
+    weekdayFormat: intl.DateFormat.E(name),
+    mediumDateFormat: intl.DateFormat.MMMEd(name),
+    singleDigitHourFormat: intl.DateFormat('HH', name),
+    singleDigitMinuteFormat: intl.DateFormat.m(name),
+    doubleDigitMinuteFormat: intl.DateFormat('mm', name),
+    singleDigitSecondFormat: intl.DateFormat.s(name),
+    decimalFormat: intl.NumberFormat.decimalPattern(name),
+  );
 }
 
-class _WidgetsDelegate extends LocalizationsDelegate<WidgetsLocalizations> {
-  const _WidgetsDelegate();
+WidgetsLocalizations _loadWidgets(Locale locale) => _pickLocale(
+  locale,
+  zh: const WidgetsLocalizationZh(),
+  ja: const WidgetsLocalizationJa(),
+  ru: const WidgetsLocalizationRu(),
+  en: const WidgetsLocalizationEn(),
+);
+
+class _AppDelegate<T> extends LocalizationsDelegate<T> {
+  const _AppDelegate(this._load);
+
+  final T Function(Locale locale) _load;
 
   @override
   bool isSupported(Locale locale) => _languages.contains(locale.languageCode);
 
   @override
-  Future<WidgetsLocalizations> load(Locale locale) =>
-      SynchronousFuture(switch (locale.languageCode) {
-        'zh' => const WidgetsLocalizationZh(),
-        'ja' => const WidgetsLocalizationJa(),
-        'ru' => const WidgetsLocalizationRu(),
-        _ => const WidgetsLocalizationEn(),
-      });
+  Future<T> load(Locale locale) => SynchronousFuture(_load(locale));
 
   @override
-  bool shouldReload(_WidgetsDelegate old) => false;
+  bool shouldReload(_AppDelegate<T> old) => false;
 }

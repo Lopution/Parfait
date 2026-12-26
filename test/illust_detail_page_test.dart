@@ -11,6 +11,7 @@ import 'package:parfait/app/pixiv_image.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/caption_rich_text.dart';
 import 'package:parfait/app/widgets/inline_translation.dart';
+import 'package:parfait/app/widgets/feed/illust_pager_source.dart';
 import 'package:parfait/app/widgets/tag_chips.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/platform/android_intent_channel.dart';
@@ -567,6 +568,67 @@ void main() {
       scroll.narrowScroll.jumpTo(5000);
       await tester.pump();
       expect(scroll.captureNarrowMetaOffset(0), 4500);
+
+      // Cached offset skips per-frame re-probes until layout metrics change.
+      scroll.syncContentMetrics(
+        trackPages: false,
+        useTwoPane: false,
+        topChrome: 56,
+        immersionStart: 20,
+      );
+      expect(scroll.narrowInfoStartOffset, isNull);
+      scroll.narrowScroll.jumpTo(100);
+      await tester.pump();
+      expect(scroll.narrowInfoStartOffset, 444);
     });
+
+    testWidgets(
+      'IllustDetailPagerPage excludes off-screen adjacent slots from semantics',
+      (tester) async {
+        final (container, _, _) = await makeWorld();
+        container.read(illustStoreProvider).mergeAll([
+          parseIllust(illustJson(42)),
+          parseIllust(illustJson(43)),
+        ]);
+        final source = IllustPagerSource()..update(const [42, 43]);
+        setViewSize(tester, const Size(390, 844));
+        await tester.pumpWidget(
+          localizedApp(
+            container: container,
+            home: IllustDetailPagerPage(source: source, initialIllustId: 42),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        bool excludedFor(int id) => tester
+            .widget<ExcludeSemantics>(
+              find
+                  .ancestor(
+                    of: find.byWidgetPredicate(
+                      (w) => w is IllustDetailPage && w.illustId == id,
+                      skipOffstage: false,
+                    ),
+                    matching: find.byType(
+                      ExcludeSemantics,
+                      skipOffstage: false,
+                    ),
+                  )
+                  .first,
+            )
+            .excluding;
+
+        expect(excludedFor(42), isFalse);
+        expect(excludedFor(43), isTrue);
+
+        await tester.flingFrom(
+          tester.getTopLeft(find.byType(PageView)) + const Offset(195, 200),
+          const Offset(-260, 0),
+          900,
+        );
+        await tester.pumpAndSettle();
+        expect(excludedFor(42), isTrue);
+        expect(excludedFor(43), isFalse);
+      },
+    );
   });
 }

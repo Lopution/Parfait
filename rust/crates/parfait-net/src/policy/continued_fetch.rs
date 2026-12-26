@@ -495,6 +495,22 @@ impl<S: AsyncChunkStream, O: ContinuationOpener<S>> Drop for ContinuedFetchStrea
     }
 }
 
+impl<S: AsyncChunkStream, O: ContinuationOpener<S>> crate::client::ChunkSource
+    for ContinuedFetchStream<S, O>
+{
+    type Error = ContinuedFetchError;
+
+    fn next_raw_chunk(
+        &mut self,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, Self::Error>> + Send + '_>> {
+        Box::pin(ContinuedFetchStream::next_chunk(self))
+    }
+
+    fn is_cancel_error(&self, err: &Self::Error) -> bool {
+        matches!(err, ContinuedFetchError::Cancelled)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};

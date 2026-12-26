@@ -14,7 +14,6 @@ import '../../haptics/app_haptics.dart';
 import '../../layout/app_breakpoints.dart';
 import '../../layout/input_modality.dart';
 import '../../motion/app_overlays.dart';
-import '../../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../motion/motion_tokens.dart';
 import '../../motion/spring_size.dart';
 import '../../navigation/home_shell_metrics.dart';
@@ -33,9 +32,6 @@ import '../smooth_wheel_scroll.dart';
 import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
 import 'desktop_inspector_scope.dart';
-
-bool _isHostOnScreen(BuildContext context) =>
-    isRenderBoxVisibleOnScreen(context);
 
 bool _anyKeyPressed(LogicalKeyboardKey left, LogicalKeyboardKey right) {
   final keys = HardwareKeyboard.instance.logicalKeysPressed;
@@ -112,6 +108,11 @@ class FeedSelectionController extends ChangeNotifier {
     }
   }
 
+  void _commit() {
+    AppHaptics.select();
+    notifyListeners();
+  }
+
   /// Toggles [id] in the active selection.
   void toggle(int id) {
     if (!_enabled) return;
@@ -124,8 +125,7 @@ class FeedSelectionController extends ChangeNotifier {
       _selectedIds.add(id);
       _anchorId = id;
     }
-    AppHaptics.select();
-    notifyListeners();
+    _commit();
   }
 
   /// Selects an inclusive range between the previous anchor and [id].
@@ -145,8 +145,7 @@ class FeedSelectionController extends ChangeNotifier {
         _selectedIds.add(_items[i].id);
       }
     }
-    AppHaptics.select();
-    notifyListeners();
+    _commit();
   }
 
   /// Selects every loaded artwork currently synced into the grid.
@@ -159,10 +158,7 @@ class FeedSelectionController extends ChangeNotifier {
       }
     }
     _anchorId ??= _items.first.id;
-    if (changed) {
-      AppHaptics.select();
-      notifyListeners();
-    }
+    if (changed) _commit();
   }
 
   /// Clears all selected items.
@@ -170,8 +166,7 @@ class FeedSelectionController extends ChangeNotifier {
     if (_selectedIds.isEmpty && _anchorId == null) return;
     _selectedIds.clear();
     _anchorId = null;
-    AppHaptics.select();
-    notifyListeners();
+    _commit();
   }
 
   /// Handles a primary card tap/activation inside [IllustCard]; returns `true`
@@ -218,13 +213,12 @@ class FeedSelectionScope extends InheritedWidget {
 
   final FeedSelectionController controller;
 
-  static FeedSelectionController? maybeOf(BuildContext context) {
-    final element = context
-        .getElementForInheritedWidgetOfExactType<FeedSelectionScope>();
-    return element == null
-        ? null
-        : (element.widget as FeedSelectionScope).controller;
-  }
+  static FeedSelectionController? maybeOf(BuildContext context) =>
+      (context
+                  .getElementForInheritedWidgetOfExactType<FeedSelectionScope>()
+                  ?.widget
+              as FeedSelectionScope?)
+          ?.controller;
 
   @override
   bool updateShouldNotify(FeedSelectionScope oldWidget) =>
@@ -270,7 +264,7 @@ abstract final class FeedSelectionAnchor {
     for (var i = _hosts.length - 1; i >= 0; i--) {
       final host = _hosts[i];
       if (host.mounted &&
-          _isHostOnScreen(host.context) &&
+          isRenderBoxVisibleOnScreen(host.context) &&
           predicate(host._controller)) {
         return host._controller;
       }
@@ -541,6 +535,12 @@ class FeedBatchActionBar extends ConsumerWidget {
       ),
     ];
 
+    final actionRow = Row(mainAxisSize: MainAxisSize.min, children: actions);
+    final labelStyle = parfait.typography.labelLarge.copyWith(
+      color: pColors.accentText,
+      fontWeight: inlineTop ? null : FontWeight.w600,
+    );
+    final countText = Text(l10n.selectedCount(count), style: labelStyle);
     if (inlineTop) {
       return Container(
         key: const Key('feed-batch-action-bar'),
@@ -556,19 +556,14 @@ class FeedBatchActionBar extends ConsumerWidget {
           children: [
             Icon(UiIcons.checkCircle, size: 18, color: pColors.accentGraphic),
             const SizedBox(width: ParfaitSpacing.sm),
-            Text(
-              l10n.selectedCount(count),
-              style: parfait.typography.labelLarge.copyWith(
-                color: pColors.accentText,
-              ),
-            ),
+            countText,
             const SizedBox(width: ParfaitSpacing.md),
             Expanded(
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+                  child: actionRow,
                 ),
               ),
             ),
@@ -595,13 +590,7 @@ class FeedBatchActionBar extends ConsumerWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              l10n.selectedCount(count),
-              style: parfait.typography.labelLarge.copyWith(
-                color: pColors.accentText,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            countText,
             const SizedBox(width: ParfaitSpacing.xs),
             ...actions,
           ],

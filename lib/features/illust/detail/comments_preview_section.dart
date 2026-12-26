@@ -17,6 +17,7 @@ import '../../../core/comments/comment_models.dart';
 import '../../../core/comments/comment_store.dart';
 import '../../../core/entity/comment_entity.dart';
 import '../../../core/entity/illust_store.dart';
+import '../../../core/entity/stored_entities.dart';
 import '../../../l10n/context.dart';
 import '../../../app/widgets/comment_composer.dart';
 import 'on_demand_sliver.dart';
@@ -153,13 +154,18 @@ class _PreviewBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(commentFeedProvider(query));
-    final store = ref.watch(commentStoreProvider);
+    final comments = ref
+        .watch(
+          commentStoreProvider.select(
+            (s) => StoredEntities(
+              s.entities,
+              s.idsFor(query).take(CommentsPreviewSlivers.shown),
+            ),
+          ),
+        )
+        .items;
     final work = ref.read(illustStoreProvider).get(query.workId);
     final state = async.asData?.value;
-    final comments = store
-        .getAll(store.idsFor(query))
-        .take(CommentsPreviewSlivers.shown)
-        .toList();
     final kind = switch (state) {
       _ when comments.isNotEmpty => _PreviewKind.comments,
       null when async.hasError => _PreviewKind.error,

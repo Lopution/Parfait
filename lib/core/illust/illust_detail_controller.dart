@@ -90,13 +90,16 @@ class _IllustDetailController extends AsyncNotifier<IllustDetailState> {
     }
     if (snapshot.pageCount > 1 && !snapshot.hasPageDimensions) {
       unawaited(
-        _seedPageDimensions(
-          id,
-          ref
-              .read(illustDetailRepositoryProvider)
-              .fetchPageDimensions(id, expectedUserId: _currentUserId()),
-          claim,
-        ),
+        Future<void>(() async {
+          if (!claim.holds) return;
+          await _seedPageDimensions(
+            id,
+            ref
+                .read(illustDetailRepositoryProvider)
+                .fetchPageDimensions(id, expectedUserId: _currentUserId()),
+            claim,
+          );
+        }),
       );
     }
     return IllustDetailReady(snapshot);

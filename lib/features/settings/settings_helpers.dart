@@ -616,7 +616,7 @@ Route<void> buildSettingsDetailRoute(
       );
       return IgnorePointer(
         ignoring: reversing,
-        child: FadeTransition(opacity: curved, child: child),
+        child: DirectFadeTransition(opacity: curved, child: child),
       );
     },
   );

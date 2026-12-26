@@ -84,31 +84,15 @@ class NovelDownloadCoordinator {
     if (fetched.chapters.isEmpty) {
       return NovelSeriesBatchResult(processed: 0, skipped: fetched.skipped);
     }
-    final detail = fetched.detail;
-    final first = fetched.chapters.first;
-    final title = (fetched.seriesTitle?.isNotEmpty ?? false)
-        ? fetched.seriesTitle!
-        : (first.seriesTitle ?? first.title);
-    final detailUser = detail?.user;
-    final author = (detailUser != null && detailUser.name.isNotEmpty)
-        ? detailUser.name
-        : first.user.name;
-    final body = formatPixivNovelSeriesTxt(
-      seriesTitle: title,
-      authorName: author,
-      authorId: detailUser?.id ?? first.user.id,
-      seriesId: seriesId,
-      chapters: fetched.chapters,
-      caption: detail?.caption,
-    );
+    final formatted = formatFetchedNovelSeriesTxt(seriesId, fetched);
     final saved = await _ref
         .read(localNovelStoreProvider.notifier)
         .savePixivNovel(
-          title: title,
-          author: author,
-          text: body,
+          title: formatted.title,
+          author: formatted.author,
+          text: formatted.text,
           pixivSeriesId: seriesId,
-          pixivSeriesTitle: title,
+          pixivSeriesTitle: formatted.title,
         );
     return NovelSeriesBatchResult(
       processed: fetched.chapters.length,
@@ -167,27 +151,10 @@ class NovelDownloadCoordinator {
     if (fetched.chapters.isEmpty) {
       return NovelSeriesBatchResult(processed: 0, skipped: fetched.skipped);
     }
-    final detail = fetched.detail;
-    final first = fetched.chapters.first;
-    final seriesTitle = (fetched.seriesTitle?.isNotEmpty ?? false)
-        ? fetched.seriesTitle!
-        : (first.seriesTitle ?? first.title);
-    final detailUser = detail?.user;
-    final authorName = (detailUser != null && detailUser.name.isNotEmpty)
-        ? detailUser.name
-        : first.user.name;
-    final authorId = detailUser?.id ?? first.user.id;
     final total = fetched.chapters.length;
 
     if (merged || _ref.read(platformCapsProvider).isIOS) {
-      final text = formatPixivNovelSeriesTxt(
-        seriesTitle: seriesTitle,
-        authorName: authorName,
-        authorId: authorId,
-        seriesId: seriesId,
-        chapters: fetched.chapters,
-        caption: detail?.caption,
-      );
+      final formatted = formatFetchedNovelSeriesTxt(seriesId, fetched);
       final url = Uri.parse('https://i.pximg.net/novel/series_$seriesId.txt');
       final request = DownloadRequest(
         illustId: seriesId,
@@ -195,15 +162,15 @@ class NovelDownloadCoordinator {
         url: url,
         target: DownloadTarget.novelTxt,
         namingRule: _ref.read(namingRuleProvider),
-        artist: authorName,
-        title: seriesTitle,
-        authorId: authorId,
-        seriesTitle: seriesTitle,
+        artist: formatted.author,
+        title: formatted.title,
+        authorId: formatted.authorId,
+        seriesTitle: formatted.title,
         seriesTotal: total,
         subdirectories: _subdirectoriesFor(
-          artist: authorName,
-          authorId: authorId,
-          seriesTitle: seriesTitle,
+          artist: formatted.author,
+          authorId: formatted.authorId,
+          seriesTitle: formatted.title,
           seriesId: seriesId,
           id: seriesId,
         ),
@@ -211,7 +178,7 @@ class NovelDownloadCoordinator {
       );
       final outcome = await _dispatchTxt(
         request: request,
-        text: text,
+        text: formatted.text,
         sharePositionOrigin: sharePositionOrigin,
       );
       return NovelSeriesBatchResult(
@@ -220,6 +187,8 @@ class NovelDownloadCoordinator {
         outcome: outcome,
       );
     }
+
+    final seriesTitle = resolveNovelSeriesTitle(fetched);
 
     final payloads = _ref.read(novelTxtPayloadStoreProvider);
     final requests = <DownloadRequest>[];
@@ -381,15 +350,10 @@ class NovelDownloadCoordinator {
         .fetchDetail(novel.id, cancelToken: cancelToken);
   }
 
-  Future<
-    ({
-      String? seriesTitle,
-      NovelSeriesDetail? detail,
-      List<NovelEntity> chapters,
-      int skipped,
-    })
-  >
-  _fetchSeriesChapters(int seriesId, {CancelToken? cancelToken}) {
+  Future<FetchedNovelSeries> _fetchSeriesChapters(
+    int seriesId, {
+    CancelToken? cancelToken,
+  }) {
     final repo = _ref.read(novelRepositoryProvider);
     return fetchPixivNovelSeriesChapters(
       seriesId: seriesId,

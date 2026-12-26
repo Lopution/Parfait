@@ -59,7 +59,12 @@ pub(crate) fn decode_buffered(
         return Ok(raw.to_vec());
     }
     let take_limit = (max_decoded_bytes as u64).saturating_add(1);
-    let mut out = Vec::new();
+    let initial_cap = raw
+        .len()
+        .saturating_mul(3)
+        .min(max_decoded_bytes)
+        .min(4 * 1024 * 1024);
+    let mut out = Vec::with_capacity(initial_cap);
     match encoding {
         ResponseEncoding::Identity => Ok(raw.to_vec()),
         ResponseEncoding::Gzip => {

@@ -321,10 +321,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     final hostFade = find.descendant(
       of: find.byType(MutedCoverHost),
-      matching: find.byType(FadeTransition),
+      matching: find.byType(DirectFadeTransition),
     );
     expect(hostFade, findsOneWidget);
-    final transition = tester.widget<FadeTransition>(hostFade);
+    final transition = tester.widget<DirectFadeTransition>(hostFade);
     expect(transition.alwaysIncludeSemantics, isTrue);
     expect(transition.opacity.value, greaterThan(0));
     expect(transition.opacity.value, lessThan(1));

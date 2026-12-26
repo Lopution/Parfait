@@ -151,7 +151,7 @@ class AppAdaptivePopoverRoute<T> extends PopupRoute<T> {
     Widget child,
   ) {
     if (transitionDuration == Duration.zero) return child;
-    return FadeTransition(
+    return DirectFadeTransition(
       opacity: animation.drive(CurveTween(curve: MotionTokens.stateFadeCurve)),
       child: child,
     );

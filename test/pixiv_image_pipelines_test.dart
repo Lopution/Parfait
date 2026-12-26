@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show OpacityLayer;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:parfait/app/motion/hero_chrome.dart' show DirectFadeTransition;
+import 'package:parfait/app/person_avatar.dart';
 import 'package:parfait/app/pixiv_image.dart';
 import 'package:parfait/core/entity/illust_entity.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
@@ -427,6 +430,80 @@ void main() {
       expect(fetches, 1);
     }
   });
+
+  testWidgets(
+    'cold solid, avatar icon, and aspect-ratio detail fades allocate zero '
+    'OpacityLayer and exclude placeholders from semantics',
+    (tester) async {
+      final gate = Completer<http.Response>();
+      final worker = inProcessImageWorker(() => MockClient((_) => gate.future));
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [imageWorkerProvider.overrideWithValue(worker)],
+            child: const MaterialApp(
+              home: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 200,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PixivImage.detail(
+                        'https://i.pximg.net/img-master/cold_ratio.jpg',
+                        placeholderAspectRatio: 2.0,
+                      ),
+                      PersonAvatar(
+                        imageUrl:
+                            'https://i.pximg.net/img-master/cold_avatar.jpg',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          tester.getSize(find.byType(PixivImage).first).height,
+          closeTo(100, 0.5),
+        );
+        expect(
+          find.descendant(
+            of: find.byType(PixivImage),
+            matching: find.byType(ExcludeSemantics),
+          ),
+          findsWidgets,
+        );
+        final opacityLayersBefore = tester.layers
+            .whereType<OpacityLayer>()
+            .length;
+
+        gate.complete(http.Response.bytes(onePixelPng, 200));
+        await pumpIoUntil(tester, () => _painted(tester));
+        await tester.pump(const Duration(milliseconds: 80));
+
+        expect(find.byType(DirectFadeTransition), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(PixivImage),
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsNothing,
+        );
+        expect(
+          tester.layers.whereType<OpacityLayer>().length,
+          opacityLayersBefore,
+        );
+        await tester.pumpAndSettle();
+      } finally {
+        await unmountPastReleaseGrace(tester);
+        semantics.dispose();
+      }
+    },
+  );
 }
 
 class _DeferredFrameCodec implements ui.Codec {

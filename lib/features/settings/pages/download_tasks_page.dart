@@ -52,7 +52,11 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
   late final DownloadManager _manager;
   StreamSubscription<void>? _changes;
   Timer? _progressRefreshTimer;
-  List<(String, DownloadStatus)> _lastStatuses = const [];
+  List<DownloadTaskSnapshot> _tasks = const [];
+  Map<DownloadTaskFilter, int> _counts = const {};
+  List<_DownloadEntry> _entries = const [];
+  List<String> _entryGroups = const [];
+  List<String> _orderedTaskIds = const [];
 
   DownloadTaskFilter _filter = DownloadTaskFilter.all;
 
@@ -65,53 +69,75 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
   Set<String> _growingRows = const {};
 
   bool _statusesChanged(List<DownloadTaskSnapshot> tasks) {
-    if (tasks.length != _lastStatuses.length) return true;
+    if (tasks.length != _tasks.length) return true;
     for (var i = 0; i < tasks.length; i++) {
-      final (id, status) = _lastStatuses[i];
-      if (tasks[i].id != id || tasks[i].status != status) return true;
+      if (tasks[i].id != _tasks[i].id || tasks[i].status != _tasks[i].status) {
+        return true;
+      }
     }
     return false;
   }
 
-  void _recordStatuses(List<DownloadTaskSnapshot> tasks) {
-    _lastStatuses = [for (final t in tasks) (t.id, t.status)];
+  void _refreshViewData({
+    List<DownloadTaskSnapshot>? tasks,
+    List<DownloadGroupSnapshot>? groups,
+  }) {
+    _tasks = tasks ?? _manager.tasks;
+    _counts = {for (final o in DownloadTaskFilter.values) o: 0};
+    for (final t in _tasks) {
+      for (final o in DownloadTaskFilter.values) {
+        if (matchesDownloadTaskFilter(t.status, o)) {
+          _counts[o] = _counts[o]! + 1;
+        }
+      }
+    }
+    _entries = _buildEntries(_tasks, [
+      for (final g in groups ?? _manager.groups)
+        if (g.jobIds.length > 1) g,
+    ]);
+    _entryGroups = [
+      for (final e in _entries) e is _GroupedEntry ? e.groupId : e.key,
+    ];
+    _orderedTaskIds = [
+      for (final e in _entries)
+        if (e case _GroupChildEntry(:final task) || _TaskEntry(:final task))
+          task.id,
+    ];
   }
 
   @override
   void initState() {
     super.initState();
     _manager = ref.read(downloadManagerProvider);
-    _recordStatuses(_manager.tasks);
+    _refreshViewData();
     _changes = _manager.changes.listen((_) {
       if (!mounted) return;
       final tasks = _manager.tasks;
+      final groups = _expandedGroups.isEmpty ? null : _manager.groups;
       // Tasks leaving the list (dismiss/clear) drop out of the
       // selection; gone groups drop out of the expansion set.
       retainSelectedWhere((id) => _manager.taskById(id) != null);
-      _expandedGroups.removeWhere(
-        (id) => _manager.groups.every((group) => group.id != id),
-      );
+      if (groups != null) {
+        _expandedGroups.retainAll({for (final g in groups) g.id});
+      }
       if (managing && tasks.isEmpty) {
         clearSelectionState();
       }
       if (_statusesChanged(tasks)) {
-        _recordStatuses(tasks);
         _progressRefreshTimer?.cancel();
         _progressRefreshTimer = null;
-        setState(() {});
+        setState(() => _refreshViewData(tasks: tasks, groups: groups));
         return;
       }
       // Coalesce high-frequency byte-progress ticks across concurrent jobs.
       _progressRefreshTimer ??= Timer(_progressRefreshInterval, () {
         _progressRefreshTimer = null;
-        if (mounted) setState(() {});
+        if (mounted) setState(_refreshViewData);
       });
     });
     unawaited(
       _manager.recover().whenComplete(() {
-        if (!mounted) return;
-        _recordStatuses(_manager.tasks);
-        setState(() {});
+        if (mounted) setState(_refreshViewData);
       }),
     );
   }
@@ -135,24 +161,29 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
   ]);
 
   Future<void> _toggleGroupExpanded(String groupId) async {
+    final group = _manager.groupById(groupId);
     if (_expandedGroups.contains(groupId)) {
       // The children fold away first, then leave the list.
-      final group = _manager.groups.where((group) => group.id == groupId);
-      await removals.playExit([
-        for (final id in group.expand((group) => group.jobIds)) _taskRowKey(id),
-      ]);
-      if (mounted) setState(() => _expandedGroups.remove(groupId));
+      if (group != null) {
+        await removals.playExit([
+          for (final id in group.jobIds) _taskRowKey(id),
+        ]);
+      }
+      if (mounted) {
+        setState(() {
+          _expandedGroups.remove(groupId);
+          _refreshViewData();
+        });
+      }
       return;
     }
-    final group = _manager.groups.where((group) => group.id == groupId);
     setState(() {
       _expandedGroups.add(groupId);
       _growingRows = {
-        for (final id in group.expand(
-          (group) => group.jobIds.take(_maxGrowingRows),
-        ))
-          _taskRowKey(id),
+        if (group != null)
+          for (final id in group.jobIds.take(_maxGrowingRows)) _taskRowKey(id),
       };
+      _refreshViewData();
     });
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _growingRows = const {},
@@ -201,8 +232,8 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
   Future<void> _removeTasks(List<String> taskIds) async {
     final ids = taskIds.toSet();
     final emptied = [
-      for (final group in _shownGroups)
-        if (group.jobIds.every(ids.contains)) group,
+      for (final group in _manager.groups)
+        if (group.jobIds.length > 1 && group.jobIds.every(ids.contains)) group,
     ];
     await removals.playExit([
       ...taskIds.map(_taskRowKey),
@@ -237,21 +268,15 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
       if (task.status == DownloadStatus.succeeded) task.id,
   ];
 
-  /// Groups drawn with a header. A group of one (a one-page work's
-  /// download, or a group down to its last task) is just that task: it
-  /// takes a plain row, with no header to open first.
-  List<DownloadGroupSnapshot> get _shownGroups => [
-    for (final group in _manager.groups)
-      if (group.jobIds.length > 1) group,
-  ];
-
   /// The list's entries (§3.1), the newest submission first: a group by
   /// its own, its pages in order under its header; a task outside a shown
   /// group by its own. A group contributes its children only while
   /// expanded (D1), so expanding a several-hundred-item group still builds
   /// lazily.
-  List<_DownloadEntry> _entries(List<DownloadTaskSnapshot> tasks) {
-    final groups = _shownGroups;
+  List<_DownloadEntry> _buildEntries(
+    List<DownloadTaskSnapshot> tasks,
+    List<DownloadGroupSnapshot> groups,
+  ) {
     // Grouped children render inside their group; a child must not appear
     // at both levels.
     final grouped = {for (final group in groups) ...group.jobIds};
@@ -294,40 +319,19 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
     ];
   }
 
+  bool _hasSelected({required bool terminal}) =>
+      managing &&
+      _tasks.any(
+        (t) => selectedKeys.contains(t.id) && isTerminal(t.status) == terminal,
+      );
+
   @override
   Widget build(BuildContext context) {
-    final tasks = _manager.tasks;
-    final counts = <DownloadTaskFilter, int>{
-      for (final option in DownloadTaskFilter.values) option: 0,
-    };
-    for (final task in tasks) {
-      for (final option in DownloadTaskFilter.values) {
-        if (matchesDownloadTaskFilter(task.status, option)) {
-          counts[option] = counts[option]! + 1;
-        }
-      }
-    }
-    final entries = _entries(tasks);
-    final orderedTaskIds = [
-      for (final entry in entries)
-        if (entry case _GroupChildEntry(:final task))
-          task.id
-        else if (entry case _TaskEntry(:final task))
-          task.id,
-    ];
-    final selectedNonTerminal = [
-      for (final task in tasks)
-        if (selectedKeys.contains(task.id) && !isTerminal(task.status)) task,
-    ];
-    final selectedTerminal = [
-      for (final task in tasks)
-        if (selectedKeys.contains(task.id) && isTerminal(task.status)) task,
-    ];
     final colors = ParfaitTheme.colorsOf(context);
     final cardSurface = colors.surfaces.group;
     final groupedPad = ParfaitSpacing.sm + ParfaitSpacing.xs;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
-    final listPadding = entries.isEmpty
+    final listPadding = _entries.isEmpty
         ? EdgeInsets.zero
         : EdgeInsets.fromLTRB(
             ParfaitSpacing.lg,
@@ -354,12 +358,12 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
                 selBtn(
                   context.l10n.cancelDownload,
                   UiIcons.cancelCircle,
-                  selectedNonTerminal.isEmpty ? null : _cancelSelected,
+                  _hasSelected(terminal: false) ? _cancelSelected : null,
                 ),
                 selBtn(
                   context.l10n.downloadRemoveRecord,
                   UiIcons.removeCircle,
-                  selectedTerminal.isEmpty ? null : _dismissSelected,
+                  _hasSelected(terminal: true) ? _dismissSelected : null,
                 ),
               ],
             )
@@ -368,14 +372,14 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
               largeTitle: true,
               title: Text(context.l10n.downloaderSettings),
               actions: [
-                if (tasks.isNotEmpty) ...[
+                if (_tasks.isNotEmpty) ...[
                   ParfaitButton.quiet(
                     onPressed: enterManaging,
                     child: Text(context.l10n.manage),
                   ),
                   buildDownloadTasksOverflowMenu(
                     context,
-                    hasCompleted: tasks.any(
+                    hasCompleted: _tasks.any(
                       (task) => task.status == DownloadStatus.succeeded,
                     ),
                     onClearCompleted: () =>
@@ -387,35 +391,35 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
       body: ContentWidthCap(
         maxWidth: ContentWidths.management,
         alignStart: EmbeddedHeaderScope.isActiveOf(context),
-        child: tasks.isEmpty
+        child: _tasks.isEmpty
             ? FeedEmpty(title: context.l10n.downloadTasksEmpty)
             : DownloadTasksFilterFrame(
                 filter: _filter,
-                counts: counts,
-                onFilterChanged: (value) => setState(() => _filter = value),
+                counts: _counts,
+                onFilterChanged: (value) => setState(() {
+                  _filter = value;
+                  _refreshViewData();
+                }),
                 onRetryAllFailed: () => retryAllFailedDownloads(_manager),
-                isEmpty: entries.isEmpty,
+                isEmpty: _entries.isEmpty,
                 child: RemovalScope(
                   controller: removals,
                   child: CustomScrollView(
                     restorationId: 'download-tasks',
                     slivers: [
-                      if (entries.isNotEmpty)
+                      if (_entries.isNotEmpty)
                         SliverPadding(
                           padding: listPadding,
                           sliver: SliverSurfaceList.builder(
-                            groups: [
-                              for (final e in entries)
-                                e is _GroupedEntry ? e.groupId : e.key,
-                            ],
+                            groups: _entryGroups,
                             color: cardSurface,
                             borderRadius: ParfaitShape.group,
                             leadingGap: _groupGap,
                             findChildIndexCallback: (key) =>
-                                _indexOfKey(entries, key),
+                                _indexOfKey(_entries, key),
                             itemBuilder: (context, index) => _row(
-                              entries[index],
-                              orderedTaskIds: orderedTaskIds,
+                              _entries[index],
+                              orderedTaskIds: _orderedTaskIds,
                             ),
                           ),
                         ),

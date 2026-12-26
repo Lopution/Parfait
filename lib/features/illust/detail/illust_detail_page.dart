@@ -8,7 +8,6 @@ import '../../../app/haptics/app_haptics.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import '../../../app/layout/app_breakpoints.dart';
-import '../../../app/motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../../app/motion/motion_tokens.dart';
 import '../../../app/motion/scroll_hide.dart';
 import '../../../app/motion/state_fade.dart';
@@ -131,7 +130,9 @@ class _IllustDetailPageState extends ConsumerState<IllustDetailPage>
       onExpandPages: _expandPages,
     );
     _downloadEvents = ref.read(downloadManagerProvider).events.listen((event) {
-      if (mounted && event.snapshot.illustId == widget.illustId) {
+      if (mounted &&
+          _downloadMode &&
+          event.snapshot.illustId == widget.illustId) {
         setState(() {});
       }
     });

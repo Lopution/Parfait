@@ -381,34 +381,30 @@ impl DiskImageCache {
                     {
                         DeferredOutcome::Miss
                     } else if !state.scanning {
-                        match state.entries.remove(&key) {
-                            None => DeferredOutcome::Miss,
-                            Some(current) => {
-                                let touch = should_touch_mtime(now, current.accessed);
-                                let next_accessed = if touch { now } else { current.accessed };
-                                let generation = state.alloc_generation();
-                                state.entries.insert_tail(
-                                    key,
-                                    CacheEntry {
-                                        size: current.size,
-                                        accessed: next_accessed,
-                                        generation,
-                                        clear_epoch: current.clear_epoch,
-                                    },
-                                );
-                                if touch {
-                                    DeferredOutcome::HitTouch {
-                                        size: current.size,
-                                        previous: None,
-                                    }
-                                } else {
-                                    DeferredOutcome::HitNoTouch(current.size)
+                        let next_gen = state.next_generation + 1;
+                        match state.entries.touch_tail(&key, |current| {
+                            let touch = should_touch_mtime(now, current.accessed);
+                            if touch {
+                                current.accessed = now;
+                            }
+                            current.generation = next_gen;
+                            if touch {
+                                DeferredOutcome::HitTouch {
+                                    size: current.size,
+                                    previous: None,
                                 }
+                            } else {
+                                DeferredOutcome::HitNoTouch(current.size)
+                            }
+                        }) {
+                            None => DeferredOutcome::Miss,
+                            Some(outcome) => {
+                                state.next_generation = next_gen;
+                                outcome
                             }
                         }
-                    } else if let Some(existing) = state.entries.remove(&key) {
-                        state.entries.insert_tail(key, existing);
-                        DeferredOutcome::HitNoTouch(existing.size)
+                    } else if let Some(size) = state.entries.touch_tail(&key, |existing| existing.size) {
+                        DeferredOutcome::HitNoTouch(size)
                     } else {
                         let generation = state.alloc_generation();
                         let clear_epoch = state.clear_epoch;
@@ -469,20 +465,17 @@ impl DiskImageCache {
 
                 let (size, touch) = {
                     let mut state = self.inner.state.lock().unwrap();
-                    let current = state.entries.remove(&key)?;
-                    let touch = should_touch_mtime(now, current.accessed);
-                    let next_accessed = if touch { now } else { current.accessed };
-                    let generation = state.alloc_generation();
-                    state.entries.insert_tail(
-                        key,
-                        CacheEntry {
-                            size: current.size,
-                            accessed: next_accessed,
-                            generation,
-                            clear_epoch: current.clear_epoch,
-                        },
-                    );
-                    (current.size, touch)
+                    let next_gen = state.next_generation + 1;
+                    let result = state.entries.touch_tail(&key, |current| {
+                        let touch = should_touch_mtime(now, current.accessed);
+                        if touch {
+                            current.accessed = now;
+                        }
+                        current.generation = next_gen;
+                        (current.size, touch)
+                    })?;
+                    state.next_generation = next_gen;
+                    result
                 };
 
                 if touch {
@@ -643,6 +636,14 @@ impl DiskImageCache {
                             }
                         }
                     } else {
+                        if buffer.is_empty() {
+                            let target = expected_length.map_or(Self::WRITE_BUFFER_BYTES, |exp| {
+                                usize::try_from(exp)
+                                    .unwrap_or(usize::MAX)
+                                    .min(Self::WRITE_BUFFER_BYTES)
+                            });
+                            buffer.reserve(target.max(len).min(Self::WRITE_BUFFER_BYTES));
+                        }
                         buffer.extend_from_slice(chunk.as_ref());
                         if buffer.len() >= Self::WRITE_BUFFER_BYTES {
                             let to_write = std::mem::take(&mut buffer);
@@ -1112,42 +1113,49 @@ fn run_deferred_scan(inner: &CacheInner) {
     if scan_start_epoch == 0 {
         if let Ok(read_dir) = fs::read_dir(&inner.dir) {
             for entry in read_dir.flatten() {
-                let epoch_now = inner
-                    .state
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clear_epoch;
-                if epoch_now != scan_start_epoch {
-                    found.clear();
-                    break;
-                }
                 let path = entry.path();
                 let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
                     continue;
                 };
-                if name.contains(".tmp") {
-                    let is_active = inner
-                        .state
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .active_tmp_names
-                        .contains(&name);
-                    if !is_active {
-                        let _ = fs::remove_file(&path);
-                    }
+                let is_tmp = name.contains(".tmp");
+                if !is_tmp && !DiskImageCache::is_valid_key(&name) {
                     continue;
                 }
-                if !DiskImageCache::is_valid_key(&name) {
-                    continue;
+                enum ScanAction {
+                    Abort,
+                    RemoveTmp,
+                    Skip,
+                    Inspect,
                 }
-                let skip = {
+                let action = {
                     let state = inner.state.lock().unwrap_or_else(|e| e.into_inner());
-                    state.clear_epoch != scan_start_epoch
-                        || state.entries.contains_key(&name)
+                    if state.clear_epoch != scan_start_epoch {
+                        ScanAction::Abort
+                    } else if is_tmp {
+                        if state.active_tmp_names.contains(&name) {
+                            ScanAction::Skip
+                        } else {
+                            ScanAction::RemoveTmp
+                        }
+                    } else if state.entries.contains_key(&name)
                         || state.removed_during_scan.contains(&name)
+                    {
+                        ScanAction::Skip
+                    } else {
+                        ScanAction::Inspect
+                    }
                 };
-                if skip {
-                    continue;
+                match action {
+                    ScanAction::Abort => {
+                        found.clear();
+                        break;
+                    }
+                    ScanAction::RemoveTmp => {
+                        let _ = fs::remove_file(&path);
+                        continue;
+                    }
+                    ScanAction::Skip => continue,
+                    ScanAction::Inspect => {}
                 }
                 let Ok(meta) = fs::metadata(&path) else {
                     continue;
@@ -1345,6 +1353,19 @@ where
         self.nodes[idx].as_ref().map(|node| &node.value)
     }
 
+    fn touch_tail<R>(&mut self, key: &K, f: impl FnOnce(&mut V) -> R) -> Option<R> {
+        let &idx = self.index.get(key)?;
+        let out = {
+            let node = self.nodes[idx].as_mut().expect("indexed node exists");
+            f(&mut node.value)
+        };
+        if self.tail != Some(idx) {
+            self.unlink(idx);
+            self.push_tail_idx(idx);
+        }
+        Some(out)
+    }
+
     fn insert_tail(&mut self, key: K, value: V) -> Option<V> {
         if let Some(&idx) = self.index.get(&key) {
             let old = {
@@ -1454,5 +1475,34 @@ where
             self.head = Some(idx);
         }
         self.tail = Some(idx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lru_touch_tail_updates_in_place_and_reorders() {
+        let mut map = LruMap::new();
+        map.insert_tail("a".to_owned(), 1u32);
+        map.insert_tail("b".to_owned(), 2u32);
+        map.insert_tail("c".to_owned(), 3u32);
+
+        assert_eq!(map.touch_tail(&"missing".to_owned(), |v| *v), None);
+        assert_eq!(
+            map.touch_tail(&"a".to_owned(), |v| {
+                *v = 10;
+                *v
+            }),
+            Some(10)
+        );
+        // Order should now be b (oldest), c, a (newest), with zero extra slots.
+        assert_eq!(map.nodes.len(), 3);
+        assert_eq!(map.len(), 3);
+        assert_eq!(map.pop_oldest(), Some(("b".to_owned(), 2)));
+        assert_eq!(map.pop_oldest(), Some(("c".to_owned(), 3)));
+        assert_eq!(map.pop_oldest(), Some(("a".to_owned(), 10)));
+        assert!(map.is_empty());
     }
 }

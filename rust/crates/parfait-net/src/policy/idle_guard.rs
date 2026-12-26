@@ -230,6 +230,18 @@ impl<S: AsyncChunkStream> AsyncChunkStream for IdleGuardedStream<S> {
     }
 }
 
+impl<S: AsyncChunkStream> crate::client::ChunkSource for IdleGuardedStream<S> {
+    type Error = TransportError;
+
+    fn next_raw_chunk(&mut self) -> ChunkFuture<'_> {
+        Box::pin(IdleGuardedStream::next_chunk(self))
+    }
+
+    fn is_cancel_error(&self, err: &Self::Error) -> bool {
+        matches!(err, TransportError::Cancel)
+    }
+}
+
 impl<S: AsyncChunkStream> Drop for IdleGuardedStream<S> {
     fn drop(&mut self) {
         if !self.closed {

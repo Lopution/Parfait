@@ -24,7 +24,6 @@ import '../mute/mute_store.dart';
 import '../network/api_error.dart';
 import '../network/data_worker.dart';
 import '../network/next_page_parser.dart';
-import '../network/pixiv_http_client.dart';
 import '../new/new_feed_models.dart';
 import '../new/new_feed_repository.dart';
 import '../paging/feed_request_context.dart';
@@ -212,12 +211,21 @@ class RecommendationMixer {
           !session.inNetworkExhausted &&
           session.inNetworkFetches < maxInNetworkFetchesPerGeneration &&
           !_isInNetworkCircuitOpen(account.id, now);
+      if (shouldFetchInNetwork) session.inNetworkFetches++;
       final Future<NewIllustPage?> inNetworkFuture = shouldFetchInNetwork
-          ? _fetchInNetworkPage(
+          ? _runFailOpenFetch(
+              label: 'in-network follow',
+              timeout: inNetworkTimeout,
+              circuitUntil: _inNetworkCircuitUntil,
               accountId: account.id,
-              session: session,
-              cancelToken: context.cancelToken,
               now: now,
+              run: () => _ref
+                  .read(newFeedRepositoryProvider)
+                  .fetchIllust(
+                    _inNetworkKey,
+                    cursor: session.inNetworkNextCursor,
+                    cancelToken: context.cancelToken,
+                  ),
             )
           : Future<NewIllustPage?>.value(null);
 
@@ -233,17 +241,35 @@ class RecommendationMixer {
               blockAI: blockAI,
               hideMutes: hideMutes,
               dislikedWorkIds: profile.dislikedWorkIds,
-            ).then((seedId) {
+            ).then((seedId) async {
               networkSeedId = seedId;
-              return seedId == null
-                  ? Future<List<IllustEntity>?>.value(null)
-                  : _fetchRelatedSeedNetwork(
-                      accountId: account.id,
-                      seedWorkId: seedId,
-                      session: session,
-                      cancelToken: context.cancelToken,
-                      now: now,
-                    );
+              if (seedId == null) return null;
+              session.relatedFetches++;
+              final relatedPage = await _runFailOpenFetch(
+                label: 'related seed $seedId',
+                timeout: relatedNetworkTimeout,
+                circuitUntil: _relatedCircuitUntil,
+                accountId: account.id,
+                now: now,
+                run: () => _ref
+                    .read(relatedIllustRepositoryProvider)
+                    .fetchPage(seedId, cancelToken: context.cancelToken),
+              );
+              if (relatedPage == null) return null;
+              _tagFold.observeEntities(relatedPage.illusts);
+              // Cache raw response (including empty list) so sterile seeds do
+              // not trigger repeated API calls on refresh.
+              unawaited(
+                _runQuietly(
+                  'seed cache write',
+                  () => _repository.writeSeedCache(
+                    accountId: account.id,
+                    seedWorkId: seedId,
+                    illusts: relatedPage.illusts,
+                  ),
+                ),
+              );
+              return relatedPage.illusts;
             })
           : Future<List<IllustEntity>?>.value(null);
       officialFuture.ignore();
@@ -507,36 +533,30 @@ class RecommendationMixer {
     session.inNetworkNextCursor = rawNextUrl;
   }
 
-  Future<NewIllustPage?> _fetchInNetworkPage({
+  Future<T?> _runFailOpenFetch<T>({
+    required String label,
+    required Duration timeout,
+    required Map<String, DateTime> circuitUntil,
     required String accountId,
-    required MixerSession session,
-    required CancelToken cancelToken,
     required DateTime now,
+    required Future<T> Function() run,
   }) async {
-    session.inNetworkFetches++;
     try {
-      return await _ref
-          .read(newFeedRepositoryProvider)
-          .fetchIllust(
-            _inNetworkKey,
-            cursor: session.inNetworkNextCursor,
-            cancelToken: cancelToken,
-          )
-          .timeout(inNetworkTimeout);
+      return await run().timeout(timeout);
     } on ApiCancelled {
       return null;
     } on TimeoutException {
       log(
-        'recommendation in-network follow timed out after '
-        '${inNetworkTimeout.inSeconds}s (fail-open)',
+        'recommendation $label timed out after '
+        '${timeout.inSeconds}s (fail-open)',
       );
       return null;
     } on ApiError catch (error) {
       if (error is ApiRateLimited ||
           (error is ApiHttpError && error.statusCode == 429)) {
-        _inNetworkCircuitUntil[accountId] = now.add(relatedCircuitDuration);
+        circuitUntil[accountId] = now.add(relatedCircuitDuration);
       }
-      log('recommendation in-network follow degraded fail-open: $error');
+      log('recommendation $label degraded fail-open: $error');
       return null;
     }
   }
@@ -605,51 +625,6 @@ class RecommendationMixer {
       }
     }
     return firstUncached;
-  }
-
-  Future<List<IllustEntity>?> _fetchRelatedSeedNetwork({
-    required String accountId,
-    required int seedWorkId,
-    required MixerSession session,
-    required CancelToken cancelToken,
-    required DateTime now,
-  }) async {
-    session.relatedFetches++;
-    try {
-      final relatedPage = await _ref
-          .read(relatedIllustRepositoryProvider)
-          .fetchPage(seedWorkId, cancelToken: cancelToken)
-          .timeout(relatedNetworkTimeout);
-      _tagFold.observeEntities(relatedPage.illusts);
-      // Cache raw response (including empty list) so sterile seeds do not
-      // trigger repeated API calls on refresh.
-      unawaited(
-        _runQuietly(
-          'seed cache write',
-          () => _repository.writeSeedCache(
-            accountId: accountId,
-            seedWorkId: seedWorkId,
-            illusts: relatedPage.illusts,
-          ),
-        ),
-      );
-      return relatedPage.illusts;
-    } on ApiCancelled {
-      return null;
-    } on TimeoutException {
-      log(
-        'recommendation related seed $seedWorkId timed out after '
-        '${relatedNetworkTimeout.inSeconds}s (fail-open)',
-      );
-      return null;
-    } on ApiError catch (error) {
-      if (error is ApiRateLimited ||
-          (error is ApiHttpError && error.statusCode == 429)) {
-        _relatedCircuitUntil[accountId] = now.add(relatedCircuitDuration);
-      }
-      log('recommendation related seed $seedWorkId degraded fail-open: $error');
-      return null;
-    }
   }
 
   int _addCandidates({

@@ -624,7 +624,7 @@ class _AppPanelRoute<T> extends _BaseAppOverlayRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => FadeTransition(
+  ) => DirectFadeTransition(
     opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
     child: child,
   );

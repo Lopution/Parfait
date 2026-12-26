@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -126,6 +127,41 @@ void main() {
     },
   );
 
+  test(
+    'SAF coalescing writer reuses buffer sequentially and isolates re-entrant writes',
+    () async {
+      final seen = <List<int>>[];
+      final firstGate = Completer<void>();
+      final firstStarted = Completer<void>();
+      final doc = _FakeSafDocument(
+        onWrite: (bytes) async {
+          seen.add(bytes);
+          if (seen.length == 1) {
+            firstStarted.complete();
+            await firstGate.future;
+          }
+        },
+      );
+      final sink = _safSink(doc);
+      final first = sink.write(List<int>.filled(downloadChannelWriteSize, 1));
+      await firstStarted.future;
+      final second = sink.write(List<int>.filled(downloadChannelWriteSize, 2));
+      firstGate.complete();
+      await Future.wait([first, second]);
+
+      expect(seen, hasLength(2));
+      expect(identical(seen[0], seen[1]), isFalse);
+      // second finishes before firstGate releases; neither buffer aliases.
+      expect(doc.writes[0].first, 2);
+      expect(doc.writes[1].first, 1);
+
+      await sink.write(List<int>.filled(downloadChannelWriteSize, 3));
+      expect(seen, hasLength(3));
+      expect(identical(seen[0], seen[2]), isTrue);
+      expect(doc.writes[2].first, 3);
+    },
+  );
+
   test('SAF abort discards buffered channel writes', () async {
     final document = _FakeSafDocument();
     final sink = _safSink(document);
@@ -225,9 +261,10 @@ void main() {
 }
 
 class _FakeSafDocument implements SafDocumentSink {
-  _FakeSafDocument({this.failClose = false});
+  _FakeSafDocument({this.failClose = false, this.onWrite});
 
   final bool failClose;
+  final Future<void> Function(List<int> bytes)? onWrite;
   @override
   final String uri = 'content://fake/saf/1';
   var closeCalls = 0;
@@ -236,6 +273,7 @@ class _FakeSafDocument implements SafDocumentSink {
 
   @override
   Future<void> write(List<int> bytes) async {
+    await onWrite?.call(bytes);
     writes.add(List<int>.from(bytes));
   }
 

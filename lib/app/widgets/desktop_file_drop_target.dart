@@ -108,7 +108,7 @@ class _DesktopFileDropTargetState extends ConsumerState<DesktopFileDropTarget> {
         widget.child,
         Positioned.fill(
           child: IgnorePointer(
-            child: AnimatedOpacity(
+            child: DirectAnimatedOpacity(
               opacity: _dragging ? 1.0 : 0.0,
               duration: duration,
               onEnd: () {

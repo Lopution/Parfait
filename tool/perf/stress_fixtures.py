@@ -24,21 +24,51 @@ from PIL import Image, ImageDraw
 
 DEFAULT_MEDIA_CACHE = Path(__file__).resolve().parents[2] / ".dart_tool" / "parfait_perf" / "media_cache"
 
-# Realistic Pixiv aspect-ratio distribution including extreme tall comics and ultra-wide panoramas.
-_ASPECT_SPECS: list[tuple[int, int, str]] = [
+_FEED_ASPECT_SPECS: list[tuple[int, int, str]] = [
     (540, 760, "portrait_std"),
     (600, 880, "portrait_tall"),
     (820, 540, "landscape_std"),
     (600, 600, "square"),
     (600, 2100, "extreme_tall_comic"),
     (1180, 420, "extreme_wide_banner"),
-    (560, 820, "portrait_b"),
-    (760, 540, "landscape_b"),
-    (540, 1260, "tall_strip"),
-    (960, 640, "wide_card"),
-    (640, 900, "portrait_c"),
-    (600, 1650, "long_vertical"),
+    (720, 1080, "master_portrait"),
+    (1080, 720, "master_landscape"),
+    (560, 1540, "tall_strip"),
+    (1200, 800, "hi_wide_card"),
+    (800, 1200, "hi_portrait"),
+    (640, 1920, "long_vertical"),
 ]
+
+_DETAIL_SPECS: list[tuple[int, int]] = [
+    (1200, 1800),
+    (1600, 1100),
+    (1400, 2000),
+    (1800, 2600),
+    (1500, 2100),
+    (1720, 1200),
+]
+
+_ORIGINAL_SPECS: list[tuple[int, int]] = [
+    (3000, 4200),
+    (4000, 3000),
+    (3200, 4000),
+    (3600, 2700),
+]
+
+_PNG_SPECS: list[tuple[int, int]] = [
+    (720, 1024),
+    (960, 720),
+    (640, 1600),
+    (1024, 1024),
+]
+
+_FEED_JPEG_COUNT = 60
+_DETAIL_JPEG_COUNT = 24
+_ORIGINAL_JPEG_COUNT = 8
+_PNG_COUNT = 4
+_AVATAR_COUNT = 12
+_BANNER_COUNT = 6
+_STAMP_COUNT = 10
 
 # Multilingual + CJK (Simplified & Traditional) + Japanese Kana/Kanji + Emoji + rare glyphs
 # to exercise real SkParagraph font fallback and shaping instead of cached ASCII templates.
@@ -108,55 +138,119 @@ _COMMENT_SNIPPETS: list[str] = [
 ]
 
 
-def _render_high_entropy_jpeg(width: int, height: int, seed: int, quality: int = 86) -> bytes:
-    """Create a realistic high-entropy anime-like textured JPEG with real libjpeg decode cost."""
-    rng = random.Random(seed)
-    # Build textured noise base at 1/2 scale then upscale + draw crisp high-frequency strokes
-    # so file entropy & DCT coefficients resemble real illustrations while staying fast to generate.
-    base_w = max(32, width // 2)
-    base_h = max(32, height // 2)
-    raw = bytearray(base_w * base_h * 3)
-    r0, g0, b0 = rng.randint(25, 210), rng.randint(25, 210), rng.randint(25, 210)
-    r1, g1, b1 = rng.randint(35, 235), rng.randint(35, 235), rng.randint(35, 235)
-    # Fast deterministic LCG noise blended over a 2D gradient
-    state = (seed * 1103515245 + 12345) & 0x7FFFFFFF
-    idx = 0
-    for y in range(base_h):
-        ty = y / max(1, base_h - 1)
-        rb = int(r0 + (r1 - r0) * ty)
-        gb = int(g0 + (g1 - g0) * ty)
-        bb = int(b0 + (b1 - b0) * ty)
-        wave = int(28 * math.sin(y * 0.13 + (seed % 7)))
-        for x in range(base_w):
-            state = (state * 1103515245 + 12345) & 0x7FFFFFFF
-            n = ((state >> 16) & 63) - 32
-            tx = (x * 48) // max(1, base_w)
-            raw[idx] = max(0, min(255, rb + n + wave + tx - 24))
-            raw[idx + 1] = max(0, min(255, gb + ((n * 3) >> 2) - wave))
-            raw[idx + 2] = max(0, min(255, bb - n + tx))
-            idx += 3
+_EMOJI_POOL: tuple[str, ...] = (
+    "✨", "🌆", "🌊", "🚀", "🎨", "❄", "☔", "🚃", "⚙", "🌀", "💡", "🌙",
+    "☕", "🐱", "📚", "⚡", "🦊", "🌿", "🏞", "🐉", "🏮", "☄", "🔭", "🕊",
+    "🌸", "👏", "🔥", "🔍", "🎬", "🎵", "💎", "🌈", "🦋", "🍁", "🌌", "🎭",
+    "🧩", "🪐", "📸", "🎧", "🍵", "🍰", "🎐", "🏔", "🌅", "🌧", "⭐", "🎯",
+)
 
-    img = Image.frombytes("RGB", (base_w, base_h), bytes(raw)).resize(
+
+def _build_unique_text_corpora(seed: int = 20261226) -> tuple[list[str], list[tuple[str, str | None]], list[tuple[str, str]], list[str]]:
+    """Generate deterministic unique corpora spanning >= 1,500 distinct CJK/Kana/Hangul + Emoji."""
+    rng = random.Random(seed)
+    # 1,600 common-range CJK Unified Ideographs (U+4E00..U+543F) + Hiragana + Katakana + Hangul
+    cjk_chars = [chr(cp) for cp in range(0x4E00, 0x5440)]
+    hiragana = [chr(cp) for cp in range(0x3041, 0x3094)]
+    katakana = [chr(cp) for cp in range(0x30A1, 0x30F7)]
+    hangul = [chr(0xAC00 + i * 58) for i in range(120)]
+    rng.shuffle(cjk_chars)
+    rng.shuffle(hiragana)
+    rng.shuffle(katakana)
+    rng.shuffle(hangul)
+
+    def take(pool: list[str], start: int, count: int) -> str:
+        n = len(pool)
+        return "".join(pool[(start + i) % n] for i in range(count))
+
+    # 240 distinct titles (spreads 1,200+ distinct CJK + Kana + Hangul + Emoji across feed cards)
+    titles: list[str] = []
+    for i in range(240):
+        base = _TITLE_POOL[i % len(_TITLE_POOL)]
+        glyphs = take(cjk_chars, i * 6, 6)
+        kana = take(hiragana if i % 2 == 0 else katakana, i * 2, 2)
+        ko = hangul[i % len(hangul)] if i % 4 == 0 else ""
+        em = _EMOJI_POOL[i % len(_EMOJI_POOL)]
+        titles.append(f"{base}・{glyphs}{kana}{ko} {em} [{i + 1:03d}]")
+
+    # 300 distinct tags (keep first 18 curated tags intact for search/filter consistency)
+    tags: list[tuple[str, str | None]] = list(_TAG_POOL)
+    for i in range(len(_TAG_POOL), 300):
+        k = i - len(_TAG_POOL)
+        jp = f"{take(cjk_chars, 1440 + k * 2, 2)}{take(katakana, k, 2)}_{k + 1:03d}"
+        zh = f"{take(cjk_chars, 300 + k * 2, 2)}标{k + 1:03d}"
+        tags.append((jp, zh))
+
+    # 120 distinct authors (distinct display names and distinct accounts)
+    authors: list[tuple[str, str]] = []
+    for i in range(120):
+        base_name, base_acct = _AUTHOR_NAMES[i % len(_AUTHOR_NAMES)]
+        glyphs = take(cjk_chars, 700 + i * 3, 3)
+        kana = take(hiragana, i, 2)
+        authors.append((f"{base_name}・{glyphs}{kana} {i + 1:03d}", f"{base_acct}_{i + 1:03d}"))
+
+    # 200 distinct comments (rich multilingual strings exercising SkParagraph fallback + atlas)
+    comments: list[str] = []
+    for i in range(200):
+        base = _COMMENT_SNIPPETS[i % len(_COMMENT_SNIPPETS)]
+        glyphs = take(cjk_chars, 950 + i * 4, 4)
+        ko = take(hangul, i, 2)
+        em = _EMOJI_POOL[(i * 3) % len(_EMOJI_POOL)]
+        comments.append(f"{base} {glyphs}／{ko} {em} (#{i + 1:03d})")
+
+    return titles, tags, authors, comments
+
+
+_GENERATED_TITLES, _GENERATED_TAGS, _GENERATED_AUTHORS, _GENERATED_COMMENTS = _build_unique_text_corpora()
+
+
+def _render_high_entropy_image(
+    width: int,
+    height: int,
+    seed: int,
+    *,
+    fmt: str = "JPEG",
+    quality: int = 86,
+) -> bytes:
+    """Fast C-backed high-entropy textured artwork generator with authentic decode/RSS cost."""
+    rng = random.Random(seed)
+    # Build textured noise base via Pillow C ops (orders of magnitude faster than Python pixel loops).
+    grad_h = Image.linear_gradient("L").resize((width, height), Image.Resampling.BILINEAR)
+    grad_v = grad_h.transpose(Image.Transpose.ROTATE_90).resize((width, height), Image.Resampling.BILINEAR)
+    # Noise tile at half-size upscaled keeps crisp high-frequency DCT/PNG entropy and fast runtime.
+    nw = max(64, min(width, max(width // 2, 256)))
+    nh = max(64, min(height, max(height // 2, 256)))
+    noise = Image.effect_noise((nw, nh), rng.uniform(28.0, 52.0)).resize(
         (width, height), Image.Resampling.BILINEAR
     )
+    r_ch = Image.blend(grad_h, noise, 0.55)
+    g_ch = Image.blend(grad_v, noise, 0.50)
+    b_ch = Image.blend(grad_h.transpose(Image.Transpose.FLIP_LEFT_RIGHT), noise, 0.60)
+    img = Image.merge("RGB", (r_ch, g_ch, b_ch))
     draw = ImageDraw.Draw(img)
-    # Crisp geometric/brush overlays to add strong high-frequency DCT edges
-    for _ in range(42):
+    for _ in range(48):
         x0 = rng.randint(0, width)
         y0 = rng.randint(0, height)
         x1 = rng.randint(0, width)
         y1 = rng.randint(0, height)
         col = (rng.randint(10, 250), rng.randint(10, 250), rng.randint(10, 250))
         if rng.random() < 0.45:
-            draw.line((x0, y0, x1, y1), fill=col, width=rng.randint(1, 5))
+            draw.line((x0, y0, x1, y1), fill=col, width=rng.randint(1, 6))
         else:
             lx, rx = min(x0, x1), max(x0, x1)
             ty, by = min(y0, y1), max(y0, y1)
             draw.ellipse((lx, ty, rx, by), outline=col, width=rng.randint(1, 4))
 
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=quality, subsampling=1)
+    if fmt == "PNG":
+        img.save(buf, format="PNG", compress_level=6)
+    else:
+        img.save(buf, format="JPEG", quality=quality, subsampling=1)
     return buf.getvalue()
+
+
+def _render_high_entropy_jpeg(width: int, height: int, seed: int, quality: int = 86) -> bytes:
+    return _render_high_entropy_image(width, height, seed=seed, fmt="JPEG", quality=quality)
 
 
 class MediaDiskCache:
@@ -177,8 +271,25 @@ class MediaDiskCache:
             self._mem[key] = data
             return data
         seed = int(hashlib.blake2b(key.encode("utf-8"), digest_size=4).hexdigest(), 16)
-        data = _render_high_entropy_jpeg(width, height, seed=seed, quality=quality)
+        data = _render_high_entropy_image(width, height, seed=seed, fmt="JPEG", quality=quality)
         tmp = path.with_suffix(".jpg.tmp")
+        tmp.write_bytes(data)
+        tmp.replace(path)
+        self._mem[key] = data
+        return data
+
+    def get_png(self, key: str, width: int, height: int) -> bytes:
+        cached = self._mem.get(key)
+        if cached is not None:
+            return cached
+        path = self.cache_dir / f"{key}.png"
+        if path.is_file():
+            data = path.read_bytes()
+            self._mem[key] = data
+            return data
+        seed = int(hashlib.blake2b(key.encode("utf-8"), digest_size=4).hexdigest(), 16)
+        data = _render_high_entropy_image(width, height, seed=seed, fmt="PNG")
+        tmp = path.with_suffix(".png.tmp")
         tmp.write_bytes(data)
         tmp.replace(path)
         self._mem[key] = data
@@ -212,30 +323,51 @@ class MediaDiskCache:
         return data
 
     def prewarm(self) -> dict[str, int]:
-        """Pre-generate the reusable texture pool so live runs have zero generator CPU overhead."""
+        """Pre-generate the realistic multi-resolution texture pool before live perf runs."""
         total_bytes = 0
-        # 24 feed variants (2 per aspect ratio)
-        for idx, (w, h, tag) in enumerate(_ASPECT_SPECS):
-            for variant in range(2):
-                total_bytes += len(self.get_jpeg(f"feed_{idx}_{variant}_{w}x{h}", w, h, quality=84))
-        # 6 detail large images (1200x1800 / 1600x1100)
-        for i in range(6):
-            dw, dh = (1200, 1800) if i % 2 == 0 else (1600, 1100)
-            total_bytes += len(self.get_jpeg(f"large_{i}_{dw}x{dh}", dw, dh, quality=88))
-        # 4 full-resolution originals (2600x3600)
-        for i in range(4):
-            total_bytes += len(self.get_jpeg(f"orig_{i}_2600x3600", 2600, 3600, quality=90))
-        # 8 avatars, 3 profile banners, & 10 comment stamps
-        for i in range(8):
-            total_bytes += len(self.get_jpeg(f"avatar_{i}_170x170", 170, 170, quality=85))
-        for i in range(3):
-            total_bytes += len(self.get_jpeg(f"banner_{i}_1200x400", 1200, 400, quality=84))
-        for i in range(10):
-            total_bytes += len(self.get_jpeg(f"stamp_{i}_160x160", 160, 160, quality=84))
+        # 60 distinct high-entropy feed JPEGs (540..1200px incl. tall comics)
+        for idx in range(_FEED_JPEG_COUNT):
+            w, h, _tag = _FEED_ASPECT_SPECS[idx % len(_FEED_ASPECT_SPECS)]
+            total_bytes += len(self.get_jpeg(f"feed_{idx:02d}_{w}x{h}", w, h, quality=84))
+        # 24 distinct detail JPEGs (1200x1800..1800x2600)
+        for i in range(_DETAIL_JPEG_COUNT):
+            dw, dh = _DETAIL_SPECS[i % len(_DETAIL_SPECS)]
+            total_bytes += len(self.get_jpeg(f"large_{i:02d}_{dw}x{dh}", dw, dh, quality=88))
+        # 8 distinct full-resolution originals (3000x4200..4000x3000)
+        for i in range(_ORIGINAL_JPEG_COUNT):
+            ow, oh = _ORIGINAL_SPECS[i % len(_ORIGINAL_SPECS)]
+            total_bytes += len(self.get_jpeg(f"orig_{i:02d}_{ow}x{oh}", ow, oh, quality=88))
+        # 4 real PNG artworks (slow PNG decode path)
+        for i in range(_PNG_COUNT):
+            pw, ph = _PNG_SPECS[i % len(_PNG_SPECS)]
+            total_bytes += len(self.get_png(f"feed_png_{i:02d}_{pw}x{ph}", pw, ph))
+        # Avatars, profile banners, & comment stamps
+        for i in range(_AVATAR_COUNT):
+            total_bytes += len(self.get_jpeg(f"avatar_{i:02d}_170x170", 170, 170, quality=85))
+        for i in range(_BANNER_COUNT):
+            total_bytes += len(self.get_jpeg(f"banner_{i:02d}_1200x400", 1200, 400, quality=84))
+        for i in range(_STAMP_COUNT):
+            total_bytes += len(self.get_jpeg(f"stamp_{i:02d}_160x160", 160, 160, quality=84))
         # 1 real 60-frame 500x500 ugoira zip
         ugoira = self.get_ugoira_zip(frame_count=60, size=500)
         total_bytes += len(ugoira)
-        return {"media_files": 24 + 6 + 4 + 8 + 3 + 10 + 1, "total_bytes": total_bytes}
+        return {
+            "media_files": (
+                _FEED_JPEG_COUNT
+                + _DETAIL_JPEG_COUNT
+                + _ORIGINAL_JPEG_COUNT
+                + _PNG_COUNT
+                + _AVATAR_COUNT
+                + _BANNER_COUNT
+                + _STAMP_COUNT
+                + 1
+            ),
+            "feed_jpegs": _FEED_JPEG_COUNT,
+            "detail_jpegs": _DETAIL_JPEG_COUNT,
+            "original_jpegs": _ORIGINAL_JPEG_COUNT,
+            "png_files": _PNG_COUNT,
+            "total_bytes": total_bytes,
+        }
 
 
 def _build_long_novel_body(novel_id: int, title: str) -> str:
@@ -305,24 +437,29 @@ class StressPixivState:
         self.media.prewarm()
         self.authors = [
             _user_obj(910001 + i, name, acct, followed=(i % 3 == 0))
-            for i, (name, acct) in enumerate(_AUTHOR_NAMES)
+            for i, (name, acct) in enumerate(_GENERATED_AUTHORS)
         ]
         series_ref = {"id": 8801, "title": "極彩色スケッチ集・完全版"}
         self.illusts = []
         for idx in range(self.illust_count):
             iid = 900001 + idx
             author = self.authors[idx % len(self.authors)]
-            w, h, _kind = _ASPECT_SPECS[idx % len(_ASPECT_SPECS)]
+            w, h, _kind = _FEED_ASPECT_SPECS[idx % len(_FEED_ASPECT_SPECS)]
+            is_png_work = (idx >= 6 and idx % 15 == 6)
+            ext = "png" if is_png_work else "jpg"
             # Guarantee key specialized works near the top so CUJs hit them reliably:
             # 900001: crisp single illust, 900002: 30-page manga, 900003: 60-frame ugoira,
             # 900004: extreme tall comic, 900005: muted work (for blur mode stress),
-            # 900006..: rich realistic mix across 240 works.
+            # 900006..: rich realistic mix across 240 works incl. real PNG artworks.
             if idx == 1:
                 work_type, page_count, w, h = "manga", 30, 900, 1280
             elif idx == 2:
                 work_type, page_count, w, h = "ugoira", 1, 500, 500
             elif idx == 3:
                 work_type, page_count, w, h = "illust", 1, 600, 2100
+            elif is_png_work:
+                work_type, page_count = "illust", 1
+                w, h = _PNG_SPECS[(idx // 15) % _PNG_COUNT]
             else:
                 if idx % 17 == 2:
                     work_type, page_count, w, h = "ugoira", 1, 500, 500
@@ -334,20 +471,20 @@ class StressPixivState:
 
             tags: list[dict[str, Any]] = []
             for t_off in range(10):
-                t_name, t_tr = _TAG_POOL[(idx * 3 + t_off) % len(_TAG_POOL)]
+                t_name, t_tr = _GENERATED_TAGS[(idx * 5 + t_off) % len(_GENERATED_TAGS)]
                 tags.append({"name": t_name, "translated_name": t_tr})
             if idx == 4 or (idx > 8 and idx % 10 == 4):
                 tags.append({"name": "muted_stress_tag", "translated_name": "屏蔽测试标签"})
 
-            title = f"{_TITLE_POOL[idx % len(_TITLE_POOL)]} #{idx + 1}"
+            title = _GENERATED_TITLES[idx]
             img_urls = {
-                "square_medium": f"https://i.pximg.net/c/360x360_70/img-master/img/{iid}_p0.jpg",
-                "medium": f"https://i.pximg.net/c/540x540_70/img-master/img/{iid}_p0.jpg",
-                "large": f"https://i.pximg.net/img-master/img/{iid}_p0.jpg",
+                "square_medium": f"https://i.pximg.net/c/360x360_70/img-master/img/{iid}_p0.{ext}",
+                "medium": f"https://i.pximg.net/c/540x540_70/img-master/img/{iid}_p0.{ext}",
+                "large": f"https://i.pximg.net/img-master/img/{iid}_p0.{ext}",
             }
             if page_count == 1:
                 meta_single: dict[str, Any] = {
-                    "original_image_url": f"https://i.pximg.net/img-original/img/{iid}_p0.jpg"
+                    "original_image_url": f"https://i.pximg.net/img-original/img/{iid}_p0.{ext}"
                 }
                 meta_pages: list[dict[str, Any]] = []
             else:
@@ -355,10 +492,10 @@ class StressPixivState:
                 meta_pages = [
                     {
                         "image_urls": {
-                            "square_medium": f"https://i.pximg.net/c/360x360_70/img-master/img/{iid}_p{p}.jpg",
-                            "medium": f"https://i.pximg.net/c/540x540_70/img-master/img/{iid}_p{p}.jpg",
-                            "large": f"https://i.pximg.net/img-master/img/{iid}_p{p}.jpg",
-                            "original": f"https://i.pximg.net/img-original/img/{iid}_p{p}.jpg",
+                            "square_medium": f"https://i.pximg.net/c/360x360_70/img-master/img/{iid}_p{p}.{ext}",
+                            "medium": f"https://i.pximg.net/c/540x540_70/img-master/img/{iid}_p{p}.{ext}",
+                            "large": f"https://i.pximg.net/img-master/img/{iid}_p{p}.{ext}",
+                            "original": f"https://i.pximg.net/img-original/img/{iid}_p{p}.{ext}",
                         },
                         "width": w,
                         "height": h,
@@ -442,21 +579,28 @@ class StressPixivState:
         self.comments = [
             {
                 "id": 70001 + i,
-                "comment": "" if (i % 4 == 3) else f"{_COMMENT_SNIPPETS[i % len(_COMMENT_SNIPPETS)]} (#{i + 1})",
+                "comment": _GENERATED_COMMENTS[i],
                 "date": f"2026-12-15T{(i % 24):02d}:{(i % 60):02d}:00+09:00",
                 "user": self.authors[i % len(self.authors)],
                 "has_replies": (i % 5 == 0),
                 "parent_comment_id": None,
-                "stamp": (
-                    {
-                        "stamp_id": 301 + (i % 10),
-                        "stamp_url": f"https://s.pximg.net/common/images/stamp/generated-stamps/{301 + (i % 10)}_s.jpg",
-                    }
-                    if (i % 4 == 3)
-                    else None
-                ),
+                "stamp": None,
             }
             for i in range(200)
+        ] + [
+            {
+                "id": 70201 + i,
+                "comment": "",
+                "date": f"2026-12-15T{(i % 24):02d}:{(i % 60):02d}:00+09:00",
+                "user": self.authors[(i * 3) % len(self.authors)],
+                "has_replies": False,
+                "parent_comment_id": None,
+                "stamp": {
+                    "stamp_id": 301 + (i % _STAMP_COUNT),
+                    "stamp_url": f"https://s.pximg.net/common/images/stamp/generated-stamps/{301 + (i % _STAMP_COUNT)}_s.jpg",
+                },
+            }
+            for i in range(50)
         ]
 
         self.muted_tags = [{"tag": "muted_stress_tag"}] + [
@@ -511,26 +655,30 @@ class StressPixivState:
         if path.endswith(".zip"):
             return 200, "application/zip", self.media.get_ugoira_zip(frame_count=60, size=500)
         h = int(hashlib.blake2b(path.encode("utf-8"), digest_size=4).hexdigest(), 16)
+        if path.endswith(".png"):
+            idx = h % _PNG_COUNT
+            pw, ph = _PNG_SPECS[idx]
+            return 200, "image/png", self.media.get_png(f"feed_png_{idx:02d}_{pw}x{ph}", pw, ph)
         if "stamp" in path:
-            return 200, "image/jpeg", self.media.get_jpeg(f"stamp_{h % 10}_160x160", 160, 160, 84)
+            return 200, "image/jpeg", self.media.get_jpeg(f"stamp_{h % _STAMP_COUNT:02d}_160x160", 160, 160, 84)
         if "avatar" in path or "user-profile" in path:
-            return 200, "image/jpeg", self.media.get_jpeg(f"avatar_{h % 8}_170x170", 170, 170, 85)
+            return 200, "image/jpeg", self.media.get_jpeg(f"avatar_{h % _AVATAR_COUNT:02d}_170x170", 170, 170, 85)
         if "banner" in path or "background" in path:
-            return 200, "image/jpeg", self.media.get_jpeg(f"banner_{h % 3}_1200x400", 1200, 400, 84)
+            return 200, "image/jpeg", self.media.get_jpeg(f"banner_{h % _BANNER_COUNT:02d}_1200x400", 1200, 400, 84)
         if "/img-original/" in path:
-            return 200, "image/jpeg", self.media.get_jpeg(f"orig_{h % 4}_2600x3600", 2600, 3600, 90)
+            i = h % _ORIGINAL_JPEG_COUNT
+            ow, oh = _ORIGINAL_SPECS[i % len(_ORIGINAL_SPECS)]
+            return 200, "image/jpeg", self.media.get_jpeg(f"orig_{i:02d}_{ow}x{oh}", ow, oh, 88)
         if "/c/540x540" in path or "/c/360x360" in path or "/novel-cover/" in path:
-            # Match the illust's aspect ratio if we can parse illust id
             stem = path.rsplit("/", 1)[-1].split("_")[0]
-            idx = (int(stem) - 900001) if stem.isdigit() else h
-            spec_idx = idx % len(_ASPECT_SPECS)
-            w, h_px, _ = _ASPECT_SPECS[spec_idx]
-            variant = (idx // len(_ASPECT_SPECS)) % 2
-            return 200, "image/jpeg", self.media.get_jpeg(f"feed_{spec_idx}_{variant}_{w}x{h_px}", w, h_px, 84)
-        # Detail large image
-        i = h % 6
-        dw, dh = (1200, 1800) if i % 2 == 0 else (1600, 1100)
-        return 200, "image/jpeg", self.media.get_jpeg(f"large_{i}_{dw}x{dh}", dw, dh, 88)
+            raw_idx = (int(stem) - 900001) if stem.isdigit() else h
+            idx = raw_idx % _FEED_JPEG_COUNT
+            w, h_px, _ = _FEED_ASPECT_SPECS[idx % len(_FEED_ASPECT_SPECS)]
+            return 200, "image/jpeg", self.media.get_jpeg(f"feed_{idx:02d}_{w}x{h_px}", w, h_px, 84)
+        # Detail large image (24 distinct high-res assets)
+        i = h % _DETAIL_JPEG_COUNT
+        dw, dh = _DETAIL_SPECS[i % len(_DETAIL_SPECS)]
+        return 200, "image/jpeg", self.media.get_jpeg(f"large_{i:02d}_{dw}x{dh}", dw, dh, 88)
 
     def handle_request(
         self,

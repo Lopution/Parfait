@@ -68,18 +68,11 @@ Future<int> rebuildRecommendationSignals({
   }
 
   for (final entry in watchLaterRows) {
-    final entity = entry.entity;
     rebuilt.add(
-      RecommendationSignal(
+      RecommendationSignal.fromIllust(
         accountId: accountId,
-        contentType: RecommendationContentType.illust,
-        workSubtype: WorkSubtype.fromIllustType(entity.type),
-        workId: entity.id,
-        authorId: entity.user.id,
-        authorName: entity.user.name,
-        signalKind: RecommendationSignalKind.watchLater,
-        weight: RecommendationSignalKind.watchLater.baseWeight,
-        tags: [for (final t in entity.tags) t.name],
+        entity: entry.entity,
+        kind: RecommendationSignalKind.watchLater,
         occurredAt: DateTime.fromMillisecondsSinceEpoch(
           entry.addedAt,
           isUtc: true,
