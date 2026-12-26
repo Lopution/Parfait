@@ -8,7 +8,6 @@ import 'package:flutter/widgets.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../layout/keyboard_inset_hold.dart';
-import '../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../motion/hero_transition.dart'
     show HeroBarsCover, HeroLiftHole, HeroPageCover;
 import '../motion/motion_tokens.dart';

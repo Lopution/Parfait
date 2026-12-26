@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/context.dart';
-import '../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../motion/motion_tokens.dart';
 import '../ui/controls/parfait_spinner.dart';
 import '../ui/theme/parfait_theme_data.dart';

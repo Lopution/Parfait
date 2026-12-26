@@ -14,7 +14,6 @@ import '../ui/chrome/parfait_scaffold.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_shape.dart';
 import '../widgets/app_top_bar.dart';
-import 'hero_chrome.dart' show DirectFadeTransition;
 import 'hero_rect_clip.dart' show ParfaitRectCenterArcTween;
 import 'liftable_chrome.dart';
 import 'motion_tokens.dart';
