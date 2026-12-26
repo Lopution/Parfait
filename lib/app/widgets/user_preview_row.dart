@@ -87,111 +87,103 @@ class UserPreviewRow extends ConsumerWidget {
         color: surface,
         borderRadius: ParfaitShape.card,
         clipContent: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              container: true,
-              button: true,
-              child: MiddleClickRegion(
-                onMiddleClick: () =>
-                    DesktopWorkspaceTabsScope.maybeOf(
-                      context,
-                      listen: false,
-                    )?.openTargetInBackground(
-                      UserTabTarget(userId: entity.id, name: entity.name),
-                    ),
-                child: ParfaitTappable(
-                  onTap: () => openUser(context, entity.id),
-                  semanticButton: false,
-                  borderRadius: BorderRadius.zero,
-                  hoverColor: colors.hoverOverlay,
-                  highlightColor: colors.pressOverlay,
-                  focusRingColor: colors.focusRing,
-                  child: Padding(
-                    padding: ParfaitSpacing.allMd,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) => Row(
-                        children: [
-                          Expanded(
-                            child: AuthorSummary(
-                              name: entity.name,
-                              account: handleOf(entity),
-                              imageUrl: entity.profileImageUrl,
-                              avatarRadius: 24,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final innerWidth = constraints
+                .deflate(ParfaitSpacing.allMd)
+                .maxWidth;
+            final tileWidth =
+                (innerWidth -
+                    ParfaitSpacing.xs * (UserRelationPage.previewLimit - 1)) /
+                UserRelationPage.previewLimit;
+            final decodeWidth = previews.isEmpty
+                ? 0
+                : PixivImage.decodeWidthOf(context, tileWidth);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  container: true,
+                  button: true,
+                  child: MiddleClickRegion(
+                    onMiddleClick: () =>
+                        DesktopWorkspaceTabsScope.maybeOf(
+                          context,
+                          listen: false,
+                        )?.openTargetInBackground(
+                          UserTabTarget(userId: entity.id, name: entity.name),
+                        ),
+                    child: ParfaitTappable(
+                      onTap: () => openUser(context, entity.id),
+                      semanticButton: false,
+                      borderRadius: BorderRadius.zero,
+                      hoverColor: colors.hoverOverlay,
+                      highlightColor: colors.pressOverlay,
+                      focusRingColor: colors.focusRing,
+                      child: Padding(
+                        padding: ParfaitSpacing.allMd,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: AuthorSummary(
+                                name: entity.name,
+                                account: handleOf(entity),
+                                imageUrl: entity.profileImageUrl,
+                                avatarRadius: 24,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: ParfaitSpacing.sm),
-                          ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: constraints.maxWidth * 0.5,
+                            const SizedBox(width: ParfaitSpacing.sm),
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: innerWidth * 0.5,
+                              ),
+                              child: FollowSwitchButton(
+                                userId: entity.id,
+                                userName: entity.name,
+                                userAccount: entity.account,
+                                compact: true,
+                              ),
                             ),
-                            child: FollowSwitchButton(
-                              userId: entity.id,
-                              userName: entity.name,
-                              userAccount: entity.account,
-                              compact: true,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            if (previews.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  ParfaitSpacing.md,
-                  0,
-                  ParfaitSpacing.md,
-                  ParfaitSpacing.md,
-                ),
-                child: _UserPreviewStrip(previews: previews),
-              ),
-          ],
+                if (previews.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      ParfaitSpacing.md,
+                      0,
+                      ParfaitSpacing.md,
+                      ParfaitSpacing.md,
+                    ),
+                    child: Row(
+                      children: [
+                        for (
+                          var i = 0;
+                          i < UserRelationPage.previewLimit;
+                          i++
+                        ) ...[
+                          if (i > 0) const SizedBox(width: ParfaitSpacing.xs),
+                          Expanded(
+                            child: i < previews.length
+                                ? _UserPreviewThumbnail(
+                                    entity: previews[i],
+                                    tileWidth: tileWidth,
+                                    decodeWidth: decodeWidth,
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
-    );
-  }
-}
-
-/// Three equal square slots; fewer works keep their third of the width and
-/// sit at the start.
-class _UserPreviewStrip extends StatelessWidget {
-  const _UserPreviewStrip({required this.previews});
-
-  final List<IllustEntity> previews;
-
-  static const _gap = ParfaitSpacing.xs;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final tileWidth =
-            (constraints.maxWidth -
-                _gap * (UserRelationPage.previewLimit - 1)) /
-            UserRelationPage.previewLimit;
-        final decodeWidth = PixivImage.decodeWidthOf(context, tileWidth);
-        return Row(
-          children: [
-            for (var i = 0; i < UserRelationPage.previewLimit; i++) ...[
-              if (i > 0) const SizedBox(width: _gap),
-              Expanded(
-                child: i < previews.length
-                    ? _UserPreviewThumbnail(
-                        entity: previews[i],
-                        tileWidth: tileWidth,
-                        decodeWidth: decodeWidth,
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
-          ],
-        );
-      },
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 
 import '../../../app/ui/ui.dart';
+
 import 'package:flutter/gestures.dart'
     show
         Drag,
@@ -797,13 +798,16 @@ class _PagerSlotState extends State<_PagerSlot>
       builder: (context, child) {
         final isCurrent = widget.index == widget.current.value;
         final active = widget.illustId == widget.activeId.value;
-        return ExcludeFocus(
-          excluding: !active,
-          child: HeroMode(
-            enabled: isCurrent,
-            child: LiquidGlassSuppressionScope(
-              suppressed: !isCurrent,
-              child: DetailPageActivity(active: active, child: child!),
+        return ExcludeSemantics(
+          excluding: !isCurrent,
+          child: ExcludeFocus(
+            excluding: !active,
+            child: HeroMode(
+              enabled: isCurrent,
+              child: LiquidGlassSuppressionScope(
+                suppressed: !isCurrent,
+                child: DetailPageActivity(active: active, child: child!),
+              ),
             ),
           ),
         );

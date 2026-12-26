@@ -8,7 +8,9 @@ import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/scroll_behavior.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_date_picker.dart';
+import 'package:parfait/core/platform/app_root_pipeline_owner.dart';
 
+import 'helpers/app_root_binding.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/view_size.dart';
 
@@ -61,6 +63,7 @@ Future<void> _openSheet(BuildContext context) => showAppBottomSheet<void>(
 );
 
 void main() {
+  AppRootTestBinding();
   for (final (kind, open) in [
     ('dialog', (BuildContext c) => _openDialog(c)),
     ('sheet', _openSheet),
@@ -802,5 +805,65 @@ void main() {
       expect(picked, isNull);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'ParfaitSheet vertical drag holds semantics and releases on end, cancel, and dispose',
+    (tester) async {
+      setViewSize(tester, _page);
+      await tester.pumpWidget(
+        localizedApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppBottomSheet<void>(
+                context: context,
+                showDragHandle: true,
+                builder: (_) =>
+                    const SizedBox(height: 200, child: Text('body')),
+              ),
+              child: const Text('open-hold'),
+            ),
+          ),
+        ),
+      );
+      await tester.tapText('open-hold');
+      await tester.pumpAndSettle();
+      expect(AppRootPipelineOwner.isMotionActive, isFalse);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('body')),
+      );
+      await gesture.moveBy(const Offset(0, -30));
+      await tester.pump();
+      expect(AppRootPipelineOwner.isMotionActive, isTrue);
+
+      await gesture.up();
+      await tester.binding.delayed(kSemanticsPushInterval * 2);
+      await tester.pumpAndSettle();
+      expect(AppRootPipelineOwner.isMotionActive, isFalse);
+
+      final canceled = await tester.startGesture(
+        tester.getCenter(find.text('body')),
+      );
+      await canceled.moveBy(const Offset(0, -30));
+      await tester.pump();
+      expect(AppRootPipelineOwner.isMotionActive, isTrue);
+      await canceled.cancel();
+      await tester.binding.delayed(kSemanticsPushInterval * 2);
+      await tester.pumpAndSettle();
+      expect(AppRootPipelineOwner.isMotionActive, isFalse);
+
+      final mid = await tester.startGesture(
+        tester.getCenter(find.text('body')),
+      );
+      await mid.moveBy(const Offset(0, -30));
+      await tester.pump();
+      expect(AppRootPipelineOwner.isMotionActive, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await mid.up();
+      await tester.binding.delayed(kSemanticsPushInterval * 2);
+      await tester.pump();
+      expect(AppRootPipelineOwner.isMotionActive, isFalse);
+    },
   );
 }

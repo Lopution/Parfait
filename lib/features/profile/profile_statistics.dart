@@ -86,7 +86,7 @@ class ProfileHeaderStat {
           other.onTap == onTap;
 
   @override
-  int get hashCode => Object.hash(id, value, label, onTap);
+  int get hashCode => Object.hash(id, value, label);
 }
 
 /// The header's counters as figure-over-label blocks, start-aligned. Each
