@@ -359,15 +359,8 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                             filterColor: filterColor,
                             filterBlendMode: filterBlendMode,
                             // Estimated box until decode lands.
-                            placeholderWidget: AspectRatio(
-                              aspectRatio: entity.pageAspectRatioAt(
-                                widget.index,
-                              ),
-                              child: ColoredBox(
-                                color: ParfaitTheme.colorsOf(
-                                  context,
-                                ).surfaces.inset,
-                              ),
+                            placeholderAspectRatio: entity.pageAspectRatioAt(
+                              widget.index,
                             ),
                           ),
                   ),
