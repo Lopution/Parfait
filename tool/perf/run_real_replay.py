@@ -32,7 +32,6 @@ DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[2] / ".dart_tool" / "parfa
 DEFAULT_SCREEN_W = 1440
 DEFAULT_SCREEN_H = 3136
 MAX_BATTERY_TEMP_C = 40.0
-MAX_BACK_PRESSES = 5
 
 # Strictly read-only viewport guardrails:
 # - Never tap y < 0.16H (top bar / search / menu) or y > 0.78H (bottom dock / bars).
@@ -350,15 +349,15 @@ def _emit_detail_scroll_and_pager(lines: list[str], width: int, height: int) -> 
 
 
 def _emit_back_recovery(lines: list[str], pkg: str = PKG) -> None:
+    activity = ACTIVITY if pkg == PKG else f"{pkg}/.MainActivity"
     lines.append("phase home_recovery")
     lines.append(
-        f"for _i in $(seq 1 {MAX_BACK_PRESSES}); do\n"
-        f'  FOCUS=$(dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus" || true)\n'
-        f'  case "$FOCUS" in *{pkg}*) input keyevent 4; sleep 0.25 ;; *) break ;; esac\n'
-        f"done"
+        f'FOCUS=$(dumpsys window 2>/dev/null | grep -m1 "mCurrentFocus" || true)\n'
+        f'case "$FOCUS" in\n'
+        f'  *{pkg}*) ;;\n'
+        f'  *) am start -W -n {activity} >/dev/null 2>&1 || true; sleep 0.40 ;;\n'
+        f'esac'
     )
-    lines.append(f"am start -W -n {ACTIVITY} >/dev/null 2>&1 || true")
-    lines.append("sleep 0.40")
 
 
 def build_gesture_script(
@@ -380,9 +379,11 @@ def build_gesture_script(
     y_lo = int(round(height * 0.71))
     y_hi = int(round(height * 0.26))
     y_catch = int(round(height * 0.48))
+    y_catch_end = y_catch - 120
 
     _assert_safe_swipe(x_fl_start, y_lo, x_fl_end, y_hi, width, height)
     _assert_safe_point(x_mid, y_catch, width, height)
+    _assert_safe_point(x_mid, y_catch_end, width, height)
 
     lines: list[str] = [
         "#!/system/bin/sh",
@@ -416,10 +417,13 @@ def build_gesture_script(
         for i in range(3):
             lines.append(f"input swipe {x_fl_start} {y_lo} {x_fl_end} {y_hi} {145 + i * 10}")
             lines.append("sleep 0.19")
-            # Mid-flight catch (instant touch down + up, never long_press)
+            # Mid-flight catch with >100px vertical MOVE (past kTouchSlop=72px @ 640dpi)
+            # before UP so TapGestureRecognizer never fires onTap if fling settled.
             lines.append(f"input motionevent DOWN {x_mid} {y_catch}")
             lines.append("sleep 0.05")
-            lines.append(f"input motionevent UP {x_mid} {y_catch}")
+            lines.append(f"input motionevent MOVE {x_mid} {y_catch_end}")
+            lines.append("sleep 0.02")
+            lines.append(f"input motionevent UP {x_mid} {y_catch_end}")
             lines.append("sleep 0.35")
             est_s += 0.9
 
@@ -757,7 +761,11 @@ def parse_perfetto_trace(
     errors: dict[str, str] = {}
 
     # 1. Actual vs Expected FrameTimeline + LEAD(ts) effective Hz split
-    ft_sql = f"""
+    # Filter to SurfaceView first so VRI and SurfaceView rows never interleave
+    # in LEAD(a.ts) 120Hz/60Hz ADFR intervals; fall back only if empty.
+    def _build_ft_sql(*, surface_view_only: bool) -> str:
+        layer_filter = "\n  AND a.layer_name LIKE '%SurfaceView%'" if surface_view_only else ""
+        return f"""
 WITH app_frames AS (
   SELECT
     a.ts,
@@ -767,14 +775,19 @@ WITH app_frames AS (
     LEAD(a.ts) OVER (ORDER BY a.ts) - a.ts AS interval_ns
   FROM actual_frame_timeline_slice a
   JOIN process p ON a.upid = p.upid
-  WHERE p.name LIKE '%{safe_pkg}%'
+  WHERE p.name LIKE '%{safe_pkg}%'{layer_filter}
 )
 SELECT ts, dur, jank_type, on_time_finish, interval_ns
 FROM app_frames
 ORDER BY ts;
 """
+
     try:
-        rows = _run_tp_query(tp_bin, trace_path, ft_sql)
+        rows = _run_tp_query(tp_bin, trace_path, _build_ft_sql(surface_view_only=True))
+        layer_scope = "SurfaceView"
+        if not rows:
+            rows = _run_tp_query(tp_bin, trace_path, _build_ft_sql(surface_view_only=False))
+            layer_scope = "all"
         durs_ms: list[float] = []
         intervals_ms: list[float] = []
         jank_types: collections.Counter[str] = collections.Counter()
@@ -815,6 +828,7 @@ ORDER BY ts;
         span_s = max(0.001, ((last_ts or 0) - (first_ts or 0)) / 1e9) if first_ts is not None else 1.0
         iv_total = hz_120 + hz_60 + hz_slow
         out["frameTimeline"] = {
+            "layerScope": layer_scope,
             "totalFrames": len(durs_ms),
             "durationSec": round(span_s, 2),
             "missedVsyncs": missed_vsyncs,

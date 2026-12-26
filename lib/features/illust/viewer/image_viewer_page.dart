@@ -366,6 +366,7 @@ class _ImageViewerStageState extends ConsumerState<_ImageViewerStage>
   void _onPageChanged() {
     final page = _pageController.page?.round() ?? _activePage;
     if (page != _activePage) {
+      _releaseSemantics();
       _targetZoomMatrices.clear();
       setState(() {
         _transformationFor(_activePage).removeListener(_onTransformed);

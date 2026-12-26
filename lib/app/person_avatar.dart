@@ -4,7 +4,6 @@ import 'icons/app_icons.dart';
 import 'pixiv_image.dart';
 import 'ui/theme/parfait_theme_data.dart';
 import 'ui/tokens/parfait_spacing.dart';
-import 'widgets/pixiv_image_surface.dart' show buildSolidPlaceholder;
 
 /// Shared profile avatar: soft neutral placeholder, explicit crossfade on load,
 /// and an optional ring so avatars stay readable over artwork backgrounds
@@ -23,12 +22,14 @@ class PersonAvatar extends StatelessWidget {
 
   Widget neutral(BuildContext context) {
     final colors = ParfaitTheme.colorsOf(context);
-    return buildSolidPlaceholder(
-      colors.surfaces.inset,
-      icon: (
-        icon: AppIcons.user,
-        size: radius,
-        color: colors.textSecondary.withValues(alpha: 0.55),
+    return ColoredBox(
+      color: colors.surfaces.inset,
+      child: Center(
+        child: Icon(
+          AppIcons.user,
+          size: radius,
+          color: colors.textSecondary.withValues(alpha: 0.55),
+        ),
       ),
     );
   }

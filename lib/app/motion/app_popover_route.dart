@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart';
 
 import '../ui/tokens/parfait_spacing.dart';
 import '../widgets/prompt_host.dart';
-import 'hero_chrome.dart' show DirectFadeTransition;
 import 'motion_tokens.dart';
 import 'overlay_transitions.dart';
 

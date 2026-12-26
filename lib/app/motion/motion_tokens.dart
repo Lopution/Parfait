@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/settings/app_settings.dart';
 
+export 'hero_chrome.dart' show DirectAnimatedOpacity, DirectFadeTransition;
+
 /// Single source for every UI animation duration and curve. Data-level
 /// durations (debounce, frame scheduling, download throttling) do not belong
 /// here. Read every duration through [resolve] so the animation speed and

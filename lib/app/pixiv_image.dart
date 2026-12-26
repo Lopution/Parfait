@@ -1188,18 +1188,29 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
         : Duration.zero;
     // An image waiting for its retry still reads as loading: a stall the
     // retry fixes never flashes the broken icon.
-    Widget failed(BuildContext context, Object error) =>
-        _retrying(error, current, worker, blurPerWidth: blurPerWidth)
-        ? (transitionPlaceholder ??
-              buildSolidPlaceholder(
-                placeholderColor,
-                icon: widget.placeholderIcon,
-                aspectRatio: widget.placeholderAspectRatio,
-              ))
-        : ColoredBox(
-            color: placeholderColor,
-            child: _errorView(current, worker, blurPerWidth: blurPerWidth),
-          );
+    Widget failed(BuildContext context, Object error) {
+      if (!_retrying(error, current, worker, blurPerWidth: blurPerWidth)) {
+        return ColoredBox(
+          color: placeholderColor,
+          child: _errorView(current, worker, blurPerWidth: blurPerWidth),
+        );
+      }
+      if (transitionPlaceholder case final p?) return p;
+      final icon = widget.placeholderIcon;
+      final box = ColoredBox(
+        color: placeholderColor,
+        child: icon == null
+            ? null
+            : Center(
+                child: Icon(icon.icon, size: icon.size, color: icon.color),
+              ),
+      );
+      if (widget.placeholderAspectRatio case final r? when r > 0) {
+        return AspectRatio(aspectRatio: r, child: box);
+      }
+      return box;
+    }
+
     // Avoid double-rendering spinners when a preview stand-in is already on
     // screen or when an external `ImageLoadProgressOverlay` owns progress.
     return PixivImageSurface(
@@ -1216,10 +1227,7 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
           : null,
       placeholderAspectRatio: widget.placeholderAspectRatio,
       placeholderIcon: widget.placeholderIcon,
-      placeholderOverlayBuilder:
-          noStandIn && _slowHandshake && widget.progress == null
-          ? buildSlowHandshakeOverlay
-          : null,
+      showSlowSpinner: noStandIn && _slowHandshake && widget.progress == null,
       errorBuilder: failed,
       width: widget.width,
       height: widget.height,

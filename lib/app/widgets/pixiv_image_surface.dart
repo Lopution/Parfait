@@ -5,56 +5,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/platform/app_root_pipeline_owner.dart';
-import '../motion/hero_chrome.dart' show DirectFadeTransition;
-import '../motion/motion_tokens.dart' show TickerModeWatch;
+import '../motion/motion_tokens.dart'
+    show DirectFadeTransition, TickerModeWatch;
 import '../ui/controls/parfait_spinner.dart';
 import '../ui/theme/parfait_theme_data.dart';
 
 /// Centered icon glyph painted directly over a solid placeholder with alpha fade.
 typedef PlaceholderIconSpec = ({IconData icon, double size, Color color});
-
-/// Solid placeholder box with optional centered icon glyph and aspect ratio.
-Widget buildSolidPlaceholder(
-  Color color, {
-  PlaceholderIconSpec? icon,
-  double? aspectRatio,
-  Widget? child,
-}) {
-  final box = ColoredBox(
-    color: color,
-    child:
-        child ??
-        (icon == null
-            ? null
-            : Center(
-                child: Icon(icon.icon, size: icon.size, color: icon.color),
-              )),
-  );
-  return aspectRatio != null && aspectRatio > 0
-      ? AspectRatio(aspectRatio: aspectRatio, child: box)
-      : box;
-}
-
-/// Delayed 16dp handshake spinner rendered over solid placeholders without an
-/// `OpacityLayer`, hiding itself inside slots smaller than 48dp.
-Widget buildSlowHandshakeOverlay(BuildContext context, double alpha) {
-  final colors = ParfaitTheme.colorsOf(context);
-  return LayoutBuilder(
-    builder: (context, c) => math.min(c.maxWidth, c.maxHeight) < 48.0
-        ? const SizedBox.shrink()
-        : Center(
-            child: ParfaitSpinner(
-              size: 16,
-              strokeWidth: 2,
-              color: colors.textSecondary.withValues(alpha: 0.55 * alpha),
-              trackColor: colors.divider.withValues(
-                alpha: colors.divider.a * alpha,
-              ),
-              excludeFromSemantics: true,
-            ),
-          ),
-  );
-}
 
 double _fadeAlpha(double t, Curve curve) =>
     (1.0 - curve.transform(t)).clamp(0.0, 1.0);
@@ -83,7 +40,7 @@ class PixivImageSurface extends StatefulWidget {
     this.customPlaceholderBuilder,
     this.placeholderAspectRatio,
     this.placeholderIcon,
-    this.placeholderOverlayBuilder,
+    this.showSlowSpinner = false,
     this.width,
     this.height,
     this.fillBoundedWidth = false,
@@ -105,8 +62,7 @@ class PixivImageSurface extends StatefulWidget {
   final WidgetBuilder? customPlaceholderBuilder;
   final double? placeholderAspectRatio;
   final PlaceholderIconSpec? placeholderIcon;
-  final Widget Function(BuildContext context, double opacity)?
-  placeholderOverlayBuilder;
+  final bool showSlowSpinner;
   final Widget Function(BuildContext context, Object error) errorBuilder;
   final double? width;
   final double? height;
@@ -128,7 +84,7 @@ class PixivImageSurface extends StatefulWidget {
 }
 
 class _PixivImageSurfaceState extends State<PixivImageSurface>
-    with TickerModeWatch, SingleTickerProviderStateMixin {
+    with TickerModeWatch, TickerProviderStateMixin {
   late final DisposableBuildContext<State<PixivImageSurface>>
   _scrollAwareContext = DisposableBuildContext<State<PixivImageSurface>>(this);
   late final VoidCallback _onMotionSettled = _onMotionSettledForRelease;
@@ -144,7 +100,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
 
   bool get _hasVisiblePlaceholder =>
       widget.customPlaceholderBuilder != null ||
-      widget.placeholderOverlayBuilder != null ||
+      widget.showSlowSpinner ||
       widget.placeholderIcon != null ||
       widget.placeholderColor.a > 0;
 
@@ -167,17 +123,19 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
         : AppRootPipelineOwner.removeMotionListener(_onMotionSettled);
   }
 
-  void _stopFade() {
-    _fadeController?.stop();
+  void _disposeFade() {
+    final c = _fadeController;
+    _fadeController = null;
     _fadeActive = false;
+    c?.dispose();
   }
 
   void _startFade() {
     final c = _fadeController ??=
         AnimationController(vsync: this, duration: widget.fadeOutDuration)
           ..addStatusListener((s) {
-            if (s == AnimationStatus.completed && mounted && _fadeActive) {
-              setState(() => _fadeActive = false);
+            if (s == AnimationStatus.completed && _fadeActive) {
+              mounted ? setState(_disposeFade) : _disposeFade();
             }
           });
     c.duration = widget.fadeOutDuration;
@@ -201,7 +159,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
     if (_imageInfo == null) return;
     setState(() {
       _clearImageInfo();
-      _stopFade();
+      _disposeFade();
       _currentResolved = false;
       _releasedOffscreen = true;
     });
@@ -241,7 +199,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
   @override
   void didUpdateWidget(PixivImageSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.fadeOutDuration == Duration.zero) _stopFade();
+    if (widget.fadeOutDuration == Duration.zero) _disposeFade();
     if (widget.image == oldWidget.image) return;
     _everResolved = false;
     if (tickersEnabled) {
@@ -250,6 +208,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
       return;
     }
     _stopListeningToStream();
+    _disposeFade();
     _error = null;
     _currentResolved = false;
     if (!widget.gaplessPlayback) _clearImageInfo();
@@ -265,7 +224,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
   void dispose() {
     _setMotionReleaseWatch(false);
     _stopListeningToStream();
-    _fadeController?.dispose();
+    _disposeFade();
     _clearImageInfo();
     _scrollAwareContext.dispose();
     super.dispose();
@@ -291,7 +250,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
       _stopListeningToStream();
       _currentResolved = false;
       _error = null;
-      _stopFade();
+      _disposeFade();
       if (!widget.gaplessPlayback) _clearImageInfo();
       _imageStream = newStream;
       newStream.addListener(_getListener());
@@ -329,7 +288,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
 
   void _handleImageError(Object exception, StackTrace? stackTrace) {
     _clearImageInfo();
-    _stopFade();
+    _disposeFade();
     _currentResolved = false;
     _error = exception;
     widget.onLoadSettled?.call();
@@ -345,6 +304,25 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
         : boxed;
   }
 
+  Widget _buildSlowSpinner(BuildContext context, double alpha) {
+    final colors = ParfaitTheme.colorsOf(context);
+    return LayoutBuilder(
+      builder: (context, c) => math.min(c.maxWidth, c.maxHeight) < 48.0
+          ? const SizedBox.shrink()
+          : Center(
+              child: ParfaitSpinner(
+                size: 16,
+                strokeWidth: 2,
+                color: colors.textSecondary.withValues(alpha: 0.55 * alpha),
+                trackColor: colors.divider.withValues(
+                  alpha: colors.divider.a * alpha,
+                ),
+                excludeFromSemantics: true,
+              ),
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_error case final error?) {
@@ -353,14 +331,26 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
 
     final info = _imageInfo;
     if (info == null) {
-      final placeholder =
-          widget.customPlaceholderBuilder?.call(context) ??
-          buildSolidPlaceholder(
-            widget.placeholderColor,
-            icon: widget.placeholderIcon,
-            aspectRatio: widget.placeholderAspectRatio,
-            child: widget.placeholderOverlayBuilder?.call(context, 1.0),
-          );
+      final Widget placeholder;
+      if (widget.customPlaceholderBuilder case final builder?) {
+        placeholder = builder(context);
+      } else {
+        final icon = widget.placeholderIcon;
+        final ratio = widget.placeholderAspectRatio;
+        final box = ColoredBox(
+          color: widget.placeholderColor,
+          child: widget.showSlowSpinner
+              ? _buildSlowSpinner(context, 1.0)
+              : icon == null
+              ? null
+              : Center(
+                  child: Icon(icon.icon, size: icon.size, color: icon.color),
+                ),
+        );
+        placeholder = ratio != null && ratio > 0
+            ? AspectRatio(aspectRatio: ratio, child: box)
+            : box;
+      }
       return ExcludeSemantics(child: _wrapBox(placeholder));
     }
 
@@ -384,7 +374,6 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
         ? _fadeController
         : null;
     final customBuilder = widget.customPlaceholderBuilder;
-    final overlayBuilder = widget.placeholderOverlayBuilder;
     // Keep image-to-image stand-ins isolated in their own RepaintBoundary;
     // solid placeholders (and avatar icons) paint directly on the surface box
     // without adopting an overlay child or allocating a saveLayer.
@@ -402,11 +391,11 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
               child: customBuilder(context),
             ),
           )
-        : overlayBuilder == null
+        : !widget.showSlowSpinner
         ? null
         : AnimatedBuilder(
             animation: fade,
-            builder: (context, _) => overlayBuilder(
+            builder: (context, _) => _buildSlowSpinner(
               context,
               _fadeAlpha(fade.value, widget.fadeOutCurve),
             ),
@@ -465,6 +454,16 @@ class _RenderImageSurfaceBox extends RenderBox
   _RenderImageSurfaceBox(this._fillBoundedWidth, this._solidFade);
   bool _fillBoundedWidth;
   _SolidFade? _solidFade;
+  TextPainter? _iconPainter;
+  PlaceholderIconSpec? _lastIconSpec;
+  double _lastIconAlpha = -1;
+
+  void _disposeIconPainter() {
+    _iconPainter?.dispose();
+    _iconPainter = null;
+    _lastIconSpec = null;
+    _lastIconAlpha = -1;
+  }
 
   set fillBoundedWidth(bool value) {
     if (_fillBoundedWidth == value) return;
@@ -478,6 +477,7 @@ class _RenderImageSurfaceBox extends RenderBox
       _solidFade?.anim.removeListener(markNeedsPaint);
       value?.anim.addListener(markNeedsPaint);
     }
+    if (value?.icon == null) _disposeIconPainter();
     _solidFade = value;
     markNeedsPaint();
   }
@@ -491,6 +491,7 @@ class _RenderImageSurfaceBox extends RenderBox
   @override
   void detach() {
     _solidFade?.anim.removeListener(markNeedsPaint);
+    _disposeIconPainter();
     super.detach();
   }
 
@@ -555,26 +556,29 @@ class _RenderImageSurfaceBox extends RenderBox
   }
 
   void _paintIcon(Canvas c, Offset o, PlaceholderIconSpec icon, double a) {
-    final tp = TextPainter(
-      text: TextSpan(
-        text: String.fromCharCode(icon.icon.codePoint),
-        style: TextStyle(
-          inherit: false,
-          color: icon.color.withValues(alpha: icon.color.a * a),
-          fontSize: icon.size,
-          fontFamily: icon.icon.fontFamily,
-          package: icon.icon.fontPackage,
-          height: 1.0,
-          leadingDistribution: TextLeadingDistribution.even,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final tp = _iconPainter ??= TextPainter(textDirection: TextDirection.ltr);
+    if (_lastIconSpec != icon || _lastIconAlpha != a) {
+      _lastIconSpec = icon;
+      _lastIconAlpha = a;
+      tp
+        ..text = TextSpan(
+          text: String.fromCharCode(icon.icon.codePoint),
+          style: TextStyle(
+            inherit: false,
+            color: icon.color.withValues(alpha: icon.color.a * a),
+            fontSize: icon.size,
+            fontFamily: icon.icon.fontFamily,
+            package: icon.icon.fontPackage,
+            height: 1.0,
+            leadingDistribution: TextLeadingDistribution.even,
+          ),
+        )
+        ..layout();
+    }
     tp.paint(
       c,
       o + Offset((size.width - tp.width) / 2, (size.height - tp.height) / 2),
     );
-    tp.dispose();
   }
 }
 

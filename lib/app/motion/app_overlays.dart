@@ -22,7 +22,6 @@ import '../window/desktop_command_bar_scope.dart'
     show DesktopCommandBarScope, desktopCommandBarHeightFor;
 import '../window/desktop_title_bar.dart' show DesktopChromeMetrics;
 import 'app_popover_route.dart';
-import 'hero_chrome.dart' show DirectFadeTransition;
 import 'motion_tokens.dart';
 import 'overlay_transitions.dart';
 import 'page_transitions.dart' show TurnCurve;

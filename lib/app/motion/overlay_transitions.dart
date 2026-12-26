@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import 'hero_chrome.dart' show DirectFadeTransition;
 import 'motion_tokens.dart';
 
 /// Spring scale + slide + fade transition shared by modal dialogs.

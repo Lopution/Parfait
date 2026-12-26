@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 
 import '../../format/app_format.dart';
 import '../../icons/ui_icons.dart';
-import '../../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../motion/motion_tokens.dart';
 import '../primitives/parfait_tappable.dart';
 import '../tokens/parfait_shape.dart';

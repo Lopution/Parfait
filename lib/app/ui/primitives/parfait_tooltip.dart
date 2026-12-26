@@ -1,7 +1,6 @@
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/widgets.dart';
 
-import '../../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../motion/motion_tokens.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';

@@ -9,7 +9,6 @@ import '../ui/tokens/parfait_spacing.dart';
 
 import '../../core/platform/desktop_file_drop.dart';
 import '../../core/platform/platform_caps.dart';
-import '../motion/hero_chrome.dart' show DirectAnimatedOpacity;
 import '../motion/motion_tokens.dart';
 
 /// Wraps a desktop page body to accept OS file drag-and-drop while the route
