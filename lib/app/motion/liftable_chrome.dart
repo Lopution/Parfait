@@ -714,6 +714,34 @@ class RenderLiftedFloatingGlass extends RenderProxyBox {
       },
       oldLayer: _transform.layer,
     );
+    _applyFlightHold(_transform.layer, shown);
+  }
+
+  /// Holds the lifted glass slot across `[restTop, restTop + slideDistance]`
+  /// throughout Push and Pop so translating the floating dock vertically
+  /// reuses one atlas while keeping live FlClash glass refraction.
+  void _applyFlightHold(Layer? root, double shown) {
+    if (root == null) return;
+    if (root is LiquidGlassPaneLayer) {
+      root
+        ..hold = Rect.fromLTRB(
+          root.rect.left,
+          root.rect.top - (1 - shown) * _slideDistance - 0.5,
+          root.rect.right,
+          root.rect.bottom + shown * _slideDistance + 0.5,
+        )
+        ..steadyFrost = true;
+      return;
+    }
+    if (root is ContainerLayer) {
+      for (
+        var child = root.firstChild;
+        child != null;
+        child = child.nextSibling
+      ) {
+        _applyFlightHold(child, shown);
+      }
+    }
   }
 }
 

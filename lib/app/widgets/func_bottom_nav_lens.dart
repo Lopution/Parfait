@@ -399,7 +399,7 @@ class _RenderDockLensComposite extends RenderBox
 
   (ui.Image, double)? _ensureStripSnapshot(RenderBox active) {
     if (_stripDisabled) return null;
-    final captureDpr = _dpr.clamp(1.0, 2.5);
+    final captureDpr = _dpr.clamp(1.0, 2.0);
     final key = (size, captureDpr, _contentVersion);
     if (_cachedStrip != null && _cachedStripKey == key) {
       return (_cachedStrip!, captureDpr);

@@ -36,6 +36,8 @@ class FuncBottomNavSurface extends StatelessWidget {
     this.swell,
     this.stretch,
     this.glow,
+    this.hold,
+    this.steadyFrost = false,
   });
 
   final bool floating;
@@ -43,6 +45,8 @@ class FuncBottomNavSurface extends StatelessWidget {
   final ValueListenable<double>? swell;
   final ValueListenable<double>? stretch;
   final ValueListenable<LiquidGlassGlow>? glow;
+  final Rect? hold;
+  final bool steadyFrost;
 
   @override
   Widget build(BuildContext context) {
@@ -73,29 +77,25 @@ class FuncBottomNavSurface extends StatelessWidget {
               ? ParfaitElevation.floatingDark
               : ParfaitElevation.floatingLight);
 
-    Widget buildGlassBg(LiquidGlassGlow? activeGlow) => LiquidGlassSurface(
+    final Widget glassBg = LiquidGlassSurface(
       borderRadius: ParfaitShape.pill,
       style: pillStyle,
       opaqueColor: fill,
       shadows: resolvedShadows,
-      glow: activeGlow,
+      glowListenable: glow,
+      hold: hold,
+      steadyFrost: steadyFrost,
       child: const SizedBox.expand(),
     );
-
-    final glowListenable = glow;
-    final Widget glassBg = glowListenable == null
-        ? buildGlassBg(null)
-        : ValueListenableBuilder<LiquidGlassGlow>(
-            valueListenable: glowListenable,
-            builder: (_, activeGlow, _) => buildGlassBg(activeGlow),
-          );
 
     final content = RepaintBoundary(
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(
-            child: ExcludeSemantics(child: IgnorePointer(child: glassBg)),
+            child: ExcludeSemantics(
+              child: IgnorePointer(child: RepaintBoundary(child: glassBg)),
+            ),
           ),
           child,
         ],
@@ -795,6 +795,13 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                               (lensPos - widget.selectedIndex!).abs() <= 0.001;
                           final useLensComposite = showLens && !lensSettled;
 
+                          final lensTrackHold = Rect.fromLTRB(
+                            -(slotWidth * 0.5 + _lensGrowth + 16.0),
+                            -(_lensGrowth * 2.0 + 16.0),
+                            trackWidth + slotWidth * 0.5 + _lensGrowth + 16.0,
+                            trackHeight + _lensGrowth * 2.0 + 16.0,
+                          );
+
                           return Stack(
                             clipBehavior: Clip.none,
                             children: [
@@ -813,6 +820,9 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                                                 colors,
                                               ),
                                               shadow: dockLensShadow(colors),
+                                              hold: lensTrackHold.shift(
+                                                -lensRect.topLeft,
+                                              ),
                                             )
                                           : DecoratedBox(
                                               key: const ValueKey(
@@ -859,11 +869,16 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
           ),
         );
 
+        final dockHold = widget.floating && isGlass && _dockWidth > 0
+            ? Rect.fromLTRB(-24.0, -4.0, _dockWidth + 24.0, widget.height + 4.0)
+            : null;
         return FuncBottomNavSurface(
           floating: widget.floating,
           swell: widget.floating ? _swell : null,
           stretch: widget.floating ? _stretch : null,
           glow: widget.floating && isGlass ? _touchGlow : null,
+          hold: dockHold,
+          steadyFrost: dockHold != null,
           child: widget.floating ? track : SafeArea(top: false, child: track),
         );
       },

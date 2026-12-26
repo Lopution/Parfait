@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/parfait_theme_data.dart';
@@ -195,17 +196,36 @@ class LiquidGlassHostLayer extends ContainerLayer {
   Rect bounds = Rect.zero;
 
   final _atlases = <({int id, ui.Image image, List<_Band> bands})>[];
-  final _contrasts = <({ui.Image image, List<Object?> key})?>[];
-  ui.FragmentProgram? _contrastProgram;
-  ui.FragmentShader? _contrastShader;
+  late final _contrast = GlassContrastBaker(_requestRecomposite);
   int _captureSeq = 0;
 
   var _panes = <LiquidGlassLayer>{};
+  var _nextPanes = <LiquidGlassLayer>{};
 
-  void _disposeContrastShader() {
-    _contrastShader?.dispose();
-    _contrastShader = null;
-    _contrastProgram = null;
+  final _identity = Matrix4.identity();
+  final _gatherPool = GlassMatrixPool();
+  final _replay = LiquidGlassReplay();
+  final _found = <GlassCaptureEntry>[];
+  final _placed = <GlassCaptureEntry>[];
+  final _members = <GlassCaptureEntry>[];
+  final _snapshotMembers = <GlassCaptureEntry>[];
+
+  void _requestRecomposite() {
+    markNeedsAddToScene();
+    SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  void _clearCaptures() {
+    for (final pane in _panes) {
+      pane.dropCaptured();
+    }
+    _panes.clear();
+    _nextPanes.clear();
+    for (final atlas in _atlases) {
+      atlas.image.dispose();
+    }
+    _atlases.clear();
+    _contrast.dispose();
   }
 
   @override
@@ -227,127 +247,151 @@ class LiquidGlassHostLayer extends ContainerLayer {
 
   @override
   void dispose() {
-    for (final pane in _panes) {
-      pane.dropCaptured();
-    }
-    _panes = {};
-    for (final atlas in _atlases) {
-      atlas.image.dispose();
-    }
-    _atlases.clear();
-    for (final contrast in _contrasts) {
-      contrast?.image.dispose();
-    }
-    _contrasts.clear();
-    _disposeContrastShader();
+    _clearCaptures();
     super.dispose();
   }
 
   void _capture() {
     final pass = ++LiquidGlassLayer.activeHostPass;
-    final found = <GlassCaptureEntry>[];
-    final identity = Matrix4.identity();
-    _gather(this, identity, this, identity, identity, found);
-    final panes = {for (final entry in found) entry.pane};
-    for (final pane in _panes.difference(panes)) {
-      pane.dropCaptured();
+    // When attached and no glass pane exists anywhere in the layer tree, skip
+    // walking the layer tree and release any stale atlases/pictures in O(1).
+    if (attached && LiquidGlassLayer.attachedCount == 0) {
+      if (_panes.isNotEmpty || _atlases.isNotEmpty || _contrast.hasRetained) {
+        _clearCaptures();
+      }
+      assert(() {
+        LiquidGlassDebug.captures++;
+        LiquidGlassDebug.lastCapture = (
+          snapshots: 0,
+          keptBands: 0,
+          panes: const [],
+        );
+        return true;
+      }());
+      return;
     }
-    _panes = panes;
-    final placed = <GlassCaptureEntry>[];
-    for (final entry in found) {
-      if (_place(entry)) {
-        placed.add(entry);
-        // Under Parfait's standard tier, `entry.style` has `haze == 0`.
-        if (entry.style.haze > 0) {
-          final haze = GlassCaptureEntry.hazeOf(entry);
-          if (_place(haze)) {
-            entry.haze = haze;
+    _found.clear();
+    _placed.clear();
+    try {
+      _gather(this, _identity, this, _identity, _identity, _found, 0);
+      _nextPanes.clear();
+      for (final entry in _found) {
+        _nextPanes.add(entry.pane);
+      }
+      for (final pane in _panes) {
+        if (!_nextPanes.contains(pane)) {
+          pane.dropCaptured();
+        }
+      }
+      final prevPanes = _panes;
+      _panes = _nextPanes;
+      _nextPanes = prevPanes..clear();
+
+      for (final entry in _found) {
+        if (_place(entry)) {
+          _placed.add(entry);
+          // Under Parfait's standard tier, `entry.style` has `haze == 0`.
+          if (entry.style.haze > 0) {
+            final haze = GlassCaptureEntry.hazeOf(entry);
+            if (_place(haze)) {
+              entry.haze = haze;
+            }
+          }
+        } else {
+          entry.pane.captureNothing(pass);
+        }
+      }
+      var levels = 0;
+      for (var index = 0; index < _placed.length; index++) {
+        final entry = _placed[index];
+        final group = entry.group;
+        for (var beforeIndex = 0; beforeIndex < index; beforeIndex++) {
+          final before = _placed[beforeIndex];
+          if ((identical(entry.root, this) || before.hasAncestor(entry.root)) &&
+              (group == null || !identical(before.group, group)) &&
+              before.device.overlaps(entry.reach)) {
+            entry.level = math.max(entry.level, before.level + 1);
           }
         }
-      } else {
-        entry.pane.captureNothing(pass);
+        levels = math.max(levels, entry.level + 1);
       }
-    }
-    var levels = 0;
-    for (final (index, entry) in placed.indexed) {
-      final group = entry.group;
-      for (final before in placed.take(index)) {
-        if ((identical(entry.root, this) || before.hasAncestor(entry.root)) &&
-            (group == null || !identical(before.group, group)) &&
-            before.device.overlaps(entry.reach)) {
-          entry.level = math.max(entry.level, before.level + 1);
+      var snapshots = 0;
+      var keptBands = 0;
+      var anyContrast = false;
+      for (var level = 0; level < levels; level++) {
+        _members.clear();
+        _snapshotMembers.clear();
+        for (final entry in _placed) {
+          if (entry.level == level) {
+            _members.add(entry);
+            _snapshotMembers.add(entry);
+            if (entry.haze case final haze?) {
+              _snapshotMembers.add(haze);
+            }
+          }
+        }
+        final (:id, :atlas, :taken, :kept) = _snapshot(level, _snapshotMembers);
+        if (taken) {
+          snapshots++;
+          keptBands += kept;
+        }
+        final contrastImage = _contrast.bake(level, id, atlas, _members);
+        if (contrastImage != null) {
+          anyContrast = true;
+        }
+        var contrastIndex = 0;
+        for (final entry in _members) {
+          entry.atlas = atlas;
+          Offset? contrastUv;
+          if (contrastImage != null &&
+              entry.pane.program != null &&
+              ui.ImageFilter.isShaderFilterSupported &&
+              entry.style.contrast != 0) {
+            contrastUv = Offset(
+              (contrastIndex + 0.5) / contrastImage.width,
+              0.5,
+            );
+            contrastIndex++;
+          }
+          _publish(
+            pass,
+            entry,
+            atlas,
+            captureId: id,
+            contrastImage: contrastUv != null ? contrastImage : null,
+            contrastUv: contrastUv,
+          );
         }
       }
-      levels = math.max(levels, entry.level + 1);
-    }
-    var snapshots = 0;
-    var keptBands = 0;
-    var anyContrast = false;
-    for (var level = 0; level < levels; level++) {
-      final members = [
-        for (final entry in placed)
-          if (entry.level == level) entry,
-      ];
-      final (:id, :atlas, :taken, :kept) = _snapshot(level, [
-        for (final entry in members) ...[entry, ?entry.haze],
-      ]);
-      if (taken) {
-        snapshots++;
-        keptBands += kept;
+      while (_atlases.length > levels) {
+        _atlases.removeLast().image.dispose();
       }
-      final contrastImage = _bakeContrast(level, atlas, members);
-      if (contrastImage != null) {
-        anyContrast = true;
-      }
-      var contrastIndex = 0;
-      for (final entry in members) {
-        entry.atlas = atlas;
-        Offset? contrastUv;
-        if (contrastImage != null &&
-            entry.pane.program != null &&
-            ui.ImageFilter.isShaderFilterSupported &&
-            entry.style.contrast != 0) {
-          contrastUv = Offset((contrastIndex + 0.5) / contrastImage.width, 0.5);
-          contrastIndex++;
-        }
-        _publish(
-          pass,
-          entry,
-          atlas,
-          captureId: id,
-          contrastImage: contrastUv != null ? contrastImage : null,
-          contrastUv: contrastUv,
+      _contrast.finishPass(levels: levels, anyContrast: anyContrast);
+      assert(() {
+        LiquidGlassDebug.captures++;
+        LiquidGlassDebug.lastCapture = (
+          snapshots: snapshots,
+          keptBands: keptBands,
+          panes: [
+            for (final entry in _placed)
+              (
+                pane: entry.device,
+                slot: entry.slot,
+                place: entry.place,
+                scale: entry.texelsPerDp,
+                level: entry.level,
+                atlas: entry.atlas!,
+              ),
+          ],
         );
-      }
+        return true;
+      }());
+    } finally {
+      _found.clear();
+      _placed.clear();
+      _members.clear();
+      _snapshotMembers.clear();
     }
-    while (_atlases.length > levels) {
-      _atlases.removeLast().image.dispose();
-    }
-    while (_contrasts.length > levels) {
-      _contrasts.removeLast()?.image.dispose();
-    }
-    if (!anyContrast) {
-      _disposeContrastShader();
-    }
-    assert(() {
-      LiquidGlassDebug.captures++;
-      LiquidGlassDebug.lastCapture = (
-        snapshots: snapshots,
-        keptBands: keptBands,
-        panes: [
-          for (final entry in placed)
-            (
-              pane: entry.device,
-              slot: entry.slot,
-              place: entry.place,
-              scale: entry.texelsPerDp,
-              level: entry.level,
-              atlas: entry.atlas!,
-            ),
-        ],
-      );
-      return true;
-    }());
   }
 
   void _gather(
@@ -357,14 +401,30 @@ class LiquidGlassHostLayer extends ContainerLayer {
     Matrix4 rootToHost,
     Matrix4 toRoot,
     List<GlassCaptureEntry> found,
+    int depth,
   ) {
     final inLocalRoot = root is LiquidGlassBoundaryLayer;
+    final hostSlot = depth * 2;
+    final rootSlot = hostSlot + 1;
     for (Layer? child = layer.firstChild; child != null;) {
       switch (child) {
         case final LiquidGlassLayer pane:
           final style = pane.style.toStandard();
           final storage = (inLocalRoot ? toRoot : toHost).storage;
           final stretch = math.max(storage[0].abs(), storage[5].abs());
+          final entryToHost = identical(toHost, _identity)
+              ? _identity
+              : toHost.clone();
+          final entryToRoot = identical(toRoot, toHost)
+              ? entryToHost
+              : identical(toRoot, _identity)
+              ? _identity
+              : toRoot.clone();
+          final entryRootToHost = identical(rootToHost, _identity)
+              ? _identity
+              : identical(rootToHost, toHost)
+              ? entryToHost
+              : rootToHost.clone();
           found.add(
             GlassCaptureEntry(
               pane,
@@ -374,26 +434,27 @@ class LiquidGlassHostLayer extends ContainerLayer {
                       hazeBlur: style.hazeBlur / stretch,
                     )
                   : style,
-              toHost,
-              toRoot,
+              entryToHost,
+              entryToRoot,
               this,
               root,
-              rootToHost,
+              entryRootToHost,
               pane.group,
             ),
           );
         case final LiquidGlassBoundaryLayer boundary:
-          final nextToHost = glassTransformWithin(boundary, toHost);
+          final nextToHost = _gatherPool.compose(boundary, toHost, hostSlot);
           _gather(
             boundary,
             nextToHost,
             boundary,
             nextToHost,
-            Matrix4.identity(),
+            _identity,
             found,
+            depth + 1,
           );
         case final ContainerLayer container:
-          final nextToHost = glassTransformWithin(container, toHost);
+          final nextToHost = _gatherPool.compose(container, toHost, hostSlot);
           final offscreen = glassDrawsOffscreen(container);
           _gather(
             container,
@@ -403,9 +464,10 @@ class LiquidGlassHostLayer extends ContainerLayer {
             offscreen
                 ? nextToHost
                 : inLocalRoot
-                ? glassTransformWithin(container, toRoot)
+                ? _gatherPool.compose(container, toRoot, rootSlot)
                 : nextToHost,
             found,
+            depth + 1,
           );
       }
       child = child.nextSibling;
@@ -578,7 +640,7 @@ class LiquidGlassHostLayer extends ContainerLayer {
         }
         final ops = <GlassReplayOp>[];
         entry
-          ..veil = LiquidGlassReplay(drawn, ops, entry).run()
+          ..veil = _replay.run(drawn, ops, entry)
           ..replayOps = ops;
       }
       bands.add((rect: rect, sigma: sigma, drawn: drawn));
@@ -594,12 +656,10 @@ class LiquidGlassHostLayer extends ContainerLayer {
     if (previous != null &&
         previous.image.width == size.width &&
         previous.image.height == size.height &&
-        last.length == bands.length &&
-        bands.indexed.every(
-          (band) =>
-              band.$2.rect == last[band.$1].rect &&
-              listEquals(band.$2.drawn, last[band.$1].drawn),
-        )) {
+        _bandsMatch(bands, last)) {
+      for (final entry in members) {
+        entry.replayOps = null;
+      }
       return (id: previous.id, atlas: previous.image, taken: false, kept: 0);
     }
     // Skia retains draw references inside images; carry bands only on Impeller.
@@ -613,10 +673,9 @@ class LiquidGlassHostLayer extends ContainerLayer {
     }());
     final canvas = Canvas(recorder);
     var kept = 0;
-    for (final (index, band) in bands.indexed) {
-      final old = carry
-          ? last.where((old) => listEquals(old.drawn, band.drawn)).firstOrNull
-          : null;
+    for (var index = 0; index < bands.length; index++) {
+      final band = bands[index];
+      final old = carry ? _findMatchingBand(last, band.drawn) : null;
       if (old != null) {
         canvas.drawImageRect(
           previous!.image,
@@ -687,6 +746,9 @@ class LiquidGlassHostLayer extends ContainerLayer {
         canvas.restore();
         picture.dispose();
       }
+      for (final entry in bandEntries[index]) {
+        entry.replayOps = null;
+      }
     }
     final picture = recorder.endRecording();
     final image = picture.toImageSync(size.width.toInt(), size.height.toInt());
@@ -701,78 +763,22 @@ class LiquidGlassHostLayer extends ContainerLayer {
     return (id: nextId, atlas: image, taken: true, kept: kept);
   }
 
-  ui.Image? _bakeContrast(
-    int level,
-    ui.Image atlas,
-    List<GlassCaptureEntry> members,
-  ) {
-    while (_contrasts.length <= level) {
-      _contrasts.add(null);
+  static bool _bandsMatch(List<_Band> bands, List<_Band> last) {
+    if (last.length != bands.length) return false;
+    for (var i = 0; i < bands.length; i++) {
+      if (bands[i].rect != last[i].rect ||
+          !listEquals(bands[i].drawn, last[i].drawn)) {
+        return false;
+      }
     }
-    final targets = <GlassCaptureEntry>[
-      for (final entry in members)
-        if (entry.pane.program != null &&
-            ui.ImageFilter.isShaderFilterSupported &&
-            entry.style.contrast != 0)
-          entry,
-    ];
-    final existing = _contrasts[level];
-    if (targets.isEmpty) {
-      existing?.image.dispose();
-      _contrasts[level] = null;
-      return null;
+    return true;
+  }
+
+  static _Band? _findMatchingBand(List<_Band> last, List<Object?> drawn) {
+    for (var i = 0; i < last.length; i++) {
+      if (listEquals(last[i].drawn, drawn)) return last[i];
     }
-    final key = <Object?>[atlas];
-    for (final entry in targets) {
-      final haze = entry.haze;
-      key
-        ..add(entry.pane.rect.size)
-        ..add(entry.style.blur)
-        ..add(haze == null ? null : (_sampling(haze), entry.style.haze))
-        ..add(_sampling(entry));
-    }
-    if (existing != null && listEquals(existing.key, key)) {
-      return existing.image;
-    }
-    assert(() {
-      LiquidGlassDebug.contrastBakes++;
-      return true;
-    }());
-    final program = targets.first.pane.program!;
-    if (!identical(_contrastProgram, program)) {
-      _contrastShader?.dispose();
-      _contrastProgram = program;
-      _contrastShader = program.fragmentShader();
-    }
-    final shader = _contrastShader!;
-    shader
-      ..setImageSampler(0, atlas, filterQuality: FilterQuality.low)
-      ..setImageSampler(1, atlas, filterQuality: FilterQuality.none);
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    for (final (index, entry) in targets.indexed) {
-      // Negative width activates the shader's 5-point contrast average pass.
-      writeGlassUniformsToShape(
-        shader,
-        atlas,
-        Offset.zero,
-        _mappingOf(entry, dpPerPixel: 1),
-        Size(-entry.pane.rect.width, entry.pane.rect.height),
-        entry.style,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(index.toDouble(), 0, 1, 1),
-        Paint()
-          ..shader = shader
-          ..blendMode = BlendMode.src,
-      );
-    }
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(targets.length, 1);
-    picture.dispose();
-    existing?.image.dispose();
-    _contrasts[level] = (image: image, key: key);
-    return image;
+    return null;
   }
 
   void _publish(
@@ -787,7 +793,7 @@ class LiquidGlassHostLayer extends ContainerLayer {
     entry.pane.captureFrom(
       pass,
       atlas,
-      _mappingOf(
+      glassMappingOf(
         entry,
         dpPerPixel:
             1 /
@@ -802,43 +808,6 @@ class LiquidGlassHostLayer extends ContainerLayer {
       contrastUv: contrastUv,
       captureId: captureId,
       slotTexels: entry.texels,
-    );
-  }
-
-  GlassMapping _mappingOf(
-    GlassCaptureEntry entry, {
-    required double dpPerPixel,
-    Color veil = _transparent,
-  }) {
-    final haze = entry.haze;
-    return (
-      sample: _sampling(entry),
-      dpPerPixel: dpPerPixel,
-      heldFrost: entry.heldFrost,
-      haze: haze == null
-          ? null
-          : (sample: _sampling(haze), share: entry.style.haze),
-      veil: veil,
-    );
-  }
-
-  GlassSample _sampling(GlassCaptureEntry slot) {
-    final pane = slot.pane;
-    final storage = slot.captureTransform.storage;
-    final place = slot.place;
-    final scale = slot.texelsPerDp;
-    final texelsPerPaneX = storage[0] * scale;
-    final texelsPerPaneY = storage[5] * scale;
-    final originX =
-        place.left +
-        (storage[0] * pane.rect.left + storage[12] - slot.slot.left) * scale;
-    final originY =
-        place.top +
-        (storage[5] * pane.rect.top + storage[13] - slot.slot.top) * scale;
-    return (
-      origin: Offset(-originX / texelsPerPaneX, -originY / texelsPerPaneY),
-      step: Offset(1 / texelsPerPaneX, 1 / texelsPerPaneY),
-      centers: place.deflate(0.5),
     );
   }
 }

@@ -214,6 +214,11 @@ class LiquidGlassLayer extends Layer {
   /// Monotonic capture pass counter advanced by `LiquidGlassHostLayer`.
   static int activeHostPass = 0;
 
+  static int _attachedCount = 0;
+
+  /// Number of [LiquidGlassLayer] instances currently attached to a layer tree.
+  static int get attachedCount => _attachedCount;
+
   static int _skipped = 0;
 
   /// Runs [capture] with glass panes omitted from scene building (for offscreen
@@ -254,12 +259,19 @@ class LiquidGlassLayer extends Layer {
   ui.FragmentShader? _captureShader;
   _LookInput? _lookKey;
   List<double>? _lookCache;
-  Object? _captureInputKey;
+  Object? _baseCaptureKey;
+  LiquidGlassGlow? _captureGlow;
+  int _backdropVersion = 0;
   int? _debugCaptureId;
   Size? _debugSlotTexels;
 
   int get capturedPass => _capturedPass;
   ui.Picture? get capturedPicture => _captured;
+
+  /// Equality key for higher-level glass panes sampling behind this layer:
+  /// advances on backdrop, geometry, style, contrast, or fade changes while
+  /// ignoring glow-only uniform ticks so Level 1 lenses reuse their atlas.
+  Object get backdropKey => (this, _backdropVersion);
 
   @visibleForTesting
   Size? get debugCaptureSize => _debugSlotTexels;
@@ -269,6 +281,18 @@ class LiquidGlassLayer extends Layer {
 
   @override
   bool get alwaysNeedsAddToScene => true;
+
+  @override
+  void attach(Object owner) {
+    super.attach(owner);
+    _attachedCount++;
+  }
+
+  @override
+  void detach() {
+    _attachedCount--;
+    super.detach();
+  }
 
   @override
   void dispose() {
@@ -342,20 +366,21 @@ class LiquidGlassLayer extends Layer {
     final useShader = program != null && ui.ImageFilter.isShaderFilterSupported;
     final activeProgram = useShader ? program : null;
     final look = _lookInput(resolvedStyle);
-    final inputKey = (
-      atlas,
+    final baseKey = (
+      captureId ?? atlas,
       rect.topLeft,
       shape,
       blendMode,
       activeProgram,
       look,
-      glow,
       contrastImage,
       contrastUv,
       mapping,
       fade,
     );
-    if (_captured != null && _captureInputKey == inputKey) {
+    if (_captured != null &&
+        _baseCaptureKey == baseKey &&
+        _captureGlow == glow) {
       return;
     }
     final blend = fade < 1 ? BlendMode.srcOver : blendMode;
@@ -401,7 +426,11 @@ class LiquidGlassLayer extends Layer {
       shape.draw(canvas, paint);
     }
     _hold(recorder.endRecording());
-    _captureInputKey = inputKey;
+    if (_baseCaptureKey != baseKey) {
+      _baseCaptureKey = baseKey;
+      _backdropVersion++;
+    }
+    _captureGlow = glow;
   }
 
   /// Skia / non-shader fallback frosting from the pre-blurred [atlas] slot.
@@ -457,7 +486,9 @@ class LiquidGlassLayer extends Layer {
   /// old atlases in GPU memory.
   void dropCaptured() {
     _hold(null);
-    _captureInputKey = null;
+    _baseCaptureKey = null;
+    _captureGlow = null;
+    _backdropVersion++;
     _debugCaptureId = null;
     _debugSlotTexels = null;
     _captureShader?.dispose();

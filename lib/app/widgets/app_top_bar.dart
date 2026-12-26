@@ -122,7 +122,7 @@ class AppTopBar extends StatelessWidget
         (implyBack &&
                 immersion != null &&
                 overArtwork &&
-                (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
+                ParfaitTopBar.impliesDismissalOf(context)
             ? ParfaitBackButton(
                 color: foregroundColor,
                 floating: floatingActions,

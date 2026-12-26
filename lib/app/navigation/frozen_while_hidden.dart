@@ -95,18 +95,26 @@ class _RenderFreezeConstraints extends RenderProxyBox {
   _RenderFreezeConstraints({required bool hidden}) : _hidden = hidden;
 
   bool _hidden;
+  bool _skippedLayout = false;
   BoxConstraints? _lastChildConstraints;
 
   set hidden(bool value) {
     if (_hidden == value) return;
     _hidden = value;
-    if (!_hidden) markNeedsLayout();
+    if (!_hidden &&
+        (_skippedLayout ||
+            (_lastChildConstraints != null &&
+                constraints != _lastChildConstraints))) {
+      _skippedLayout = false;
+      markNeedsLayout();
+    }
   }
 
   @override
   void performLayout() {
     final child = this.child;
     if (child == null) {
+      _skippedLayout = false;
       size = constraints.smallest;
       return;
     }
@@ -116,9 +124,11 @@ class _RenderFreezeConstraints extends RenderProxyBox {
         constraints != _lastChildConstraints) {
       // Skip child relayout when parent constraints change while hidden, while
       // keeping our own size within incoming bounds for RenderBox invariants.
+      _skippedLayout = true;
       size = constraints.constrain(child.size);
       return;
     }
+    _skippedLayout = false;
     _lastChildConstraints = constraints;
     child.layout(constraints, parentUsesSize: true);
     size = child.size;

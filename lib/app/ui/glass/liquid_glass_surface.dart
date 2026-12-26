@@ -52,7 +52,6 @@ export 'liquid_glass_style.dart'
         glassMenuShadows;
 
 const double _glowSpread = 3;
-const _transparent = Color(0x00000000);
 
 /// Render-object helper painting a [LiquidGlassLayer] and post-pane even-odd
 /// cutout shadows so shadows never bleed into captured glass or lenses.
@@ -98,6 +97,15 @@ class LiquidGlassPane {
     if (shape case LiquidGlassCorners(:final shadows) when shadows.isNotEmpty) {
       _paintShadows(context.canvas, rect, placed.geometry.corners, shadows);
     }
+  }
+
+  /// Updates [LiquidGlassLayer.glow] in place without dirtying the enclosing
+  /// `RepaintBoundary` or sibling `PictureLayer`s.
+  bool updateGlow(LiquidGlassGlow glow) {
+    final pane = _layer.layer;
+    if (pane == null || !pane.attached) return false;
+    pane.glow = glow;
+    return true;
   }
 
   void clear() {
@@ -168,6 +176,7 @@ class LiquidGlass extends StatelessWidget {
     this.rim,
     this.pressed = false,
     this.glow,
+    this.glowListenable,
     this.hold,
     this.steadyFrost = false,
     this.isolateLevel = false,
@@ -180,6 +189,7 @@ class LiquidGlass extends StatelessWidget {
   final LiquidGlassRim? rim;
   final bool pressed;
   final LiquidGlassGlow? glow;
+  final ValueListenable<LiquidGlassGlow?>? glowListenable;
   final Rect? hold;
   final bool steadyFrost;
 
@@ -203,6 +213,7 @@ class LiquidGlass extends StatelessWidget {
       rim: rim,
       pressed: pressed,
       glow: glow,
+      glowListenable: glowListenable,
       hold: hold,
       steadyFrost: steadyFrost,
       child: child,
@@ -229,6 +240,7 @@ class LiquidGlassSurface extends StatelessWidget {
     this.rim,
     this.pressed = false,
     this.glow,
+    this.glowListenable,
     this.hold,
     this.steadyFrost = false,
     this.modeOverride,
@@ -246,6 +258,7 @@ class LiquidGlassSurface extends StatelessWidget {
   final LiquidGlassRim? rim;
   final bool pressed;
   final LiquidGlassGlow? glow;
+  final ValueListenable<LiquidGlassGlow?>? glowListenable;
   final Rect? hold;
   final bool steadyFrost;
   final GlassMaterialMode? modeOverride;
@@ -281,49 +294,57 @@ class LiquidGlassSurface extends StatelessWidget {
     final resolvedStyle = style ?? LiquidGlassStyle.pill(colors);
     final side =
         borderSide ?? BorderSide(color: colors.specularBorder, width: 0.75);
-    final boxFill = isGlass ? _transparent : opaque;
-    final boxSide = isGlass ? BorderSide.none : side;
-
-    final innerContent = DecoratedBox(
-      decoration: ShapeDecoration(
-        color: boxFill,
-        shape: ParfaitShape.superellipse(borderRadius),
-      ),
-      child: DecoratedBox(
+    final hasChildContent =
+        child is! SizedBox || (child as SizedBox).child != null;
+    final innerContent = _OptionalDecoratedBox(
+      decoration: isGlass
+          ? null
+          : ShapeDecoration(
+              color: opaque,
+              shape: ParfaitShape.superellipse(borderRadius),
+            ),
+      child: _OptionalDecoratedBox(
         position: DecorationPosition.foreground,
-        decoration: ShapeDecoration(
-          shape: ParfaitShape.superellipse(borderRadius, side: boxSide),
-        ),
+        decoration: isGlass
+            ? null
+            : ShapeDecoration(
+                shape: ParfaitShape.superellipse(borderRadius, side: side),
+              ),
         child: child,
       ),
     );
 
     final clipped = ClipRSuperellipse(
       borderRadius: borderRadius,
-      clipBehavior: isGlass && clipBehavior == Clip.none
-          ? Clip.antiAlias
+      clipBehavior: isGlass
+          ? (hasChildContent
+                ? (clipBehavior == Clip.none ? Clip.antiAlias : clipBehavior)
+                : Clip.none)
           : clipBehavior,
       child: innerContent,
     );
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        // Opaque mode uses analytical RRect shadows; glass mode paints
-        // post-pane even-odd cutout shadows so shadows never bleed into glass.
-        boxShadow: isGlass || resolvedShadows.isEmpty ? null : resolvedShadows,
-      ),
-      child: _LiquidGlassPaneHost(
-        enabled: isGlass,
-        group: LiquidGlassGroup.of(context),
-        style: resolvedStyle,
-        borderRadius: borderRadius,
-        shadows: isGlass ? resolvedShadows : const <BoxShadow>[],
-        rim: rim,
-        pressed: pressed,
-        glow: glow,
-        hold: hold,
-        steadyFrost: steadyFrost,
+    return _LiquidGlassPaneHost(
+      enabled: isGlass,
+      group: LiquidGlassGroup.of(context),
+      style: resolvedStyle,
+      borderRadius: borderRadius,
+      shadows: isGlass ? resolvedShadows : const <BoxShadow>[],
+      rim: rim,
+      pressed: pressed,
+      glow: glow,
+      glowListenable: glowListenable,
+      hold: hold,
+      steadyFrost: steadyFrost,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          // Opaque mode uses analytical RRect shadows; glass mode paints
+          // post-pane even-odd cutout shadows so shadows never bleed into glass.
+          boxShadow: isGlass || resolvedShadows.isEmpty
+              ? null
+              : resolvedShadows,
+        ),
         child: clipped,
       ),
     );
@@ -340,6 +361,7 @@ class _LiquidGlassPaneHost extends StatefulWidget {
     required this.rim,
     required this.pressed,
     required this.glow,
+    required this.glowListenable,
     required this.hold,
     required this.steadyFrost,
     this.child,
@@ -353,6 +375,7 @@ class _LiquidGlassPaneHost extends StatefulWidget {
   final LiquidGlassRim? rim;
   final bool pressed;
   final LiquidGlassGlow? glow;
+  final ValueListenable<LiquidGlassGlow?>? glowListenable;
   final Rect? hold;
   final bool steadyFrost;
   final Widget? child;
@@ -365,10 +388,13 @@ class _LiquidGlassPaneHostState extends State<_LiquidGlassPaneHost>
     with SingleTickerProviderStateMixin {
   AnimationController? _pressController;
 
+  bool get _hasExternalGlow =>
+      widget.glow != null || widget.glowListenable != null;
+
   @override
   void initState() {
     super.initState();
-    if (widget.enabled && widget.glow == null && widget.pressed) {
+    if (widget.enabled && !_hasExternalGlow && widget.pressed) {
       _pressController = AnimationController(vsync: this, value: 1);
     }
   }
@@ -376,7 +402,7 @@ class _LiquidGlassPaneHostState extends State<_LiquidGlassPaneHost>
   @override
   void didUpdateWidget(_LiquidGlassPaneHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.enabled || widget.glow != null) {
+    if (!widget.enabled || _hasExternalGlow) {
       _pressController?.stop();
       if (_pressController case final c? when c.value != 0) {
         c.value = 0;
@@ -423,7 +449,7 @@ class _LiquidGlassPaneHostState extends State<_LiquidGlassPaneHost>
 
   @override
   Widget build(BuildContext context) {
-    final activePress = widget.enabled && widget.glow == null;
+    final activePress = widget.enabled && !_hasExternalGlow;
     return _LiquidGlassRenderWidget(
       enabled: widget.enabled,
       group: widget.group,
@@ -435,6 +461,7 @@ class _LiquidGlassPaneHostState extends State<_LiquidGlassPaneHost>
       fallbackPress: activePress && widget.pressed ? 1.0 : 0.0,
       fading: !widget.pressed,
       glow: widget.glow,
+      glowListenable: widget.glowListenable,
       hold: widget.hold,
       steadyFrost: widget.steadyFrost,
       child: widget.child,
@@ -454,6 +481,7 @@ class _LiquidGlassRenderWidget extends SingleChildRenderObjectWidget {
     required this.fallbackPress,
     required this.fading,
     required this.glow,
+    required this.glowListenable,
     required this.hold,
     required this.steadyFrost,
     super.child,
@@ -469,6 +497,7 @@ class _LiquidGlassRenderWidget extends SingleChildRenderObjectWidget {
   final double fallbackPress;
   final bool fading;
   final LiquidGlassGlow? glow;
+  final ValueListenable<LiquidGlassGlow?>? glowListenable;
   final Rect? hold;
   final bool steadyFrost;
 
@@ -485,6 +514,7 @@ class _LiquidGlassRenderWidget extends SingleChildRenderObjectWidget {
         fallbackPress: fallbackPress,
         fading: fading,
         glow: glow,
+        glowListenable: glowListenable,
         hold: hold,
         steadyFrost: steadyFrost,
       );
@@ -505,6 +535,7 @@ class _LiquidGlassRenderWidget extends SingleChildRenderObjectWidget {
       ..fallbackPress = fallbackPress
       ..fading = fading
       ..glow = glow
+      ..glowListenable = glowListenable
       ..hold = hold
       ..steadyFrost = steadyFrost;
   }
@@ -522,6 +553,7 @@ class _RenderLiquidGlass extends RenderProxyBox {
     required double fallbackPress,
     required bool fading,
     required LiquidGlassGlow? glow,
+    required ValueListenable<LiquidGlassGlow?>? glowListenable,
     required Rect? hold,
     required bool steadyFrost,
   }) : _enabled = enabled,
@@ -534,6 +566,7 @@ class _RenderLiquidGlass extends RenderProxyBox {
        _fallbackPress = fallbackPress,
        _fading = fading,
        _glow = glow,
+       _glowListenable = glowListenable,
        _hold = hold,
        _steadyFrost = steadyFrost;
 
@@ -630,25 +663,64 @@ class _RenderLiquidGlass extends RenderProxyBox {
   set glow(LiquidGlassGlow? value) {
     if (value == _glow) return;
     _glow = value;
-    markNeedsPaint();
+    _onGlowChanged();
+  }
+
+  ValueListenable<LiquidGlassGlow?>? _glowListenable;
+  set glowListenable(ValueListenable<LiquidGlassGlow?>? value) {
+    if (identical(value, _glowListenable)) return;
+    if (attached) {
+      _glowListenable?.removeListener(_onGlowChanged);
+      value?.addListener(_onGlowChanged);
+    }
+    _glowListenable = value;
+    _onGlowChanged();
   }
 
   Offset? _touch;
 
+  LiquidGlassGlow _resolveGlow() {
+    if (_glowListenable?.value case final glow?) return glow;
+    if (_glow case final glow?) return glow;
+    final press = _press;
+    return LiquidGlassGlow(
+      center: _touch ?? size.center(Offset.zero),
+      reach:
+          size.height /
+          math.sqrt2 *
+          (1 + (_fading ? _glowSpread * (1 - press) : 0)),
+      strength: press * 0.16,
+    );
+  }
+
+  void _onGlowChanged() {
+    if (!_enabled || !hasSize || size.isEmpty) {
+      markNeedsPaint();
+      return;
+    }
+    if (_pane.updateGlow(_resolveGlow())) {
+      owner?.requestVisualUpdate();
+    } else {
+      markNeedsPaint();
+    }
+  }
+
   void _onPressChanged() {
     if (_press == 0) _touch = null;
-    markNeedsPaint();
+    _onGlowChanged();
   }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _pressListenable?.addListener(_onPressChanged);
+    _glowListenable?.addListener(_onGlowChanged);
   }
 
   @override
   void detach() {
     _pressListenable?.removeListener(_onPressChanged);
+    _glowListenable?.removeListener(_onGlowChanged);
     super.detach();
   }
 
@@ -657,7 +729,7 @@ class _RenderLiquidGlass extends RenderProxyBox {
     if (event is PointerDownEvent || event is PointerMoveEvent) {
       _touch = event.localPosition;
       if (_press > 0) {
-        markNeedsPaint();
+        _onGlowChanged();
       }
     } else if (_press == 0) {
       _touch = null;
@@ -670,6 +742,7 @@ class _RenderLiquidGlass extends RenderProxyBox {
   @override
   void dispose() {
     _pressListenable?.removeListener(_onPressChanged);
+    _glowListenable?.removeListener(_onGlowChanged);
     _pane.dispose();
     super.dispose();
   }
@@ -679,7 +752,6 @@ class _RenderLiquidGlass extends RenderProxyBox {
     if (!_enabled || size.isEmpty) {
       _pane.clear();
     } else {
-      final press = _press;
       final rect = offset & size;
       final half = size.shortestSide * 0.5;
       final radius = _borderRadius ?? BorderRadius.circular(half);
@@ -691,21 +763,114 @@ class _RenderLiquidGlass extends RenderProxyBox {
         group: _group,
         hold: _hold?.shift(offset),
         steadyFrost: _steadyFrost,
-        glow:
-            _glow ??
-            LiquidGlassGlow(
-              center: _touch ?? size.center(Offset.zero),
-              reach:
-                  size.height /
-                  math.sqrt2 *
-                  (1 + (_fading ? _glowSpread * (1 - press) : 0)),
-              strength: press * 0.16,
-            ),
+        glow: _resolveGlow(),
       );
       if (_rim case final rim?) {
         rim.paintLine(context.canvas, rect, radius.topLeft.x);
       }
     }
     super.paint(context, offset);
+  }
+}
+
+/// Like [DecoratedBox], but when [decoration] is null it skips touching
+/// `context.canvas` completely so Flutter never allocates an empty
+/// `PictureLayer` that would invalidate sibling/higher-level glass atlases.
+class _OptionalDecoratedBox extends SingleChildRenderObjectWidget {
+  const _OptionalDecoratedBox({
+    required this.decoration,
+    this.position = DecorationPosition.background,
+    super.child,
+  });
+
+  final Decoration? decoration;
+  final DecorationPosition position;
+
+  @override
+  _RenderOptionalDecoratedBox createRenderObject(BuildContext context) =>
+      _RenderOptionalDecoratedBox(
+        decoration: decoration,
+        position: position,
+        configuration: createLocalImageConfiguration(context),
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderOptionalDecoratedBox renderObject,
+  ) {
+    renderObject
+      ..decoration = decoration
+      ..position = position
+      ..configuration = createLocalImageConfiguration(context);
+  }
+}
+
+class _RenderOptionalDecoratedBox extends RenderProxyBox {
+  _RenderOptionalDecoratedBox({
+    required Decoration? decoration,
+    required DecorationPosition position,
+    required ImageConfiguration configuration,
+  }) : _decoration = decoration,
+       _position = position,
+       _configuration = configuration;
+
+  BoxPainter? _painter;
+
+  Decoration? _decoration;
+  set decoration(Decoration? value) {
+    if (value == _decoration) return;
+    _painter?.dispose();
+    _painter = null;
+    _decoration = value;
+    markNeedsPaint();
+  }
+
+  DecorationPosition _position;
+  set position(DecorationPosition value) {
+    if (value == _position) return;
+    _position = value;
+    markNeedsPaint();
+  }
+
+  ImageConfiguration _configuration;
+  set configuration(ImageConfiguration value) {
+    if (value == _configuration) return;
+    _configuration = value;
+    if (_decoration != null) markNeedsPaint();
+  }
+
+  @override
+  void detach() {
+    _painter?.dispose();
+    _painter = null;
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _painter?.dispose();
+    _painter = null;
+    super.dispose();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final decoration = _decoration;
+    if (decoration == null) {
+      super.paint(context, offset);
+      return;
+    }
+    final painter = _painter ??= decoration.createBoxPainter(markNeedsPaint);
+    final config = _configuration.copyWith(size: size);
+    if (_position == DecorationPosition.background) {
+      painter.paint(context.canvas, offset, config);
+      if (decoration.isComplex) context.setIsComplexHint();
+    }
+    super.paint(context, offset);
+    if (_position == DecorationPosition.foreground) {
+      painter.paint(context.canvas, offset, config);
+      if (decoration.isComplex) context.setIsComplexHint();
+    }
   }
 }

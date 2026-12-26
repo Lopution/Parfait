@@ -20,6 +20,8 @@ class LensGlass extends StatelessWidget {
     required this.shadow,
     this.fill,
     this.dispersion,
+    this.hold,
+    this.steadyFrost = false,
   });
 
   final double lift;
@@ -28,6 +30,8 @@ class LensGlass extends StatelessWidget {
   final BoxShadow shadow;
   final Color? fill;
   final double? dispersion;
+  final Rect? hold;
+  final bool steadyFrost;
 
   static double seen(double lift) => lift > _unseenLift ? math.min(lift, 1) : 0;
 
@@ -51,6 +55,8 @@ class LensGlass extends StatelessWidget {
       style: LiquidGlassStyle.lens(
         colors,
       ).copyWith(dispersion: dispersion).scale(amount),
+      hold: hold,
+      steadyFrost: steadyFrost,
       isolateLevel: true,
       shadows: [
         shadow.copyWith(

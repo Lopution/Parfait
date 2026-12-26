@@ -44,6 +44,7 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
     verticalReversed: false,
   ));
   var _probeScheduled = false;
+  var _hasReported = false;
 
   void _setFades(double before, double after, {bool reversed = false}) {
     final cur = _fades.value;
@@ -73,14 +74,21 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
   @override
   void didUpdateWidget(ScrollEdgeFade oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.axis != widget.axis) {
+    final axisChanged = oldWidget.axis != widget.axis;
+    if (axisChanged) {
+      _hasReported = false;
       _fades.value = (
         before: widget.initialBefore ? 1.0 : 0.0,
         after: widget.initialAfter ? 1.0 : 0.0,
         verticalReversed: false,
       );
     }
-    _scheduleScrollProbe();
+    if (axisChanged ||
+        !_hasReported ||
+        oldWidget.initialBefore != widget.initialBefore ||
+        oldWidget.initialAfter != widget.initialAfter) {
+      _scheduleScrollProbe();
+    }
   }
 
   @override
@@ -136,6 +144,7 @@ class ScrollEdgeFadeState extends State<ScrollEdgeFade> {
       : (next - prev).abs() >= ScrollEdgeFade._minDelta;
 
   void _updateFromMetrics(ScrollMetrics metrics) {
+    _hasReported = true;
     _setFades(
       (metrics.extentBefore / ScrollEdgeFade._fadeDistance).clamp(0.0, 1.0),
       (metrics.extentAfter / ScrollEdgeFade._fadeDistance).clamp(0.0, 1.0),

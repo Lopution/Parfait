@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/rendering.dart' show OpacityLayer, ShaderMaskLayer;
+import 'package:flutter/rendering.dart'
+    show OpacityLayer, RenderProxyBox, ShaderMaskLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,12 +10,17 @@ import 'package:parfait/app/icons/ui_icons.dart';
 import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/motion/hero_chrome.dart'
     show DirectSliverFadeTransition;
+import 'package:parfait/app/motion/liftable_chrome.dart'
+    show LiftedFloatingGlass, RenderLiftedFloatingGlass;
 import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/motion/press_scale.dart';
 import 'package:parfait/app/motion/removal.dart';
+import 'package:parfait/app/navigation/frozen_while_hidden.dart';
+import 'package:parfait/app/navigation/func_page.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/expandable_text.dart';
 import 'package:parfait/app/widgets/settings/settings_group.dart';
+import 'package:parfait/core/settings/theme_appearance_settings.dart';
 
 import '../../helpers/localized_app.dart';
 import '../../helpers/view_size.dart';
@@ -919,4 +927,369 @@ void main() {
       expect(find.text('Show less'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'ParfaitTopBar and ParfaitScaffold skip push/pop frame-0 rebuilds while keeping back button and largeTitle heights exact',
+    (tester) async {
+      final navKey = GlobalKey<NavigatorState>();
+      late BuildContext navHostCtx;
+      await tester.pumpWidget(
+        localizedApp(
+          home: Builder(
+            builder: (context) {
+              navHostCtx = context;
+              return Navigator(
+                key: navKey,
+                pages: const [
+                  FuncPage<void>(
+                    key: ValueKey('root'),
+                    child: ParfaitScaffold(
+                      key: ValueKey('root-scaffold'),
+                      appBar: ParfaitTopBar(
+                        key: ValueKey('root-topbar'),
+                        largeTitle: true,
+                        title: Text('Root'),
+                      ),
+                      body: SizedBox.expand(),
+                    ),
+                  ),
+                ],
+                onDidRemovePage: (_) {},
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ParfaitBackButton), findsNothing);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('root-topbar'))).height,
+        56.0,
+      );
+
+      final pushRebuilt = <Key?>[];
+      final prevPush = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (e, once) {
+        if (e.widget is ParfaitScaffold || e.widget is ParfaitTopBar) {
+          pushRebuilt.add(e.widget.key);
+        }
+        prevPush?.call(e, once);
+      };
+      try {
+        unawaited(
+          navKey.currentState!.push<void>(
+            FuncPage<void>(
+              transitionDuration: const Duration(milliseconds: 200),
+              child: const ParfaitScaffold(
+                key: ValueKey('detail-scaffold'),
+                appBar: ParfaitTopBar(
+                  key: ValueKey('detail-topbar'),
+                  largeTitle: true,
+                  title: Text('Detail'),
+                ),
+                body: SizedBox.expand(),
+              ),
+            ).createRoute(navHostCtx),
+          ),
+        );
+        await tester.pump();
+      } finally {
+        debugOnRebuildDirtyWidget = prevPush;
+      }
+      expect(pushRebuilt, isNot(contains(const ValueKey('root-scaffold'))));
+      expect(pushRebuilt, isNot(contains(const ValueKey('root-topbar'))));
+
+      await tester.pumpAndSettle();
+      expect(find.byType(ParfaitBackButton), findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('detail-topbar'))).height,
+        48.0,
+      );
+
+      final popRebuilt = <Key?>[];
+      final prevPop = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (e, once) {
+        if (e.widget is ParfaitScaffold || e.widget is ParfaitTopBar) {
+          popRebuilt.add(e.widget.key);
+        }
+        prevPop?.call(e, once);
+      };
+      try {
+        navKey.currentState!.pop();
+        await tester.pump();
+      } finally {
+        debugOnRebuildDirtyWidget = prevPop;
+      }
+      expect(popRebuilt, isEmpty);
+      await tester.pumpAndSettle();
+      expect(find.byType(ParfaitBackButton), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'LiquidGlass glowListenable, Level-1 LensGlass hold, LiftedFloatingGlass flight hold, and zero-pane cleanup avoid redundant atlas captures',
+    (tester) async {
+      addTearDown(LiquidGlassDebug.reset);
+      final glow = ValueNotifier<LiquidGlassGlow>(LiquidGlassGlow.none);
+      final lensLeft = ValueNotifier<double>(20);
+      addTearDown(glow.dispose);
+      addTearDown(lensLeft.dispose);
+      var surfaceChildBuilds = 0;
+
+      await tester.pumpWidget(
+        localizedApp(
+          home: GlassScope(
+            mode: GlassMaterialMode.standard,
+            child: LiquidGlassHost(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  const ColoredBox(color: Color(0xFF224466)),
+                  Positioned(
+                    left: 20,
+                    top: 100,
+                    width: 240,
+                    height: 60,
+                    child: RepaintBoundary(
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned.fill(
+                            child: RepaintBoundary(
+                              child: LiquidGlassSurface(
+                                borderRadius: ParfaitShape.pill,
+                                shadows: ParfaitElevation.none,
+                                glowListenable: glow,
+                                child: Builder(
+                                  builder: (_) {
+                                    surfaceChildBuilds++;
+                                    return const SizedBox.expand();
+                                  },
+                                ),
+                              ),
+                            ),
+                          ),
+                          ValueListenableBuilder<double>(
+                            valueListenable: lensLeft,
+                            builder: (_, left, _) => Positioned(
+                              left: left,
+                              top: 4,
+                              width: 72,
+                              height: 52,
+                              child: LensGlass(
+                                lift: 1.0,
+                                fill: const Color(0x44FFFFFF),
+                                shadow: const BoxShadow(
+                                  color: Color(0x22000000),
+                                  blurRadius: 5,
+                                  offset: Offset(0, 8),
+                                ),
+                                hold: Rect.fromLTRB(
+                                  -10 - left,
+                                  -16,
+                                  250 - left,
+                                  68,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final buildsAfterMount = surfaceChildBuilds;
+      final recordersAfterMount = LiquidGlassDebug.atlasRecorders;
+      final initialLensSlot = LiquidGlassDebug.lastCapture!.panes[1].slot;
+
+      // Glow ticks repaint Level 0 without rebuilding LiquidGlassSurface or invalidating Level 1.
+      for (var i = 1; i <= 5; i++) {
+        glow.value = LiquidGlassGlow(
+          center: Offset(30.0 + i * 20, 30),
+          reach: 48,
+          strength: 0.05 * i / 5,
+          wash: 0.7,
+        );
+        await tester.pump();
+      }
+      expect(surfaceChildBuilds, buildsAfterMount);
+      expect(LiquidGlassDebug.atlasRecorders, recordersAfterMount);
+
+      // Sliding LensGlass within its track-wide hold reuses the Level 1 slot and atlas.
+      for (final x in const [60.0, 110.0, 160.0]) {
+        lensLeft.value = x;
+        await tester.pump();
+      }
+      expect(LiquidGlassDebug.lastCapture!.panes[1].slot, initialLensSlot);
+      expect(LiquidGlassDebug.atlasRecorders, recordersAfterMount);
+
+      // LiftedFloatingGlass keeps one held live-glass slot across vertical flight frames.
+      const liftedKey = ValueKey('lifted-hold-test');
+      await tester.pumpWidget(
+        localizedApp(
+          home: GlassScope(
+            mode: GlassMaterialMode.standard,
+            child: LiquidGlassHost(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  const ColoredBox(color: Color(0xFF335577)),
+                  RepaintBoundary(
+                    child: LiftedFloatingGlass(
+                      key: liftedKey,
+                      rect: const Rect.fromLTWH(20, 460, 260, 62),
+                      slideDistance: 90,
+                      shown: 1.0,
+                      child: const RepaintBoundary(
+                        child: LiquidGlassSurface(
+                          borderRadius: ParfaitShape.pill,
+                          child: SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final flightSlot = LiquidGlassDebug.lastCapture!.panes.single.slot;
+      final flightRecorders = LiquidGlassDebug.atlasRecorders;
+      final liftedRo = tester.renderObject<RenderLiftedFloatingGlass>(
+        find.byKey(liftedKey),
+      );
+      for (final shown in const [0.75, 0.4, 0.2, 0.85, 1.0]) {
+        liftedRo
+          ..setShownForPaint(shown)
+          ..markNeedsPaint();
+        await tester.pump();
+        expect(LiquidGlassDebug.lastCapture!.panes.single.slot, flightSlot);
+      }
+      expect(LiquidGlassDebug.atlasRecorders, flightRecorders);
+
+      // Removing all glass panes drops attachedCount and heldCaptures to 0 cleanly.
+      await tester.pumpWidget(
+        localizedApp(
+          home: const LiquidGlassHost(
+            child: ColoredBox(color: Color(0xFF112233)),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(LiquidGlassLayer.attachedCount, 0);
+      expect(LiquidGlassDebug.heldCaptures, 0);
+      expect(LiquidGlassDebug.lastCapture!.panes, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'FrozenWhileHidden skips redundant unfreeze layout and ParfaitTappable isolates fade ticks from GestureDetector rebuilds',
+    (tester) async {
+      var childLayouts = 0;
+      Widget buildFrozen(bool hidden, double width) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: width,
+            height: 100,
+            child: FrozenWhileHidden.when(
+              hidden: hidden,
+              child: _LayoutCountingBox(
+                onLayout: () => childLayouts++,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildFrozen(false, 200));
+      expect(childLayouts, 1);
+
+      // Hide and unhide with unchanged constraints: zero extra child layout.
+      await tester.pumpWidget(buildFrozen(true, 200));
+      await tester.pumpWidget(buildFrozen(false, 200));
+      expect(childLayouts, 1);
+
+      // Change constraints while hidden (skipped), then unhide: lays out once with new constraints.
+      await tester.pumpWidget(buildFrozen(true, 200));
+      await tester.pumpWidget(buildFrozen(true, 260));
+      expect(childLayouts, 1);
+      await tester.pumpWidget(buildFrozen(false, 260));
+      expect(childLayouts, 2);
+
+      // ParfaitTappable release fade animation ticks must not rebuild outer GestureDetector.
+      await tester.pumpWidget(
+        _enApp(
+          Center(
+            child: ParfaitTappable(
+              key: const Key('fade-tick-tappable'),
+              onTap: () {},
+              child: const SizedBox(width: 100, height: 48, child: Text('Go')),
+            ),
+          ),
+        ),
+      );
+      final target = find.byKey(const Key('fade-tick-tappable'));
+      final mouse = await tester.startGesture(
+        tester.getCenter(target),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await mouse.up();
+      await tester.pump();
+
+      var outerGestureRebuilds = 0;
+      final prev = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (e, once) {
+        if (e.widget is GestureDetector) outerGestureRebuilds++;
+        prev?.call(e, once);
+      };
+      try {
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      } finally {
+        debugOnRebuildDirtyWidget = prev;
+      }
+      expect(outerGestureRebuilds, 0);
+      await tester.pumpAndSettle();
+    },
+  );
+}
+
+class _LayoutCountingBox extends SingleChildRenderObjectWidget {
+  const _LayoutCountingBox({required this.onLayout, super.child});
+  final VoidCallback onLayout;
+
+  @override
+  _RenderLayoutCountingBox createRenderObject(BuildContext context) =>
+      _RenderLayoutCountingBox(onLayout);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderLayoutCountingBox renderObject,
+  ) => renderObject.onLayout = onLayout;
+}
+
+class _RenderLayoutCountingBox extends RenderProxyBox {
+  _RenderLayoutCountingBox(this.onLayout);
+  VoidCallback onLayout;
+
+  @override
+  void performLayout() {
+    onLayout();
+    super.performLayout();
+  }
 }

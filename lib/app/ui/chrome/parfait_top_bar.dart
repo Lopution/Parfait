@@ -10,6 +10,7 @@ import '../../motion/hero_chrome.dart' show DirectFadeTransition, DirectOpacity;
 import '../../motion/hero_transition.dart'
     show HeroChrome, LiftableBar, LiftableShadow;
 import '../../motion/motion_tokens.dart';
+import '../../navigation/route_animation.dart';
 import '../../system_ui.dart';
 import '../../window/desktop_command_bar_scope.dart'
     show DesktopCommandBarScope;
@@ -284,6 +285,24 @@ class ParfaitTopBar extends StatefulWidget
   static const double _largeTitleHideExtent = 20.0;
   static const double _largeSingleRowHeight = 56.0;
 
+  /// Resolves [ModalRoute.impliesAppBarDismissal] while subscribing only to
+  /// [ModalRoute.canPopOf] so push/pop `isCurrent` changes never rebuild
+  /// covered or leaving scaffolds and top bars on frame 0.
+  static bool impliesDismissalOf(BuildContext context) {
+    if (!(ModalRoute.canPopOf(context) ?? false)) return false;
+    final scopeElement = context
+        .getElementForInheritedWidgetOfExactType<RouteAnimationScope>();
+    if (scopeElement != null &&
+        identical(
+          scopeElement.findAncestorStateOfType<NavigatorState>(),
+          context.findAncestorStateOfType<NavigatorState>(),
+        )) {
+      final route = (scopeElement.widget as RouteAnimationScope).route;
+      if (route is ModalRoute) return route.impliesAppBarDismissal;
+    }
+    return true;
+  }
+
   /// Computes the rendered chrome height (excluding status bar inset) matching
   /// [_ParfaitTopBarState._buildChrome]'s single-row compact vs inline
   /// large-title layout.
@@ -309,9 +328,7 @@ class ParfaitTopBar extends StatefulWidget
     if (!showLargeTitle) return toolbar + extensionHeight;
     final implyBack = automaticallyImplyLeading && !(desktopOwned && !embedded);
     final hasLeading =
-        hasLeadingWidget ||
-        (implyBack &&
-            (ModalRoute.of(context)?.impliesAppBarDismissal ?? false));
+        hasLeadingWidget || (implyBack && impliesDismissalOf(context));
     final bodyHeight = !hasLeading && !scrollableLargeTitle
         ? _largeSingleRowHeight
         : toolbar;
@@ -466,7 +483,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         widget.automaticallyImplyLeading && !(desktopOwned && !embedded);
     if (leading == null &&
         implyBack &&
-        (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)) {
+        ParfaitTopBar.impliesDismissalOf(context)) {
       leading = ParfaitBackButton(
         color: foreground,
         floating: widget.floatingActions,

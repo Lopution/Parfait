@@ -30,10 +30,14 @@ class ExpandableText extends StatefulWidget {
 /// collapsed height.
 typedef _Fold = ({double lastLineTop, double baseline, double height});
 
+typedef _LabelMetrics = ({double width, double ascent});
+
 class _ExpandableTextState extends State<ExpandableText> {
   bool _expanded = false;
   Object? _foldCacheKey;
   _Fold? _foldCacheValue;
+  Object? _labelCacheKey;
+  _LabelMetrics? _labelCacheValue;
 
   @override
   void initState() {
@@ -49,6 +53,7 @@ class _ExpandableTextState extends State<ExpandableText> {
 
   void _onSystemFontsChanged() {
     _foldCacheKey = _foldCacheValue = null;
+    _labelCacheKey = _labelCacheValue = null;
     if (mounted) setState(() {});
   }
 
@@ -142,6 +147,33 @@ class _ExpandableTextState extends State<ExpandableText> {
     ],
   );
 
+  _LabelMetrics _expandLabelMetrics(
+    BuildContext context,
+    String label,
+    TextStyle labelStyle,
+  ) {
+    final direction = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final key = (label, labelStyle, direction, scaler, locale);
+    if (_labelCacheKey == key && _labelCacheValue != null) {
+      return _labelCacheValue!;
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: labelStyle),
+      textDirection: direction,
+      textScaler: scaler,
+      locale: locale,
+    )..layout();
+    final result = (
+      width: painter.width,
+      ascent: painter.computeLineMetrics().first.ascent,
+    );
+    painter.dispose();
+    _labelCacheKey = key;
+    return _labelCacheValue = result;
+  }
+
   Widget _collapsedText(
     BuildContext context,
     TextStyle textStyle,
@@ -152,15 +184,11 @@ class _ExpandableTextState extends State<ExpandableText> {
     final labelStyle = textStyle.copyWith(
       color: ParfaitTheme.colorsOf(context).accentText,
     );
-    final labelPainter = TextPainter(
-      text: TextSpan(text: label, style: labelStyle),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      locale: Localizations.maybeLocaleOf(context),
-    )..layout();
-    final labelWidth = labelPainter.width;
-    final labelAscent = labelPainter.computeLineMetrics().first.ascent;
-    labelPainter.dispose();
+    final (width: labelWidth, ascent: labelAscent) = _expandLabelMetrics(
+      context,
+      label,
+      labelStyle,
+    );
 
     final text = Text.rich(
       widget.text,
