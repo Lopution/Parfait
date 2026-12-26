@@ -804,6 +804,18 @@ class _OptionalDecoratedBox extends SingleChildRenderObjectWidget {
       ..position = position
       ..configuration = createLocalImageConfiguration(context);
   }
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(
+      DiagnosticsProperty<Decoration>(
+        'decoration',
+        decoration,
+        defaultValue: null,
+      ),
+    );
+  }
 }
 
 class _RenderOptionalDecoratedBox extends RenderProxyBox {

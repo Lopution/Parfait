@@ -812,26 +812,20 @@ void main() {
           ),
         ),
       );
-      bool hasGlassSheen() => tester
-          .widgetList<DecoratedBox>(
+      Iterable<Decoration> glassDecorations() => tester
+          .widgetList(
             find.descendant(
               of: find.byType(LiquidGlassSurface),
-              matching: find.byType(DecoratedBox),
+              matching: find.byWidgetPredicate((_) => true),
             ),
           )
-          .any(
-            (b) =>
-                b.decoration is ShapeDecoration &&
-                (b.decoration as ShapeDecoration).gradient != null,
-          );
-      List<BoxDecoration> boxShadows() => tester
-          .widgetList<DecoratedBox>(
-            find.descendant(
-              of: find.byType(LiquidGlassSurface),
-              matching: find.byType(DecoratedBox),
-            ),
-          )
-          .map((b) => b.decoration)
+          .expand((w) => w.toDiagnosticsNode().getProperties())
+          .map((p) => p.value)
+          .whereType<Decoration>();
+      bool hasGlassSheen() => glassDecorations().any(
+        (d) => d is ShapeDecoration && d.gradient != null,
+      );
+      List<BoxDecoration> boxShadows() => glassDecorations()
           .whereType<BoxDecoration>()
           .where((d) => d.boxShadow?.isNotEmpty ?? false)
           .toList();
