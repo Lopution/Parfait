@@ -9,6 +9,7 @@ import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/motion/hero_transition.dart';
 import '../../app/motion/motion_tokens.dart';
+import '../../app/navigation/route_animation.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/ui/ui.dart';
@@ -128,20 +129,22 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
     _showing = TickerMode.valuesOf(context).enabled;
     final covers = <Animation<double>>[];
     final seenRoutes = <ModalRoute<dynamic>>{};
-    void collect(ModalRoute<dynamic>? candidate) {
-      if (candidate == null || !seenRoutes.add(candidate)) return;
+    void collect(Route<dynamic>? candidate) {
+      if (candidate is! ModalRoute<dynamic> || !seenRoutes.add(candidate)) {
+        return;
+      }
       final secondary = candidate.secondaryAnimation;
       if (secondary != null && !covers.contains(secondary)) {
         covers.add(secondary);
       }
     }
 
-    collect(ModalRoute.of(context));
+    collect(RouteAnimationScope.routeOf(context));
     final seenNavigators = <NavigatorState>{};
     var navigator = Navigator.maybeOf(context);
     while (navigator != null && seenNavigators.add(navigator)) {
       final navContext = navigator.context;
-      collect(ModalRoute.of(navContext));
+      collect(RouteAnimationScope.routeOf(navContext));
       // Navigator.maybeOf(navContext) returns `navigator` itself because
       // `navContext` is its own StatefulElement; use findAncestorStateOfType
       // to step strictly above it toward the root Navigator.
@@ -169,15 +172,34 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
     super.dispose();
   }
 
+  bool _pendingOrderChanges() {
+    final latest = ref.read(meRecentHistoryProvider).value;
+    if (latest == null) return false;
+    final account = ref.read(historyAccountIdProvider);
+    var i = 0;
+    for (final record in latest) {
+      if (record.accountId != account) continue;
+      if (i >= _shown.length || _keyOf(record) != _keyOf(_shown[i])) {
+        return true;
+      }
+      i++;
+    }
+    return i != _shown.length;
+  }
+
   /// A page starts covering the row, or the last one over it has left
   /// and its image has landed.
   void _onCover(AnimationStatus status) {
     final covered = _covers.any((cover) => !cover.isDismissed);
     if (covered == _covered) return;
-    setState(() {
-      _covered = covered;
-      if (!covered) _flies = true;
-    });
+    _covered = covered;
+    if (covered) return;
+    final resetFlies = !_flies;
+    if (resetFlies || _pendingOrderChanges()) {
+      setState(() {
+        if (resetFlies) _flies = true;
+      });
+    }
     _flushHistory();
   }
 

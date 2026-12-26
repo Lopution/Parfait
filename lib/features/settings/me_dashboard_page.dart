@@ -9,6 +9,7 @@ import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/motion/app_overlays.dart';
+import '../../app/motion/motion_tokens.dart' show TickerModeWatch;
 import '../../app/navigation/me_workspace_facade.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
@@ -70,7 +71,8 @@ class MeDashboardPage extends ConsumerStatefulWidget {
   ConsumerState<MeDashboardPage> createState() => _MeDashboardPageState();
 }
 
-class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
+class _MeDashboardPageState extends ConsumerState<MeDashboardPage>
+    with TickerModeWatch {
   /// Preserves recent history state (keep-alive covers & reorder animations)
   /// across narrow dashboard rebuilds.
   final _historyKey = GlobalKey();
@@ -130,11 +132,22 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage> {
   };
 
   @override
-  Widget build(BuildContext context) {
-    final route = ModalRoute.of(context);
-    if (TickerMode.valuesOf(context).enabled && (route?.isCurrent ?? true)) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_hasBeenVisible && tickersEnabled) {
       _hasBeenVisible = true;
     }
+  }
+
+  @override
+  void didChangeTickerMode(bool enabled) {
+    if (enabled && !_hasBeenVisible && mounted) {
+      setState(() => _hasBeenVisible = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final accounts = ref.watch(accountStoreProvider);
     final usable = accounts.value?.usableCurrent;
     if (usable != null && _hasBeenVisible) {

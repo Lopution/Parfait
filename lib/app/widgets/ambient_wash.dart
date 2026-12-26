@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/widgets.dart';
 
 import '../../core/image/blurred_image.dart';
 import '../../core/log.dart';
+import '../../core/platform/app_root_pipeline_owner.dart';
 import '../motion/motion_tokens.dart';
 import '../ui/theme/parfait_theme_data.dart';
 
@@ -125,11 +127,27 @@ class _WashImageState extends State<_WashImage>
   /// The last image shown: a new key (a resized box, another theme's
   /// blur) keeps it until its own arrives.
   ImageInfo? _info;
+  ImageConfiguration _config = ImageConfiguration.empty;
+  bool _waitingMotion = false;
+
+  void _setMotionWait(bool on) {
+    if (_waitingMotion == on) return;
+    (_waitingMotion = on)
+        ? AppRootPipelineOwner.addMotionListener(_onMotionSettled)
+        : AppRootPipelineOwner.removeMotionListener(_onMotionSettled);
+  }
+
+  void _onMotionSettled() {
+    if (AppRootPipelineOwner.isMotionActive) return;
+    _setMotionWait(false);
+    if (mounted) _resolve();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _fade.duration = MotionTokens.resolve(context, MotionTokens.imageFade);
+    _config = createLocalImageConfiguration(context);
     _resolve();
   }
 
@@ -140,7 +158,25 @@ class _WashImageState extends State<_WashImage>
   }
 
   void _resolve() {
-    final stream = widget.image.resolve(createLocalImageConfiguration(context));
+    if (AppRootPipelineOwner.isMotionActive) {
+      final keyFuture = widget.image.obtainKey(_config);
+      if (keyFuture is SynchronousFuture<Object>) {
+        Object? syncKey;
+        unawaited(keyFuture.then((k) => syncKey = k));
+        if (syncKey case final key?) {
+          if (key == _stream?.key) {
+            _setMotionWait(false);
+            return;
+          }
+          if (PaintingBinding.instance.imageCache.statusForKey(key).untracked) {
+            _setMotionWait(true);
+            return;
+          }
+        }
+      }
+    }
+    _setMotionWait(false);
+    final stream = widget.image.resolve(_config);
     if (stream.key == _stream?.key) return;
     _stream?.removeListener(_listener);
     _stream = stream..addListener(_listener);
@@ -173,6 +209,7 @@ class _WashImageState extends State<_WashImage>
 
   @override
   void dispose() {
+    _setMotionWait(false);
     _stream?.removeListener(_listener);
     _info?.dispose();
     _fade.dispose();

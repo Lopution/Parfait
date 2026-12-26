@@ -14,6 +14,7 @@ import '../icons/app_icons.dart';
 import '../layout/app_breakpoints.dart';
 import '../navigation/frozen_while_hidden.dart';
 import '../navigation/home_shell_metrics.dart';
+import '../ui/glass/liquid_glass_surface.dart' show LiquidGlassSuppressionScope;
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
@@ -735,14 +736,17 @@ class _BranchRootScaffoldState extends ConsumerState<BranchRootScaffold>
                 child: ExcludeSemantics(
                   child: ScrollHiddenChrome(
                     visibility: bar.bottomBarVisibility,
-                    child: FuncBottomNav(
-                      destinations: homeDestinations(context, destinations),
-                      selectedIndex: homeBarIndexOf(
-                        destinations,
-                        widget.branchIndex,
+                    child: LiquidGlassSuppressionScope(
+                      suppressed: true,
+                      child: FuncBottomNav(
+                        destinations: homeDestinations(context, destinations),
+                        selectedIndex: homeBarIndexOf(
+                          destinations,
+                          widget.branchIndex,
+                        ),
+                        onSelected: _ignoreSelection,
+                        inert: true,
                       ),
-                      onSelected: _ignoreSelection,
-                      inert: true,
                     ),
                   ),
                 ),
