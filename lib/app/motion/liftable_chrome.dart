@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../navigation/route_animation.dart';
+import '../ui/glass/liquid_glass_surface.dart';
 import '../ui/tokens/parfait_shape.dart';
 
 export 'hero_chrome.dart' show HeroChrome;
@@ -244,7 +245,9 @@ class LiftableBar extends StatefulWidget {
 
   static bool _containsBackdropFilter(Layer? root) {
     if (root == null) return false;
-    if (root is BackdropFilterLayer) return true;
+    if (root is BackdropFilterLayer || root is LiquidGlassPaneLayer) {
+      return true;
+    }
     if (root is ContainerLayer) {
       for (
         var child = root.firstChild;

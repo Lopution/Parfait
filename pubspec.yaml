@@ -79,6 +79,9 @@ dev_dependencies:
 flutter:
   generate: true
 
+  shaders:
+    - shaders/liquid_glass.frag
+
   assets:
     - assets/branding/
     - assets/emojis/

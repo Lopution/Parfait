@@ -716,25 +716,18 @@ void main() {
         ),
       );
 
-      for (final (mode, reduceMotion, suppressed, backdropMatcher, checkClip)
-          in [
-            (GlassMaterialMode.none, false, false, equals(0), true),
-            (
-              GlassMaterialMode.standard,
-              false,
-              false,
-              inInclusiveRange(1, 3),
-              true,
-            ),
-            (
-              GlassMaterialMode.standard,
-              true,
-              false,
-              inInclusiveRange(1, 3),
-              true,
-            ),
-            (GlassMaterialMode.standard, false, true, equals(0), false),
-          ]) {
+      for (final (mode, reduceMotion, suppressed, glassMatcher, checkClip) in [
+        (GlassMaterialMode.none, false, false, equals(0), true),
+        (
+          GlassMaterialMode.standard,
+          false,
+          false,
+          inInclusiveRange(1, 3),
+          true,
+        ),
+        (GlassMaterialMode.standard, true, false, inInclusiveRange(1, 3), true),
+        (GlassMaterialMode.standard, false, true, equals(0), false),
+      ]) {
         await tester.pumpWidget(
           harness(
             mode: mode,
@@ -744,7 +737,10 @@ void main() {
         );
         await tester.pump();
         final counts = _offscreen(tester);
-        expect(counts['backdrop'] ?? 0, backdropMatcher);
+        // Zero BackdropFilterLayer across all modes prevents Impeller's
+        // full-screen 4x MSAA offscreen readback.
+        expect(counts['backdrop'] ?? 0, 0);
+        expect(counts['glassPane'] ?? 0, glassMatcher);
         if (checkClip) expect(counts['saveLayerClip'] ?? 0, 0);
       }
 
@@ -807,7 +803,9 @@ void main() {
       await tester.pumpWidget(mountedHarness(GlassMaterialMode.none));
       await tester.pumpWidget(mountedHarness(GlassMaterialMode.standard));
       await tester.pump();
-      expect(_offscreen(tester)['backdrop'] ?? 0, 1);
+      final activeCounts = _offscreen(tester);
+      expect(activeCounts['backdrop'] ?? 0, 0);
+      expect(activeCounts['glassPane'] ?? 0, 1);
       expect(hasGlassSheen(), isFalse);
       final shadowDecorations = tester
           .widgetList<DecoratedBox>(
@@ -1448,6 +1446,7 @@ Map<String, int> _countOffscreenLayers(Layer root) {
   void visit(Layer layer) {
     final kind = switch (layer) {
       BackdropFilterLayer() => 'backdrop',
+      LiquidGlassPaneLayer() => 'glassPane',
       ShaderMaskLayer() => 'shaderMask',
       ClipRectLayer(clipBehavior: Clip.antiAliasWithSaveLayer) ||
       ClipRRectLayer(clipBehavior: Clip.antiAliasWithSaveLayer) ||

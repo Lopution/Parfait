@@ -265,6 +265,7 @@ class _PipelineWarmupState extends State<PipelineWarmup> {
   @override
   void initState() {
     super.initState();
+    unawaited(LiquidGlassProgram.warmUp());
     _tick();
   }
 
