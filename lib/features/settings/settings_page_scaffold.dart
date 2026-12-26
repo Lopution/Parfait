@@ -159,6 +159,10 @@ class _SettingsBottomSearchScrimBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (LiquidGlassSurface.resolveEffectiveMode(context) !=
+        GlassMaterialMode.none) {
+      return child;
+    }
     final base =
         settingsPageSurface(context) ??
         SurfaceScope.resolveSurface(context, level: SurfaceLevel.page);

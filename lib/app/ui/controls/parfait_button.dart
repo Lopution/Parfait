@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/widgets.dart';
 
+import '../../../core/settings/theme_appearance_settings.dart';
 import '../../../l10n/context.dart';
 import '../../motion/hero_chrome.dart' show DirectOpacity;
 import '../glass/liquid_glass_surface.dart';
+import '../overlays/parfait_dialog.dart' show ParfaitDialogGlassScope;
 import '../primitives/parfait_surface.dart';
 import '../primitives/parfait_tappable.dart';
 import '../primitives/parfait_tooltip.dart';
@@ -145,10 +148,17 @@ class ParfaitButton extends StatelessWidget {
             : highlighted
             ? colors.accentText
             : colors.textPrimary;
+        final isGlass =
+            floating &&
+            LiquidGlassSurface.resolveEffectiveMode(context) !=
+                GlassMaterialMode.none;
+        final suppressScale = ParfaitDialogGlassScope.isActiveOf(context);
         final shadows = floating ? null : artwork?.shadows;
         final circle = _pillSurface(
           theme,
           floating: floating,
+          isGlass: isGlass,
+          enabled: interactive,
           color: bg,
           child: SizedBox.square(
             dimension: diameter,
@@ -171,7 +181,7 @@ class ParfaitButton extends StatelessWidget {
         final tappable = ParfaitTappable(
           onTap: interactive ? onPressed : null,
           enabled: interactive,
-          scaleOnPress: true,
+          scaleOnPress: !isGlass && !suppressScale,
           borderRadius: ParfaitShape.pill,
           minHitSize: const Size.square(ParfaitSpacing.touchMin),
           child: ParfaitTooltip(message: tooltip, child: circle),
@@ -266,13 +276,14 @@ class ParfaitButton extends StatelessWidget {
             : padded,
       ),
     );
+    final suppressScale = ParfaitDialogGlassScope.isActiveOf(context);
     final button = _loadingSemantics(
       context,
       loading,
       ParfaitTappable(
         onTap: interactive ? onPressed : null,
         enabled: interactive,
-        scaleOnPress: true,
+        scaleOnPress: !suppressScale,
         borderRadius: radius,
         minHitSize: Size(
           math.max(visualMin.width, ParfaitSpacing.touchMin),
@@ -321,22 +332,100 @@ Widget _loadingSemantics(BuildContext context, bool loading, Widget child) =>
 Widget _pillSurface(
   ParfaitThemeData theme, {
   required bool floating,
+  required bool isGlass,
+  required bool enabled,
   required Color color,
   required Widget child,
-}) => floating
-    ? LiquidGlassSurface(
-        borderRadius: ParfaitShape.pill,
-        opaqueColor: color,
-        shadows: theme.isDark
-            ? ParfaitElevation.floatingDark
-            : ParfaitElevation.floatingLight,
-        child: child,
-      )
-    : ParfaitSurface(
-        color: color,
-        borderRadius: ParfaitShape.pill,
-        child: child,
-      );
+}) {
+  if (!floating) {
+    return ParfaitSurface(
+      color: color,
+      borderRadius: ParfaitShape.pill,
+      child: child,
+    );
+  }
+  if (!isGlass) {
+    return LiquidGlassSurface(
+      borderRadius: ParfaitShape.pill,
+      opaqueColor: color,
+      shadows: theme.isDark
+          ? ParfaitElevation.floatingDark
+          : ParfaitElevation.floatingLight,
+      child: child,
+    );
+  }
+  return _FloatingGlassCapsule(
+    style: LiquidGlassStyle.regular(theme.colors),
+    opaqueColor: color,
+    enabled: enabled,
+    child: child,
+  );
+}
+
+class _FloatingGlassCapsule extends StatefulWidget {
+  const _FloatingGlassCapsule({
+    required this.style,
+    required this.opaqueColor,
+    required this.enabled,
+    required this.child,
+  });
+
+  final LiquidGlassStyle style;
+  final Color opaqueColor;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<_FloatingGlassCapsule> createState() => _FloatingGlassCapsuleState();
+}
+
+class _FloatingGlassCapsuleState extends State<_FloatingGlassCapsule> {
+  final _pointer = ValueNotifier<int?>(null);
+
+  @override
+  void dispose() {
+    _pointer.dispose();
+    super.dispose();
+  }
+
+  void _handlePointerDown(PointerDownEvent event) {
+    if (widget.enabled &&
+        _pointer.value == null &&
+        event.buttons & kPrimaryButton != 0) {
+      _pointer.value = event.pointer;
+    }
+  }
+
+  void _handlePointerEnd(PointerEvent event) {
+    if (event.pointer == _pointer.value) {
+      _pointer.value = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ElasticPress(
+      enabled: widget.enabled,
+      child: Listener(
+        onPointerDown: widget.enabled ? _handlePointerDown : null,
+        onPointerUp: widget.enabled ? _handlePointerEnd : null,
+        onPointerCancel: widget.enabled ? _handlePointerEnd : null,
+        child: ValueListenableBuilder<int?>(
+          valueListenable: _pointer,
+          child: widget.child,
+          builder: (_, pointer, child) => LiquidGlassSurface(
+            borderRadius: ParfaitShape.pill,
+            style: widget.style,
+            opaqueColor: widget.opaqueColor,
+            shadows: ParfaitElevation.none,
+            pressed: widget.enabled && pointer != null,
+            child: child!,
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Shared floating/tonal capsule merging 2+ neighboring top-bar icon actions
 /// into one cohesive cluster.
@@ -353,19 +442,26 @@ class ParfaitTonalButtonGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (children.isEmpty) return const SizedBox.shrink();
-    return RepaintBoundary(
-      child: _pillSurface(
-        ParfaitTheme.of(context),
-        floating: floating,
-        color: SurfaceScope.resolveSurface(
-          context,
-          level: floating ? SurfaceLevel.floating : SurfaceLevel.inset,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
-          child: Row(mainAxisSize: MainAxisSize.min, children: children),
-        ),
+    final isGlass =
+        floating &&
+        LiquidGlassSurface.resolveEffectiveMode(context) !=
+            GlassMaterialMode.none;
+    final capsule = _pillSurface(
+      ParfaitTheme.of(context),
+      floating: floating,
+      isGlass: isGlass,
+      enabled: true,
+      color: SurfaceScope.resolveSurface(
+        context,
+        level: floating ? SurfaceLevel.floating : SurfaceLevel.inset,
       ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
+        child: Row(mainAxisSize: MainAxisSize.min, children: children),
+      ),
+    );
+    return RepaintBoundary(
+      child: isGlass ? LiquidGlassGroup(child: capsule) : capsule,
     );
   }
 }

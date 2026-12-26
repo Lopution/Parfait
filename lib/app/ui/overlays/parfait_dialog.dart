@@ -1,12 +1,44 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../core/settings/theme_appearance_settings.dart';
 import '../../motion/motion_tokens.dart';
+import '../glass/liquid_glass_surface.dart';
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
+
+const double _dialogPressGrowth = 4.0;
+const double _dialogPressPull = 3.0;
+const double _dialogSlideShare = 0.04;
+
+/// Marks descendants inside a glass [ParfaitDialog] whose whole panel drives
+/// [ElasticPress], so inner [ParfaitButton]s disable conflicting `scaleOnPress`.
+class ParfaitDialogGlassScope extends InheritedWidget {
+  const ParfaitDialogGlassScope({
+    super.key,
+    required this.active,
+    required super.child,
+  });
+
+  final bool active;
+
+  static bool isActiveOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<ParfaitDialogGlassScope>()
+          ?.active ??
+      false;
+
+  @override
+  bool updateShouldNotify(ParfaitDialogGlassScope oldWidget) =>
+      active != oldWidget.active;
+}
 
 /// Native Parfait continuous-superellipse modal dialog shell (`0` `material_ui`).
 ///
@@ -113,13 +145,32 @@ class ParfaitDialog extends StatelessWidget {
       bodyColumn = contentWrapper!(context, bodyColumn);
     }
 
-    return ParfaitSurface(
-      color: bg,
-      borderRadius: ParfaitShape.dialog,
-      borderSide: side,
-      shadows: ParfaitElevation.dialogFor(resolvedBrightness),
-      clipContent: true,
-      child: bodyColumn,
+    final isGlass =
+        LiquidGlassSurface.resolveEffectiveMode(context) !=
+        GlassMaterialMode.none;
+    if (!isGlass) {
+      return ParfaitSurface(
+        color: bg,
+        borderRadius: ParfaitShape.dialog,
+        borderSide: side,
+        shadows: ParfaitElevation.dialogFor(resolvedBrightness),
+        clipContent: true,
+        child: bodyColumn,
+      );
+    }
+    return ElasticPress(
+      pullPastEdges: true,
+      maxGrowth: _dialogPressGrowth,
+      maxPull: _dialogPressPull,
+      child: _AlertGlassCard(
+        style: LiquidGlassStyle.alert(colors),
+        rim: LiquidGlassRim.alert(colors),
+        shadows: glassMenuShadows(colors),
+        child: ClipRSuperellipse(
+          borderRadius: ParfaitShape.dialog,
+          child: ParfaitDialogGlassScope(active: true, child: bodyColumn),
+        ),
+      ),
     );
   }
 
@@ -149,4 +200,98 @@ class ParfaitDialog extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _AlertGlassCard extends SingleChildRenderObjectWidget {
+  const _AlertGlassCard({
+    required this.style,
+    required this.rim,
+    required this.shadows,
+    super.child,
+  });
+
+  final LiquidGlassStyle style;
+  final LiquidGlassRim rim;
+  final List<BoxShadow> shadows;
+
+  @override
+  _RenderAlertGlassCard createRenderObject(BuildContext context) =>
+      _RenderAlertGlassCard(style, rim, shadows);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAlertGlassCard renderObject,
+  ) {
+    renderObject
+      ..style = style
+      ..rim = rim
+      ..shadows = shadows;
+  }
+}
+
+class _RenderAlertGlassCard extends RenderProxyBox {
+  _RenderAlertGlassCard(this._style, this._rim, this._shadows);
+
+  late final _pane = LiquidGlassPane(markNeedsPaint);
+
+  LiquidGlassStyle _style;
+  set style(LiquidGlassStyle value) {
+    if (value == _style) return;
+    _style = value;
+    markNeedsPaint();
+  }
+
+  LiquidGlassRim _rim;
+  set rim(LiquidGlassRim value) {
+    if (value == _rim) return;
+    _rim = value;
+    markNeedsPaint();
+  }
+
+  List<BoxShadow> _shadows;
+  set shadows(List<BoxShadow> value) {
+    if (listEquals(value, _shadows)) return;
+    _shadows = value;
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  void dispose() {
+    _pane.dispose();
+    super.dispose();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (size.isEmpty) {
+      _pane.clear();
+    } else {
+      final rect = offset & size;
+      final padX = _dialogPressGrowth + _dialogPressPull;
+      final padY = math.max(padX, size.height * _dialogSlideShare + padX);
+      _pane.paint(
+        context,
+        rect,
+        shape: LiquidGlassCorners(
+          ParfaitShape.dialog,
+          shadows: _shadows,
+          rim: _rim,
+        ),
+        style: _style,
+        hold: Rect.fromLTRB(
+          rect.left - padX,
+          rect.top - padY,
+          rect.right + padX,
+          rect.bottom + padY,
+        ),
+        steadyFrost: true,
+      );
+      _rim.paintLine(context.canvas, rect, ParfaitShape.dialog.topLeft.x);
+    }
+    super.paint(context, offset);
+  }
 }

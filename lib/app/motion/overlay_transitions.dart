@@ -1,16 +1,19 @@
 import 'package:flutter/widgets.dart';
 
+import '../ui/glass/liquid_glass_surface.dart';
 import 'motion_tokens.dart';
 
 /// Spring scale + slide + fade transition shared by modal dialogs.
 /// Placing ScaleTransition outside FadeTransition keeps the OpacityLayer's
 /// pixel size constant across frames (avoiding Impeller render-target pool
-/// misses).
+/// misses). When [useGlassFade] is true, uses zero-rest-layer
+/// [LiquidGlassFade] so glass dialogs keep live backdrop refraction.
 Widget buildDialogSpringTransition(
   BuildContext context,
   Animation<double> animation,
-  Widget child,
-) {
+  Widget child, {
+  bool useGlassFade = false,
+}) {
   final (_, enter) = MotionTokens.springCurve(
     context,
     MotionSpring.spatialFast,
@@ -20,6 +23,7 @@ Widget buildDialogSpringTransition(
   final fadeCurve = isReverse
       ? Curves.easeInCubic
       : const Interval(0.0, 0.7, curve: MotionTokens.stateFadeCurve);
+  final fade = animation.drive(CurveTween(curve: fadeCurve));
   return ScaleTransition(
     scale: animation.drive(
       Tween<double>(
@@ -34,10 +38,9 @@ Widget buildDialogSpringTransition(
           end: Offset.zero,
         ).chain(CurveTween(curve: motionCurve)),
       ),
-      child: DirectFadeTransition(
-        opacity: animation.drive(CurveTween(curve: fadeCurve)),
-        child: child,
-      ),
+      child: useGlassFade
+          ? LiquidGlassFade(opacity: fade, child: child)
+          : DirectFadeTransition(opacity: fade, child: child),
     ),
   );
 }

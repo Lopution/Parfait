@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -19,9 +20,9 @@ import '../../../../core/ugoira/ugoira_providers.dart';
 import '../../../../l10n/context.dart';
 
 /// The detail page's compact floating actions in thumb reach, centered at the
-/// bottom edge: download and bookmark on an opaque lifted capsule
-/// (`DETAIL-09`), avoiding backdrop blur overhead while sitting cleanly below
-/// the author card.
+/// bottom edge: download and bookmark on a floating capsule (`DETAIL-09`),
+/// rendered via liquid glass when enabled or an opaque lifted surface under
+/// `GlassMaterialMode.none`.
 class DetailActionBar extends StatefulWidget {
   const DetailActionBar({
     super.key,
@@ -52,6 +53,7 @@ class DetailActionBar extends StatefulWidget {
 class _DetailActionBarState extends State<DetailActionBar> {
   /// The height the bar covers right now, for the prompt anchor.
   final _visibleExtent = ValueNotifier<double>(0);
+  final _glassPointer = ValueNotifier<int?>(null);
   late final _hidden = ValueNotifier<bool>(widget.visibility.value == 0);
   late Animation<Offset> _slide = widget.visibility.drive(_slideTween);
   static final _slideTween = Tween<Offset>(
@@ -81,6 +83,7 @@ class _DetailActionBarState extends State<DetailActionBar> {
   void dispose() {
     widget.visibility.removeListener(_publish);
     _visibleExtent.dispose();
+    _glassPointer.dispose();
     _hidden.dispose();
     super.dispose();
   }
@@ -102,42 +105,74 @@ class _DetailActionBarState extends State<DetailActionBar> {
     return _host(context, bottomInset, _toolbar(context));
   }
 
+  void _handlePointerDown(PointerDownEvent event) {
+    if (_glassPointer.value == null && event.buttons & kPrimaryButton != 0) {
+      _glassPointer.value = event.pointer;
+    }
+  }
+
+  void _handlePointerEnd(PointerEvent event) {
+    if (event.pointer == _glassPointer.value) {
+      _glassPointer.value = null;
+    }
+  }
+
   Widget _toolbar(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    return LiquidGlassSurface(
-      borderRadius: ParfaitShape.pill,
-      modeOverride: GlassMaterialMode.none,
-      opaqueColor: colors.surfaces.floating,
-      shadows: theme.isDark
-          ? ParfaitElevation.floatingDark
-          : ParfaitElevation.floatingLight,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: ParfaitSpacing.sm,
-          vertical: ParfaitSpacing.xs,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DetailDownloadButton(
-              entity: widget.entity,
-              onPressed: widget.onDownload,
+    final isGlass =
+        LiquidGlassSurface.resolveEffectiveMode(context) !=
+        GlassMaterialMode.none;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: ParfaitSpacing.sm,
+        vertical: ParfaitSpacing.xs,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DetailDownloadButton(
+            entity: widget.entity,
+            onPressed: widget.onDownload,
+          ),
+          SizedBox(
+            height: ParfaitSpacing.xl,
+            child: ParfaitDivider.vertical(
+              width: ParfaitSpacing.sm,
+              thickness: 1,
+              color: colors.neutralHairline,
             ),
-            SizedBox(
-              height: ParfaitSpacing.xl,
-              child: ParfaitDivider.vertical(
-                width: ParfaitSpacing.sm,
-                thickness: 1,
-                color: colors.neutralHairline,
-              ),
-            ),
-            BookmarkSwitchButton(
-              illustId: widget.entity.id,
-              title: widget.entity.title,
-            ),
-          ],
-        ),
+          ),
+          BookmarkSwitchButton(
+            illustId: widget.entity.id,
+            title: widget.entity.title,
+          ),
+        ],
+      ),
+    );
+    final pill = ValueListenableBuilder<int?>(
+      valueListenable: _glassPointer,
+      child: content,
+      builder: (_, pointer, child) => LiquidGlassSurface(
+        borderRadius: ParfaitShape.pill,
+        style: LiquidGlassStyle.pill(colors),
+        opaqueColor: colors.surfaces.floating,
+        shadows: isGlass
+            ? ParfaitElevation.none
+            : (theme.isDark
+                  ? ParfaitElevation.floatingDark
+                  : ParfaitElevation.floatingLight),
+        pressed: isGlass && pointer != null,
+        child: child!,
+      ),
+    );
+    return ElasticPress(
+      enabled: isGlass,
+      child: Listener(
+        onPointerDown: isGlass ? _handlePointerDown : null,
+        onPointerUp: isGlass ? _handlePointerEnd : null,
+        onPointerCancel: isGlass ? _handlePointerEnd : null,
+        child: pill,
       ),
     );
   }

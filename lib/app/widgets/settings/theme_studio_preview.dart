@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
+import 'package:material_color_utilities/material_color_utilities.dart'
+    show Hct;
 
 import '../../../core/settings/app_settings.dart';
 import '../../../l10n/context.dart';
@@ -120,17 +124,24 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
                                     if (transition == TabTransitionStyle.none) {
                                       return child;
                                     }
+                                    final isGlass =
+                                        glassMode != GlassMaterialMode.none;
+                                    Widget fadeChild(Widget content) => isGlass
+                                        ? LiquidGlassFade(
+                                            opacity: animation,
+                                            child: content,
+                                          )
+                                        : DirectFadeTransition(
+                                            opacity: animation,
+                                            child: content,
+                                          );
                                     if (transition == TabTransitionStyle.fade) {
-                                      return DirectFadeTransition(
-                                        opacity: animation,
-                                        child: child,
-                                      );
+                                      return fadeChild(child);
                                     }
                                     final fromRight =
                                         child.key == ValueKey<int>(_activeTab);
-                                    return DirectFadeTransition(
-                                      opacity: animation,
-                                      child: SlideTransition(
+                                    return fadeChild(
+                                      SlideTransition(
                                         position: Tween<Offset>(
                                           begin: Offset(
                                             fromRight ? 0.25 : -0.25,
@@ -197,6 +208,10 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
     required String galleryLabel,
     required String settingsLabel,
   }) {
+    final isGlass = glassMode != GlassMaterialMode.none;
+    final selectedBg = isGlass
+        ? _dockPlatterColor(colors, isDark)
+        : colors.surfaces.inset;
     Widget tabBtn(int idx, IconData icon, IconData selectedIcon, String label) {
       final selected = _activeTab == idx;
       return Expanded(
@@ -212,7 +227,7 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
           borderRadius: ParfaitShape.pill,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: selected ? colors.surfaces.inset : const Color(0x00000000),
+              color: selected ? selectedBg : const Color(0x00000000),
               borderRadius: ParfaitShape.pill,
             ),
             child: Padding(
@@ -250,14 +265,27 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
 
     return LiquidGlassSurface(
       modeOverride: glassMode,
+      style: LiquidGlassStyle.pill(colors),
       borderRadius: ParfaitShape.pill,
       opaqueColor: colors.surfaces.floating,
-      shadows: isDark
-          ? ParfaitElevation.floatingDark
-          : ParfaitElevation.floatingLight,
+      shadows: isGlass
+          ? ParfaitElevation.none
+          : (isDark
+                ? ParfaitElevation.floatingDark
+                : ParfaitElevation.floatingLight),
       child: row,
     );
   }
+}
+
+Color _dockPlatterColor(ParfaitColorTokens colors, bool isDark) {
+  final accent = Hct.fromInt(colors.accentFill.toARGB32());
+  final argb = Hct.from(
+    accent.hue,
+    math.min(accent.chroma, 18.0),
+    isDark ? 4.0 : 90.0,
+  ).toInt();
+  return Color(argb).withValues(alpha: 0.85);
 }
 
 Widget _miniPill(Color color, double height, [double? width]) => DecoratedBox(
@@ -378,11 +406,14 @@ class _MiniGalleryPane extends StatelessWidget {
                 const Spacer(),
                 LiquidGlassSurface(
                   modeOverride: glassMode,
+                  style: LiquidGlassStyle.regular(colors),
                   borderRadius: ParfaitShape.pill,
                   opaqueColor: colors.surfaces.floating,
-                  shadows: isDark
-                      ? ParfaitElevation.floatingDark
-                      : ParfaitElevation.groupLight,
+                  shadows: glassMode != GlassMaterialMode.none
+                      ? ParfaitElevation.none
+                      : (isDark
+                            ? ParfaitElevation.floatingDark
+                            : ParfaitElevation.groupLight),
                   child: Padding(
                     padding: const EdgeInsets.all(ParfaitSpacing.xs),
                     child: Icon(

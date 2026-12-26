@@ -5,7 +5,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../core/settings/theme_appearance_settings.dart';
 import '../../motion/motion_tokens.dart';
+import '../glass/lens_content.dart';
+import '../glass/liquid_glass_surface.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_spacing.dart';
@@ -15,6 +18,8 @@ const _restThumbW = 22.0;
 const _stretchedThumbW = 29.0;
 const _restThumbH = 22.0;
 const _stretchedThumbH = 23.5;
+const _glassHeldThumbW = 36.0;
+const _glassHeldThumbH = 34.0;
 
 /// Elastic pill switch built purely on `flutter/widgets.dart` (`0` `material_ui`):
 /// pressing or dragging stretches and lifts the thumb horizontally, supporting
@@ -55,14 +60,25 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
   );
   late final Listenable _motion = Listenable.merge([_pos, _stretch]);
 
+  Timer? _tapLiftTimer;
   bool _pressed = false;
   bool _dragging = false;
   bool _focused = false;
   bool _hovered = false;
   double _dragPos = 0.0;
 
+  bool _isGlass = false;
+
   bool get _enabled => widget.onChanged != null;
   double get _dir => Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _isGlass =
+        LiquidGlassSurface.resolveEffectiveMode(context) !=
+        GlassMaterialMode.none;
+  }
 
   void _setHovered(bool next) {
     if (_hovered != next) setState(() => _hovered = next);
@@ -86,9 +102,14 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
   void didUpdateWidget(covariant ParfaitSwitch oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.value != oldWidget.value && !_dragging) {
+      final across = (_pos.value - (widget.value ? 1.0 : 0.0)).abs() > 0.5;
+      if (across && _enabled && _isGlass) {
+        _liftAcross();
+      }
       _springTo(_pos, widget.value ? 1.0 : 0.0);
     }
     if (!_enabled && (_pressed || _dragging || _hovered)) {
+      _cancelTapLift();
       _pressed = _dragging = _hovered = false;
       _springTo(_stretch, 0.0);
       _springTo(_pos, widget.value ? 1.0 : 0.0);
@@ -97,15 +118,36 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
 
   @override
   void dispose() {
+    _cancelTapLift();
     _pos.dispose();
     _stretch.dispose();
     super.dispose();
   }
 
+  void _cancelTapLift() {
+    _tapLiftTimer?.cancel();
+    _tapLiftTimer = null;
+  }
+
   void _setPressed(bool next) {
+    if (next) _cancelTapLift();
     if (_pressed == next) return;
     _pressed = next;
     _springTo(_stretch, next ? 1.0 : 0.0);
+  }
+
+  void _liftAcross() {
+    final hold = MotionTokens.resolve(context, MotionTokens.chrome);
+    if (hold == Duration.zero) {
+      _cancelTapLift();
+      _setPressed(false);
+      return;
+    }
+    _setPressed(true);
+    _tapLiftTimer = Timer(hold, () {
+      _tapLiftTimer = null;
+      if (mounted) _setPressed(false);
+    });
   }
 
   void _onDragStart(DragStartDetails _) {
@@ -154,8 +196,17 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
 
   void _onTap() {
     if (!_enabled) return;
-    _setPressed(false);
+    if (_isGlass) {
+      _liftAcross();
+    } else {
+      _setPressed(false);
+    }
     widget.onChanged?.call(!widget.value);
+  }
+
+  void _onPointerCancel() {
+    _cancelTapLift();
+    _setPressed(false);
   }
 
   Widget _buildTrack(
@@ -198,12 +249,65 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
                 ? Color.alphaBlend(colors.hoverOverlay, baseTrack)
                 : baseTrack)
             .withValues(alpha: _enabled || showLocked ? 1.0 : 0.45);
-    final thumbW = lerpDouble(_restThumbW, _stretchedThumbW, s)!;
-    final thumbH = lerpDouble(_restThumbH, _stretchedThumbH, s)!;
-    final maxLeft = ParfaitSwitch.trackWidth - _inset * 2 - thumbW;
+    final isGlass =
+        LiquidGlassSurface.resolveEffectiveMode(context) !=
+        GlassMaterialMode.none;
+    final heldW = isGlass ? _glassHeldThumbW : _stretchedThumbW;
+    final heldH = isGlass ? _glassHeldThumbH : _stretchedThumbH;
+    final thumbW = lerpDouble(_restThumbW, heldW, s)!;
+    final thumbH = lerpDouble(_restThumbH, heldH, s)!;
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final thumbLeft = _inset + maxLeft * (rtl ? 1.0 - t : t);
-    final thumbTop = (ParfaitSwitch.trackHeight - thumbH) / 2;
+    final double thumbLeft;
+    if (isGlass) {
+      const travel = ParfaitSwitch.trackWidth - ParfaitSwitch.trackHeight;
+      final along =
+          ParfaitSwitch.trackHeight * 0.5 + travel * (rtl ? 1.0 - t : t);
+      thumbLeft = along - thumbW * 0.5;
+    } else {
+      final maxLeft = ParfaitSwitch.trackWidth - _inset * 2 - thumbW;
+      thumbLeft = _inset + maxLeft * (rtl ? 1.0 - t : t);
+    }
+    final thumbTop = (ParfaitSwitch.trackHeight - thumbH) * 0.5;
+    final thumbColor = Color.lerp(offThumb, onThumb, t)!;
+    final lockedIconWidget = showLocked && widget.lockedIcon != null
+        ? Center(
+            child: Icon(widget.lockedIcon, size: 12, color: lockedIconColor),
+          )
+        : null;
+    final Widget thumb = isGlass
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              LensGlass(
+                lift: s,
+                fill: thumbColor,
+                shadow: BoxShadow(
+                  color: const Color(
+                    0xFF000000,
+                  ).withValues(alpha: dark ? 0.34 : 0.20),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ),
+              ?lockedIconWidget,
+            ],
+          )
+        : DecoratedBox(
+            decoration: ShapeDecoration(
+              color: thumbColor,
+              shape: const StadiumBorder(),
+              shadows: [
+                BoxShadow(
+                  color: const Color(
+                    0xFF000000,
+                  ).withValues(alpha: (dark ? 0.34 : 0.16) + 0.08 * s),
+                  blurRadius: 3.0 + 3.0 * s,
+                  offset: Offset(0, 1.0 + 0.8 * s),
+                ),
+              ],
+            ),
+            child: lockedIconWidget,
+          );
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: trackColor,
@@ -221,30 +325,7 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
             top: thumbTop,
             width: thumbW,
             height: thumbH,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: Color.lerp(offThumb, onThumb, t)!,
-                shape: const StadiumBorder(),
-                shadows: [
-                  BoxShadow(
-                    color: const Color(
-                      0xFF000000,
-                    ).withValues(alpha: (dark ? 0.34 : 0.16) + 0.08 * s),
-                    blurRadius: 3.0 + 3.0 * s,
-                    offset: Offset(0, 1.0 + 0.8 * s),
-                  ),
-                ],
-              ),
-              child: showLocked && widget.lockedIcon != null
-                  ? Center(
-                      child: Icon(
-                        widget.lockedIcon,
-                        size: 12,
-                        color: lockedIconColor,
-                      ),
-                    )
-                  : null,
-            ),
+            child: thumb,
           ),
         ],
       ),
@@ -282,7 +363,7 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
             behavior: HitTestBehavior.opaque,
             onPointerDown: _enabled ? (_) => _setPressed(true) : null,
             onPointerUp: _enabled ? (_) => _setPressed(false) : null,
-            onPointerCancel: _enabled ? (_) => _setPressed(false) : null,
+            onPointerCancel: _enabled ? (_) => _onPointerCancel() : null,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               dragStartBehavior: DragStartBehavior.down,

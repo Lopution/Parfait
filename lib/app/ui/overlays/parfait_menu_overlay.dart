@@ -5,11 +5,13 @@ import 'package:flutter/services.dart'
     show KeyDownEvent, KeyEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
+import '../../../core/settings/theme_appearance_settings.dart';
 import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
 import '../../layout/form_factor.dart';
 import '../../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../motion/page_transitions.dart' show TurnCurve;
+import '../glass/liquid_glass_surface.dart';
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
@@ -463,6 +465,33 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
       openAbove ? 1.0 : -1.0,
     );
 
+    final maxCardHeight = math.max(
+      140.0,
+      viewport.height - safe.vertical - ParfaitSpacing.lgPlus,
+    );
+    final menuHeight = math.min(
+      widget.items.length * estimatedRowHeight + ParfaitSpacing.xs * 2,
+      maxCardHeight,
+    );
+    final slidePad = menuHeight * 0.08 + ParfaitSpacing.xs;
+    final isGlass =
+        LiquidGlassSurface.resolveEffectiveMode(context) !=
+        GlassMaterialMode.none;
+    final holdRect = isGlass
+        ? Rect.fromLTRB(
+            0,
+            openAbove ? 0 : -slidePad,
+            widget.minWidth,
+            openAbove ? menuHeight + slidePad : menuHeight,
+          )
+        : null;
+    final fadeAnimation = widget.animation.drive(
+      Tween<double>(
+        begin: 0.0,
+        end: 1.0,
+      ).chain(CurveTween(curve: const Interval(0.0, 0.55))),
+    );
+
     final menuCard = SurfaceScope(
       level: SurfaceLevel.floating,
       elevated: true,
@@ -472,6 +501,51 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
             elevatedContext,
             level: SurfaceLevel.floating,
           );
+          final cardContent = DefaultTextStyle(
+            style: theme.typography.labelLarge.copyWith(
+              color: colors.textPrimary,
+            ),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                if (_arbitrator.onScroll(
+                  context,
+                  n,
+                  isScrollable: _isScrollable,
+                )) {
+                  _setHighlight(null);
+                }
+                return false;
+              },
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(
+                  physics: const ClampingScrollPhysics(
+                    parent: RangeMaintainingScrollPhysics(),
+                  ),
+                ),
+                child: SingleChildScrollView(
+                  controller: _scrollController,
+                  primary: false,
+                  padding: const EdgeInsets.all(ParfaitSpacing.xs),
+                  child: IntrinsicWidth(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < widget.items.length; i++)
+                          _buildRow(
+                            context,
+                            index: i,
+                            item: widget.items[i],
+                            rowMinHeight: rowMinHeight,
+                            theme: theme,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
           return ConstrainedBox(
             constraints: BoxConstraints(
               minWidth: widget.minWidth,
@@ -479,66 +553,32 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
                 widget.maxWidth,
                 math.max(widget.minWidth, viewport.width - ParfaitSpacing.lg),
               ),
-              maxHeight: math.max(
-                140.0,
-                viewport.height - safe.vertical - ParfaitSpacing.lgPlus,
-              ),
+              maxHeight: maxCardHeight,
             ),
-            child: ParfaitSurface(
-              key: _cardKey,
-              color: bg,
-              borderRadius: ParfaitShape.menu,
-              borderSide: BorderSide(color: colors.specularBorder),
-              shadows: isDark
-                  ? ParfaitElevation.floatingDark
-                  : ParfaitElevation.floatingLight,
-              clipContent: true,
-              child: DefaultTextStyle(
-                style: theme.typography.labelLarge.copyWith(
-                  color: colors.textPrimary,
-                ),
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: (n) {
-                    if (_arbitrator.onScroll(
-                      context,
-                      n,
-                      isScrollable: _isScrollable,
-                    )) {
-                      _setHighlight(null);
-                    }
-                    return false;
-                  },
-                  child: ScrollConfiguration(
-                    behavior: ScrollConfiguration.of(context).copyWith(
-                      physics: const ClampingScrollPhysics(
-                        parent: RangeMaintainingScrollPhysics(),
-                      ),
-                    ),
-                    child: SingleChildScrollView(
-                      controller: _scrollController,
-                      primary: false,
-                      padding: const EdgeInsets.all(ParfaitSpacing.xs),
-                      child: IntrinsicWidth(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (var i = 0; i < widget.items.length; i++)
-                              _buildRow(
-                                context,
-                                index: i,
-                                item: widget.items[i],
-                                rowMinHeight: rowMinHeight,
-                                theme: theme,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
+            child: isGlass
+                ? LiquidGlassSurface(
+                    key: _cardKey,
+                    style: LiquidGlassStyle.menu(colors),
+                    rim: LiquidGlassRim.menu(colors),
+                    borderRadius: ParfaitShape.menu,
+                    opaqueColor: bg,
+                    borderSide: BorderSide(color: colors.specularBorder),
+                    shadows: glassMenuShadows(colors),
+                    hold: holdRect,
+                    steadyFrost: true,
+                    child: cardContent,
+                  )
+                : ParfaitSurface(
+                    key: _cardKey,
+                    color: bg,
+                    borderRadius: ParfaitShape.menu,
+                    borderSide: BorderSide(color: colors.specularBorder),
+                    shadows: isDark
+                        ? ParfaitElevation.floatingDark
+                        : ParfaitElevation.floatingLight,
+                    clipContent: true,
+                    child: cardContent,
                   ),
-                ),
-              ),
-            ),
           );
         },
       ),
@@ -613,14 +653,15 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
                           Tween<double>(begin: 0.42, end: 1.0),
                         ),
                         alignment: originAlignment,
-                        child: DirectFadeTransition(
-                          opacity: widget.animation.drive(
-                            Tween<double>(begin: 0.0, end: 1.0).chain(
-                              CurveTween(curve: const Interval(0.0, 0.55)),
-                            ),
-                          ),
-                          child: RepaintBoundary(child: menuCard),
-                        ),
+                        child: isGlass
+                            ? LiquidGlassFade(
+                                opacity: fadeAnimation,
+                                child: RepaintBoundary(child: menuCard),
+                              )
+                            : DirectFadeTransition(
+                                opacity: fadeAnimation,
+                                child: RepaintBoundary(child: menuCard),
+                              ),
                       ),
                     ),
             ),
