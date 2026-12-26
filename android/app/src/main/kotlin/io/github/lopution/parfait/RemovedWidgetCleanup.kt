@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Process
 import android.util.Log
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Clears what the removed home widget left with the system: the periodic
@@ -18,9 +19,10 @@ import java.io.File
  * and into the default one before; both are checked, and in the default
  * one only jobs that point at WorkManager's service are cancelled. Its
  * database lives in the no-backup directory (older versions kept it in
- * the default database directory). Gated behind a one-time SharedPreferences
- * sentinel written once cleanup finishes cleanly so subsequent cold starts
- * return immediately without spawning a thread or hitting binder/disk IO.
+ * the default database directory). A process-level guard avoids repeat work
+ * across engine recreations, and a one-time SharedPreferences sentinel is
+ * checked on the background thread so cold starts do zero main-thread disk IO
+ * while skipping JobScheduler/file/DB cleanup once it has succeeded.
  */
 object RemovedWidgetCleanup {
     private const val TAG = "RemovedWidgetCleanup"
@@ -33,19 +35,25 @@ object RemovedWidgetCleanup {
     private val DATABASE_SUFFIXES = listOf("", "-journal", "-shm", "-wal")
     private const val WORK_MANAGER_PREFERENCES = "androidx.work.util.preferences"
 
+    private val checked = AtomicBoolean(false)
+
     fun runInBackground(context: Context) {
-        val app = context.applicationContext
-        val prefs = app.getSharedPreferences(CLEANUP_PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_CLEANUP_DONE, false)) {
+        if (!checked.compareAndSet(false, true)) {
             return
         }
+        val app = context.applicationContext
         Thread(
             {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                 try {
+                    val prefs = app.getSharedPreferences(CLEANUP_PREFS, Context.MODE_PRIVATE)
+                    if (prefs.getBoolean(KEY_CLEANUP_DONE, false)) {
+                        return@Thread
+                    }
                     run(app)
                     prefs.edit().putBoolean(KEY_CLEANUP_DONE, true).apply()
                 } catch (error: RuntimeException) {
+                    checked.set(false)
                     Log.w(TAG, "cleanup failed", error)
                 }
             },

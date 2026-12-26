@@ -17,6 +17,7 @@ import 'helpers/illust_fixtures.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/stub_router.dart';
 import 'helpers/prompt_host.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 
 const _series = '/v2/novel/series';
@@ -167,6 +168,18 @@ void main() {
     await tester.tapText('hidden by its author');
     expect(find.byType(NovelPage), findsNothing);
 
+    // Keep the batched map provider live (as WatchlistPage does) and confirm
+    // opening a series novel invalidates it alongside the per-series provider.
+    final lastReadSub = container.listen(
+      novelSeriesLastReadMapProvider,
+      (_, _) {},
+    );
+    addTearDown(lastReadSub.close);
+    expect(
+      await container.read(novelSeriesLastReadMapProvider.future),
+      isEmpty,
+    );
+
     // Reading from the first remembers the series' place for this
     // account only.
     await tester.tapText('开始阅读');
@@ -174,6 +187,7 @@ void main() {
     final records = container.read(novelSeriesLastReadStoreProvider);
     expect(await records.read(testerAccount.id, 5), 1);
     expect(await records.read('200', 5), isNull);
+    expect(await container.read(novelSeriesLastReadMapProvider.future), {5: 1});
 
     // The info sheet's series and the reader's series bar both lead back,
     // to a page that continues there.

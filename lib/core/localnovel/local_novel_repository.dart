@@ -205,7 +205,18 @@ File _createUniqueFileSync(String dirPath, String fileName) {
   } else {
     dest = _createUniqueFileSync(targetDirPath!, fileName!);
   }
-  dest.writeAsStringSync(text, flush: true);
+  try {
+    dest.writeAsStringSync(text, flush: true);
+  } on Object {
+    if (destPath == null) {
+      try {
+        dest.deleteSync();
+      } on Object {
+        // Best-effort cleanup of the newly created placeholder file.
+      }
+    }
+    rethrow;
+  }
   return (text.length, dest.path);
 }
 

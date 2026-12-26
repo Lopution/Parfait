@@ -779,13 +779,14 @@ void main() {
       WidgetTester tester, {
       List<int>? fileBytes,
       Future<List<int>?> Function()? picker,
+      DataWorker worker = const InlineDataWorker(),
       double textScale = 1,
     }) async {
       final service = _FakeBackupService();
       await tester.pumpWidget(
         localizedApp(
           overrides: [
-            dataWorkerProvider.overrideWithValue(const InlineDataWorker()),
+            dataWorkerProvider.overrideWithValue(worker),
             backupServiceProvider.overrideWithValue(service),
             backupFilePickerProvider.overrideWithValue(
               picker ?? () async => fileBytes,
@@ -920,6 +921,20 @@ void main() {
       expect(find.text('选择导入方式'), findsNothing);
     });
 
+    testWidgets('a DataWorker failure during parse surfaces an error', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        fileBytes: _envelope().encode(),
+        worker: const _FailingDataWorker(),
+      );
+      await tapSettle(tester, find.text('导入备份'));
+
+      expect(find.textContaining('导入失败'), findsOneWidget);
+      expect(find.byType(ParfaitSpinner), findsNothing);
+    });
+
     testWidgets('apply failure surfaces a visible error', (tester) async {
       (await pumpPage(tester, fileBytes: _envelope().encode())).applyError =
           StateError('boom');
@@ -982,6 +997,20 @@ void main() {
       expect(find.byType(ParfaitSpinner), findsNothing);
     });
   });
+}
+
+class _FailingDataWorker implements DataWorker {
+  const _FailingDataWorker();
+
+  @override
+  Future<R> run<I, R>(
+    R Function(I input) task,
+    I input, {
+    required String label,
+  }) => Future<R>.error(StateError('data worker exited'));
+
+  @override
+  Future<void> close() async {}
 }
 
 class _FakeBackupShareExporter implements BackupShareExporter {

@@ -121,6 +121,10 @@ class _BackupSettingsPageState extends ConsumerState<BackupSettingsPage> {
           );
         }
         return;
+      } on Object catch (error) {
+        if (!mounted) return;
+        _reportFailure(l10n.backupImportFailed, error);
+        return;
       }
       if (!mounted) return;
       setState(() => _runningIo = false);

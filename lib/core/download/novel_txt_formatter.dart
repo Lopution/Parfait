@@ -126,16 +126,6 @@ class NovelTxtPayloadStore {
     _payloads[key] = value;
     return value;
   }
-
-  void remove(Uri url) {
-    final removed = _payloads.remove(url.toString());
-    if (removed != null) _totalChars -= removed.length;
-  }
-
-  void clear() {
-    _payloads.clear();
-    _totalChars = 0;
-  }
 }
 
 /// Result of paginating a Pixiv novel series' viewable chapters.

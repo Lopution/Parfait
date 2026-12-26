@@ -323,15 +323,11 @@ final novelSeriesLastReadMapProvider =
       return ref.read(novelSeriesLastReadStoreProvider).readAll(accountId);
     });
 
-/// The current account's last-opened novel of a series; the reader
-/// invalidates it when it records one.
+/// The current account's last-opened novel of a series; derived from
+/// [novelSeriesLastReadMapProvider] so invalidating the map refreshes both
+/// list screens and series pages from a single decode.
 final novelSeriesLastReadProvider = FutureProvider.autoDispose
     .family<int?, int>((ref, seriesId) async {
-      final accountId = ref.watch(
-        accountStoreProvider.select((async) => async.value?.usableCurrent?.id),
-      );
-      if (accountId == null) return null;
-      return ref
-          .read(novelSeriesLastReadStoreProvider)
-          .read(accountId, seriesId);
+      final map = await ref.watch(novelSeriesLastReadMapProvider.future);
+      return map[seriesId];
     });

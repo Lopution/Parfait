@@ -92,6 +92,7 @@ class WatchlistStore
     if (entry == null
         ? !added
         : (entry.isSettledClean && entry.added == added)) {
+      _mirror(key, added);
       return;
     }
     put(

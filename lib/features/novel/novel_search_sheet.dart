@@ -9,6 +9,7 @@ import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/motion/app_overlays.dart';
 import '../../app/ui/ui.dart';
+import '../../core/log.dart';
 import '../../core/network/data_worker.dart';
 import '../../core/novel/novel_entity.dart';
 import '../../l10n/context.dart';
@@ -130,10 +131,12 @@ class _NovelSearchSheetState extends ConsumerState<NovelSearchSheet> {
     if (!identical(oldWidget.paragraphs, widget.paragraphs)) {
       _searchGen++;
       _useWorker = _shouldUseWorker(widget.paragraphs);
-      if (_query.isNotEmpty) {
-        final q = _query;
+      final pending = _controller.text.trim();
+      if (pending.isNotEmpty) {
+        _debounce?.cancel();
+        _debounce = null;
         _query = '';
-        _applyQuery(q);
+        _applyQuery(pending);
       }
     }
   }
@@ -187,13 +190,23 @@ class _NovelSearchSheetState extends ConsumerState<NovelSearchSheet> {
             trimmed,
             kMaxNovelSearchMatches,
           ), label: 'novel.search')
-          .then((matches) {
-            if (!mounted || gen != _searchGen) return;
-            setState(() {
-              _query = trimmed;
-              _matches = matches;
-            });
-          }),
+          .then(
+            (matches) {
+              if (!mounted || gen != _searchGen) return;
+              setState(() {
+                _query = trimmed;
+                _matches = matches;
+              });
+            },
+            onError: (Object error, StackTrace _) {
+              if (!mounted || gen != _searchGen) return;
+              log('novel search worker failed: $error');
+              setState(() {
+                _query = trimmed;
+                _matches = findNovelTextMatches(paragraphs, trimmed);
+              });
+            },
+          ),
     );
   }
 
