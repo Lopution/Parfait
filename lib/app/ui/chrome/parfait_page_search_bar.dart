@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -105,7 +104,6 @@ class ParfaitPageSearchBar extends StatefulWidget {
 
 class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
   FocusNode? _ownedFocus;
-  final _glassPointer = ValueNotifier<int?>(null);
 
   FocusNode get _focusNode => widget.focusNode ?? (_ownedFocus ??= FocusNode());
 
@@ -134,20 +132,7 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
     widget.controller.removeListener(_onStateChanged);
     _focusNode.removeListener(_onStateChanged);
     _ownedFocus?.dispose();
-    _glassPointer.dispose();
     super.dispose();
-  }
-
-  void _handlePointerDown(PointerDownEvent event) {
-    if (_glassPointer.value == null && event.buttons & kPrimaryButton != 0) {
-      _glassPointer.value = event.pointer;
-    }
-  }
-
-  void _handlePointerEnd(PointerEvent event) {
-    if (event.pointer == _glassPointer.value) {
-      _glassPointer.value = null;
-    }
   }
 
   void _onStateChanged() {
@@ -277,32 +262,24 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
             shadows: ParfaitElevation.none,
             child: pillContent,
           )
-        : ElasticPress(
+        : ParfaitGlassInteractive(
             enabled: isGlass,
-            child: Listener(
-              onPointerDown: isGlass ? _handlePointerDown : null,
-              onPointerUp: isGlass ? _handlePointerEnd : null,
-              onPointerCancel: isGlass ? _handlePointerEnd : null,
-              child: ValueListenableBuilder<int?>(
-                valueListenable: _glassPointer,
-                child: pillContent,
-                builder: (_, pointer, child) => LiquidGlassSurface(
-                  borderRadius: ParfaitShape.pill,
-                  style: LiquidGlassStyle.pill(colors),
-                  opaqueColor: SurfaceScope.resolveSurface(
-                    context,
-                    level: SurfaceLevel.floating,
-                  ),
-                  borderSide: borderSide,
-                  shadows: isGlass
-                      ? ParfaitElevation.none
-                      : (theme.isDark
-                            ? ParfaitElevation.floatingDark
-                            : ParfaitElevation.floatingLight),
-                  pressed: isGlass && pointer != null,
-                  child: child!,
-                ),
+            child: pillContent,
+            builder: (_, pressed, child) => LiquidGlassSurface(
+              borderRadius: ParfaitShape.pill,
+              style: LiquidGlassStyle.pill(colors),
+              opaqueColor: SurfaceScope.resolveSurface(
+                context,
+                level: SurfaceLevel.floating,
               ),
+              borderSide: borderSide,
+              shadows: isGlass
+                  ? ParfaitElevation.none
+                  : (theme.isDark
+                        ? ParfaitElevation.floatingDark
+                        : ParfaitElevation.floatingLight),
+              pressed: pressed,
+              child: child!,
             ),
           );
 

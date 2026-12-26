@@ -20,6 +20,10 @@ const _restThumbH = 22.0;
 const _stretchedThumbH = 23.5;
 const _glassHeldThumbW = 36.0;
 const _glassHeldThumbH = 34.0;
+const _glassTravel = ParfaitSwitch.trackWidth - ParfaitSwitch.trackHeight;
+const _opaqueTravel = ParfaitSwitch.trackWidth - _inset * 2 - _stretchedThumbW;
+const _glassThumbOverhang =
+    (_glassHeldThumbW - ParfaitSwitch.trackHeight) * 0.5;
 
 /// Elastic pill switch built purely on `flutter/widgets.dart` (`0` `material_ui`):
 /// pressing or dragging stretches and lifts the thumb horizontally, supporting
@@ -103,7 +107,7 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
     super.didUpdateWidget(oldWidget);
     if (widget.value != oldWidget.value && !_dragging) {
       final across = (_pos.value - (widget.value ? 1.0 : 0.0)).abs() > 0.5;
-      if (across && _enabled && _isGlass) {
+      if (across && _enabled && _isGlass && _tapLiftTimer == null) {
         _liftAcross();
       }
       _springTo(_pos, widget.value ? 1.0 : 0.0);
@@ -159,7 +163,7 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
 
   void _onDragUpdate(DragUpdateDetails details) {
     if (!_dragging || !_enabled) return;
-    const travel = ParfaitSwitch.trackWidth - _inset * 2 - _stretchedThumbW;
+    final travel = _isGlass ? _glassTravel : _opaqueTravel;
     _dragPos = (_dragPos + _dir * details.delta.dx / travel).clamp(0.0, 1.0);
     _pos
       ..stop()
@@ -196,15 +200,25 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
 
   void _onTap() {
     if (!_enabled) return;
+    final next = !widget.value;
     if (_isGlass) {
       _liftAcross();
     } else {
       _setPressed(false);
     }
-    widget.onChanged?.call(!widget.value);
+    widget.onChanged?.call(next);
+    if (_isGlass) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_dragging && widget.value != next) {
+          _cancelTapLift();
+          _setPressed(false);
+        }
+      });
+    }
   }
 
-  void _onPointerCancel() {
+  void _onTapCancel() {
+    if (_dragging) return;
     _cancelTapLift();
     _setPressed(false);
   }
@@ -249,9 +263,7 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
                 ? Color.alphaBlend(colors.hoverOverlay, baseTrack)
                 : baseTrack)
             .withValues(alpha: _enabled || showLocked ? 1.0 : 0.45);
-    final isGlass =
-        LiquidGlassSurface.resolveEffectiveMode(context) !=
-        GlassMaterialMode.none;
+    final isGlass = _isGlass;
     final heldW = isGlass ? _glassHeldThumbW : _stretchedThumbW;
     final heldH = isGlass ? _glassHeldThumbH : _stretchedThumbH;
     final thumbW = lerpDouble(_restThumbW, heldW, s)!;
@@ -259,9 +271,8 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final double thumbLeft;
     if (isGlass) {
-      const travel = ParfaitSwitch.trackWidth - ParfaitSwitch.trackHeight;
       final along =
-          ParfaitSwitch.trackHeight * 0.5 + travel * (rtl ? 1.0 - t : t);
+          ParfaitSwitch.trackHeight * 0.5 + _glassTravel * (rtl ? 1.0 - t : t);
       thumbLeft = along - thumbW * 0.5;
     } else {
       final maxLeft = ParfaitSwitch.trackWidth - _inset * 2 - thumbW;
@@ -359,34 +370,32 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
               : SystemMouseCursors.basic,
           onEnter: _enabled ? (_) => _setHovered(true) : null,
           onExit: (_) => _setHovered(false),
-          child: Listener(
+          child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onPointerDown: _enabled ? (_) => _setPressed(true) : null,
-            onPointerUp: _enabled ? (_) => _setPressed(false) : null,
-            onPointerCancel: _enabled ? (_) => _onPointerCancel() : null,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              dragStartBehavior: DragStartBehavior.down,
-              onTap: _enabled ? _onTap : null,
-              onHorizontalDragStart: _enabled ? _onDragStart : null,
-              onHorizontalDragUpdate: _enabled ? _onDragUpdate : null,
-              onHorizontalDragEnd: _enabled ? _onDragEnd : null,
-              onHorizontalDragCancel: _enabled ? _onDragCancel : null,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minWidth: ParfaitSwitch.trackWidth,
-                  minHeight: ParfaitSpacing.touchMin,
-                ),
-                child: Center(
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  child: SizedBox(
-                    width: ParfaitSwitch.trackWidth,
-                    height: ParfaitSwitch.trackHeight,
-                    child: AnimatedBuilder(
-                      animation: _motion,
-                      builder: (ctx, _) => _buildTrack(ctx, theme, showLocked),
-                    ),
+            dragStartBehavior: DragStartBehavior.down,
+            onTapDown: _enabled ? (_) => _setPressed(true) : null,
+            onTap: _enabled ? _onTap : null,
+            onTapCancel: _enabled ? _onTapCancel : null,
+            onHorizontalDragStart: _enabled ? _onDragStart : null,
+            onHorizontalDragUpdate: _enabled ? _onDragUpdate : null,
+            onHorizontalDragEnd: _enabled ? _onDragEnd : null,
+            onHorizontalDragCancel: _enabled ? _onDragCancel : null,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth:
+                    ParfaitSwitch.trackWidth +
+                    (_isGlass ? _glassThumbOverhang * 2 : 0),
+                minHeight: ParfaitSpacing.touchMin,
+              ),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: SizedBox(
+                  width: ParfaitSwitch.trackWidth,
+                  height: ParfaitSwitch.trackHeight,
+                  child: AnimatedBuilder(
+                    animation: _motion,
+                    builder: (ctx, _) => _buildTrack(ctx, theme, showLocked),
                   ),
                 ),
               ),

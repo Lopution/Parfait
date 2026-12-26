@@ -1,8 +1,4 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
-import 'package:material_color_utilities/material_color_utilities.dart'
-    show Hct;
 
 import '../../../core/settings/app_settings.dart';
 import '../../../l10n/context.dart';
@@ -11,6 +7,7 @@ import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
 import '../../motion/motion_tokens.dart';
 import '../../ui/ui.dart';
+import '../func_bottom_nav_lens.dart' show dockRestingPlatterColor;
 
 /// Interactive 9:17 live miniature phone preview isolated inside its own
 /// [RepaintBoundary] so theme studio edits update instantaneously with real
@@ -210,7 +207,7 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
   }) {
     final isGlass = glassMode != GlassMaterialMode.none;
     final selectedBg = isGlass
-        ? _dockPlatterColor(colors, isDark)
+        ? dockRestingPlatterColor(colors)
         : colors.surfaces.inset;
     Widget tabBtn(int idx, IconData icon, IconData selectedIcon, String label) {
       final selected = _activeTab == idx;
@@ -276,16 +273,6 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
       child: row,
     );
   }
-}
-
-Color _dockPlatterColor(ParfaitColorTokens colors, bool isDark) {
-  final accent = Hct.fromInt(colors.accentFill.toARGB32());
-  final argb = Hct.from(
-    accent.hue,
-    math.min(accent.chroma, 18.0),
-    isDark ? 4.0 : 90.0,
-  ).toInt();
-  return Color(argb).withValues(alpha: 0.85);
 }
 
 Widget _miniPill(Color color, double height, [double? width]) => DecoratedBox(

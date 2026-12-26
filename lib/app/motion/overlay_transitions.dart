@@ -24,10 +24,11 @@ Widget buildDialogSpringTransition(
       ? Curves.easeInCubic
       : const Interval(0.0, 0.7, curve: MotionTokens.stateFadeCurve);
   final fade = animation.drive(CurveTween(curve: fadeCurve));
+  final beginScale = useGlassFade ? 1.2 : 0.94;
   return ScaleTransition(
     scale: animation.drive(
       Tween<double>(
-        begin: 0.94,
+        begin: beginScale,
         end: 1.0,
       ).chain(CurveTween(curve: motionCurve)),
     ),

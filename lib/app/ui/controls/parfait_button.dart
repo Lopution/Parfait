@@ -20,6 +20,98 @@ import 'parfait_spinner.dart';
 
 enum ParfaitButtonVariant { primary, tonal, quiet, danger }
 
+/// Marks descendants inside a floating glass [ParfaitTonalButtonGroup] whose
+/// outer capsule drives [ElasticPress] and glass press glow, so inner icon
+/// buttons disable conflicting `scaleOnPress`, `pressOverlay`, and nested glass.
+class _ParfaitGlassPressScope extends InheritedWidget {
+  const _ParfaitGlassPressScope({required this.active, required super.child});
+
+  final bool active;
+
+  static bool isActiveOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_ParfaitGlassPressScope>()
+          ?.active ??
+      false;
+
+  @override
+  bool updateShouldNotify(_ParfaitGlassPressScope oldWidget) =>
+      active != oldWidget.active;
+}
+
+/// Shared pointer-tracked [ElasticPress] wrapper for interactive
+/// [LiquidGlassSurface] capsules.
+///
+/// Tracks the active primary pointer inside its full child bounds (including
+/// any outer hit-test padding) and passes `pressed` to [builder].
+class ParfaitGlassInteractive extends StatefulWidget {
+  const ParfaitGlassInteractive({
+    super.key,
+    required this.enabled,
+    required this.builder,
+    this.child,
+  });
+
+  final bool enabled;
+  final Widget Function(BuildContext context, bool pressed, Widget? child)
+  builder;
+  final Widget? child;
+
+  @override
+  State<ParfaitGlassInteractive> createState() =>
+      _ParfaitGlassInteractiveState();
+}
+
+class _ParfaitGlassInteractiveState extends State<ParfaitGlassInteractive> {
+  final _pointer = ValueNotifier<int?>(null);
+
+  @override
+  void didUpdateWidget(covariant ParfaitGlassInteractive oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _pointer.value != null) {
+      _pointer.value = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pointer.dispose();
+    super.dispose();
+  }
+
+  void _handlePointerDown(PointerDownEvent event) {
+    if (widget.enabled &&
+        _pointer.value == null &&
+        event.buttons & kPrimaryButton != 0) {
+      _pointer.value = event.pointer;
+    }
+  }
+
+  void _handlePointerEnd(PointerEvent event) {
+    if (event.pointer == _pointer.value) {
+      _pointer.value = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ElasticPress(
+      enabled: widget.enabled,
+      child: Listener(
+        onPointerDown: widget.enabled ? _handlePointerDown : null,
+        onPointerUp: widget.enabled ? _handlePointerEnd : null,
+        onPointerCancel: widget.enabled ? _handlePointerEnd : null,
+        child: ValueListenableBuilder<int?>(
+          valueListenable: _pointer,
+          child: widget.child,
+          builder: (context, pointer, child) =>
+              widget.builder(context, widget.enabled && pointer != null, child),
+        ),
+      ),
+    );
+  }
+}
+
 /// Unified non-Material button family (`primary`, `tonal`, `quiet`, `danger`,
 /// and [ParfaitButton.iconCircle]).
 class ParfaitButton extends StatelessWidget {
@@ -134,10 +226,12 @@ class ParfaitButton extends StatelessWidget {
         final colors = theme.colors;
         final interactive = !loading && onPressed != null;
         final active = interactive || loading;
+        final inGlassGroup = _ParfaitGlassPressScope.isActiveOf(context);
+        final effectiveFloating = floating && !inGlassGroup;
         final artwork = floating ? null : ArtworkControlsScope.maybeOf(context);
         final bg = highlighted
             ? colors.accentSoft
-            : floating
+            : effectiveFloating
             ? SurfaceScope.resolveSurface(context, level: SurfaceLevel.floating)
             : const Color(0x00000000);
         final baseFg = foregroundColor ?? (highlighted ? null : artwork?.color);
@@ -149,39 +243,72 @@ class ParfaitButton extends StatelessWidget {
             ? colors.accentText
             : colors.textPrimary;
         final isGlass =
-            floating &&
+            effectiveFloating &&
             LiquidGlassSurface.resolveEffectiveMode(context) !=
                 GlassMaterialMode.none;
-        final suppressScale = ParfaitDialogGlassScope.isActiveOf(context);
+        final suppressScale =
+            isGlass ||
+            inGlassGroup ||
+            ParfaitDialogGlassScope.isActiveOf(context);
+        final suppressPressOverlay = isGlass || inGlassGroup;
         final shadows = floating ? null : artwork?.shadows;
+        final iconBox = SizedBox.square(
+          dimension: diameter,
+          child: Center(
+            child: loading
+                ? _buttonSpinner(math.min(iconSize, 16), fg)
+                : iconWidget != null
+                ? IconTheme.merge(
+                    data: IconThemeData(
+                      size: iconSize,
+                      color: fg,
+                      shadows: shadows,
+                    ),
+                    child: iconWidget,
+                  )
+                : Icon(icon, size: iconSize, color: fg, shadows: shadows),
+          ),
+        );
+        if (isGlass) {
+          return _loadingSemantics(
+            context,
+            loading,
+            ParfaitGlassInteractive(
+              enabled: interactive,
+              child: iconBox,
+              builder: (_, pressed, child) => ParfaitTappable(
+                onTap: interactive ? onPressed : null,
+                enabled: interactive,
+                scaleOnPress: false,
+                highlightColor: const Color(0x00000000),
+                borderRadius: ParfaitShape.pill,
+                minHitSize: const Size.square(ParfaitSpacing.touchMin),
+                child: ParfaitTooltip(
+                  message: tooltip,
+                  child: LiquidGlassSurface(
+                    borderRadius: ParfaitShape.pill,
+                    style: LiquidGlassStyle.regular(colors),
+                    opaqueColor: bg,
+                    shadows: ParfaitElevation.none,
+                    pressed: pressed,
+                    child: child!,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
         final circle = _pillSurface(
           theme,
-          floating: floating,
-          isGlass: isGlass,
-          enabled: interactive,
+          floating: effectiveFloating,
           color: bg,
-          child: SizedBox.square(
-            dimension: diameter,
-            child: Center(
-              child: loading
-                  ? _buttonSpinner(math.min(iconSize, 16), fg)
-                  : iconWidget != null
-                  ? IconTheme.merge(
-                      data: IconThemeData(
-                        size: iconSize,
-                        color: fg,
-                        shadows: shadows,
-                      ),
-                      child: iconWidget,
-                    )
-                  : Icon(icon, size: iconSize, color: fg, shadows: shadows),
-            ),
-          ),
+          child: iconBox,
         );
         final tappable = ParfaitTappable(
           onTap: interactive ? onPressed : null,
           enabled: interactive,
-          scaleOnPress: !isGlass && !suppressScale,
+          scaleOnPress: !suppressScale,
+          highlightColor: suppressPressOverlay ? const Color(0x00000000) : null,
           borderRadius: ParfaitShape.pill,
           minHitSize: const Size.square(ParfaitSpacing.touchMin),
           child: ParfaitTooltip(message: tooltip, child: circle),
@@ -332,8 +459,6 @@ Widget _loadingSemantics(BuildContext context, bool loading, Widget child) =>
 Widget _pillSurface(
   ParfaitThemeData theme, {
   required bool floating,
-  required bool isGlass,
-  required bool enabled,
   required Color color,
   required Widget child,
 }) {
@@ -344,87 +469,14 @@ Widget _pillSurface(
       child: child,
     );
   }
-  if (!isGlass) {
-    return LiquidGlassSurface(
-      borderRadius: ParfaitShape.pill,
-      opaqueColor: color,
-      shadows: theme.isDark
-          ? ParfaitElevation.floatingDark
-          : ParfaitElevation.floatingLight,
-      child: child,
-    );
-  }
-  return _FloatingGlassCapsule(
-    style: LiquidGlassStyle.regular(theme.colors),
+  return LiquidGlassSurface(
+    borderRadius: ParfaitShape.pill,
     opaqueColor: color,
-    enabled: enabled,
+    shadows: theme.isDark
+        ? ParfaitElevation.floatingDark
+        : ParfaitElevation.floatingLight,
     child: child,
   );
-}
-
-class _FloatingGlassCapsule extends StatefulWidget {
-  const _FloatingGlassCapsule({
-    required this.style,
-    required this.opaqueColor,
-    required this.enabled,
-    required this.child,
-  });
-
-  final LiquidGlassStyle style;
-  final Color opaqueColor;
-  final bool enabled;
-  final Widget child;
-
-  @override
-  State<_FloatingGlassCapsule> createState() => _FloatingGlassCapsuleState();
-}
-
-class _FloatingGlassCapsuleState extends State<_FloatingGlassCapsule> {
-  final _pointer = ValueNotifier<int?>(null);
-
-  @override
-  void dispose() {
-    _pointer.dispose();
-    super.dispose();
-  }
-
-  void _handlePointerDown(PointerDownEvent event) {
-    if (widget.enabled &&
-        _pointer.value == null &&
-        event.buttons & kPrimaryButton != 0) {
-      _pointer.value = event.pointer;
-    }
-  }
-
-  void _handlePointerEnd(PointerEvent event) {
-    if (event.pointer == _pointer.value) {
-      _pointer.value = null;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ElasticPress(
-      enabled: widget.enabled,
-      child: Listener(
-        onPointerDown: widget.enabled ? _handlePointerDown : null,
-        onPointerUp: widget.enabled ? _handlePointerEnd : null,
-        onPointerCancel: widget.enabled ? _handlePointerEnd : null,
-        child: ValueListenableBuilder<int?>(
-          valueListenable: _pointer,
-          child: widget.child,
-          builder: (_, pointer, child) => LiquidGlassSurface(
-            borderRadius: ParfaitShape.pill,
-            style: widget.style,
-            opaqueColor: widget.opaqueColor,
-            shadows: ParfaitElevation.none,
-            pressed: widget.enabled && pointer != null,
-            child: child!,
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Shared floating/tonal capsule merging 2+ neighboring top-bar icon actions
@@ -442,26 +494,39 @@ class ParfaitTonalButtonGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (children.isEmpty) return const SizedBox.shrink();
+    final theme = ParfaitTheme.of(context);
     final isGlass =
         floating &&
         LiquidGlassSurface.resolveEffectiveMode(context) !=
             GlassMaterialMode.none;
-    final capsule = _pillSurface(
-      ParfaitTheme.of(context),
-      floating: floating,
-      isGlass: isGlass,
-      enabled: true,
-      color: SurfaceScope.resolveSurface(
-        context,
-        level: floating ? SurfaceLevel.floating : SurfaceLevel.inset,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
-        child: Row(mainAxisSize: MainAxisSize.min, children: children),
-      ),
+    final color = SurfaceScope.resolveSurface(
+      context,
+      level: floating ? SurfaceLevel.floating : SurfaceLevel.inset,
     );
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.xs),
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
+    );
+    if (isGlass) {
+      return RepaintBoundary(
+        child: LiquidGlassGroup(
+          child: ParfaitGlassInteractive(
+            enabled: true,
+            child: _ParfaitGlassPressScope(active: true, child: row),
+            builder: (_, pressed, child) => LiquidGlassSurface(
+              borderRadius: ParfaitShape.pill,
+              style: LiquidGlassStyle.regular(theme.colors),
+              opaqueColor: color,
+              shadows: ParfaitElevation.none,
+              pressed: pressed,
+              child: child!,
+            ),
+          ),
+        ),
+      );
+    }
     return RepaintBoundary(
-      child: isGlass ? LiquidGlassGroup(child: capsule) : capsule,
+      child: _pillSurface(theme, floating: floating, color: color, child: row),
     );
   }
 }

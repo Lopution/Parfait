@@ -5,13 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
-import '../../../app/layout/content_widths.dart';
 import '../../../app/motion/removal.dart';
 import '../../../app/navigation/route_facade.dart';
 import '../../../app/person_avatar.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/ui/ui.dart';
-import '../../../app/widgets/app_top_bar.dart' show AppTopBar;
 import '../../../app/widgets/parfait_large_title_header.dart';
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/muted_cover.dart';
@@ -135,150 +133,126 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage>
       ..sort((a, b) => a.illustId.compareTo(b.illustId));
     // Works muted before titles were kept fall back to a loaded copy.
     final illusts = ref.watch(illustStoreProvider);
-    final paperSurface = settingsPageSurface(context);
-    return ParfaitScaffold(
-      backgroundColor: paperSurface,
-      appBar: AppTopBar(
-        backgroundColor: paperSurface,
-        contentWidth: ContentWidths.settings,
-        largeTitle: true,
-        scrollableLargeTitle: true,
-        title: Text(l10n.mutedItemsSettings),
-      ),
-      body: RemovalScope(
-        controller: _removals,
-        child: settingsNarrowBody(
-          settingsScrollList(
-            children: [
-              ParfaitLargeTitleHeader(title: Text(l10n.mutedItemsSettings)),
-              SettingsGroup(
-                setting: Setting.mutedTags,
-                title: Text(l10n.mutedTagsSection),
-                children: [
-                  SettingsGroupContent(
-                    child: ParfaitTextField(
-                      controller: _controller,
-                      focusNode: _focusNode,
-                      labelText: l10n.muteTagInputHint,
-                      errorText: _tagError,
-                      onChanged: (_) {
-                        if (_tagError != null) setState(() => _tagError = null);
-                      },
-                      suffix: ParfaitButton.iconCircle(
-                        tooltip: l10n.add,
-                        icon: UiIcons.add,
-                        loading: isBusy,
-                        onPressed: () => unawaited(_addTag(_controller.text)),
-                      ),
-                      onSubmitted: _addTag,
+    return SettingsPageScaffold(
+      title: l10n.mutedItemsSettings,
+      largeTitle: true,
+      scrollableLargeTitle: true,
+      removals: _removals,
+      children: [
+        ParfaitLargeTitleHeader(title: Text(l10n.mutedItemsSettings)),
+        SettingsGroup(
+          setting: Setting.mutedTags,
+          title: Text(l10n.mutedTagsSection),
+          children: [
+            SettingsGroupContent(
+              child: ParfaitTextField(
+                controller: _controller,
+                focusNode: _focusNode,
+                labelText: l10n.muteTagInputHint,
+                errorText: _tagError,
+                onChanged: (_) {
+                  if (_tagError != null) setState(() => _tagError = null);
+                },
+                suffix: ParfaitButton.iconCircle(
+                  tooltip: l10n.add,
+                  icon: UiIcons.add,
+                  loading: isBusy,
+                  onPressed: () => unawaited(_addTag(_controller.text)),
+                ),
+                onSubmitted: _addTag,
+              ),
+            ),
+            for (final tag in tags)
+              Removable(
+                id: MuteKey.tag(tag),
+                child: ParfaitRow(
+                  dense: true,
+                  title: Text(tag),
+                  onTap: () => openTagSearch(context, tag),
+                  trailing: _unmuteTrailing(
+                    pending: state.pending.contains(MuteKey.tag(tag)),
+                    semanticsLabel: l10n.unmuteTag,
+                    onPressed: () => unawaited(
+                      _unmute(MuteKey.tag(tag), () => store.toggleTag(tag)),
                     ),
                   ),
-                  for (final tag in tags)
-                    Removable(
-                      id: MuteKey.tag(tag),
-                      child: ParfaitRow(
-                        dense: true,
-                        title: Text(tag),
-                        onTap: () => openTagSearch(context, tag),
-                        trailing: _unmuteTrailing(
-                          pending: state.pending.contains(MuteKey.tag(tag)),
-                          semanticsLabel: l10n.unmuteTag,
-                          onPressed: () => unawaited(
-                            _unmute(
-                              MuteKey.tag(tag),
-                              () => store.toggleTag(tag),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+                ),
               ),
-              SettingsGroup(
-                setting: Setting.mutedUsers,
-                title: Text(l10n.mutedUsersSection),
-                footer: users.isEmpty
-                    ? SettingsEmptyHint(l10n.mutedEmpty)
-                    : null,
-                children: [
-                  for (final user in users)
-                    Removable(
-                      id: MuteKey.user(user.userId),
-                      child: ParfaitRow(
-                        leading: PersonAvatar(
-                          imageUrl: user.profileImageUrl,
-                          radius: 20,
-                        ),
-                        title: Text(user.name),
-                        subtitle: user.account == null
-                            ? null
-                            : Text('@${user.account}'),
-                        onTap: () => openUser(context, user.userId),
-                        trailing: _unmuteTrailing(
-                          pending: state.pending.contains(
-                            MuteKey.user(user.userId),
-                          ),
-                          semanticsLabel: l10n.unmuteAuthor,
-                          onPressed: () => unawaited(
-                            _unmute(
-                              MuteKey.user(user.userId),
-                              () => store.toggleUser(user),
-                              user: user,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              SettingsGroup(
-                setting: Setting.mutedWorks,
-                title: Text(l10n.mutedWorksSection),
-                footer: works.isEmpty
-                    ? SettingsEmptyHint(l10n.mutedEmpty)
-                    : null,
-                children: [
-                  for (final work in works)
-                    Removable(
-                      id: MuteKey.work(work.illustId),
-                      child: ParfaitRow(
-                        leading: _MutedThumbnail(
-                          url:
-                              work.thumbnailUrl ??
-                              illusts
-                                  .get(work.illustId)
-                                  ?.imageUrls
-                                  .squareMedium,
-                        ),
-                        title: Text(
-                          work.title ??
-                              illusts.get(work.illustId)?.title ??
-                              '#${work.illustId}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: () => openIllust(context, work.illustId),
-                        trailing: _unmuteTrailing(
-                          pending: state.pending.contains(
-                            MuteKey.work(work.illustId),
-                          ),
-                          semanticsLabel: l10n.unmuteWork,
-                          onPressed: () => unawaited(
-                            _unmute(
-                              MuteKey.work(work.illustId),
-                              () => store.unmuteWork(work.illustId),
-                              work: work,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
+          ],
         ),
-      ),
+        SettingsGroup(
+          setting: Setting.mutedUsers,
+          title: Text(l10n.mutedUsersSection),
+          footer: users.isEmpty ? SettingsEmptyHint(l10n.mutedEmpty) : null,
+          children: [
+            for (final user in users)
+              Removable(
+                id: MuteKey.user(user.userId),
+                child: ParfaitRow(
+                  leading: PersonAvatar(
+                    imageUrl: user.profileImageUrl,
+                    radius: 20,
+                  ),
+                  title: Text(user.name),
+                  subtitle: user.account == null
+                      ? null
+                      : Text('@${user.account}'),
+                  onTap: () => openUser(context, user.userId),
+                  trailing: _unmuteTrailing(
+                    pending: state.pending.contains(MuteKey.user(user.userId)),
+                    semanticsLabel: l10n.unmuteAuthor,
+                    onPressed: () => unawaited(
+                      _unmute(
+                        MuteKey.user(user.userId),
+                        () => store.toggleUser(user),
+                        user: user,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        SettingsGroup(
+          setting: Setting.mutedWorks,
+          title: Text(l10n.mutedWorksSection),
+          footer: works.isEmpty ? SettingsEmptyHint(l10n.mutedEmpty) : null,
+          children: [
+            for (final work in works)
+              Removable(
+                id: MuteKey.work(work.illustId),
+                child: ParfaitRow(
+                  leading: _MutedThumbnail(
+                    url:
+                        work.thumbnailUrl ??
+                        illusts.get(work.illustId)?.imageUrls.squareMedium,
+                  ),
+                  title: Text(
+                    work.title ??
+                        illusts.get(work.illustId)?.title ??
+                        '#${work.illustId}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: () => openIllust(context, work.illustId),
+                  trailing: _unmuteTrailing(
+                    pending: state.pending.contains(
+                      MuteKey.work(work.illustId),
+                    ),
+                    semanticsLabel: l10n.unmuteWork,
+                    onPressed: () => unawaited(
+                      _unmute(
+                        MuteKey.work(work.illustId),
+                        () => store.unmuteWork(work.illustId),
+                        work: work,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

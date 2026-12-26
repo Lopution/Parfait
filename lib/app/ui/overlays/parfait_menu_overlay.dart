@@ -1,6 +1,8 @@
 import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart'
     show KeyDownEvent, KeyEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
@@ -20,6 +22,10 @@ import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
 import 'parfait_menu.dart'
     show MenuTouchSlideArbitrator, ParfaitMenuEdge, ParfaitMenuItem;
+
+const double _menuStartScale = 0.42;
+const double _menuSlideShare = 0.08;
+const double _menuOvershootShare = 0.06;
 
 /// Live touch press-and-slide bridge between `ParfaitMenuAnchor` and its open
 /// menu route so a single press-drag-release gesture highlights rows with
@@ -469,22 +475,9 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
       140.0,
       viewport.height - safe.vertical - ParfaitSpacing.lgPlus,
     );
-    final menuHeight = math.min(
-      widget.items.length * estimatedRowHeight + ParfaitSpacing.xs * 2,
-      maxCardHeight,
-    );
-    final slidePad = menuHeight * 0.08 + ParfaitSpacing.xs;
     final isGlass =
         LiquidGlassSurface.resolveEffectiveMode(context) !=
         GlassMaterialMode.none;
-    final holdRect = isGlass
-        ? Rect.fromLTRB(
-            0,
-            openAbove ? 0 : -slidePad,
-            widget.minWidth,
-            openAbove ? menuHeight + slidePad : menuHeight,
-          )
-        : null;
     final fadeAnimation = widget.animation.drive(
       Tween<double>(
         begin: 0.0,
@@ -556,17 +549,18 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
               maxHeight: maxCardHeight,
             ),
             child: isGlass
-                ? LiquidGlassSurface(
+                ? _MenuGlassCard(
                     key: _cardKey,
                     style: LiquidGlassStyle.menu(colors),
                     rim: LiquidGlassRim.menu(colors),
-                    borderRadius: ParfaitShape.menu,
-                    opaqueColor: bg,
-                    borderSide: BorderSide(color: colors.specularBorder),
                     shadows: glassMenuShadows(colors),
-                    hold: holdRect,
-                    steadyFrost: true,
-                    child: cardContent,
+                    alignRight: alignRight,
+                    openAbove: openAbove,
+                    animate: !widget.reduceMotion,
+                    child: ClipRSuperellipse(
+                      borderRadius: ParfaitShape.menu,
+                      child: cardContent,
+                    ),
                   )
                 : ParfaitSurface(
                     key: _cardKey,
@@ -644,13 +638,16 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
                   : SlideTransition(
                       position: curved.drive(
                         Tween<Offset>(
-                          begin: Offset(0, openAbove ? 0.08 : -0.08),
+                          begin: Offset(
+                            0,
+                            openAbove ? _menuSlideShare : -_menuSlideShare,
+                          ),
                           end: Offset.zero,
                         ),
                       ),
                       child: ScaleTransition(
                         scale: curved.drive(
-                          Tween<double>(begin: 0.42, end: 1.0),
+                          Tween<double>(begin: _menuStartScale, end: 1.0),
                         ),
                         alignment: originAlignment,
                         child: isGlass
@@ -833,4 +830,159 @@ class _ParfaitMenuPositionDelegate extends SingleChildLayoutDelegate {
       openAbove != oldDelegate.openAbove ||
       safePadding != oldDelegate.safePadding ||
       margin != oldDelegate.margin;
+}
+
+Rect _computeMenuHoldRect(
+  Size size,
+  LiquidGlassStyle style, {
+  required bool alignRight,
+  required bool openAbove,
+}) {
+  final w = size.width;
+  final h = size.height;
+  final bend = math.max(0.0, -style.refraction) + style.dispersion;
+  final reachGap = (1 - _menuStartScale) * (3 * style.rimBlur + bend + 2);
+  final padX = w * _menuOvershootShare + reachGap;
+  final padY = h * _menuSlideShare + ParfaitSpacing.xs + reachGap;
+  final px = alignRight ? w : 0.0;
+  final py = openAbove ? h : 0.0;
+  final dy0 = (openAbove ? _menuSlideShare : -_menuSlideShare) * h;
+  final left = math.min(0.0, px + (-padX - px) / _menuStartScale);
+  final right = math.max(w, px + (w + padX - px) / _menuStartScale);
+  final top = math.min(0.0, py + (-padY - dy0 - py) / _menuStartScale);
+  final bottom = math.max(h, py + (h + padY - dy0 - py) / _menuStartScale);
+  return Rect.fromLTRB(left, top, right, bottom);
+}
+
+class _MenuGlassCard extends SingleChildRenderObjectWidget {
+  const _MenuGlassCard({
+    super.key,
+    required this.style,
+    required this.rim,
+    required this.shadows,
+    required this.alignRight,
+    required this.openAbove,
+    required this.animate,
+    super.child,
+  });
+
+  final LiquidGlassStyle style;
+  final LiquidGlassRim rim;
+  final List<BoxShadow> shadows;
+  final bool alignRight;
+  final bool openAbove;
+  final bool animate;
+
+  @override
+  _RenderMenuGlassCard createRenderObject(BuildContext context) =>
+      _RenderMenuGlassCard(style, rim, shadows, alignRight, openAbove, animate);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMenuGlassCard renderObject,
+  ) {
+    renderObject
+      ..style = style
+      ..rim = rim
+      ..shadows = shadows
+      ..alignRight = alignRight
+      ..openAbove = openAbove
+      ..animate = animate;
+  }
+}
+
+class _RenderMenuGlassCard extends RenderProxyBox {
+  _RenderMenuGlassCard(
+    this._style,
+    this._rim,
+    this._shadows,
+    this._alignRight,
+    this._openAbove,
+    this._animate,
+  );
+
+  late final _pane = LiquidGlassPane(markNeedsPaint);
+
+  LiquidGlassStyle _style;
+  set style(LiquidGlassStyle value) {
+    if (value == _style) return;
+    _style = value;
+    markNeedsPaint();
+  }
+
+  LiquidGlassRim _rim;
+  set rim(LiquidGlassRim value) {
+    if (value == _rim) return;
+    _rim = value;
+    markNeedsPaint();
+  }
+
+  List<BoxShadow> _shadows;
+  set shadows(List<BoxShadow> value) {
+    if (listEquals(value, _shadows)) return;
+    _shadows = value;
+    markNeedsPaint();
+  }
+
+  bool _alignRight;
+  set alignRight(bool value) {
+    if (value == _alignRight) return;
+    _alignRight = value;
+    markNeedsPaint();
+  }
+
+  bool _openAbove;
+  set openAbove(bool value) {
+    if (value == _openAbove) return;
+    _openAbove = value;
+    markNeedsPaint();
+  }
+
+  bool _animate;
+  set animate(bool value) {
+    if (value == _animate) return;
+    _animate = value;
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  void dispose() {
+    _pane.dispose();
+    super.dispose();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (size.isEmpty) {
+      _pane.clear();
+    } else {
+      final rect = offset & size;
+      final hold = _animate
+          ? _computeMenuHoldRect(
+              size,
+              _style,
+              alignRight: _alignRight,
+              openAbove: _openAbove,
+            ).shift(offset)
+          : null;
+      _pane.paint(
+        context,
+        rect,
+        shape: LiquidGlassCorners(
+          ParfaitShape.menu,
+          shadows: _shadows,
+          rim: _rim,
+        ),
+        style: _style,
+        hold: hold,
+        steadyFrost: true,
+      );
+      _rim.paintLine(context.canvas, rect, ParfaitShape.menu.topLeft.x);
+    }
+    super.paint(context, offset);
+  }
 }

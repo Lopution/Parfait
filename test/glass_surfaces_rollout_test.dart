@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart' show kPrimaryButton;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,8 @@ import 'package:material_color_utilities/material_color_utilities.dart'
 import 'package:parfait/app/motion/app_overlays.dart';
 import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/func_bottom_nav_lens.dart'
+    show dockRestingPlatterColor;
 import 'package:parfait/app/widgets/offline_status_pill.dart';
 import 'package:parfait/app/widgets/settings/theme_studio_preview.dart';
 import 'package:parfait/core/actionqueue/action_bootstrap.dart';
@@ -35,6 +38,25 @@ Widget _glassHost({
     ),
   ),
 );
+
+Rect _layerRectToHost(LiquidGlassLayer layer, Rect local) {
+  final chain = <Layer>[];
+  for (Layer? cur = layer.parent; cur != null; cur = cur.parent) {
+    chain.add(cur);
+  }
+  final m = Matrix4.identity();
+  for (final cur in chain.reversed) {
+    switch (cur) {
+      case TransformLayer(:final transform?):
+        m.multiply(transform);
+      case OffsetLayer(:final offset):
+        m.multiply(Matrix4.translationValues(offset.dx, offset.dy, 0));
+      default:
+        break;
+    }
+  }
+  return MatrixUtils.transformRect(m, local);
+}
 
 void main() {
   testWidgets(
@@ -206,15 +228,74 @@ void main() {
         ),
       );
       expect(find.byType(LiquidGlassGroup), findsOneWidget);
+      expect(find.byType(LiquidGlassSurface), findsOneWidget);
       final glass = tester.widget<LiquidGlassSurface>(
         find.byType(LiquidGlassSurface).first,
       );
       expect(glass.style, LiquidGlassStyle.regular(colors));
       expect(glass.shadows, ParfaitElevation.none);
-      final circleTappable = tester.widget<ParfaitTappable>(
-        find.byType(ParfaitTappable).first,
+      for (final tappable in tester.widgetList<ParfaitTappable>(
+        find.byType(ParfaitTappable),
+      )) {
+        expect(tappable.scaleOnPress, isFalse);
+        expect(tappable.highlightColor, const Color(0x00000000));
+      }
+      final groupPress = await tester.startGesture(
+        tester.getCenter(find.byType(ParfaitTonalButtonGroup)),
+        buttons: kPrimaryButton,
       );
-      expect(circleTappable.scaleOnPress, isFalse);
+      await tester.pump();
+      expect(
+        tester
+            .widget<LiquidGlassSurface>(find.byType(LiquidGlassSurface))
+            .pressed,
+        isTrue,
+      );
+      await groupPress.up();
+      await tester.pumpAndSettle();
+
+      // Standalone floating glass iconCircle: ElasticPress wraps the full 48dp
+      // hit area, suppresses pressOverlay, and reacts to outer 4dp ring taps.
+      var standaloneTaps = 0;
+      await tester.pumpWidget(
+        _glassHost(
+          child: ParfaitButton.iconCircle(
+            icon: const IconData(0xe000),
+            tooltip: 'Solo',
+            floating: true,
+            diameter: 40,
+            onPressed: () => standaloneTaps++,
+          ),
+        ),
+      );
+      final soloTappable = tester.widget<ParfaitTappable>(
+        find.byType(ParfaitTappable),
+      );
+      expect(soloTappable.scaleOnPress, isFalse);
+      expect(soloTappable.highlightColor, const Color(0x00000000));
+      expect(
+        find.ancestor(
+          of: find.byType(ParfaitTappable),
+          matching: find.byType(ElasticPress),
+        ),
+        findsOneWidget,
+      );
+      final outerRingPoint =
+          tester.getTopLeft(find.byType(ParfaitTappable)) + const Offset(2, 24);
+      final ringPress = await tester.startGesture(
+        outerRingPoint,
+        buttons: kPrimaryButton,
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<LiquidGlassSurface>(find.byType(LiquidGlassSurface))
+            .pressed,
+        isTrue,
+      );
+      await ringPress.up();
+      await tester.pumpAndSettle();
+      expect(standaloneTaps, 1);
 
       await tester.pumpWidget(
         _glassHost(
@@ -287,8 +368,12 @@ void main() {
             onPressed: () => showParfaitMenu<String>(
               context: context,
               anchorRect: const Rect.fromLTWH(20, 20, 40, 40),
+              minWidth: 100,
               items: const [
-                ParfaitMenuItem(value: 'a', label: 'Alpha'),
+                ParfaitMenuItem(
+                  value: 'a',
+                  label: 'Very Long Menu Label Option Alpha',
+                ),
                 ParfaitMenuItem(value: 'b', label: 'Beta'),
               ],
             ),
@@ -299,17 +384,26 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump(const Duration(milliseconds: 16));
     expect(find.byType(LiquidGlassFade), findsOneWidget);
-    final card = tester.widget<LiquidGlassSurface>(
-      find.byType(LiquidGlassSurface),
-    );
-    expect(card.style, LiquidGlassStyle.menu(colors));
-    expect(card.rim, LiquidGlassRim.menu(colors));
-    expect(card.shadows, glassMenuShadows(colors));
-    expect(card.steadyFrost, isTrue);
-    expect(card.hold, isNotNull);
+    final frame0Layer = tester.layers.whereType<LiquidGlassLayer>().last;
+    expect(frame0Layer.style, LiquidGlassStyle.menu(colors));
+    expect(frame0Layer.steadyFrost, isTrue);
+    expect(frame0Layer.hold, isNotNull);
+    final frame0HoldHost = _layerRectToHost(frame0Layer, frame0Layer.hold!);
+    await tester.pump(const Duration(milliseconds: 44));
+    expect(find.byType(LiquidGlassFade), findsOneWidget);
     await tester.pumpAndSettle();
+    final settledLayer = tester.layers.whereType<LiquidGlassLayer>().last;
+    final settledHost = _layerRectToHost(settledLayer, settledLayer.rect);
+    expect(settledHost.width, greaterThan(100));
+    expect(frame0HoldHost.left, lessThanOrEqualTo(settledHost.left + 0.5));
+    expect(frame0HoldHost.top, lessThanOrEqualTo(settledHost.top + 0.5));
+    expect(frame0HoldHost.right, greaterThanOrEqualTo(settledHost.right - 0.5));
+    expect(
+      frame0HoldHost.bottom,
+      greaterThanOrEqualTo(settledHost.bottom - 0.5),
+    );
   });
 
   testWidgets(
@@ -339,7 +433,24 @@ void main() {
       );
       await tester.tap(find.text('Launch'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump();
+      final frame0Scale = tester
+          .widget<ScaleTransition>(
+            find
+                .ancestor(
+                  of: find.byType(ParfaitDialog),
+                  matching: find.byType(ScaleTransition),
+                )
+                .first,
+          )
+          .scale
+          .value;
+      expect(frame0Scale, closeTo(1.2, 0.01));
+      await tester.pump(const Duration(milliseconds: 16));
+      final frame0Layer = tester.layers.whereType<LiquidGlassLayer>().last;
+      expect(frame0Layer.hold, isNotNull);
+      final frame0HoldHost = _layerRectToHost(frame0Layer, frame0Layer.hold!);
+      await tester.pump(const Duration(milliseconds: 44));
       expect(find.byType(LiquidGlassFade), findsOneWidget);
       final veil = tester.widget<LiquidGlassVeil>(find.byType(LiquidGlassVeil));
       expect(veil.color.value?.a, greaterThan(0));
@@ -356,12 +467,24 @@ void main() {
       );
       expect(confirmTappable.scaleOnPress, isFalse);
       await tester.pumpAndSettle();
+      final settledLayer = tester.layers.whereType<LiquidGlassLayer>().last;
+      final settledHost = _layerRectToHost(settledLayer, settledLayer.rect);
+      expect(frame0HoldHost.left, lessThanOrEqualTo(settledHost.left + 0.5));
+      expect(frame0HoldHost.top, lessThanOrEqualTo(settledHost.top + 0.5));
+      expect(
+        frame0HoldHost.right,
+        greaterThanOrEqualTo(settledHost.right - 0.5),
+      );
+      expect(
+        frame0HoldHost.bottom,
+        greaterThanOrEqualTo(settledHost.bottom - 0.5),
+      );
       expect(veil.color.value?.a, closeTo(0.48, 0.01));
     },
   );
 
   testWidgets(
-    'ParfaitSwitch lifts thumb into LensGlass and disposes timer cleanly',
+    'ParfaitSwitch lifts thumb into LensGlass, tracks 1:1 glass drag, handles refused tap, and disposes timer cleanly',
     (tester) async {
       var value = false;
       await tester.pumpWidget(
@@ -374,6 +497,37 @@ void main() {
           ),
         ),
       );
+      expect(
+        tester.getSize(find.byType(ParfaitSwitch)).width,
+        greaterThanOrEqualTo(56),
+      );
+      final trackStack = tester.widget<Stack>(
+        find
+            .descendant(
+              of: find.byType(ParfaitSwitch),
+              matching: find.byType(Stack),
+            )
+            .first,
+      );
+      expect(trackStack.clipBehavior, Clip.none);
+
+      // 1:1 glass drag travel (20dp full travel, not 13dp opaque travel).
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byType(ParfaitSwitch)),
+      );
+      await drag.moveBy(const Offset(20, 0));
+      await tester.pump();
+      final afterStart = tester.getCenter(find.byType(LensGlass));
+      final step = afterStart.dx > 400 ? -10.0 : 10.0;
+      await drag.moveBy(Offset(step, 0));
+      await tester.pump();
+      final midCenter = tester.getCenter(find.byType(LensGlass));
+      expect(midCenter.dx - afterStart.dx, closeTo(step, 0.5));
+      await drag.moveBy(const Offset(-30, 0));
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(value, isFalse);
+
       await tester.tap(find.byType(ParfaitSwitch));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
@@ -385,6 +539,19 @@ void main() {
       // Dispose mid-hold to ensure timer is cancelled with no leak/assertion.
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(MotionTokens.chrome);
+
+      // Controlled parent refusing value change drops tap-lift promptly.
+      await tester.pumpWidget(
+        _glassHost(child: ParfaitSwitch(value: false, onChanged: (_) {})),
+      );
+      await tester.tap(find.byType(ParfaitSwitch));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(
+        tester.widget<LensGlass>(find.byType(LensGlass)).lift,
+        closeTo(0.0, 0.05),
+      );
 
       await tester.pumpWidget(
         _glassHost(
@@ -440,6 +607,7 @@ void main() {
         ),
       );
       final color = (selectedTab.decoration as BoxDecoration).color!;
+      expect(color, dockRestingPlatterColor(lightTheme.colors));
       final hct = Hct.fromInt(color.toARGB32());
       expect(color.a, closeTo(0.85, 0.01));
       expect(hct.chroma, lessThanOrEqualTo(18.5));

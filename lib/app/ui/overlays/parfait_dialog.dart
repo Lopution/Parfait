@@ -17,6 +17,7 @@ import '../tokens/parfait_spacing.dart';
 const double _dialogPressGrowth = 4.0;
 const double _dialogPressPull = 3.0;
 const double _dialogSlideShare = 0.04;
+const double _dialogMinScale = 0.94;
 
 /// Marks descendants inside a glass [ParfaitDialog] whose whole panel drives
 /// [ElasticPress], so inner [ParfaitButton]s disable conflicting `scaleOnPress`.
@@ -271,8 +272,27 @@ class _RenderAlertGlassCard extends RenderProxyBox {
       _pane.clear();
     } else {
       final rect = offset & size;
-      final padX = _dialogPressGrowth + _dialogPressPull;
-      final padY = math.max(padX, size.height * _dialogSlideShare + padX);
+      final halfW = size.width * 0.5;
+      final halfH = size.height * 0.5;
+      final pressScale =
+          1.0 +
+          ElasticPress.growthOf(
+            size.longestSide,
+            maxGrowth: _dialogPressGrowth,
+          );
+      final targetHalfW = halfW * pressScale + _dialogPressPull;
+      final targetHalfH =
+          halfH * pressScale +
+          _dialogPressPull +
+          size.height * _dialogSlideShare;
+      final padX = math.max(
+        _dialogPressGrowth + _dialogPressPull,
+        targetHalfW / _dialogMinScale - halfW,
+      );
+      final padY = math.max(
+        _dialogPressGrowth + _dialogPressPull,
+        targetHalfH / _dialogMinScale - halfH,
+      );
       _pane.paint(
         context,
         rect,
