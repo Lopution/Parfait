@@ -23,12 +23,21 @@ mixin KeyedStateListeners<K> {
     if (bucket.isEmpty) _keyListeners.remove(key);
   }
 
-  void notifyKey(K key) {
-    final bucket = _keyListeners[key];
-    if (bucket == null || bucket.isEmpty) return;
+  static void _notifyBucket(List<void Function()> bucket) {
+    if (bucket.isEmpty) return;
+    if (bucket.length == 1) {
+      bucket[0]();
+      return;
+    }
     for (final listener in List<void Function()>.of(bucket)) {
       listener();
     }
+  }
+
+  void notifyKey(K key) {
+    final bucket = _keyListeners[key];
+    if (bucket == null) return;
+    _notifyBucket(bucket);
   }
 
   void notifyKeys(Iterable<K> keys) {
@@ -39,10 +48,12 @@ mixin KeyedStateListeners<K> {
 
   void notifyAllKeys() {
     if (_keyListeners.isEmpty) return;
+    if (_keyListeners.length == 1) {
+      _notifyBucket(_keyListeners.values.first);
+      return;
+    }
     for (final bucket in List<List<void Function()>>.of(_keyListeners.values)) {
-      for (final listener in List<void Function()>.of(bucket)) {
-        listener();
-      }
+      _notifyBucket(bucket);
     }
   }
 }

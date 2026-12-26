@@ -1,10 +1,9 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../../app/widgets/feed/feed_grid.dart';
 import '../../../app/widgets/feed/feed_states.dart';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../../../core/entity/illust_store.dart';
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/illust_card.dart';
@@ -73,7 +72,7 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
 
   Widget _buildSection(BuildContext context) {
     final provider = relatedIllustControllerProvider(widget.illustId);
-    final async = ref.watch(provider);
+    final async = ref.watch(provider.select(FeedBodySnapshot.new)).async;
     final state = async.asData?.value;
     // A retry after a failed first page is loading too, with no ids yet.
     final loading = state == null
@@ -155,7 +154,10 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
           ),
         ),
         SliverToBoxAdapter(
-          child: _LoadMoreFooter(state: state, onLoadMore: controller.loadMore),
+          child: _LoadMoreFooter(
+            provider: relatedIllustControllerProvider(illustId),
+            onLoadMore: controller.loadMore,
+          ),
         ),
       ],
     );
@@ -175,7 +177,10 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
       children: [
         DetailSectionHeader(title: l10n.relatedWorks),
         if (state.showLoadMoreSpinner)
-          _LoadMoreFooter(state: state, onLoadMore: onLoadMore)
+          _LoadMoreFooter(
+            provider: relatedIllustControllerProvider(widget.illustId),
+            onLoadMore: onLoadMore,
+          )
         else
           Padding(
             padding: _actionRowPadding,
@@ -252,22 +257,28 @@ class _RelatedSkeleton extends StatelessWidget {
 }
 
 class _LoadMoreFooter extends ConsumerWidget {
-  const _LoadMoreFooter({required this.state, required this.onLoadMore});
+  const _LoadMoreFooter({required this.provider, required this.onLoadMore});
 
-  final PagedFeedState state;
+  final ProviderListenable<AsyncValue<PagedFeedState>> provider;
   final VoidCallback onLoadMore;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (state.loadMorePhase == FeedPhase.loading) {
+    final slice = ref.watch(
+      provider.select((async) {
+        final f = async.value;
+        return (phase: f?.loadMorePhase, error: f?.loadMoreError);
+      }),
+    );
+    if (slice.phase == FeedPhase.loading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: ParfaitSpacing.lg),
         child: Center(child: ParfaitSpinner(size: 20, strokeWidth: 2.5)),
       );
     }
-    if (state.loadMorePhase == FeedPhase.error) {
+    if (slice.phase == FeedPhase.error) {
       return RetryOnNetworkRestore(
-        error: state.loadMoreError,
+        error: slice.error,
         onRetry: onLoadMore,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),

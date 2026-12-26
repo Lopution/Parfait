@@ -433,7 +433,7 @@ class PixivImage extends ConsumerStatefulWidget {
   /// promotion). The fade decision cannot trust it: `PixivImageSurface`'s own
   /// `wasSynchronouslyLoaded` is the accurate signal for "decoded now".
   static const _maxCompletedDecodes = 1024;
-  static final LinkedHashSet<String> _completedDecodes = LinkedHashSet();
+  static final LinkedHashSet<_HistoryEntry> _completedDecodes = LinkedHashSet();
 
   /// The latest completed decode of each URL, same bound: the one entry a
   /// stand-in for that URL can paint without fetching anything.
@@ -448,38 +448,33 @@ class PixivImage extends ConsumerStatefulWidget {
     if (_lastDecodeOfUrl.length > _maxCompletedDecodes) {
       _lastDecodeOfUrl.remove(_lastDecodeOfUrl.keys.first);
     }
-    if (!_completedDecodes.add(_decodeKey(entry))) return false;
+    if (!_completedDecodes.add(entry)) return false;
     if (_completedDecodes.length > _maxCompletedDecodes) {
       _completedDecodes.remove(_completedDecodes.first);
     }
     return true;
   }
 
-  static String _decodeKey(_HistoryEntry entry) =>
-      '${entry.$2 ?? 0}|${entry.$1}';
-
   /// True when [entry]'s decode already completed — meaning the first
   /// frame can render instantly with no crossfade.
   static bool _imageCompleted(_HistoryEntry entry) =>
-      _completedDecodes.contains(_decodeKey(entry));
+      _completedDecodes.contains(entry);
 
-  static final Expando<LinkedHashMap<String, Object>> _liveKeyCache = Expando();
+  static final Expando<LinkedHashMap<_HistoryEntry, Object>> _liveKeyCache =
+      Expando();
 
   /// Resolves the synchronous cache key for `(url, decodeWidth)` on [worker],
   /// or null if the provider resolved asynchronously.
   static Object? _syncImageKey(
     String url,
     int? decodeWidth,
-    ImageWorker worker,
-  ) {
+    ImageWorker worker, {
+    ImageProvider? provider,
+  }) {
     Object? key;
-    unawaited(
-      _imageProvider(
-        url,
-        decodeWidth,
-        worker: worker,
-      ).obtainKey(ImageConfiguration.empty).then((v) => key = v),
-    );
+    final resolved =
+        provider ?? _imageProvider(url, decodeWidth, worker: worker);
+    unawaited(resolved.obtainKey(ImageConfiguration.empty).then((v) => key = v));
     return key;
   }
 
@@ -491,15 +486,18 @@ class PixivImage extends ConsumerStatefulWidget {
 
   /// True when [entry]'s decode completed AND is still resident in Flutter's
   /// `imageCache` (`keepAlive` or `live`).
-  static bool _isLiveInImageCache(_HistoryEntry entry, ImageWorker worker) {
-    final decodeKey = _decodeKey(entry);
-    if (!_completedDecodes.contains(decodeKey)) return false;
+  static bool _isLiveInImageCache(
+    _HistoryEntry entry,
+    ImageWorker worker, {
+    ImageProvider? provider,
+  }) {
+    if (!_completedDecodes.contains(entry)) return false;
     final map = _liveKeyCache[worker] ??= LinkedHashMap();
-    var key = map[decodeKey];
+    var key = map[entry];
     if (key == null) {
-      key = _syncImageKey(entry.$1, entry.$2, worker);
+      key = _syncImageKey(entry.$1, entry.$2, worker, provider: provider);
       if (key == null) return false;
-      map[decodeKey] = key;
+      map[entry] = key;
       if (map.length > _maxCompletedDecodes) map.remove(map.keys.first);
     }
     return _statusLive(key);
@@ -873,6 +871,14 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     final key = (notifier, imageKey, showHandshake);
     if (key == _progressKey) return;
     _progressKey = key;
+    if (notifier == null && _progressNotifier == null) {
+      if (showHandshake &&
+          !_progressSettled &&
+          (worker.live != null || worker.state == ImageWorkerState.starting)) {
+        _armHandshake(worker, () => setState(() => _slowHandshake = true));
+      }
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _progressKey != key) return;
       _progressNotifier?.value = const ImageLoadProgress.idle();
@@ -1073,7 +1079,14 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     // Reuse a live uncapped or wider decode (`IMG-03`) to avoid flashing when a
     // detail page re-lands after the viewer decoded a wider/original frame.
     var current = entryAt(targetDecodeWidth);
-    var currentLive = PixivImage._isLiveInImageCache(current, worker);
+    final currentProvider = blurPerWidth == null
+        ? PixivImage._imageProvider(imageUrl, targetDecodeWidth, worker: worker)
+        : null;
+    var currentLive = PixivImage._isLiveInImageCache(
+      current,
+      worker,
+      provider: currentProvider,
+    );
     if (current.$2 case final width? when !currentLive) {
       final uncapped = entryAt(null);
       final last = PixivImage._lastDecodeOfUrl[imageUrl];
@@ -1215,12 +1228,15 @@ class _PixivImageState extends ConsumerState<PixivImage> with TickerModeWatch {
     // screen or when an external `ImageLoadProgressOverlay` owns progress.
     return PixivImageSurface(
       key: ValueKey((_load, blurPerWidth != null)),
-      image: PixivImage._imageProvider(
-        imageUrl,
-        effectiveWidth,
-        worker: worker,
-        blurPerWidth: blurPerWidth,
-      ),
+      image:
+          currentProvider != null && effectiveWidth == targetDecodeWidth
+          ? currentProvider
+          : PixivImage._imageProvider(
+              imageUrl,
+              effectiveWidth,
+              worker: worker,
+              blurPerWidth: blurPerWidth,
+            ),
       placeholderColor: placeholderColor,
       customPlaceholderBuilder: transitionPlaceholder != null
           ? (_) => transitionPlaceholder

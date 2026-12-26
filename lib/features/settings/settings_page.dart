@@ -20,6 +20,8 @@ import '../../app/widgets/settings_load_error.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../app/ui/ui.dart';
 import '../../core/auth/account_store.dart';
+import '../../core/download/download_destination.dart';
+import '../../core/download/naming_rule.dart';
 import '../../core/translation/translation_service.dart';
 import '../../core/mute/mute_store.dart';
 import '../../core/navigation/route_observer.dart';
@@ -485,34 +487,54 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(settingsProvider);
+    final slice = ref.watch(
+      settingsProvider.select((async) {
+        final s = async.value;
+        return (
+          hasError: async.hasError,
+          error: async.hasError ? async.error : null,
+          summary: s == null
+              ? null
+              : (
+                  themeCode: s.themeCode,
+                  languageTag: s.languageTag,
+                  translationProvider: s.translationProvider,
+                  reduceMotion: s.reduceMotion,
+                  animationSpeed: s.animationSpeed,
+                  networkMode: s.networkMode,
+                  namingPreset: s.namingRule.preset,
+                  downloadDestination: s.downloadDestination,
+                ),
+        );
+      }),
+    );
     final query = _query.text;
     final masterDetail = MasterDetailWorkspace.canDisplay(context);
     final showLargeTitle =
-        !masterDetail && settings.hasValue && query.trim().isEmpty;
+        !masterDetail && slice.summary != null && query.trim().isEmpty;
     if (masterDetail && _pendingRevealSelected && query.trim().isEmpty) {
       _scheduleRevealSelected();
     }
 
     final Widget body = KeyedSubtree(
       key: _indexBodyKey,
-      child: settings.when(
-        loading: () => const FeedLoading(),
-        error: (error, _) => SettingsLoadError(
-          error: error,
-          onRetry: () => ref.read(settingsProvider.notifier).reload(),
-        ),
-        data: (resolvedSettings) => _buildSettingsIndexList(
-          context,
-          ref,
-          settings: resolvedSettings,
-          query: query,
-          selectedPage: masterDetail ? _selectedPage : null,
-          selectedTileKey: masterDetail ? _selectedTileKey : null,
-          showChevron: !masterDetail,
-          onSelectLocation: masterDetail ? _openInDetailPane : null,
-        ),
-      ),
+      child: slice.hasError
+          ? SettingsLoadError(
+              error: slice.error!,
+              onRetry: () => ref.read(settingsProvider.notifier).reload(),
+            )
+          : slice.summary == null
+          ? const FeedLoading()
+          : _buildSettingsIndexList(
+              context,
+              ref,
+              summary: slice.summary!,
+              query: query,
+              selectedPage: masterDetail ? _selectedPage : null,
+              selectedTileKey: masterDetail ? _selectedTileKey : null,
+              showChevron: !masterDetail,
+              onSelectLocation: masterDetail ? _openInDetailPane : null,
+            ),
     );
 
     if (!masterDetail) {
@@ -597,10 +619,21 @@ const settingsPageIcons = <SettingsPageRef, IconData>{
   SettingsPageRef.about: AppIcons.info,
 };
 
+typedef _SettingsIndexSummary = ({
+  int themeCode,
+  String languageTag,
+  TranslationProvider translationProvider,
+  bool reduceMotion,
+  AnimationSpeed animationSpeed,
+  NetworkMode networkMode,
+  NamingPreset namingPreset,
+  DownloadDestination downloadDestination,
+});
+
 Widget _buildSettingsIndexList(
   BuildContext context,
   WidgetRef ref, {
-  required AppSettings settings,
+  required _SettingsIndexSummary summary,
   required String query,
   SettingsPageRef? selectedPage,
   GlobalKey? selectedTileKey,
@@ -624,7 +657,7 @@ Widget _buildSettingsIndexList(
       ..._indexGroups(
         context,
         ref,
-        settings,
+        summary,
         selectedPage: selectedPage,
         selectedTileKey: selectedTileKey,
         showChevron: showChevron,
@@ -691,7 +724,7 @@ Widget _buildSettingsIndexList(
 List<Widget> _indexGroups(
   BuildContext context,
   WidgetRef ref,
-  AppSettings settings, {
+  _SettingsIndexSummary summary, {
   SettingsPageRef? selectedPage,
   GlobalKey? selectedTileKey,
   bool showChevron = true,
@@ -738,7 +771,7 @@ List<Widget> _indexGroups(
                 selectedIcon: page == SettingsPageRef.about
                     ? AppIcons.infoFilled
                     : null,
-                subtitle: _pageSummary(context, ref, settings, page),
+                subtitle: _pageSummary(context, ref, summary, page),
                 selected: selectedPage == page,
                 showChevron: showChevron,
                 onTap: () => openLocation(page.path),
@@ -756,7 +789,7 @@ List<Widget> _indexGroups(
 Widget _pageSummary(
   BuildContext context,
   WidgetRef ref,
-  AppSettings settings,
+  _SettingsIndexSummary settings,
   SettingsPageRef page,
 ) {
   final l10n = context.l10n;
@@ -788,7 +821,7 @@ Widget _pageSummary(
       networkModeLabel(context, settings.networkMode),
     ),
     SettingsPageRef.download => Text(
-      '${namingPresetLabel(context, settings.namingRule.preset)}\n'
+      '${namingPresetLabel(context, settings.namingPreset)}\n'
       '${downloadDestinationLabel(context, settings.downloadDestination)}',
     ),
     SettingsPageRef.backup => Text(l10n.backupHint),

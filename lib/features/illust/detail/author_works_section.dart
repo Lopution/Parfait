@@ -76,7 +76,7 @@ class _StripBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final feed = profileIllustFeedProvider(feedKey);
-    final async = ref.watch(feed);
+    final async = ref.watch(feed.select(FeedBodySnapshot.new)).async;
     final store = ref.watch(illustStoreProvider);
     final mutes = ref.watch(effectiveMutesProvider);
     final state = async.asData?.value;

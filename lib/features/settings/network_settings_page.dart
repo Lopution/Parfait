@@ -222,14 +222,25 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection>
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(settingsProvider).value;
-    if (settings == null) return const SizedBox.shrink();
+    final slice = ref.watch(
+      settingsProvider.select((async) {
+        final s = async.value;
+        return s == null
+            ? null
+            : (
+                customImageSource: s.customImageSource,
+                imageSourceMode: s.imageSourceMode,
+                imageSource: s.imageSource,
+              );
+      }),
+    );
+    if (slice == null) return const SizedBox.shrink();
     final l10n = context.l10n;
-    final customSource = settings.customImageSource ?? '';
+    final customSource = slice.customImageSource ?? '';
     if (!_customDirty && _customController.text != customSource) {
       _customController.text = customSource;
     }
-    final isCustom = settings.imageSourceMode == ImageSourceMode.custom;
+    final isCustom = slice.imageSourceMode == ImageSourceMode.custom;
     final autoWinner = ref.watch(autoImageSourceWinnerProvider);
     return guardDraft(
       dirty: _customDirty,
@@ -251,17 +262,17 @@ class _ImageSourceSectionState extends ConsumerState<_ImageSourceSection>
                 ),
                 _ => null,
               },
-              selected: settings.imageSource == mode.host,
+              selected: slice.imageSource == mode.host,
               onTap: () => _selectSource(mode.host),
             ),
           SettingsChoiceTile(
             title: Text(l10n.imageSourceCustom),
             subtitle: Text(
-              settings.customImageSource ?? l10n.imageSourceCustomUnset,
+              slice.customImageSource ?? l10n.imageSourceCustomUnset,
             ),
             selected: isCustom,
             onTap: () {
-              final saved = settings.customImageSource;
+              final saved = slice.customImageSource;
               if (saved != null) {
                 unawaited(_selectSource(saved));
               } else {

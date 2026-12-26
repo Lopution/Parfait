@@ -139,7 +139,7 @@ loadMixerAccountContext(
         accountId: accountId,
         recentViewedIds: viewedIds,
         now: now,
-        tagFold: tagFold.snapshot(),
+        tagFold: tagFold,
         mutes: mutes,
         worker: worker,
       );
@@ -165,14 +165,14 @@ loadMixerAccountContext(
     final profile = await repository.buildProfileFromDb(
       accountId: accountId,
       now: now,
-      tagFold: tagFold.snapshot(),
+      tagFold: tagFold,
       mutes: mutes,
     );
     final skipEvidence = await runBuildSkipEvidence(worker, (
       impressions: impressionList,
       recentViewedIds: viewedIds,
       profile: profile,
-      tagFold: tagFold.snapshot(),
+      tagFold: tagFold,
     ), label: 'rec.profile_and_skip');
     session
       ..cachedProfile = profile
@@ -214,7 +214,7 @@ loadMixerAccountContext(
       impressions: impressionList,
       recentViewedIds: viewedIds,
       profile: cachedProfile,
-      tagFold: tagFold.snapshot(),
+      tagFold: tagFold,
     ), label: 'rec.skip_evidence');
     session
       ..cachedSkipEvidence = skipEvidence

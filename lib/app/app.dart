@@ -304,41 +304,46 @@ class _ParfaitAppState extends ConsumerState<ParfaitApp>
     final value = ref.read(settingsProvider).value ?? AppSettings.defaults();
     if (!_warmedUp) {
       _warmedUp = true;
-      // Build the shared Pixiv transports while settings are available so
-      // the first API/image request does not pay lazy client construction.
-      unawaited(ref.read(pixivNetworkFactoryProvider).warmUp());
-      // Boot app-scoped background coordinators once settings have hydrated so
-      // DownloadManager never constructs and tears down a default-settings
-      // transport before real preferences arrive.
-      ref.read(downloadManagerProvider);
-      ref.read(actionQueuePumpProvider);
-      ref.read(recommendationSignalBridgeProvider);
-      ref.read(dislikedWorkIdsProvider);
-      // Warm background workers and local SQLite databases off the first-tap
-      // path so initial image fetches, first card tap, and first long-press
-      // never pay lazy Isolate.spawn or SQLite WAL setup mid-animation.
-      final dataWorker = ref.read(dataWorkerProvider);
-      if (dataWorker is IsolateDataWorker) dataWorker.warmUp();
-      unawaited(ref.read(imageWorkerProvider).warmUp());
-      void warmDb(Future<Object> db, String name) => unawaited(
-        db.then<void>(
-          (_) {},
-          onError: (Object e) => log('$name db warmup skipped: $e'),
-        ),
-      );
-      warmDb(ref.read(historyDatabaseProvider).database, 'history');
-      warmDb(ref.read(watchLaterDatabaseProvider).database, 'watchlater');
-      // Defer one-time legacy WebView cookie retirement until after the first
-      // frame so CookieManager never blocks Android cold start (~67 ms).
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_retireLegacyTranslationSession());
-      });
+      // Defer non-frame-0 warmups behind waitUntilFirstFrameRasterized (matching
+      // main.dart) so /splash renders without contending against Isolate.spawn,
+      // SQLite WAL setup, MediaStore recovery, or CookieManager retirement.
+      unawaited(_warmUpAfterFirstFrame());
     }
     return _materialApp(
       settings: value,
       themeMode: themeMode,
       startupSettings: value,
     );
+  }
+
+  Future<void> _warmUpAfterFirstFrame() async {
+    await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+    if (!mounted) return;
+    // Build the shared Pixiv transports while settings are available so
+    // the first API/image request does not pay lazy client construction.
+    unawaited(ref.read(pixivNetworkFactoryProvider).warmUp());
+    // Boot app-scoped background coordinators once settings have hydrated so
+    // DownloadManager never constructs and tears down a default-settings
+    // transport before real preferences arrive.
+    ref.read(downloadManagerProvider);
+    ref.read(actionQueuePumpProvider);
+    ref.read(recommendationSignalBridgeProvider);
+    ref.read(dislikedWorkIdsProvider);
+    // Warm background workers and local SQLite databases off the first-tap
+    // path so initial image fetches, first card tap, and first long-press
+    // never pay lazy Isolate.spawn or SQLite WAL setup mid-animation.
+    final dataWorker = ref.read(dataWorkerProvider);
+    if (dataWorker is IsolateDataWorker) dataWorker.warmUp();
+    unawaited(ref.read(imageWorkerProvider).warmUp());
+    void warmDb(Future<Object> db, String name) => unawaited(
+      db.then<void>(
+        (_) {},
+        onError: (Object e) => log('$name db warmup skipped: $e'),
+      ),
+    );
+    warmDb(ref.read(historyDatabaseProvider).database, 'history');
+    warmDb(ref.read(watchLaterDatabaseProvider).database, 'watchlater');
+    unawaited(_retireLegacyTranslationSession());
   }
 
   MaterialApp _materialApp({

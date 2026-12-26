@@ -25,6 +25,7 @@ import '../../app/widgets/search_field_button.dart';
 import '../../app/widgets/skeleton/func_skeleton.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../app/widgets/tab_swipe_switcher.dart';
+import '../../core/entity/stored_entities.dart';
 import '../../core/search/search_models.dart';
 import '../../core/search/search_repository.dart';
 import '../../core/search/search_trending_controller.dart';
@@ -288,13 +289,18 @@ class _SpotlightSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final async = ref.watch(spotlightFeedProvider(SpotlightCategory.all));
-    final store = ref.watch(spotlightArticleStoreProvider);
+    final async = ref.watch(
+      spotlightFeedProvider(SpotlightCategory.all).select(FeedBodySnapshot.new),
+    ).async;
     final feed = async.value;
-    final articles = [
-      for (final id in feed?.ids ?? const <int>[])
-        if (store[id] != null) store[id]!,
-    ].take(maxArticles).toList();
+    final ids = feed?.ids ?? const <int>[];
+    final articles = ref
+        .watch(
+          spotlightArticleStoreProvider.select(
+            (store) => StoredEntities(store, ids.take(maxArticles)),
+          ),
+        )
+        .items;
     final failed = async.hasError || (feed?.showInitialError ?? false);
     final loading =
         articles.isEmpty &&
@@ -679,6 +685,10 @@ class _TrendingTagTile extends ConsumerWidget {
                       PixivImage.feed(
                         representative.imageUrls.squareMedium,
                         layoutWidth: tileWidth,
+                        decodeWidth: PixivImage.feedDecodeWidthOf(
+                          context,
+                          tileWidth,
+                        ),
                         fit: BoxFit.cover,
                       ),
                       const Align(

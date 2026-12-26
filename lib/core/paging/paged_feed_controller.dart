@@ -14,6 +14,7 @@ import '../entity/illust_store.dart';
 import '../network/api_error.dart';
 import '../network/data_worker.dart';
 import '../network/pixiv_http_client.dart';
+import '../mute/mute_models.dart';
 import '../mute/mute_predicate.dart';
 import '../mute/mute_store.dart';
 import '../novel/novel_entity.dart';
@@ -355,10 +356,26 @@ abstract class PagedFeedController extends AsyncNotifier<PagedFeedState> {
         ),
       ),
     );
-    // Hide-mode feeds re-filter when the mute set changes; blur-mode feeds
-    // keep the ids and the card watches the store itself.
+    // Hide-mode feeds react to mute changes without resetting loaded pages:
+    // monotonic additions filter loaded IDs in memory, while removals (unmutes)
+    // invalidate so previously hidden works can reappear. Blur-mode feeds keep
+    // the ids and each card watches the store itself.
     if (localFilterEnabled && hideMuted) {
-      ref.watch(effectiveMutesProvider);
+      ref.listen<MuteFilterSnapshot>(effectiveMutesProvider, (prev, next) {
+        if (prev == null || prev == next) return;
+        if (!_isMuteNarrowing(prev, next)) {
+          ref.invalidateSelf();
+          return;
+        }
+        final current = state.asData?.value;
+        if (current == null || current.showInitialSpinner || current.ids.isEmpty) {
+          return;
+        }
+        final filtered = filterPageIds(current.ids);
+        if (filtered.length != current.ids.length) {
+          state = AsyncData(current.copyWith(ids: filtered));
+        }
+      });
     }
     // Do not await AccountStore here. Public feeds may be rendered before
     // account hydration completes, while authenticated repositories already
@@ -513,6 +530,14 @@ abstract class PagedFeedController extends AsyncNotifier<PagedFeedState> {
   }
 
   ApiError? _stateError;
+
+  static bool _isMuteNarrowing(
+    MuteFilterSnapshot prev,
+    MuteFilterSnapshot next,
+  ) =>
+      prev.tags.every(next.tags.contains) &&
+      prev.users.keys.every(next.users.containsKey) &&
+      prev.workIds.every(next.workIds.contains);
 
   /// Whether an unconsumed refresh error is waiting to be surfaced.
   bool get hasRefreshError => _stateError != null;

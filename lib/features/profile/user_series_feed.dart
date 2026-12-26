@@ -8,6 +8,7 @@ import '../../app/ui/ui.dart';
 import '../../app/widgets/feed/feed_grid.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/illust_card.dart';
+import '../../core/entity/stored_entities.dart';
 import '../../core/series/series_feed_controller.dart';
 import '../../core/series/series_models.dart';
 import '../../core/series/series_store.dart';
@@ -33,15 +34,17 @@ class UserSeriesFeed extends ConsumerWidget {
       controller: controller,
       errorTitle: l10n.seriesLoadFailed,
       retryLabel: l10n.retry,
-      useBodySnapshot: false,
+      useBodySnapshot: true,
       listenRefreshError: false,
       loadingBuilder: (_) => FeedLoading(label: l10n.contentLoading),
       dataBuilder: (context, ref, feed) {
-        final store = ref.watch(illustSeriesStoreProvider);
-        final entities = [
-          for (final id in feed.ids)
-            if (store[id] != null) store[id]!,
-        ];
+        final entities = ref
+            .watch(
+              illustSeriesStoreProvider.select(
+                (store) => StoredEntities(store, feed.ids),
+              ),
+            )
+            .items;
         return PagedFeedScrollHost(
           itemCount: feed.ids.length,
           isNested: true,
@@ -68,8 +71,8 @@ class UserSeriesFeed extends ConsumerWidget {
                     _UserSeriesCardView(series: entities[index]),
               ),
           ],
-          tail: FeedTail(
-            feed: feed,
+          tail: ProviderFeedTail(
+            provider: provider,
             onRetry: () => controller().retryLoadMore(),
             errorTitle: l10n.seriesLoadMoreFailed,
             retryLabel: l10n.retry,
@@ -113,10 +116,17 @@ class _UserSeriesCardView extends StatelessWidget {
                 child: AspectRatio(
                   aspectRatio: 1.4,
                   child: cover != null
-                      ? PixivImage.feed(
-                          cover,
-                          layoutWidth: FeedItemExtent.maybeOf(context) ?? 180,
-                        )
+                      ? () {
+                          final width = FeedItemExtent.maybeOf(context) ?? 180;
+                          return PixivImage.feed(
+                            cover,
+                            layoutWidth: width,
+                            decodeWidth: PixivImage.feedDecodeWidthOf(
+                              context,
+                              width,
+                            ),
+                          );
+                        }()
                       : ColoredBox(
                           color: theme.colors.surfaces.inset,
                           child: const Center(

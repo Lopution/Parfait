@@ -40,7 +40,7 @@ Widget buildProfileFilteredFeed<T>({
       controller: readController,
       errorTitle: l10n.profileLoadFailed,
       retryLabel: l10n.profileRetry,
-      useBodySnapshot: false,
+      useBodySnapshot: true,
       listenRefreshError: false,
       // dataBuilder hosts FeedAllHidden/ProfileFilteredEmptyState/FeedEmpty
       // inside PagedFeedScrollHost, each owning StateFade.onMount (FEED-14).
@@ -60,64 +60,89 @@ Widget buildProfileFilteredFeed<T>({
             query.isEmpty &&
             (!requireLocalFilterForAllHidden ||
                 readController().localFilterEnabled);
-        return ProfileFilterRefillRunner(
-          filterKey: query.isEmpty ? null : '$filterKeyPrefix:$query',
-          visibleCount: visible.length,
-          loadedCount: feed.ids.length,
-          hasMore: !feed.exhausted,
-          loadingMore: feed.showLoadMoreSpinner,
-          hasLoadMoreError: feed.showLoadMoreError,
+        final scrollHost = PagedFeedScrollHost(
+          itemCount: feed.ids.length,
+          isNested: isNested,
+          selectable: selectable,
+          deferredCache: deferredCache,
+          scrollKey: scrollKey,
+          restorationId: restorationId,
+          onRefresh: () => readController().refresh(),
           onLoadMore: () => readController().loadMore(),
-          child: PagedFeedScrollHost(
-            itemCount: feed.ids.length,
-            isNested: isNested,
-            selectable: selectable,
-            deferredCache: deferredCache,
-            scrollKey: scrollKey,
-            restorationId: restorationId,
-            onRefresh: () => readController().refresh(),
-            onLoadMore: () => readController().loadMore(),
-            slivers: [
-              if (visible.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: showAllHidden
-                      ? FeedAllHidden(
-                          feed: feed,
-                          onLoadMore: () => readController().retryLoadMore(),
-                        )
-                      : query.isNotEmpty
-                      ? ProfileFilteredEmptyState(
-                          hasMore: !feed.exhausted,
-                          loadingMore: feed.showLoadMoreSpinner,
-                          onLoadMore: () => readController().retryLoadMore(),
-                          onClearFilter: onClearLocalFilter,
-                        )
-                      : FeedEmpty(
-                          icon: UiIcons.inbox,
-                          title: l10n.profileItemsEmpty,
-                        ),
-                )
-              else
-                sliverBuilder(context, visible, readController),
-            ],
-            tail: Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              child: FeedTail(
-                feed: feed,
-                onRetry: () => readController().retryLoadMore(),
-                errorTitle: l10n.profileLoadMoreFailed,
-                retryLabel: l10n.profileRetry,
-              ),
+          slivers: [
+            if (visible.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: showAllHidden
+                    ? FeedAllHidden(
+                        feed: feed,
+                        onLoadMore: () => readController().retryLoadMore(),
+                      )
+                    : query.isNotEmpty
+                    ? ProfileFilteredEmptyState(
+                        hasMore: !feed.exhausted,
+                        loadingMore: feed.showLoadMoreSpinner,
+                        onLoadMore: () => readController().retryLoadMore(),
+                        onClearFilter: onClearLocalFilter,
+                      )
+                    : FeedEmpty(
+                        icon: UiIcons.inbox,
+                        title: l10n.profileItemsEmpty,
+                      ),
+              )
+            else
+              sliverBuilder(context, visible, readController),
+          ],
+          tail: _KeyboardTailInset(
+            child: ProviderFeedTail(
+              provider: provider,
+              onRetry: () => readController().retryLoadMore(),
+              errorTitle: l10n.profileLoadMoreFailed,
+              retryLabel: l10n.profileRetry,
             ),
           ),
+        );
+        if (query.isEmpty) return scrollHost;
+        return Consumer(
+          builder: (context, ref, child) {
+            final tailSlice = ref.watch(
+              provider.select((async) {
+                final f = async.value;
+                return (
+                  loadingMore: f?.showLoadMoreSpinner ?? false,
+                  hasLoadMoreError: f?.showLoadMoreError ?? false,
+                );
+              }),
+            );
+            return ProfileFilterRefillRunner(
+              filterKey: '$filterKeyPrefix:$query',
+              visibleCount: visible.length,
+              loadedCount: feed.ids.length,
+              hasMore: !feed.exhausted,
+              loadingMore: tailSlice.loadingMore,
+              hasLoadMoreError: tailSlice.hasLoadMoreError,
+              onLoadMore: () => readController().loadMore(),
+              child: child!,
+            );
+          },
+          child: scrollHost,
         );
       },
     );
   },
 );
+
+class _KeyboardTailInset extends StatelessWidget {
+  const _KeyboardTailInset({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: child,
+  );
+}
 
 /// Shared title/tag matcher for profile work-tab local filtering.
 bool matchesProfileLocalFilter<Tag>(

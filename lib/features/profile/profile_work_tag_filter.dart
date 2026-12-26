@@ -15,9 +15,9 @@ import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/filter_menu_button.dart';
 import '../../core/entity/illust_store.dart';
 import '../../core/entity/stored_entities.dart';
+import '../../core/novel/novel_entity.dart';
 import '../../core/novel/novel_feed_controller.dart';
 import '../../core/novel/novel_store.dart';
-import '../../core/paging/paged_feed_controller.dart';
 import '../../core/profile/profile_feed_controller.dart';
 import '../../core/profile/profile_models.dart';
 import '../../core/user/user_repository.dart';
@@ -63,7 +63,7 @@ List<ProfileWorkTagCount> aggregateProfileWorkTags(
 /// Header above an artist's `illust`, `manga`, or `novel` work tab: combines
 /// the live works total (when available) with a progressive tag filter derived
 /// from loaded App-API works (top 10 in dropdown + searchable full picker).
-class ProfileWorkTagHeader extends ConsumerWidget {
+class ProfileWorkTagHeader extends ConsumerStatefulWidget {
   const ProfileWorkTagHeader({
     super.key,
     required this.feedKey,
@@ -80,36 +80,84 @@ class ProfileWorkTagHeader extends ConsumerWidget {
   final ValueChanged<String?> onTagChanged;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProfileWorkTagHeader> createState() =>
+      _ProfileWorkTagHeaderState();
+}
+
+class _ProfileWorkTagHeaderState extends ConsumerState<ProfileWorkTagHeader> {
+  List<int>? _lastIds;
+  Object? _lastTagSource;
+  List<ProfileWorkTagCount> _cachedTags = const [];
+  bool _hasVisibleItems = false;
+
+  List<ProfileWorkTagCount> _tagsFor({
+    required List<int> ids,
+    required Object tagSource,
+    required Iterable<Iterable<({String name, String? translated})>> Function()
+    readTagLists,
+  }) {
+    if (identical(_lastIds, ids) && _lastTagSource == tagSource) {
+      return _cachedTags;
+    }
+    final lists = readTagLists();
+    _lastIds = ids;
+    _lastTagSource = tagSource;
+    _hasVisibleItems = lists.isNotEmpty;
+    return _cachedTags = aggregateProfileWorkTags(lists);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final feedKey = widget.feedKey;
+    final totalCount = widget.totalCount;
+    final selectedTag = widget.selectedTag;
     final isNovel = feedKey.workType == UserWorkType.novel;
-    final PagedFeedState? feed = isNovel
-        ? ref.watch(userNovelFeedProvider(feedKey.userId)).value
-        : ref.watch(profileIllustFeedProvider(feedKey)).value;
-    final ids = feed?.ids ?? const <int>[];
-    final workTagLists = isNovel
-        ? ref
-              .watch(
-                novelStoreProvider.select(
-                  (store) => StoredEntities(store, ids),
-                ),
-              )
-              .items
-              .map(
-                (n) => n.tags.map(
-                  (t) => (name: t.name, translated: t.translatedName),
-                ),
-              )
-        : ref
-              .watch(illustStoreProvider)
-              .getAll(ids)
-              .map(
-                (e) => e.tags.map(
-                  (t) => (name: t.name, translated: t.translatedName),
-                ),
-              );
+    final feedSlice = isNovel
+        ? ref.watch(
+            userNovelFeedProvider(feedKey.userId).select((async) {
+              final f = async.value;
+              return f == null
+                  ? null
+                  : (ids: f.ids, showError: f.showInitialError);
+            }),
+          )
+        : ref.watch(
+            profileIllustFeedProvider(feedKey).select((async) {
+              final f = async.value;
+              return f == null
+                  ? null
+                  : (ids: f.ids, showError: f.showInitialError);
+            }),
+          );
+    final ids = feedSlice?.ids ?? const <int>[];
+    final List<ProfileWorkTagCount> tags;
+    if (isNovel) {
+      final StoredEntities<NovelEntity> novelSnapshot = ref.watch(
+        novelStoreProvider.select((store) => StoredEntities(store, ids)),
+      );
+      tags = _tagsFor(
+        ids: ids,
+        tagSource: novelSnapshot,
+        readTagLists: () => novelSnapshot.items.map(
+          (n) => n.tags.map((t) => (name: t.name, translated: t.translatedName)),
+        ),
+      );
+    } else {
+      final store = ref.watch(illustStoreProvider);
+      tags = _tagsFor(
+        ids: ids,
+        tagSource: store.revisionNow(),
+        readTagLists: () => store
+            .getAll(ids)
+            .map(
+              (e) => e.tags.map(
+                (t) => (name: t.name, translated: t.translatedName),
+              ),
+            ),
+      );
+    }
     final hasVisibleItems =
-        feed != null && !feed.showInitialError && workTagLists.isNotEmpty;
-    final tags = aggregateProfileWorkTags(workTagLists);
+        feedSlice != null && !feedSlice.showError && _hasVisibleItems;
 
     if (!hasVisibleItems && selectedTag == null) {
       return const SizedBox.shrink();
@@ -117,7 +165,7 @@ class ProfileWorkTagHeader extends ConsumerWidget {
 
     final l10n = context.l10n;
     final theme = ParfaitTheme.of(context);
-    final top = tags.take(menuLimit).toList(growable: false);
+    final top = tags.take(ProfileWorkTagHeader.menuLimit).toList(growable: false);
     final topNames = {for (final t in top) t.name};
     final active = selectedTag;
 
@@ -135,9 +183,9 @@ class ProfileWorkTagHeader extends ConsumerWidget {
           runSpacing: ParfaitSpacing.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (totalCount != null && totalCount! > 0)
+            if (totalCount != null && totalCount > 0)
               Text(
-                l10n.profileWorksTotal(AppFormat.count(context, totalCount!)),
+                l10n.profileWorksTotal(AppFormat.count(context, totalCount)),
                 style: theme.typography.bodyMedium.copyWith(
                   color: theme.colors.textSecondary,
                 ),
@@ -161,7 +209,7 @@ class ProfileWorkTagHeader extends ConsumerWidget {
                   if (active != null && !topNames.contains(active))
                     AppMenuEntry(value: active, label: active),
                 ],
-                onChanged: onTagChanged,
+                onChanged: widget.onTagChanged,
                 moreLabel: l10n.profileTagMore,
                 onMore: () => unawaited(
                   _openPicker(context, tags: tags, selected: active),
@@ -184,7 +232,7 @@ class ProfileWorkTagHeader extends ConsumerWidget {
       selectedTag: selected,
     );
     if (picked == null) return;
-    onTagChanged(picked.isEmpty ? null : picked);
+    widget.onTagChanged(picked.isEmpty ? null : picked);
   }
 }
 
