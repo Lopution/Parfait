@@ -23,6 +23,7 @@ import '../../motion/motion_tokens.dart';
 import '../../navigation/home_shell_metrics.dart';
 import '../../pixiv_image.dart';
 import '../../ui/ui.dart';
+import '../re_tap_scroll.dart' show registerDeepJumpReset;
 import 'desktop_inspector_scope.dart';
 import 'feed_item_cache.dart';
 import 'feed_selection.dart';
@@ -255,6 +256,9 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
   final _cards = FeedItemCache();
   List<Object>? _lastSyncedItems;
   FeedSelectionController? _lastSyncedSelection;
+  ScrollController? _registeredController;
+  VoidCallback? _unregisterDeepJump;
+  int _jumpResetEpoch = 0;
 
   static bool _sameObjectList(List<Object>? a, List<Object> b) {
     if (identical(a, b)) return true;
@@ -285,6 +289,23 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _warmup.setActive(tickersEnabled);
+    _syncDeepJumpRegistration();
+  }
+
+  void _syncDeepJumpRegistration() {
+    final controller = Scrollable.maybeOf(context)?.widget.controller;
+    if (identical(controller, _registeredController)) return;
+    _unregisterDeepJump?.call();
+    _unregisterDeepJump = null;
+    _registeredController = controller;
+    if (controller != null) {
+      _unregisterDeepJump = registerDeepJumpReset(controller, _handleDeepJump);
+    }
+  }
+
+  void _handleDeepJump() {
+    if (!mounted) return;
+    setState(() => _jumpResetEpoch++);
   }
 
   @override
@@ -294,6 +315,9 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
 
   @override
   void dispose() {
+    _unregisterDeepJump?.call();
+    _unregisterDeepJump = null;
+    _registeredController = null;
     _warmup.dispose();
     super.dispose();
   }
@@ -404,11 +428,14 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
         // Publish column width & shared card dependencies once above the grid.
         sliver: wrapExtent(
           columnWidth,
-          // Key by column count so cross-column resizes mount a fresh
-          // SliverMasonryGrid instead of hitting flutter_staggered_grid_view
-          // 0.7.0's in-place relayout bug.
-          SliverMasonryGrid(
-            key: ValueKey(gridKey),
+          // Key by column count (and deep tap-to-top reset epoch) so resizes
+          // and deep jumps mount a fresh masonry sliver instead of hitting
+          // flutter_staggered_grid_view 0.7.0's relayout bug or O(N) backward
+          // walk across hundreds of skipped items.
+          _FeedSliverMasonryGrid(
+            key: ValueKey(
+              _jumpResetEpoch == 0 ? gridKey : (gridKey, _jumpResetEpoch),
+            ),
             gridDelegate: SliverSimpleGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
             ),
@@ -543,5 +570,71 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
         return grid;
       },
     );
+  }
+}
+
+class _FeedSliverMasonryGrid extends SliverMasonryGrid {
+  const _FeedSliverMasonryGrid({
+    super.key,
+    required super.delegate,
+    required super.gridDelegate,
+    super.mainAxisSpacing,
+    super.crossAxisSpacing,
+  });
+
+  @override
+  RenderSliverMasonryGrid createRenderObject(BuildContext context) =>
+      _RenderFeedSliverMasonryGrid(
+        childManager: context as SliverMultiBoxAdaptorElement,
+        gridDelegate: gridDelegate,
+        mainAxisSpacing: mainAxisSpacing,
+        crossAxisSpacing: crossAxisSpacing,
+      );
+}
+
+/// Seeds the first row across all columns when mounting at a non-zero scroll
+/// offset (after a deep tap-to-top reset) so [RenderSliverMasonryGrid] lays out
+/// forward from index `0` instead of emitting a `scrollOffsetCorrection` that
+/// snaps the animated deceleration back to `0`.
+class _RenderFeedSliverMasonryGrid extends RenderSliverMasonryGrid {
+  _RenderFeedSliverMasonryGrid({
+    required super.childManager,
+    required super.gridDelegate,
+    required super.mainAxisSpacing,
+    required super.crossAxisSpacing,
+  });
+
+  @override
+  bool addInitialChild({int index = 0, double layoutOffset = 0.0}) {
+    if (!super.addInitialChild(index: index, layoutOffset: layoutOffset)) {
+      return false;
+    }
+    final cacheStart = constraints.scrollOffset + constraints.cacheOrigin;
+    // Only seed when mounting near the top (matching MotionTokens.scrollToTop's
+    // plan.start <= viewportDimension); deep-scroll column resizes keep O(1)
+    // scrollOffsetCorrection instead of walking hundreds of skipped items.
+    if (index == 0 &&
+        layoutOffset == 0.0 &&
+        cacheStart > 0 &&
+        constraints.scrollOffset <= constraints.viewportMainAxisExtent * 1.5) {
+      final columns = gridDelegate.getCrossAxisCount(
+        constraints,
+        crossAxisSpacing,
+      );
+      var prev = firstChild!;
+      for (var col = 1; col < columns; col++) {
+        final nextIndex = index + col;
+        invokeLayoutCallback<SliverConstraints>(
+          (_) => childManager.createChild(nextIndex, after: prev),
+        );
+        final next = childAfter(prev);
+        if (next == null || indexOf(next) != nextIndex) break;
+        (next.parentData! as SliverMasonryGridParentData)
+          ..layoutOffset = layoutOffset
+          ..crossAxisIndex = col;
+        prev = next;
+      }
+    }
+    return true;
   }
 }

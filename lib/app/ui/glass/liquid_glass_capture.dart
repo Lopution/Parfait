@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../core/platform/app_root_pipeline_owner.dart';
 import '../theme/parfait_theme_data.dart';
 import 'liquid_glass_layers.dart';
 import 'liquid_glass_replay.dart';
@@ -195,9 +196,10 @@ class LiquidGlassHostLayer extends ContainerLayer {
   Color? backdropBaseColor;
   Rect bounds = Rect.zero;
 
-  final _atlases = <({int id, ui.Image image, List<_Band> bands})>[];
+  final _atlases = <_Atlas>[];
   late final _contrast = GlassContrastBaker(_requestRecomposite);
   int _captureSeq = 0;
+  bool _listeningMotion = false;
 
   var _panes = <LiquidGlassLayer>{};
   var _nextPanes = <LiquidGlassLayer>{};
@@ -211,6 +213,7 @@ class LiquidGlassHostLayer extends ContainerLayer {
   final _snapshotMembers = <GlassCaptureEntry>[];
   final _classes = <Object, List<GlassCaptureEntry>>{};
   final _classListPool = <List<GlassCaptureEntry>>[];
+  final _bandRects = <Rect>[];
   final _bands = <_Band>[];
   final _bandEntries = <List<GlassCaptureEntry>>[];
   final _drawnPool = <List<Object?>>[];
@@ -219,6 +222,20 @@ class LiquidGlassHostLayer extends ContainerLayer {
   void _requestRecomposite() {
     markNeedsAddToScene();
     SchedulerBinding.instance.ensureVisualUpdate();
+  }
+
+  void _disarmMotionSettle() {
+    if (!_listeningMotion) return;
+    _listeningMotion = false;
+    AppRootPipelineOwner.removeMotionListener(_onMotionChanged);
+  }
+
+  void _onMotionChanged() {
+    if (AppRootPipelineOwner.isMotionActive) return;
+    _disarmMotionSettle();
+    if (_atlases.any((a) => a.deferred)) {
+      _requestRecomposite();
+    }
   }
 
   void _clearCaptures() {
@@ -234,6 +251,7 @@ class LiquidGlassHostLayer extends ContainerLayer {
     _classListPool.clear();
     _drawnPool.clear();
     _opsPool.clear();
+    _disarmMotionSettle();
     _contrast.dispose();
   }
 
@@ -374,6 +392,14 @@ class LiquidGlassHostLayer extends ContainerLayer {
       }
       while (_atlases.length > levels) {
         _atlases.removeLast().image.dispose();
+      }
+      if (_atlases.any((a) => a.deferred)) {
+        if (!_listeningMotion) {
+          _listeningMotion = true;
+          AppRootPipelineOwner.addMotionListener(_onMotionChanged);
+        }
+      } else {
+        _disarmMotionSettle();
       }
       _contrast.finishPass(levels: levels, anyContrast: anyContrast);
       assert(() {
@@ -629,6 +655,7 @@ class LiquidGlassHostLayer extends ContainerLayer {
       }
       double step(double extent) => (extent / _atlasStep).ceil() * _atlasStep;
       var top = 0.0;
+      var atlasWidth = 0.0;
       for (final entries in _classes.values) {
         var bottom = 0.0;
         var width = 0.0;
@@ -638,6 +665,37 @@ class LiquidGlassHostLayer extends ContainerLayer {
           width = math.max(width, entry.texels.width);
         }
         final rect = Rect.fromLTWH(0, top, step(width), step(bottom));
+        _bandRects.add(rect);
+        atlasWidth = math.max(atlasWidth, rect.width);
+        top = rect.bottom;
+      }
+      final size = Size(atlasWidth, top);
+      final previous = level < _atlases.length ? _atlases[level] : null;
+      final now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+      // On >60Hz displays, pace heavily frosted (blurSigma > 0) levels to ~60Hz
+      // during active motion while keeping unblurred lenses at full refresh and
+      // scheduling an exact recapture as soon as motion settles.
+      if (previous != null &&
+          AppRootPipelineOwner.isMotionActive &&
+          previous.image.width == size.width &&
+          previous.image.height == size.height &&
+          previous.baseColor == backdropBaseColor &&
+          canReuseGlassFrosted(
+            previous.frostedLayout,
+            previous.capturedAt,
+            members,
+            now,
+          )) {
+        final layout = previous.frostedLayout!;
+        for (var i = 0; i < members.length; i++) {
+          members[i].veil = layout[i].veil;
+        }
+        previous.deferred = true;
+        return (id: previous.id, atlas: previous.image, taken: false, kept: 0);
+      }
+      var rectIndex = 0;
+      for (final entries in _classes.values) {
+        final rect = _bandRects[rectIndex++];
         final sigma = entries.first.blurSigma;
         if (bandIndex == _drawnPool.length) {
           _drawnPool.add(<Object?>[]);
@@ -670,18 +728,17 @@ class LiquidGlassHostLayer extends ContainerLayer {
         }
         _bands.add((rect: rect, sigma: sigma, drawn: drawn));
         _bandEntries.add(entries);
-        top = rect.bottom;
       }
-      final size = Size(
-        _bands.fold(0.0, (width, band) => math.max(width, band.rect.width)),
-        top,
-      );
-      final previous = level < _atlases.length ? _atlases[level] : null;
       final last = previous?.bands ?? const <_Band>[];
       if (previous != null &&
           previous.image.width == size.width &&
           previous.image.height == size.height &&
           _bandsMatch(_bands, last)) {
+        previous
+          ..baseColor = backdropBaseColor
+          ..capturedAt = now
+          ..frostedLayout = snapshotGlassFrostedLayout(members)
+          ..deferred = false;
         return (id: previous.id, atlas: previous.image, taken: false, kept: 0);
       }
       // Skia retains draw references inside images; carry bands only on Impeller.
@@ -777,11 +834,19 @@ class LiquidGlassHostLayer extends ContainerLayer {
           ),
       ];
       final nextId = ++_captureSeq;
+      final nextAtlas = _Atlas(
+        id: nextId,
+        image: image,
+        bands: savedBands,
+        baseColor: backdropBaseColor,
+        frostedLayout: snapshotGlassFrostedLayout(members),
+        capturedAt: now,
+      );
       if (previous == null) {
-        _atlases.add((id: nextId, image: image, bands: savedBands));
+        _atlases.add(nextAtlas);
       } else {
         previous.image.dispose();
-        _atlases[level] = (id: nextId, image: image, bands: savedBands);
+        _atlases[level] = nextAtlas;
       }
       return (id: nextId, atlas: image, taken: true, kept: kept);
     } finally {
@@ -798,6 +863,7 @@ class LiquidGlassHostLayer extends ContainerLayer {
         _classListPool[i].clear();
       }
       _classes.clear();
+      _bandRects.clear();
       _bands.clear();
       _bandEntries.clear();
     }
@@ -872,3 +938,22 @@ class LiquidGlassHostLayer extends ContainerLayer {
 }
 
 typedef _Band = ({Rect rect, double sigma, List<Object?> drawn});
+
+final class _Atlas {
+  _Atlas({
+    required this.id,
+    required this.image,
+    required this.bands,
+    required this.baseColor,
+    required this.frostedLayout,
+    required this.capturedAt,
+  });
+
+  final int id;
+  final ui.Image image;
+  final List<_Band> bands;
+  Color? baseColor;
+  List<GlassFrostedSlot>? frostedLayout;
+  Duration capturedAt;
+  bool deferred = false;
+}

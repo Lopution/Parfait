@@ -133,7 +133,7 @@ void main() {
           overrides: [feedDensityProvider.overrideWithValue(density)],
         );
         final grid = tester.widget<SliverMasonryGrid>(
-          find.byType(SliverMasonryGrid),
+          find.bySubtype<SliverMasonryGrid>(),
         );
         final delegate =
             grid.gridDelegate

@@ -818,3 +818,72 @@ class GlassContrastBaker {
     return true;
   }
 }
+
+/// Cadence threshold (`13ms` -> ~60Hz on 120Hz displays, 45Hz on 90Hz,
+/// unchanged 60Hz on 60Hz) for reusing frosted (`blurSigma > 0`) backdrop
+/// atlases during active motion.
+const int _frostedMotionIntervalUs = 13000;
+
+/// Per-member geometry & veil snapshot used to validate frosted atlas reuse.
+typedef GlassFrostedSlot = ({
+  LiquidGlassLayer pane,
+  bool hazed,
+  Rect place,
+  Rect slot,
+  double blurSigma,
+  ContainerLayer root,
+  Matrix4 rootToHost,
+  Color veil,
+});
+
+/// Captures per-member frosted geometry for [members], or returns `null` if any
+/// member is unblurred (`blurSigma <= 0`) so crisp lenses never skip frames.
+List<GlassFrostedSlot>? snapshotGlassFrostedLayout(
+  List<GlassCaptureEntry> members,
+) {
+  for (final e in members) {
+    if (e.blurSigma <= 0) return null;
+  }
+  return [
+    for (final e in members)
+      (
+        pane: e.pane,
+        hazed: e.hazed,
+        place: e.place,
+        slot: e.slot,
+        blurSigma: e.blurSigma,
+        root: e.root,
+        rootToHost: e.rootToHost,
+        veil: e.veil,
+      ),
+  ];
+}
+
+/// Returns whether a cached frosted atlas captured at [capturedAt] can be
+/// reused for [members] at frame timestamp [now] during active motion.
+bool canReuseGlassFrosted(
+  List<GlassFrostedSlot>? layout,
+  Duration capturedAt,
+  List<GlassCaptureEntry> members,
+  Duration now,
+) {
+  if (layout == null || layout.length != members.length) return false;
+  final elapsedUs = (now - capturedAt).inMicroseconds;
+  if (elapsedUs < 0 || elapsedUs >= _frostedMotionIntervalUs) return false;
+  for (var i = 0; i < members.length; i++) {
+    final e = members[i];
+    final c = layout[i];
+    if (!identical(e.pane, c.pane) ||
+        e.hazed != c.hazed ||
+        e.place != c.place ||
+        e.slot != c.slot ||
+        e.blurSigma != c.blurSigma ||
+        !identical(e.root, c.root) ||
+        (!e.usesLocalRoot &&
+            !identical(e.rootToHost, c.rootToHost) &&
+            e.rootToHost != c.rootToHost)) {
+      return false;
+    }
+  }
+  return true;
+}
