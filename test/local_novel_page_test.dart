@@ -24,6 +24,7 @@ import 'package:parfait/features/novel/novel_search_sheet.dart';
 import 'package:parfait/features/localnovel/local_novels_page.dart';
 import 'package:parfait/app/motion/removal.dart';
 
+import 'helpers/fake_data_worker.dart';
 import 'helpers/recording_haptics.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
@@ -440,7 +441,7 @@ void main() {
       final firstGate = Completer<void>();
       var calls = 0;
       var failNext = false;
-      final worker = _ControllableDataWorker((task, input) async {
+      final worker = CallbackDataWorker((task, input) async {
         calls++;
         if (calls == 1) await firstGate.future;
         if (failNext) throw StateError('worker closed');
@@ -497,23 +498,6 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-}
-
-class _ControllableDataWorker implements DataWorker {
-  _ControllableDataWorker(this._handler);
-
-  final Future<Object?> Function(Object? Function(Object?) task, Object? input)
-  _handler;
-
-  @override
-  Future<R> run<I, R>(
-    R Function(I input) task,
-    I input, {
-    required String label,
-  }) async => (await _handler((value) => task(value as I), input)) as R;
-
-  @override
-  Future<void> close() async {}
 }
 
 class _LocalNovelDropSource implements DesktopFileDropSource {

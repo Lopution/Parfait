@@ -29,6 +29,7 @@ import 'package:parfait/features/settings/pages/backup_settings_page.dart';
 
 import 'helpers/api_responses.dart';
 import 'helpers/fake_account.dart';
+import 'helpers/fake_data_worker.dart';
 import 'helpers/test_preferences.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/localized_app.dart';
@@ -927,7 +928,7 @@ void main() {
       await pumpPage(
         tester,
         fileBytes: _envelope().encode(),
-        worker: const _FailingDataWorker(),
+        worker: CallbackDataWorker.failing(StateError('data worker exited')),
       );
       await tapSettle(tester, find.text('导入备份'));
 
@@ -997,20 +998,6 @@ void main() {
       expect(find.byType(ParfaitSpinner), findsNothing);
     });
   });
-}
-
-class _FailingDataWorker implements DataWorker {
-  const _FailingDataWorker();
-
-  @override
-  Future<R> run<I, R>(
-    R Function(I input) task,
-    I input, {
-    required String label,
-  }) => Future<R>.error(StateError('data worker exited'));
-
-  @override
-  Future<void> close() async {}
 }
 
 class _FakeBackupShareExporter implements BackupShareExporter {
