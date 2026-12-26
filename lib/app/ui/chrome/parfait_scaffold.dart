@@ -372,11 +372,11 @@ class _ParfaitScaffoldState extends State<ParfaitScaffold> {
     );
 
     // Reuse an ambient BackdropGroup (e.g., HomeBranchStack) so Home tab chrome
-    // shares one BackdropKey; pushed routes sit outside it and host their own.
+    // shares one host; pushed routes sit outside it and host their own.
     final Widget host =
         context.getInheritedWidgetOfExactType<BackdropGroup>() != null
         ? stackWidget
-        : LiquidGlassHost(child: stackWidget);
+        : LiquidGlassHost(backdropBaseColor: bg, child: stackWidget);
     final Widget scaffoldContent = ParfaitScaffoldScope(
       topBarHeight: barTotalHeight,
       topBarExtension: barExtension,

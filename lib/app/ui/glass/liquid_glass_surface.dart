@@ -1,4 +1,5 @@
-import 'dart:ui' as ui;
+import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -9,6 +10,10 @@ import '../theme/glass_scope.dart';
 import '../theme/parfait_theme_data.dart';
 import '../tokens/parfait_elevation.dart';
 import '../tokens/parfait_shape.dart';
+import 'liquid_glass_capture.dart';
+
+export 'liquid_glass_capture.dart'
+    show LiquidGlassHost, LiquidGlassPaneLayer, LiquidGlassProgram;
 
 /// Suppresses GPU translucency in a subtree during texture-snapshot captures
 /// (`HomeBranchStack` outgoing branch `SnapshotWidget`).
@@ -32,31 +37,15 @@ class LiquidGlassSuppressionScope extends InheritedWidget {
       oldWidget.suppressed != suppressed;
 }
 
-/// Shared [BackdropGroup] host batching sibling floating glass capsules.
-class LiquidGlassHost extends StatefulWidget {
-  const LiquidGlassHost({super.key, required this.child});
-  final Widget child;
-
-  @override
-  State<LiquidGlassHost> createState() => _LiquidGlassHostState();
-}
-
-class _LiquidGlassHostState extends State<LiquidGlassHost> {
-  final _backdropKey = BackdropKey();
-
-  @override
-  Widget build(BuildContext context) =>
-      BackdropGroup(backdropKey: _backdropKey, child: widget.child);
-}
-
 /// GPU-native floating chrome capsule (`M4`).
 ///
-/// Supports two clean tiers:
-/// - [GlassMaterialMode.none]: opaque lifted surface with `0` `BackdropFilterLayer`.
-/// - [GlassMaterialMode.standard]: shared-`BackdropKey` frosted Gaussian blur
-///   (`sigma = 12`) with translucent tint and specular hairline.
+/// Supports two clean tiers with **zero** `BackdropFilterLayer` readback:
+/// - [GlassMaterialMode.none]: opaque lifted surface (`0` glass layers).
+/// - [GlassMaterialMode.standard]: local-downsampled backdrop capture managed by
+///   [LiquidGlassHost] + single-pass optical refraction/specular fragment shader
+///   ([LiquidGlassPaneLayer]).
 ///
-/// Route-only transition holding defers fresh GPU backdrop allocation while the
+/// Route-only transition holding defers live backdrop capture while the
 /// enclosing [FuncPage] route is pushing/popping or Hero-measuring, while
 /// keeping scrolling 100% live and continuous.
 class LiquidGlassSurface extends StatefulWidget {
@@ -97,6 +86,10 @@ class LiquidGlassSurface extends StatefulWidget {
 }
 
 class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
+  static const double _blurSigma = 8.5;
+  static const double _refractionDepth = 13.0;
+  static const double _bevelWidth = 13.0;
+
   Animation<double>? _routeAnimation;
   bool _routeTransitioning = false;
 
@@ -127,6 +120,14 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     super.dispose();
   }
 
+  double _resolvedCornerRadius() {
+    final r = widget.borderRadius;
+    return math.max(
+      math.max(r.topLeft.x, r.topRight.x),
+      math.max(r.bottomLeft.x, r.bottomRight.x),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
@@ -140,34 +141,38 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
       context,
       modeOverride: widget.modeOverride,
     );
-    // Defer fresh GPU backdrop allocation while this route itself is actively
-    // pushing/popping or Hero-measuring; scrolling never flips this flag.
+    // Defer live backdrop capture while this route itself is pushing/popping or
+    // Hero-measuring; scrolling never flips this flag.
     final holdingGlass =
         _routeTransitioning && resolvedMode != GlassMaterialMode.none;
     final isGlass = !holdingGlass && resolvedMode != GlassMaterialMode.none;
+    if (isGlass && LiquidGlassProgram.current == null) {
+      unawaited(LiquidGlassProgram.warmUp());
+    }
+
     final side =
         widget.borderSide ??
         BorderSide(color: colors.specularBorder, width: 0.75);
-    // Keep a frosted-approximate translucent tint while holding during push/pop
-    // so settling never snaps from 100% solid to frosted glass.
-    final fill = holdingGlass
+    // Optical glass mode paints translucent tint + specular hairline directly
+    // in LiquidGlassPaneLayer; non-glass and route-holding modes paint them via
+    // DecoratedBox with identical widget depth so child never remounts.
+    final glassTint = opaque.withValues(alpha: dark ? 0.50 : 0.52);
+    final boxFill = isGlass
+        ? const Color(0x00000000)
+        : holdingGlass
         ? opaque.withValues(alpha: dark ? 0.78 : 0.84)
-        : isGlass
-        ? opaque.withValues(alpha: dark ? 0.68 : 0.72)
         : opaque;
-    final backdropKey = isGlass ? BackdropGroup.of(context)?.backdropKey : null;
+    final boxSide = isGlass ? BorderSide.none : side;
 
-    // Keep identical DecoratedBox wrappers mounted across none/standard/holding
-    // so route-transition settlement never remounts [child].
     final innerContent = DecoratedBox(
       decoration: ShapeDecoration(
-        color: fill,
+        color: boxFill,
         shape: ParfaitShape.superellipse(widget.borderRadius),
       ),
       child: DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: ShapeDecoration(
-          shape: ParfaitShape.superellipse(widget.borderRadius, side: side),
+          shape: ParfaitShape.superellipse(widget.borderRadius, side: boxSide),
         ),
         child: widget.child,
       ),
@@ -178,65 +183,199 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
       clipBehavior: isGlass && widget.clipBehavior == Clip.none
           ? Clip.antiAlias
           : widget.clipBehavior,
-      child: _LiquidGlassBackdrop(
+      child: _LiquidGlassPane(
         isGlass: isGlass,
-        backdropKey: backdropKey,
+        cornerRadius: _resolvedCornerRadius(),
+        tintColor: glassTint,
+        rimColor: side == BorderSide.none
+            ? const Color(0x00000000)
+            : side.color,
+        rimWidth: side == BorderSide.none ? 0.0 : side.width,
+        isDark: dark,
+        blurSigma: _blurSigma,
+        refractionDepth: _refractionDepth,
+        bevelWidth: _bevelWidth,
         child: innerContent,
       ),
     );
 
-    if (shadows.isEmpty) return surface;
-    // Analytical RRect Gaussian blur fast path on Impeller (0 offscreen masks).
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: widget.borderRadius,
-        boxShadow: shadows,
-      ),
-      child: surface,
-    );
+    final Widget body = shadows.isEmpty
+        ? surface
+        // Analytical RRect Gaussian blur fast path on Impeller (0 offscreen masks).
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: widget.borderRadius,
+              boxShadow: shadows,
+            ),
+            child: surface,
+          );
+
+    return LiquidGlassSurfaceGroup(isGlass: isGlass, child: body);
   }
 }
 
-class _LiquidGlassBackdrop extends SingleChildRenderObjectWidget {
-  const _LiquidGlassBackdrop({
+class _LiquidGlassPane extends SingleChildRenderObjectWidget {
+  const _LiquidGlassPane({
     required this.isGlass,
-    required this.backdropKey,
+    required this.cornerRadius,
+    required this.tintColor,
+    required this.rimColor,
+    required this.rimWidth,
+    required this.isDark,
+    required this.blurSigma,
+    required this.refractionDepth,
+    required this.bevelWidth,
     required super.child,
   });
 
   final bool isGlass;
-  final BackdropKey? backdropKey;
+  final double cornerRadius;
+  final Color tintColor;
+  final Color rimColor;
+  final double rimWidth;
+  final bool isDark;
+  final double blurSigma;
+  final double refractionDepth;
+  final double bevelWidth;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderLiquidGlassBackdrop(isGlass, backdropKey);
+      _RenderLiquidGlassPane(
+        isGlass: isGlass,
+        cornerRadius: cornerRadius,
+        tintColor: tintColor,
+        rimColor: rimColor,
+        rimWidth: rimWidth,
+        isDark: isDark,
+        blurSigma: blurSigma,
+        refractionDepth: refractionDepth,
+        bevelWidth: bevelWidth,
+      );
 
   @override
   void updateRenderObject(
     BuildContext context,
-    covariant _RenderLiquidGlassBackdrop renderObject,
+    covariant _RenderLiquidGlassPane renderObject,
   ) {
-    renderObject.update(isGlass, backdropKey);
+    renderObject.update(
+      isGlass: isGlass,
+      cornerRadius: cornerRadius,
+      tintColor: tintColor,
+      rimColor: rimColor,
+      rimWidth: rimWidth,
+      isDark: isDark,
+      blurSigma: blurSigma,
+      refractionDepth: refractionDepth,
+      bevelWidth: bevelWidth,
+    );
   }
 }
 
-class _RenderLiquidGlassBackdrop extends RenderProxyBox {
-  _RenderLiquidGlassBackdrop(this._isGlass, this._backdropKey);
-
-  static final ui.ImageFilter _standardBlur = ui.ImageFilter.blur(
-    sigmaX: 12,
-    sigmaY: 12,
-    tileMode: ui.TileMode.clamp,
-  );
+class _RenderLiquidGlassPane extends RenderProxyBox {
+  _RenderLiquidGlassPane({
+    required bool isGlass,
+    required double cornerRadius,
+    required Color tintColor,
+    required Color rimColor,
+    required double rimWidth,
+    required bool isDark,
+    required double blurSigma,
+    required double refractionDepth,
+    required double bevelWidth,
+  }) : _isGlass = isGlass,
+       _cornerRadius = cornerRadius,
+       _tintColor = tintColor,
+       _rimColor = rimColor,
+       _rimWidth = rimWidth,
+       _isDark = isDark,
+       _blurSigma = blurSigma,
+       _refractionDepth = refractionDepth,
+       _bevelWidth = bevelWidth;
 
   bool _isGlass;
-  BackdropKey? _backdropKey;
+  double _cornerRadius;
+  Color _tintColor;
+  Color _rimColor;
+  double _rimWidth;
+  bool _isDark;
+  double _blurSigma;
+  double _refractionDepth;
+  double _bevelWidth;
+  bool _listeningForProgram = false;
 
-  void update(bool isGlass, BackdropKey? backdropKey) {
-    if (_isGlass == isGlass && identical(_backdropKey, backdropKey)) return;
+  void _syncProgramListener() {
+    final want = attached && _isGlass && LiquidGlassProgram.current == null;
+    if (want == _listeningForProgram) return;
+    _listeningForProgram = want;
+    if (want) {
+      LiquidGlassProgram.addListener(_onProgramReady);
+    } else {
+      LiquidGlassProgram.removeListener(_onProgramReady);
+    }
+  }
+
+  void _onProgramReady() {
+    _syncProgramListener();
+    if (attached && _isGlass) markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _syncProgramListener();
+  }
+
+  @override
+  void detach() {
+    if (_listeningForProgram) {
+      _listeningForProgram = false;
+      LiquidGlassProgram.removeListener(_onProgramReady);
+    }
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    if (_listeningForProgram) {
+      _listeningForProgram = false;
+      LiquidGlassProgram.removeListener(_onProgramReady);
+    }
+    super.dispose();
+  }
+
+  void update({
+    required bool isGlass,
+    required double cornerRadius,
+    required Color tintColor,
+    required Color rimColor,
+    required double rimWidth,
+    required bool isDark,
+    required double blurSigma,
+    required double refractionDepth,
+    required double bevelWidth,
+  }) {
+    if (_isGlass == isGlass &&
+        _cornerRadius == cornerRadius &&
+        _tintColor == tintColor &&
+        _rimColor == rimColor &&
+        _rimWidth == rimWidth &&
+        _isDark == isDark &&
+        _blurSigma == blurSigma &&
+        _refractionDepth == refractionDepth &&
+        _bevelWidth == bevelWidth) {
+      return;
+    }
     if (_isGlass != isGlass) markNeedsCompositingBitsUpdate();
     _isGlass = isGlass;
-    _backdropKey = backdropKey;
+    _cornerRadius = cornerRadius;
+    _tintColor = tintColor;
+    _rimColor = rimColor;
+    _rimWidth = rimWidth;
+    _isDark = isDark;
+    _blurSigma = blurSigma;
+    _refractionDepth = refractionDepth;
+    _bevelWidth = bevelWidth;
+    _syncProgramListener();
     markNeedsPaint();
   }
 
@@ -251,14 +390,23 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
       return;
     }
     assert(needsCompositing);
-    final backdropLayer = layer is BackdropFilterLayer
-        ? layer! as BackdropFilterLayer
-        : BackdropFilterLayer();
-    backdropLayer
-      ..filter = _standardBlur
-      ..blendMode = BlendMode.srcOver
-      ..backdropKey = _backdropKey;
-    layer = backdropLayer;
-    context.pushLayer(backdropLayer, super.paint, offset);
+    final paneLayer = layer is LiquidGlassPaneLayer
+        ? layer! as LiquidGlassPaneLayer
+        : LiquidGlassPaneLayer();
+    paneLayer.configure(
+      offset: offset,
+      size: size,
+      cornerRadius: _cornerRadius,
+      tintColor: _tintColor,
+      rimColor: _rimColor,
+      rimWidth: _rimWidth,
+      isDark: _isDark,
+      blurSigma: _blurSigma,
+      refractionDepth: _refractionDepth,
+      bevelWidth: _bevelWidth,
+      shaderProgram: LiquidGlassProgram.current,
+    );
+    layer = paneLayer;
+    context.pushLayer(paneLayer, super.paint, offset);
   }
 }

@@ -184,10 +184,12 @@ void main() {
   testWidgets(
     'active motion keeps LiquidGlassSurface backdrop mounted and StateFade animating',
     (tester) async {
-      int backdropLayers() {
+      int glassPaneLayers() {
         var count = 0;
+        var engineBackdrops = 0;
         void visit(Layer layer) {
-          if (layer is BackdropFilterLayer) count++;
+          if (layer is LiquidGlassPaneLayer) count++;
+          if (layer is BackdropFilterLayer) engineBackdrops++;
           if (layer is ContainerLayer) {
             for (var c = layer.firstChild; c != null; c = c.nextSibling) {
               visit(c);
@@ -196,6 +198,7 @@ void main() {
         }
 
         visit(tester.binding.renderViews.first.debugLayer!);
+        expect(engineBackdrops, 0);
         return count;
       }
 
@@ -234,15 +237,15 @@ void main() {
 
       await tester.pumpWidget(harness('skeleton'));
       await tester.pump();
-      expect(backdropLayers(), 1);
+      expect(glassPaneLayers(), 1);
 
-      // Motion active: BackdropFilterLayer stays mounted and StateFade still animates.
+      // Motion active: LiquidGlassPaneLayer stays mounted and StateFade still animates.
       final hold = AppRootPipelineOwner.holdSemantics();
       addTearDown(hold);
       expect(AppRootPipelineOwner.isMotionActive, isTrue);
       await tester.pumpWidget(harness('content'));
       await tester.pump();
-      expect(backdropLayers(), 1);
+      expect(glassPaneLayers(), 1);
       final before = fadeOpacity('content');
       expect(before, inExclusiveRange(0, 1));
       await tester.pump(const Duration(milliseconds: 32));
@@ -251,7 +254,7 @@ void main() {
       hold();
       await tester.binding.delayed(kSemanticsPushInterval * 2);
       await tester.pumpAndSettle();
-      expect(backdropLayers(), 1);
+      expect(glassPaneLayers(), 1);
       expect(fadeOpacity('content'), 1.0);
 
       // Starting motion mid-fade keeps StateFade animating instead of snapping to 1.
@@ -264,7 +267,7 @@ void main() {
       addTearDown(midHold);
       expect(AppRootPipelineOwner.isMotionActive, isTrue);
       await tester.pump(const Duration(milliseconds: 32));
-      expect(backdropLayers(), 1);
+      expect(glassPaneLayers(), 1);
       final midAfter = fadeOpacity('loaded');
       expect(midAfter, greaterThan(midBefore));
       expect(midAfter, lessThan(1.0));
@@ -331,10 +334,12 @@ void main() {
   testWidgets(
     'RouteAnimationScope transition defers LiquidGlassSurface backdrop and snaps StateFade until settled',
     (tester) async {
-      int backdropLayers() {
+      int glassPaneLayers() {
         var count = 0;
+        var engineBackdrops = 0;
         void visit(Layer layer) {
-          if (layer is BackdropFilterLayer) count++;
+          if (layer is LiquidGlassPaneLayer) count++;
+          if (layer is BackdropFilterLayer) engineBackdrops++;
           if (layer is ContainerLayer) {
             for (var c = layer.firstChild; c != null; c = c.nextSibling) {
               visit(c);
@@ -343,6 +348,7 @@ void main() {
         }
 
         visit(tester.binding.renderViews.first.debugLayer!);
+        expect(engineBackdrops, 0);
         return count;
       }
 
@@ -379,7 +385,7 @@ void main() {
       routeAnim.forward();
       await tester.pumpWidget(harness('skeleton'));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(backdropLayers(), 0);
+      expect(glassPaneLayers(), 0);
 
       // Kind change mid-route-flight snaps directly to 1.0 (0 OpacityLayer stall).
       await tester.pumpWidget(harness('content'));
@@ -393,12 +399,12 @@ void main() {
             .first,
       );
       expect(fade.opacity.value, 1.0);
-      expect(backdropLayers(), 0);
+      expect(glassPaneLayers(), 0);
 
       // Settling the route animation seamlessly activates live glass backdrop.
       await tester.pumpAndSettle();
       expect(routeAnim.status, AnimationStatus.completed);
-      expect(backdropLayers(), 1);
+      expect(glassPaneLayers(), 1);
       await tester.binding.delayed(kSemanticsPushInterval);
     },
   );
@@ -530,6 +536,96 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await drag2.up();
       expect(SwipePaging.isPaging, isFalse);
+      await tester.binding.delayed(kSemanticsPushInterval);
+    },
+  );
+
+  testWidgets(
+    'LiquidGlassHost captures downscaled local backdrop and skips recapture on unrelated repaints',
+    (tester) async {
+      var unrelatedTick = 0;
+      var backdropShift = 0.0;
+      Widget buildScene() => localizedApp(
+        body: ParfaitTheme(
+          data: ParfaitThemeData.resolve(brightness: Brightness.light),
+          child: GlassScope(
+            mode: GlassMaterialMode.standard,
+            child: LiquidGlassHost(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    width: 100,
+                    height: 40,
+                    child: RepaintBoundary(child: Text('tick-$unrelatedTick')),
+                  ),
+                  Positioned(
+                    left: 20,
+                    top: 400 + backdropShift,
+                    width: 300,
+                    height: 120,
+                    child: const RepaintBoundary(
+                      child: ColoredBox(color: Color(0xFF4488FF)),
+                    ),
+                  ),
+                  const Positioned(
+                    left: 40,
+                    top: 420,
+                    width: 240,
+                    height: 56,
+                    child: LiquidGlassSurface(
+                      borderRadius: ParfaitShape.pill,
+                      child: SizedBox.expand(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      LiquidGlassPaneLayer findPane() {
+        LiquidGlassPaneLayer? found;
+        void visit(Layer layer) {
+          if (layer is LiquidGlassPaneLayer) found = layer;
+          if (layer is ContainerLayer) {
+            for (var c = layer.firstChild; c != null; c = c.nextSibling) {
+              visit(c);
+            }
+          }
+        }
+
+        visit(tester.binding.renderViews.first.debugLayer!);
+        return found!;
+      }
+
+      await tester.runAsync(LiquidGlassProgram.warmUp);
+      expect(LiquidGlassProgram.current, isNotNull);
+
+      await tester.pumpWidget(buildScene());
+      await tester.pump();
+      final pane = findPane();
+      final captureSize = pane.debugCaptureSize;
+      expect(captureSize, isNotNull);
+      expect(captureSize!.width, lessThan(260));
+      expect(captureSize.height, lessThan(120));
+      final firstId = pane.debugCaptureId;
+      expect(firstId, isNotNull);
+
+      // Unrelated repaint outside the glass capture rect reuses cached capture.
+      unrelatedTick = 1;
+      await tester.pumpWidget(buildScene());
+      await tester.pump();
+      expect(pane.debugCaptureId, firstId);
+
+      // Moving content behind the glass pane invalidates and recaptures.
+      backdropShift = 12;
+      await tester.pumpWidget(buildScene());
+      await tester.pump();
+      expect(pane.debugCaptureId, greaterThan(firstId!));
       await tester.binding.delayed(kSemanticsPushInterval);
     },
   );
