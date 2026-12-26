@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
 import '../../layout/form_factor.dart';
+import '../../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../motion/page_transitions.dart' show TurnCurve;
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
@@ -612,7 +613,7 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
                           Tween<double>(begin: 0.42, end: 1.0),
                         ),
                         alignment: originAlignment,
-                        child: FadeTransition(
+                        child: DirectFadeTransition(
                           opacity: widget.animation.drive(
                             Tween<double>(begin: 0.0, end: 1.0).chain(
                               CurveTween(curve: const Interval(0.0, 0.55)),

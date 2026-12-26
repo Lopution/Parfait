@@ -383,11 +383,11 @@ void main() {
       // Kind change mid-route-flight snaps directly to 1.0 (0 OpacityLayer stall).
       await tester.pumpWidget(harness('content'));
       await tester.pump();
-      final fade = tester.widget<FadeTransition>(
+      final fade = tester.widget<DirectFadeTransition>(
         find
             .ancestor(
               of: find.text('content'),
-              matching: find.byType(FadeTransition),
+              matching: find.byType(DirectFadeTransition),
             )
             .first,
       );
@@ -398,6 +398,55 @@ void main() {
       await tester.pumpAndSettle();
       expect(routeAnim.status, AnimationStatus.completed);
       expect(backdropLayers(), 1);
+      await tester.binding.delayed(kSemanticsPushInterval);
+    },
+  );
+
+  testWidgets(
+    'ParfaitScaffold reuses an ambient BackdropGroup and otherwise mounts its own LiquidGlassHost',
+    (tester) async {
+      BackdropKey? ancestorKey;
+      BackdropKey? nestedKey;
+      BackdropKey? standaloneKey;
+
+      await tester.pumpWidget(
+        localizedApp(
+          home: LiquidGlassHost(
+            child: Builder(
+              builder: (context) {
+                ancestorKey = BackdropGroup.of(context)?.backdropKey;
+                return ParfaitScaffold(
+                  body: Builder(
+                    builder: (context) {
+                      nestedKey = BackdropGroup.of(context)?.backdropKey;
+                      return const SizedBox.shrink();
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      expect(ancestorKey, isNotNull);
+      expect(identical(nestedKey, ancestorKey), isTrue);
+      expect(find.byType(LiquidGlassHost), findsOneWidget);
+
+      await tester.pumpWidget(
+        localizedApp(
+          home: ParfaitScaffold(
+            body: Builder(
+              builder: (context) {
+                standaloneKey = BackdropGroup.of(context)?.backdropKey;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      );
+      expect(standaloneKey, isNotNull);
+      expect(identical(standaloneKey, ancestorKey), isFalse);
+      expect(find.byType(LiquidGlassHost), findsOneWidget);
       await tester.binding.delayed(kSemanticsPushInterval);
     },
   );

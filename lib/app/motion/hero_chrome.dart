@@ -201,6 +201,7 @@ class DirectAnimatedOpacity extends ImplicitlyAnimatedWidget {
     this.alwaysIncludeSemantics = false,
     required super.duration,
     super.curve,
+    super.onEnd,
     required this.child,
   });
 

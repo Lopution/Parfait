@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/widgets.dart';
 
+import '../../motion/hero_chrome.dart' show DirectFadeTransition;
 import '../../motion/motion_tokens.dart';
 import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
@@ -36,7 +37,7 @@ class ParfaitTooltip extends StatelessWidget {
   Widget _buildBubble(BuildContext context, Animation<double> animation) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    return FadeTransition(
+    return DirectFadeTransition(
       opacity: animation,
       child: IgnorePointer(
         child: ConstrainedBox(

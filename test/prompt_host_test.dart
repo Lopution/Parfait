@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/motion/app_overlays.dart';
+import 'package:parfait/app/motion/hero_chrome.dart' show DirectFadeTransition;
 import 'package:parfait/app/widgets/app_snack_bar.dart';
 
 import 'helpers/localized_app.dart';
@@ -42,10 +43,10 @@ class _Buttons extends StatelessWidget {
 
 double _opacity(WidgetTester tester, String message) {
   var opacity = 1.0;
-  for (final fade in tester.widgetList<FadeTransition>(
+  for (final fade in tester.widgetList<DirectFadeTransition>(
     find.ancestor(
       of: promptCard(message),
-      matching: find.byType(FadeTransition),
+      matching: find.byType(DirectFadeTransition),
     ),
   )) {
     opacity *= fade.opacity.value;
