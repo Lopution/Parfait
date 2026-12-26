@@ -106,6 +106,24 @@ class DownloadManager {
   /// terminal events but still need to refresh task-list consumers.
   Stream<void> get changes => _rt.changes.stream;
 
+  /// Monotonic counter bumped on job add, remove, or status change (never on
+  /// progress-only byte ticks).
+  int get statusRevision => _rt.statusRevision;
+
+  /// O(1) membership check without allocating a snapshot list.
+  bool containsJobId(String id) => _rt.jobsById.containsKey(id);
+
+  /// Snapshots for one artwork id without scanning unrelated jobs.
+  List<DownloadTaskSnapshot> tasksForIllust(int illustId) {
+    final jobs = _rt.jobsByIllust[illustId];
+    if (jobs == null || jobs.isEmpty) return const [];
+    return [for (final job in jobs) job.snapshot];
+  }
+
+  /// Active and retained ugoira GIF export snapshots without scanning images.
+  Iterable<DownloadTaskSnapshot> get ugoiraTasks =>
+      _rt.ugoiraJobs.values.map((job) => job.snapshot);
+
   /// Read-only snapshots for UI lists (progress values are throttled).
   List<DownloadTaskSnapshot> get tasks =>
       _rt.jobs.values.map((job) => job.snapshot).toList(growable: false);
@@ -457,6 +475,7 @@ class DownloadManager {
     ]);
     for (final removed in restored) {
       _rt.jobsById[removed.job.id] = removed.job;
+      _rt.indexJob(removed.job);
       _rt.trackJobStatus(removed.job.id, null, removed.job.snapshot.status);
     }
     final missingGroups = {
@@ -498,8 +517,10 @@ class DownloadManager {
 
   /// Removes a task from its lookup map, group membership and durable store.
   void _retire(DownloadJob job) {
-    if (_rt.jobs.remove(job.key) != null) {
-      _rt.trackJobStatus(job.id, job.snapshot.status, null);
+    final removed = _rt.jobs.remove(job.key);
+    if (removed != null) {
+      _rt.unindexJob(removed);
+      _rt.trackJobStatus(removed.id, removed.snapshot.status, null);
     }
     _rt.jobsById.remove(job.id);
     final groupId = job.snapshot.groupId;

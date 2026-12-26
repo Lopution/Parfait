@@ -568,7 +568,19 @@ class PreferencesDownloadRecoveryStore implements DownloadRecoveryStore {
       for (final (record, encoded) in kept) {
         _put(record, encoded);
       }
+      _compactTerminalQueue();
     });
+  }
+
+  void _compactTerminalQueue() {
+    if (_cache.isEmpty) {
+      _terminalQueue.clear();
+      return;
+    }
+    if (_terminalQueue.length <= _maxRecords * 2) return;
+    _terminalQueue.removeWhere(
+      (entry) => _cache[entry.$1]?.generation != entry.$2,
+    );
   }
 
   void _put(DownloadRecoveryRecord record, String encoded) {
@@ -599,7 +611,7 @@ class PreferencesDownloadRecoveryStore implements DownloadRecoveryStore {
           ? _preferences.remove(_storageKey)
           : _preferences.setStringList(_storageKey, remaining));
       ids.forEach(_cache.remove);
-      if (_cache.isEmpty) _terminalQueue.clear();
+      _compactTerminalQueue();
     });
   }
 

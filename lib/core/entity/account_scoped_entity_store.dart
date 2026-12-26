@@ -31,14 +31,17 @@ abstract class AccountScopedEntityStore<T> extends Notifier<Map<int, T>> {
     int Function(T entity) idOf, {
     T Function(T existing, T incoming)? merge,
   }) {
-    final next = Map<int, T>.of(state);
+    Map<int, T>? next;
     for (final entity in incoming) {
       final id = idOf(entity);
-      final existing = next[id];
-      next[id] = existing == null || merge == null
+      final existing = (next ?? state)[id];
+      final merged = existing == null || merge == null
           ? entity
           : merge(existing, entity);
+      if (!identical(existing, merged)) {
+        (next ??= Map<int, T>.of(state))[id] = merged;
+      }
     }
-    state = next;
+    if (next != null) state = next;
   }
 }

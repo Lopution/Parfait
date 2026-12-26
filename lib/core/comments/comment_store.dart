@@ -349,10 +349,26 @@ class _CommentStore extends Notifier<_CommentStoreState>
     state = state.copyWith(mutations: UnmodifiableMapView(next));
   }
 
-  void _setMutation(String key, CommentMutation mutation) =>
-      state = state.copyWith(
-        mutations: UnmodifiableMapView({...state.mutations, key: mutation}),
-      );
+  static const int _maxSettledMutations = 64;
+
+  void _setMutation(String key, CommentMutation mutation) {
+    final next = Map<String, CommentMutation>.of(state.mutations)
+      ..remove(key)
+      ..[key] = mutation;
+    var settled = 0;
+    for (final entry in next.values) {
+      if (!entry.pending) settled++;
+    }
+    if (settled > _maxSettledMutations) {
+      var excess = settled - _maxSettledMutations;
+      next.removeWhere((_, entry) {
+        if (excess <= 0 || entry.pending) return false;
+        excess--;
+        return true;
+      });
+    }
+    state = state.copyWith(mutations: UnmodifiableMapView(next));
+  }
 
   void _removeEntity(CommentEntity target) {
     final removeIds = <int>{target.id};

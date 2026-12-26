@@ -59,9 +59,13 @@ class DownloadRuntime {
 
   final Map<String, DownloadJob> jobs = {};
   final Map<String, DownloadJob> jobsById = {};
+  final Map<int, List<DownloadJob>> jobsByIllust = {};
+  final Map<String, DownloadJob> ugoiraJobs = {};
+  final Map<String, int> ownerCounts = {};
   final Map<String, DownloadGroupRecord> groups = {};
   final Queue<String> queuedIds = Queue<String>();
   var activeCount = 0;
+  var statusRevision = 0;
   var disposed = false;
 
   late final DownloadPersistenceCoalescer persistence =
@@ -87,9 +91,37 @@ class DownloadRuntime {
       ownerLive(record.owner.ownerId);
 
   bool ownerLive(String? ownerId) =>
-      ownerId != null && jobs.values.any((job) => job.owner.ownerId == ownerId);
+      ownerId != null && (ownerCounts[ownerId] ?? 0) > 0;
+
+  void indexJob(DownloadJob job) {
+    (jobsByIllust[job.request.illustId] ??= []).add(job);
+    if (job.request.target == DownloadTarget.ugoiraGif) {
+      ugoiraJobs[job.id] = job;
+    }
+    final ownerId = job.owner.ownerId;
+    ownerCounts[ownerId] = (ownerCounts[ownerId] ?? 0) + 1;
+  }
+
+  void unindexJob(DownloadJob job) {
+    final illustJobs = jobsByIllust[job.request.illustId];
+    if (illustJobs != null) {
+      illustJobs.remove(job);
+      if (illustJobs.isEmpty) jobsByIllust.remove(job.request.illustId);
+    }
+    if (job.request.target == DownloadTarget.ugoiraGif) {
+      ugoiraJobs.remove(job.id);
+    }
+    final ownerId = job.owner.ownerId;
+    final next = (ownerCounts[ownerId] ?? 1) - 1;
+    if (next <= 0) {
+      ownerCounts.remove(ownerId);
+    } else {
+      ownerCounts[ownerId] = next;
+    }
+  }
 
   void trackJobStatus(String id, DownloadStatus? prev, DownloadStatus? next) {
+    if (prev != next) statusRevision++;
     final wasActive = prev != null && isActiveDownloadStatus(prev);
     final nowActive = next != null && isActiveDownloadStatus(next);
     if (wasActive != nowActive) activeCount += nowActive ? 1 : -1;
@@ -99,9 +131,16 @@ class DownloadRuntime {
   }
 
   void putJob(DownloadJob job) {
-    trackJobStatus(job.id, jobs[job.key]?.snapshot.status, job.snapshot.status);
+    final prev = jobs[job.key];
+    if (prev != null) {
+      unindexJob(prev);
+      jobsById.remove(prev.id);
+      trackJobStatus(prev.id, prev.snapshot.status, null);
+    }
     jobs[job.key] = job;
     jobsById[job.id] = job;
+    indexJob(job);
+    trackJobStatus(job.id, null, job.snapshot.status);
   }
 
   void checkOwner(DownloadJob job) {

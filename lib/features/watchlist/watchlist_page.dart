@@ -248,7 +248,11 @@ class _WatchlistEntryTileState extends ConsumerState<_WatchlistEntryTile> {
           )
         : null;
     final lastNovelId = entry.type == WatchlistType.novel
-        ? ref.watch(novelSeriesLastReadProvider(entry.id)).value
+        ? ref.watch(
+            novelSeriesLastReadMapProvider.select(
+              (async) => async.value?[entry.id],
+            ),
+          )
         : null;
     // A large portrait cover, as on a bookshelf: the series is recognised
     // by its cover first, its title second.
@@ -386,10 +390,13 @@ class _WatchlistEntryTileState extends ConsumerState<_WatchlistEntryTile> {
         open();
         return;
       }
-      final prev = ref.read(novelSeriesLastReadProvider(seriesId)).value;
+      final prev = ref.read(novelSeriesLastReadMapProvider).value?[seriesId];
       int? fresh;
       try {
-        fresh = await ref.refresh(novelSeriesLastReadProvider(seriesId).future);
+        final freshMap = await ref.refresh(
+          novelSeriesLastReadMapProvider.future,
+        );
+        fresh = freshMap[seriesId];
       } on Object catch (error) {
         if (!mounted || widget.entry.id != seriesId) return;
         log('novel series last read not read: $error');

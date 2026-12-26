@@ -40,8 +40,8 @@ class _LoadedLocalNovel {
   final int textLength;
 }
 
-_LoadedLocalNovel _buildLoadedLocalNovel((LocalNovel, String) input) {
-  final (novel, text) = input;
+_LoadedLocalNovel _buildLoadedLocalNovel(LocalNovel novel) {
+  final text = File(novel.path).readAsStringSync();
   final lineStarts = buildLocalNovelLineStarts(text);
   final bool hasPixivMarkers =
       novel.isPixivCached ||
@@ -91,11 +91,11 @@ final _localNovelContentProvider = FutureProvider.autoDispose
       if (novel == null) {
         throw StateError('local novel $localId not found');
       }
-      final text = await File(novel.path).readAsString();
-      return worker.run(_buildLoadedLocalNovel, (
+      return worker.run(
+        _buildLoadedLocalNovel,
         novel,
-        text,
-      ), label: 'local_novel.index');
+        label: 'local_novel.index',
+      );
     }, retry: noRetry);
 
 /// Local TXT reader — feeds the imported text into the shared

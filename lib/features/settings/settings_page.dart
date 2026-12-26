@@ -795,7 +795,8 @@ Widget _pageSummary(
   final l10n = context.l10n;
   return switch (page) {
     SettingsPageRef.account => Text(
-      ref.watch(accountStoreProvider).value?.current?.name ?? l10n.signedOut,
+      ref.watch(accountStoreProvider.select((a) => a.value?.current?.name)) ??
+          l10n.signedOut,
     ),
     SettingsPageRef.theme => Text(themeModeLabel(context, settings.themeCode)),
     SettingsPageRef.language => Text(languageDisplayName(settings.languageTag)),

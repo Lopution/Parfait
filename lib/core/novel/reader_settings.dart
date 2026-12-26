@@ -225,6 +225,23 @@ class NovelSeriesLastReadStore {
 
   final SharedPreferencesAsync _preferences;
 
+  Future<Map<int, int>> readAll(String accountId) async {
+    final all = await _readMap(
+      _preferences,
+      PreferenceKeys.novelSeriesLastRead,
+    );
+    final prefix = '$accountId:';
+    final result = <int, int>{};
+    for (final entry in all.entries) {
+      if (!entry.key.startsWith(prefix)) continue;
+      final value = entry.value;
+      if (value is! int || value <= 0) continue;
+      final seriesId = int.tryParse(entry.key.substring(prefix.length));
+      if (seriesId != null) result[seriesId] = value;
+    }
+    return result;
+  }
+
   Future<int?> read(String accountId, int seriesId) async {
     final novelId = (await _readMap(
       _preferences,
@@ -294,6 +311,17 @@ final novelProgressStoreProvider = Provider<NovelProgressStore>(
 final novelSeriesLastReadStoreProvider = Provider<NovelSeriesLastReadStore>(
   (ref) => NovelSeriesLastReadStore(ref.watch(sharedPreferencesProvider)),
 );
+
+/// Batched account-scoped map of series id -> last-opened novel id so list
+/// screens decode `novelSeriesLastRead` once instead of once per visible tile.
+final novelSeriesLastReadMapProvider =
+    FutureProvider.autoDispose<Map<int, int>>((ref) async {
+      final accountId = ref.watch(
+        accountStoreProvider.select((async) => async.value?.usableCurrent?.id),
+      );
+      if (accountId == null) return const {};
+      return ref.read(novelSeriesLastReadStoreProvider).readAll(accountId);
+    });
 
 /// The current account's last-opened novel of a series; the reader
 /// invalidates it when it records one.

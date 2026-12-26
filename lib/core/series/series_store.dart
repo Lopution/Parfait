@@ -24,7 +24,7 @@ class IllustSeriesStore extends AccountScopedEntityStore<IllustSeriesEntity> {
   /// not yet observed stay absent — the series page fetches its own detail.
   void markWatchlist(int id, bool added) {
     final existing = state[id];
-    if (existing == null) return;
+    if (existing == null || existing.watchlistAdded == added) return;
     state = {
       ...state,
       id: IllustSeriesEntity(

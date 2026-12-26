@@ -25,6 +25,7 @@ import '../../app/widgets/settings_load_error.dart';
 import '../../app/window/desktop_command_bar_scope.dart'
     show DesktopCommandBarScope;
 import '../../core/actionqueue/action_bootstrap.dart';
+import '../../core/auth/account.dart';
 import '../../core/auth/account_store.dart';
 import '../../core/download/download_providers.dart';
 import '../../core/localnovel/local_novel_store.dart';
@@ -148,8 +149,20 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage>
 
   @override
   Widget build(BuildContext context) {
-    final accounts = ref.watch(accountStoreProvider);
-    final usable = accounts.value?.usableCurrent;
+    final accounts = ref.watch(
+      accountStoreProvider.select(
+        (async) => (
+          hasError: async.hasError,
+          error: async.error,
+          isLoading: async.isLoading && !async.hasValue,
+          status: async.value?.status,
+          stateError: async.value?.error,
+          current: async.value?.current,
+          usable: async.value?.usableCurrent,
+        ),
+      ),
+    );
+    final usable = accounts.usable;
     if (usable != null && _hasBeenVisible) {
       ref.watch(userDetailControllerProvider(usable.userId));
     }
@@ -220,7 +233,7 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage>
     );
   }
 
-  Widget? _accountUnavailableBody(AsyncValue<AccountState> accounts) {
+  Widget? _accountUnavailableBody(_MeAccountView accounts) {
     void reload() => ref.read(accountStoreProvider.notifier).reload();
     if (accounts.hasError) {
       return SettingsLoadError(
@@ -229,11 +242,10 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage>
         messageKey: 'accountReadFailed',
       );
     }
-    if (accounts.isLoading && !accounts.hasValue) return const FeedLoading();
-    final state = accounts.value;
-    if (state?.status == AccountStatus.failure) {
+    if (accounts.isLoading) return const FeedLoading();
+    if (accounts.status == AccountStatus.failure) {
       return SettingsLoadError(
-        error: state?.error ?? StateError('account state unavailable'),
+        error: accounts.stateError ?? StateError('account state unavailable'),
         onRetry: reload,
         messageKey: 'accountReadFailed',
       );
@@ -243,20 +255,19 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage>
 
   Widget _narrowBody(
     BuildContext context,
-    AsyncValue<AccountState> accounts, {
+    _MeAccountView accounts, {
     required UserEntity? detail,
   }) {
     if (_accountUnavailableBody(accounts) case final unavailable?) {
       return unavailable;
     }
-    final state = accounts.value;
     return settingsNarrowBody(
       settingsScrollList(
         children: [
-          MeAccountHeader(account: state?.current, detail: detail),
+          MeAccountHeader(account: accounts.current, detail: detail),
           MeRecentHistory(key: _historyKey, showEmptyCard: true),
           _MeNavGroups(
-            signedIn: state?.usableCurrent != null,
+            signedIn: accounts.usable != null,
             detail: detail,
             includeSettingsEntries: true,
           ),
@@ -268,7 +279,7 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage>
 
   Widget _wideBody(
     BuildContext context,
-    AsyncValue<AccountState> accounts, {
+    _MeAccountView accounts, {
     required UserEntity? detail,
     required bool desktopOwned,
   }) {
@@ -286,8 +297,7 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage>
         body: unavailable,
       );
     }
-    final state = accounts.value;
-    final signedIn = state?.usableCurrent != null;
+    final signedIn = accounts.usable != null;
     final hideRailShortcuts = desktopOwned;
     var effectiveSection = _selectedSection;
     if (hideRailShortcuts &&
@@ -326,7 +336,7 @@ class _MeDashboardPageState extends ConsumerState<MeDashboardPage>
           child: Padding(
             padding: const EdgeInsets.only(top: ParfaitSpacing.xs),
             child: MeCompactAccountHeader(
-              account: state?.current,
+              account: accounts.current,
               detail: detail,
             ),
           ),
@@ -427,9 +437,13 @@ class _MeNavGroups extends ConsumerWidget {
       localNovelStoreProvider.select((async) => async.value?.length),
     );
     final activeWatchlist = ref.watch(
-      watchlistStoreProvider.select(
-        (entries) => entries.values.where((e) => e.shown).length,
-      ),
+      watchlistStoreProvider.select((entries) {
+        var count = 0;
+        for (final entry in entries.values) {
+          if (entry.shown) count++;
+        }
+        return count;
+      }),
     );
     final offBar = ref.watch(homeArrangementProvider).hidden;
     final resolvedDetail = signedIn ? detail : null;
@@ -667,3 +681,13 @@ Future<void> _showOfflineQueueActions(
     if (context.mounted) showAppSnackBar(context, l10n.offlineQueueCleared);
   }
 }
+
+typedef _MeAccountView = ({
+  bool hasError,
+  Object? error,
+  bool isLoading,
+  AccountStatus? status,
+  Object? stateError,
+  Account? current,
+  Account? usable,
+});

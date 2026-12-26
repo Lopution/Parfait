@@ -69,24 +69,17 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
   /// the set is never persisted or restored.
   final Set<String> _expandedGroups = {};
 
+  int _lastStatusRevision = -1;
+
   /// Rows an expand inserts this frame: only those grow in, not rows the
   /// lazy list builds on scroll.
   Set<String> _growingRows = const {};
-
-  bool _statusesChanged(List<DownloadTaskSnapshot> tasks) {
-    if (tasks.length != _tasks.length) return true;
-    for (var i = 0; i < tasks.length; i++) {
-      if (tasks[i].id != _tasks[i].id || tasks[i].status != _tasks[i].status) {
-        return true;
-      }
-    }
-    return false;
-  }
 
   void _refreshViewData({
     List<DownloadTaskSnapshot>? tasks,
     List<DownloadGroupSnapshot>? groups,
   }) {
+    _lastStatusRevision = _manager.statusRevision;
     _tasks = tasks ?? _manager.tasks;
     _counts = {for (final o in DownloadTaskFilter.values) o: 0};
     for (final t in _tasks) {
@@ -117,24 +110,25 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
     _refreshViewData();
     _changes = _manager.changes.listen((_) {
       if (!mounted) return;
-      final tasks = _manager.tasks;
-      final groups = _expandedGroups.isEmpty ? null : _manager.groups;
-      // Tasks leaving the list (dismiss/clear) drop out of the
-      // selection; gone groups drop out of the expansion set.
-      retainSelectedWhere((id) => _manager.taskById(id) != null);
-      if (groups != null) {
-        _expandedGroups.retainAll({for (final g in groups) g.id});
-      }
-      if (managing && tasks.isEmpty) {
-        clearSelectionState();
-      }
-      if (_statusesChanged(tasks)) {
+      if (_manager.statusRevision != _lastStatusRevision) {
+        final tasks = _manager.tasks;
+        final groups = _expandedGroups.isEmpty ? null : _manager.groups;
+        // Tasks leaving the list (dismiss/clear) drop out of the
+        // selection; gone groups drop out of the expansion set.
+        retainSelectedWhere(_manager.containsJobId);
+        if (groups != null) {
+          _expandedGroups.retainAll({for (final g in groups) g.id});
+        }
+        if (managing && tasks.isEmpty) {
+          clearSelectionState();
+        }
         _progressRefreshTimer?.cancel();
         _progressRefreshTimer = null;
         setState(() => _refreshViewData(tasks: tasks, groups: groups));
         return;
       }
-      // Coalesce high-frequency byte-progress ticks across concurrent jobs.
+      // Coalesce high-frequency byte-progress ticks without allocating task
+      // snapshots until the refresh timer fires.
       _progressRefreshTimer ??= Timer(_progressRefreshInterval, () {
         _progressRefreshTimer = null;
         if (mounted) setState(_refreshViewData);
