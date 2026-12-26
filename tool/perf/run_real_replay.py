@@ -1452,20 +1452,24 @@ def _auto_tag_stall(
     choreo_ms: float,
     cpu: dict[str, float],
 ) -> str:
-    raster_ms = cpu.get("raster", 0.0)
     ui_ms = cpu.get("ui", 0.0)
     io_ms = cpu.get("io_worker", 0.0)
     vk_ms = cpu.get("vk_res_mgr", 0.0)
-    if gpu_ms >= 12.0 and gpu_ms >= qp_ms * 1.2:
-        return "GPU_FENCE_SPIKE"
-    if vk_ms >= 1.5:
-        return "VULKAN_RESOURCE_DESTROY"
+    tags: list[str] = []
+    if gpu_ms >= 12.0:
+        tags.append("GPU_FENCE_SPIKE")
+    if qp_ms >= 8.33:
+        tags.append("RASTER_PRESENT_STALL")
+    if choreo_ms >= 8.33:
+        tags.append("UI_FRAME_CALLBACK_SLOW")
+    elif ui_ms >= 6.0:
+        tags.append("UI_CPU")
     if io_ms >= 2.0:
-        return "IO_DECODE_CONCURRENT"
-    if choreo_ms >= 8.33 or (ui_ms >= 6.0 and ui_ms > raster_ms):
-        return "UI_FRAME_CALLBACK_SLOW"
-    if qp_ms >= 8.33 or raster_ms >= ui_ms:
-        return "RASTER_PRESENT_STALL"
+        tags.append("IO_DECODE")
+    if vk_ms >= 1.5:
+        tags.append("VULKAN_RESOURCE_DESTROY")
+    if tags:
+        return "+".join(tags)
     return "GPU_FENCE_SPIKE" if gpu_ms > qp_ms else "RASTER_PRESENT_STALL"
 
 
