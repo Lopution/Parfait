@@ -110,6 +110,9 @@ class _SearchFeedController extends PagedFeedController {
     if (!aiOnly && min == null && max == null && exactKeyword == null) {
       return ids;
     }
+    final exactQuery = exactKeyword == null
+        ? null
+        : ExactTagQuery.parse(exactKeyword);
     return [
       for (final id in ids)
         if (_passesWorkPredicates(
@@ -117,7 +120,7 @@ class _SearchFeedController extends PagedFeedController {
           aiOnly: aiOnly,
           min: min,
           max: max,
-          exactKeyword: exactKeyword,
+          exactQuery: exactQuery,
           isAi: isAi,
           bookmarks: bookmarks,
           tags: tags,
@@ -131,7 +134,7 @@ class _SearchFeedController extends PagedFeedController {
     required bool aiOnly,
     required int? min,
     required int? max,
-    required String? exactKeyword,
+    required ExactTagQuery? exactQuery,
     required bool Function(T entity) isAi,
     required int Function(T entity) bookmarks,
     required Iterable<({String name, String? translatedName})> Function(
@@ -146,8 +149,7 @@ class _SearchFeedController extends PagedFeedController {
     final count = bookmarks(entity);
     if (min != null && count < min) return false;
     if (max != null && count > max) return false;
-    if (exactKeyword != null &&
-        !matchesExactTagsLocally(exactKeyword, tags(entity))) {
+    if (exactQuery != null && !exactQuery.matches(tags(entity))) {
       return false;
     }
     return true;

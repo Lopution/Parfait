@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/layout/content_widths.dart';
+import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/layout/form_factor.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/func_page.dart';
@@ -332,15 +334,16 @@ mixin SettingsBusyMixin<T extends StatefulWidget> on State<T> {
   }
 }
 
-/// Standard vertical [ListView] wrapped in [SmoothWheelScroll] for settings
-/// and Me dashboard lists.
+/// Standard vertical [DeferredCacheListView] wrapped in [SmoothWheelScroll]
+/// for settings and Me dashboard lists.
 Widget settingsScrollList({
   required List<Widget> children,
   double topPadding = ParfaitSpacing.sm,
 }) => SmoothWheelScroll(
-  builder: (_, controller, physics) => ListView(
+  builder: (_, controller, physics) => DeferredCacheListView(
     controller: controller,
     physics: physics,
+    scrollCacheExtent: const ScrollCacheExtent.pixels(2000),
     padding: EdgeInsets.only(top: topPadding, bottom: ParfaitSpacing.xl),
     children: children,
   ),

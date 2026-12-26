@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:parfait_native/parfait_native.dart' as native;
+
 import '../entity/illust_entity.dart';
 import '../network/data_worker.dart';
 import 'watch_later_database.dart';
@@ -39,18 +41,15 @@ class WatchLaterRepository {
 
   Future<List<WatchLaterEntry>> list(String accountId) async {
     final db = await _database.database;
-    final rows =
-        (await db.call({'op': 'watch_later_list', 'account_id': accountId}))!
-            as List<Object?>;
+    final rows = await db.runNative<List<native.WatchLaterRowDto>>(
+      (handle, useSync) => useSync
+          ? native.storageWatchLaterListSync(db: handle, accountId: accountId)
+          : native.storageWatchLaterListAsync(db: handle, accountId: accountId),
+    );
     if (rows.isEmpty) return const <WatchLaterEntry>[];
-    final rawRows = <(int, String)>[];
-    for (final raw in rows) {
-      final map = raw! as Map<String, Object?>;
-      rawRows.add((
-        (map['added_at_ms']! as num).toInt(),
-        map['payload_json']! as String,
-      ));
-    }
+    final rawRows = <(int, String)>[
+      for (final row in rows) (row.addedAtMs, row.payloadJson),
+    ];
     if (rawRows.length < 16) return _decodeWatchLaterRows(rawRows);
     return _worker.run(
       _decodeWatchLaterRows,
@@ -64,13 +63,24 @@ class WatchLaterRepository {
   Future<int> add(String accountId, IllustEntity entity) async {
     final db = await _database.database;
     final addedAt = _now().millisecondsSinceEpoch;
-    await db.call({
-      'op': 'watch_later_add',
-      'account_id': accountId,
-      'illust_id': entity.id,
-      'added_at_ms': addedAt,
-      'payload_json': jsonEncode(entity.toJson()),
-    });
+    final payloadJson = jsonEncode(entity.toJson());
+    await db.runNative<void>(
+      (handle, useSync) => useSync
+          ? native.storageWatchLaterAddSync(
+              db: handle,
+              accountId: accountId,
+              illustId: entity.id,
+              addedAtMs: addedAt,
+              payloadJson: payloadJson,
+            )
+          : native.storageWatchLaterAddAsync(
+              db: handle,
+              accountId: accountId,
+              illustId: entity.id,
+              addedAtMs: addedAt,
+              payloadJson: payloadJson,
+            ),
+    );
     return addedAt;
   }
 
@@ -82,18 +92,27 @@ class WatchLaterRepository {
     final list = entries.toList(growable: false);
     if (list.isEmpty) return;
     final db = await _database.database;
-    await db.call({
-      'op': 'watch_later_restore_all',
-      'account_id': accountId,
-      'entries': [
-        for (final entry in list)
-          {
-            'illust_id': entry.entity.id,
-            'added_at_ms': entry.addedAt,
-            'payload_json': jsonEncode(entry.entity.toJson()),
-          },
-      ],
-    });
+    final rows = [
+      for (final entry in list)
+        native.WatchLaterRowDto(
+          illustId: entry.entity.id,
+          addedAtMs: entry.addedAt,
+          payloadJson: jsonEncode(entry.entity.toJson()),
+        ),
+    ];
+    await db.runNative<void>(
+      (handle, useSync) => useSync
+          ? native.storageWatchLaterRestoreAllSync(
+              db: handle,
+              accountId: accountId,
+              entries: rows,
+            )
+          : native.storageWatchLaterRestoreAllAsync(
+              db: handle,
+              accountId: accountId,
+              entries: rows,
+            ),
+    );
   }
 
   /// Removes [illustIds] in one transaction.

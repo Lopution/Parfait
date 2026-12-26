@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../settings/shared_preferences.dart';
 
 import '../auth/account_store.dart';
+import '../log.dart';
+import '../logging/crash_log.dart';
 import '../platform/android_platform_interfaces.dart';
 import '../platform/app_storage_paths.dart';
 import '../platform/desktop_file_sink.dart';
@@ -17,6 +19,7 @@ import '../series/series_store.dart';
 import '../settings/settings_controller.dart';
 import '../image/image_worker_providers.dart';
 import '../network/compat/network_providers.dart';
+import 'download_destination.dart';
 import 'download_manager.dart';
 import 'download_sink.dart';
 import 'download_task.dart';
@@ -85,6 +88,46 @@ final ugoiraRecoveryStoreProvider = Provider<DownloadRecoveryStore>((ref) {
     storageKey: kUgoiraRecoveryStorageKey,
   );
 });
+
+/// Canonical destination key pairing media and novel export destinations.
+String downloadRecoveryDestinationIdentity(
+  DownloadDestination mediaDestination,
+  DownloadDestination novelDestination,
+) => '${mediaDestination.identity}|${novelDestination.identity}';
+
+/// Tracks whether initial recovery has completed for the active account and
+/// destination pair inside [downloadManagerProvider], so reopening
+/// [DownloadTasksPage] skips redundant MediaStore scans.
+final class DownloadRecoveryStatus {
+  bool _hasCompleted = false;
+  String? _completedAccountId;
+  String? _completedDestinationIdentity;
+
+  bool get isCompleted => _hasCompleted;
+  String? get completedAccountId => _completedAccountId;
+  String? get completedDestinationIdentity => _completedDestinationIdentity;
+
+  bool isCompletedFor(String? accountId, String destinationIdentity) =>
+      _hasCompleted &&
+      _completedAccountId == accountId &&
+      _completedDestinationIdentity == destinationIdentity;
+
+  void reset() {
+    _hasCompleted = false;
+    _completedAccountId = null;
+    _completedDestinationIdentity = null;
+  }
+
+  void markCompleted(String? accountId, String destinationIdentity) {
+    _hasCompleted = true;
+    _completedAccountId = accountId;
+    _completedDestinationIdentity = destinationIdentity;
+  }
+}
+
+final downloadRecoveryStatusProvider = Provider<DownloadRecoveryStatus>(
+  (ref) => DownloadRecoveryStatus(),
+);
 
 /// App-scoped manager: shared pooled transport + MediaStore pending sinks.
 final downloadManagerProvider = Provider<DownloadManager>((ref) {
@@ -181,20 +224,74 @@ final downloadManagerProvider = Provider<DownloadManager>((ref) {
   ref.listen<int>(maxDownloadCountProvider, (_, next) {
     manager.maxConcurrent = next;
   });
-  Future<void> recoverMedia() async {
-    await recoverUgoiraExports(
-      store: ref.read(ugoiraRecoveryStoreProvider),
-      sinkFactory: ref.read(downloadSinkFactoryProvider),
-    );
-    await manager.recover();
+  var disposed = false;
+  var recoveryRun = 0;
+  final recoveryStatus = ref.read(downloadRecoveryStatusProvider);
+  String currentDestinationIdentity() => downloadRecoveryDestinationIdentity(
+    ref.read(downloadDestinationProvider),
+    ref.read(novelExportDestinationProvider),
+  );
+  Future<void> recoverMedia(
+    String? accountId,
+    String destinationIdentity,
+  ) async {
+    final run = ++recoveryRun;
+    recoveryStatus.reset();
+    try {
+      final ugoiraReport = await recoverUgoiraExports(
+        store: ref.read(ugoiraRecoveryStoreProvider),
+        sinkFactory: ref.read(downloadSinkFactoryProvider),
+      );
+      if (ugoiraReport.error case final error?) {
+        log('ugoira recovery failed: ${CrashLog.describe(error)}');
+      }
+    } on Object catch (error) {
+      log('ugoira recovery error: ${CrashLog.describe(error)}');
+    }
+    try {
+      final report = await manager.recover();
+      if (report.error case final error?) {
+        log('download recovery failed: ${CrashLog.describe(error)}');
+        return;
+      }
+      if (!disposed && run == recoveryRun) {
+        recoveryStatus.markCompleted(accountId, destinationIdentity);
+      }
+    } on Object catch (error) {
+      log('download recovery error: ${CrashLog.describe(error)}');
+    }
   }
 
+  void onDestinationChanged(
+    DownloadDestination? prev,
+    DownloadDestination next,
+  ) {
+    if (prev == null || prev.identity == next.identity) return;
+    recoveryRun++;
+    recoveryStatus.reset();
+  }
+
+  ref.listen<DownloadDestination>(
+    downloadDestinationProvider,
+    onDestinationChanged,
+  );
+  ref.listen<DownloadDestination>(
+    novelExportDestinationProvider,
+    onDestinationChanged,
+  );
   ref.listen<AsyncValue<AccountState>>(accountStoreProvider, (_, next) {
     if (!next.hasValue) return;
     manager.invalidateStaleSubmissions();
-    unawaited(recoverMedia());
+    unawaited(
+      recoverMedia(next.value?.usableCurrent?.id, currentDestinationIdentity()),
+    );
   }, fireImmediately: true);
-  ref.onDispose(manager.dispose);
+  ref.onDispose(() {
+    disposed = true;
+    recoveryRun++;
+    recoveryStatus.reset();
+    unawaited(manager.dispose());
+  });
   return manager;
 });
 

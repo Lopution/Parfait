@@ -73,9 +73,11 @@ const _durationCensus = <String, int>{
   'lib/app/widgets/smooth_wheel_scroll.dart': 2,
   'lib/app/widgets/image_load_progress.dart': 1,
   'lib/app/widgets/feed/feed_states.dart': 1,
+  'lib/app/widgets/feed/paged_feed_view.dart': 1,
   'lib/app/widgets/comment_composer.dart': 1,
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1,
   'lib/features/illust/detail/ugoira_viewer.dart': 1,
+  'lib/features/novel/novel_search_sheet.dart': 1,
   'lib/features/settings/pages/download_tasks_page.dart': 1,
 };
 
@@ -191,7 +193,7 @@ const _sizedBoxAllowList = <String, int>{
 
 /// Structural `fontSize:` literal allowlist outside token definitions.
 const _fontSizeAllowList = <String, int>{
-  'lib/app/ui/chrome/parfait_top_bar.dart': 3, // collapsing large-title stops
+  'lib/app/ui/chrome/parfait_top_bar.dart': 2, // compact & inline large-title
 };
 
 /// Terminal `lib/app/ui/` host/input allowlist for raw Material widgets

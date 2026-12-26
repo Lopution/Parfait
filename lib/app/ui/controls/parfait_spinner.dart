@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 
@@ -200,10 +201,23 @@ class _MorphingShapePainter extends CustomPainter {
 
   static const _samples = 48;
 
-  static double _shapeRadius(int index, double theta) {
-    final s = _shapes[index];
-    return s.radius * (1.0 + s.amp * math.cos(s.lobes * theta));
-  }
+  static final Float64List _unitCos = Float64List.fromList([
+    for (var i = 0; i < _samples; i++) math.cos((i / _samples) * math.pi * 2.0),
+  ]);
+
+  static final Float64List _unitSin = Float64List.fromList([
+    for (var i = 0; i < _samples; i++) math.sin((i / _samples) * math.pi * 2.0),
+  ]);
+
+  static final List<Float64List> _shapeRadii = [
+    for (final s in _shapes)
+      Float64List.fromList([
+        for (var i = 0; i < _samples; i++)
+          s.radius *
+              (1.0 +
+                  s.amp * math.cos(s.lobes * (i / _samples) * math.pi * 2.0)),
+      ]),
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -215,13 +229,18 @@ class _MorphingShapePainter extends CustomPainter {
     final toIdx = (fromIdx + 1) % _shapes.length;
     final t = Curves.easeInOutCubic.transform(scaled - scaled.floor());
     final spin = progress * math.pi * 2.0;
+    final spinCos = math.cos(spin);
+    final spinSin = math.sin(spin);
+    final radiiA = _shapeRadii[fromIdx];
+    final radiiB = _shapeRadii[toIdx];
     final path = Path();
-    for (var i = 0; i <= _samples; i++) {
-      final theta = (i / _samples) * math.pi * 2.0;
-      final rA = _shapeRadius(fromIdx, theta);
-      final r = (rA + (_shapeRadius(toIdx, theta) - rA) * t) * dim;
-      final x = center.dx + r * math.cos(theta + spin);
-      final y = center.dy + r * math.sin(theta + spin);
+    for (var i = 0; i < _samples; i++) {
+      final rA = radiiA[i];
+      final r = (rA + (radiiB[i] - rA) * t) * dim;
+      final c = _unitCos[i];
+      final s = _unitSin[i];
+      final x = center.dx + r * (c * spinCos - s * spinSin);
+      final y = center.dy + r * (s * spinCos + c * spinSin);
       i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
     }
     path.close();

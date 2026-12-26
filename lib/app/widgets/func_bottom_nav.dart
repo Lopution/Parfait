@@ -14,6 +14,7 @@ import '../icons/app_icons.dart';
 import '../layout/app_breakpoints.dart';
 import '../navigation/frozen_while_hidden.dart';
 import '../navigation/home_shell_metrics.dart';
+import '../ui/glass/liquid_glass_surface.dart' show ElasticPress;
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
@@ -106,7 +107,25 @@ class FuncBottomNav extends StatelessWidget {
     this.onLensScrub,
     this.onLensScrubEnd,
     this.inert = false,
-  });
+  }) : _bareCapsule = false,
+       _forceSideBySide = null,
+       _presetLabelFit = null,
+       _presetRowLabelSlot = null;
+
+  const FuncBottomNav._liftedCapsule({
+    required this.destinations,
+    required this.selectedIndex,
+    required bool sideBySide,
+    required LabelFit labelFit,
+    required double? rowLabelSlot,
+  }) : onSelected = _ignoreSelection,
+       onLensScrub = null,
+       onLensScrubEnd = null,
+       inert = true,
+       _bareCapsule = true,
+       _forceSideBySide = sideBySide,
+       _presetLabelFit = labelFit,
+       _presetRowLabelSlot = rowLabelSlot;
 
   final List<FuncBottomNavDestination> destinations;
 
@@ -117,8 +136,13 @@ class FuncBottomNav extends StatelessWidget {
   final bool Function(int? targetIndex)? onLensScrubEnd;
 
   /// True for the static visual copy painted on a covered branch root during a
-  /// push: skips interactive spring tickers, pointer listeners, and lens layers.
+  /// push or inside a live Hero lift: skips interactive spring tickers,
+  /// pointer listeners, and lens layers.
   final bool inert;
+  final bool _bareCapsule;
+  final bool? _forceSideBySide;
+  final LabelFit? _presetLabelFit;
+  final double? _presetRowLabelSlot;
 
   static const double _height = 62;
   static const double _floatBottomMargin = ParfaitSpacing.sm;
@@ -156,133 +180,173 @@ class FuncBottomNav extends StatelessWidget {
     final floatingShadows = theme.isDark
         ? ParfaitElevation.floatingDark
         : ParfaitElevation.floatingLight;
+    final layout = LayoutBuilder(
+      builder: (context, constraints) {
+        final ambient = DefaultTextStyle.of(context).style;
+        final measureStyle = ambient.merge(navLabelStyle);
+        final innerWidth = math.max(
+          0.0,
+          constraints.maxWidth - 2 * ParfaitSpacing.xs,
+        );
+        final itemWidth = innerWidth / destinations.length;
+        LabelFit fitIn(double slotWidth) => LabelFit.group(
+          labels: [for (final d in destinations) d.label],
+          style: LabelFit.paintedStyle(context, measureStyle),
+          textScaler: MediaQuery.textScalerOf(context),
+          textDirection: Directionality.of(context),
+          slotWidth: slotWidth,
+          locale: Localizations.maybeLocaleOf(context),
+        );
+        var sideBySide =
+            _forceSideBySide ?? constraints.maxWidth >= AppBreakpoints.medium;
+        late double labelSlot;
+        late LabelFit fit;
+        if (_presetLabelFit case final preset?) {
+          fit = preset;
+          labelSlot = _presetRowLabelSlot ?? _labelSlot(itemWidth);
+        } else if (sideBySide) {
+          labelSlot = _rowLabelSlot(itemWidth);
+          fit = fitIn(labelSlot);
+          if (fit.truncates) {
+            sideBySide = false;
+            labelSlot = _labelSlot(itemWidth);
+            fit = fitIn(labelSlot);
+          }
+        } else {
+          labelSlot = _labelSlot(itemWidth);
+          fit = fitIn(labelSlot);
+        }
+        Widget buildLiftedFloatingCopy(BuildContext _) => IgnorePointer(
+          child: ExcludeSemantics(
+            child: BottomBarStyleScope(
+              floatingBottomBar: true,
+              child: FuncBottomNav._liftedCapsule(
+                destinations: destinations,
+                selectedIndex: selectedIndex,
+                sideBySide: sideBySide,
+                labelFit: fit,
+                rowLabelSlot: sideBySide ? labelSlot : null,
+              ),
+            ),
+          ),
+        );
+        Widget item(
+          int i, {
+          required bool highlighted,
+          VoidCallback? onSemanticTap,
+        }) {
+          final navItem = FuncBottomNavItem(
+            icon: destinations[i].icon,
+            selectedIcon: destinations[i].selectedIcon,
+            label: destinations[i].label,
+            selected: highlighted,
+            ambientStyle: ambient,
+            labelFit: fit,
+            rowLabelWidth: sideBySide ? labelSlot : null,
+            onTap: () => onSelected(i),
+          );
+          if (inert) return navItem;
+          return MergeSemantics(
+            child: Semantics(
+              role: ui.SemanticsRole.tab,
+              selected: i == selectedIndex,
+              onTap: onSemanticTap,
+              child: navItem,
+            ),
+          );
+        }
+
+        if (sideBySide) {
+          final track = SizedBox(
+            height: _height,
+            child: Padding(
+              padding: const EdgeInsets.all(ParfaitSpacing.xs),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < destinations.length; i++)
+                    item(i, highlighted: i == selectedIndex),
+                ],
+              ),
+            ),
+          );
+          if (!floating) {
+            return FuncBottomNavSurface(
+              floating: false,
+              child: SafeArea(top: false, child: Center(child: track)),
+            );
+          }
+          final pill = FuncBottomNavSurface(floating: true, child: track);
+          if (_bareCapsule) {
+            return pill;
+          }
+          return Center(
+            child: LiftableBar(
+              floating: true,
+              floatingBorderRadius: ParfaitShape.pill,
+              floatingShadows: floatingShadows,
+              floatingBuilder: buildLiftedFloatingCopy,
+              child: inert
+                  ? pill
+                  : ElasticPress(pullPastEdges: true, child: pill),
+            ),
+          );
+        }
+        final Widget dock = inert
+            ? FuncBottomNavInert(
+                floating: floating,
+                height: _height,
+                count: destinations.length,
+                selectedIndex: selectedIndex,
+                itemBuilder: item,
+              )
+            : FuncBottomNavDock(
+                floating: floating,
+                height: _height,
+                count: destinations.length,
+                contentKey: Object.hashAll([
+                  for (final d in destinations)
+                    (d.label, d.icon, d.selectedIcon),
+                ]),
+                selectedIndex: selectedIndex,
+                onSelected: onSelected,
+                onLensScrub: onLensScrub,
+                onLensScrubEnd: onLensScrubEnd,
+                itemBuilder: (i, highlighted, onSemanticTap) => item(
+                  i,
+                  highlighted: highlighted,
+                  onSemanticTap: onSemanticTap,
+                ),
+              );
+        if (_bareCapsule) {
+          return dock;
+        }
+        return floating
+            ? LiftableBar(
+                floating: true,
+                floatingBorderRadius: ParfaitShape.pill,
+                floatingShadows: floatingShadows,
+                floatingBuilder: buildLiftedFloatingCopy,
+                child: dock,
+              )
+            : dock;
+      },
+    );
     final body = MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
-      child: Semantics(
-        role: ui.SemanticsRole.tabBar,
-        explicitChildNodes: true,
-        container: true,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final ambient = DefaultTextStyle.of(context).style;
-            final measureStyle = ambient.merge(navLabelStyle);
-            final innerWidth = math.max(
-              0.0,
-              constraints.maxWidth - 2 * ParfaitSpacing.xs,
-            );
-            final itemWidth = innerWidth / destinations.length;
-            LabelFit fitIn(double slotWidth) => LabelFit.group(
-              labels: [for (final d in destinations) d.label],
-              style: LabelFit.paintedStyle(context, measureStyle),
-              textScaler: MediaQuery.textScalerOf(context),
-              textDirection: Directionality.of(context),
-              slotWidth: slotWidth,
-              locale: Localizations.maybeLocaleOf(context),
-            );
-            var sideBySide = constraints.maxWidth >= AppBreakpoints.medium;
-            late double labelSlot;
-            late LabelFit fit;
-            if (sideBySide) {
-              labelSlot = _rowLabelSlot(itemWidth);
-              fit = fitIn(labelSlot);
-              if (fit.truncates) {
-                sideBySide = false;
-                labelSlot = _labelSlot(itemWidth);
-                fit = fitIn(labelSlot);
-              }
-            } else {
-              labelSlot = _labelSlot(itemWidth);
-              fit = fitIn(labelSlot);
-            }
-            Widget item(
-              int i, {
-              required bool highlighted,
-              VoidCallback? onSemanticTap,
-            }) => MergeSemantics(
-              child: Semantics(
-                role: ui.SemanticsRole.tab,
-                selected: i == selectedIndex,
-                onTap: onSemanticTap,
-                child: FuncBottomNavItem(
-                  icon: destinations[i].icon,
-                  selectedIcon: destinations[i].selectedIcon,
-                  label: destinations[i].label,
-                  selected: highlighted,
-                  ambientStyle: ambient,
-                  labelFit: fit,
-                  rowLabelWidth: sideBySide ? labelSlot : null,
-                  onTap: () => onSelected(i),
-                ),
-              ),
-            );
-            if (sideBySide) {
-              final track = SizedBox(
-                height: _height,
-                child: Padding(
-                  padding: const EdgeInsets.all(ParfaitSpacing.xs),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      for (var i = 0; i < destinations.length; i++)
-                        item(i, highlighted: i == selectedIndex),
-                    ],
-                  ),
-                ),
-              );
-              if (!floating) {
-                return FuncBottomNavSurface(
-                  floating: false,
-                  child: SafeArea(top: false, child: Center(child: track)),
-                );
-              }
-              return Center(
-                child: LiftableBar(
-                  floating: true,
-                  floatingBorderRadius: ParfaitShape.pill,
-                  floatingShadows: floatingShadows,
-                  child: FuncBottomNavSurface(floating: true, child: track),
-                ),
-              );
-            }
-            final Widget dock = inert
-                ? FuncBottomNavInert(
-                    floating: floating,
-                    height: _height,
-                    count: destinations.length,
-                    selectedIndex: selectedIndex,
-                    itemBuilder: item,
-                  )
-                : FuncBottomNavDock(
-                    floating: floating,
-                    height: _height,
-                    count: destinations.length,
-                    contentKey: Object.hashAll([
-                      for (final d in destinations)
-                        (d.label, d.icon, d.selectedIcon),
-                    ]),
-                    selectedIndex: selectedIndex,
-                    onSelected: onSelected,
-                    onLensScrub: onLensScrub,
-                    onLensScrubEnd: onLensScrubEnd,
-                    itemBuilder: (i, highlighted, onSemanticTap) => item(
-                      i,
-                      highlighted: highlighted,
-                      onSemanticTap: onSemanticTap,
-                    ),
-                  );
-            return floating
-                ? LiftableBar(
-                    floating: true,
-                    floatingBorderRadius: ParfaitShape.pill,
-                    floatingShadows: floatingShadows,
-                    child: dock,
-                  )
-                : dock;
-          },
-        ),
-      ),
+      child: inert
+          ? ExcludeSemantics(child: layout)
+          : Semantics(
+              role: ui.SemanticsRole.tabBar,
+              explicitChildNodes: true,
+              container: true,
+              child: layout,
+            ),
     );
+    if (_bareCapsule) {
+      return body;
+    }
     if (floating) {
       return SafeArea(
         top: false,

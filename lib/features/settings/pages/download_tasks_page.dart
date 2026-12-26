@@ -16,6 +16,7 @@ import '../../../app/navigation/route_facade.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_top_bar.dart';
+import '../../../app/widgets/parfait_large_title_header.dart';
 import '../../../app/widgets/confirm_dialog.dart';
 import '../../../app/widgets/display_actions.dart';
 import '../../../app/widgets/errors/error_details.dart';
@@ -24,12 +25,16 @@ import '../../../app/widgets/local_selection_mixin.dart';
 import '../../../app/widgets/selection_app_bar.dart';
 import '../../../app/widgets/sliver_surface_list.dart';
 import '../../../app/widgets/undo_snack_bar.dart';
+import '../../../core/auth/account_store.dart';
 import '../../../core/download/download_manager.dart';
 import '../../../core/download/download_providers.dart';
 import '../../../core/download/download_task.dart';
 import '../../../core/errors/error_category.dart';
+import '../../../core/log.dart';
+import '../../../core/logging/crash_log.dart';
 import '../../../core/platform/desktop_file_actions.dart';
 import '../../../core/platform/platform_caps.dart';
+import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/context.dart';
 import 'download_desktop_file_actions.dart';
@@ -64,24 +69,17 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
   /// the set is never persisted or restored.
   final Set<String> _expandedGroups = {};
 
+  int _lastStatusRevision = -1;
+
   /// Rows an expand inserts this frame: only those grow in, not rows the
   /// lazy list builds on scroll.
   Set<String> _growingRows = const {};
-
-  bool _statusesChanged(List<DownloadTaskSnapshot> tasks) {
-    if (tasks.length != _tasks.length) return true;
-    for (var i = 0; i < tasks.length; i++) {
-      if (tasks[i].id != _tasks[i].id || tasks[i].status != _tasks[i].status) {
-        return true;
-      }
-    }
-    return false;
-  }
 
   void _refreshViewData({
     List<DownloadTaskSnapshot>? tasks,
     List<DownloadGroupSnapshot>? groups,
   }) {
+    _lastStatusRevision = _manager.statusRevision;
     _tasks = tasks ?? _manager.tasks;
     _counts = {for (final o in DownloadTaskFilter.values) o: 0};
     for (final t in _tasks) {
@@ -112,34 +110,79 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
     _refreshViewData();
     _changes = _manager.changes.listen((_) {
       if (!mounted) return;
-      final tasks = _manager.tasks;
-      final groups = _expandedGroups.isEmpty ? null : _manager.groups;
-      // Tasks leaving the list (dismiss/clear) drop out of the
-      // selection; gone groups drop out of the expansion set.
-      retainSelectedWhere((id) => _manager.taskById(id) != null);
-      if (groups != null) {
-        _expandedGroups.retainAll({for (final g in groups) g.id});
-      }
-      if (managing && tasks.isEmpty) {
-        clearSelectionState();
-      }
-      if (_statusesChanged(tasks)) {
+      if (_manager.statusRevision != _lastStatusRevision) {
+        final tasks = _manager.tasks;
+        final groups = _expandedGroups.isEmpty ? null : _manager.groups;
+        // Tasks leaving the list (dismiss/clear) drop out of the
+        // selection; gone groups drop out of the expansion set.
+        retainSelectedWhere(_manager.containsJobId);
+        if (groups != null) {
+          _expandedGroups.retainAll({for (final g in groups) g.id});
+        }
+        if (managing && tasks.isEmpty) {
+          clearSelectionState();
+        }
         _progressRefreshTimer?.cancel();
         _progressRefreshTimer = null;
         setState(() => _refreshViewData(tasks: tasks, groups: groups));
         return;
       }
-      // Coalesce high-frequency byte-progress ticks across concurrent jobs.
+      // Coalesce high-frequency byte-progress ticks without allocating task
+      // snapshots until the refresh timer fires.
       _progressRefreshTimer ??= Timer(_progressRefreshInterval, () {
         _progressRefreshTimer = null;
         if (mounted) setState(_refreshViewData);
       });
     });
-    unawaited(
-      _manager.recover().whenComplete(() {
-        if (mounted) setState(_refreshViewData);
-      }),
+    final recoveryStatus = ref.read(downloadRecoveryStatusProvider);
+    final accountId = ref
+        .read(accountStoreProvider)
+        .asData
+        ?.value
+        .usableCurrent
+        ?.id;
+    final destinationIdentity = downloadRecoveryDestinationIdentity(
+      ref.read(downloadDestinationProvider),
+      ref.read(novelExportDestinationProvider),
     );
+    if (!recoveryStatus.isCompletedFor(accountId, destinationIdentity)) {
+      unawaited(
+        _manager
+            .recover()
+            .then((report) {
+              if (report.error case final error?) {
+                log(
+                  'download fallback recovery failed: ${CrashLog.describe(error)}',
+                );
+                return;
+              }
+              if (!mounted) return;
+              final currentAccountId = ref
+                  .read(accountStoreProvider)
+                  .asData
+                  ?.value
+                  .usableCurrent
+                  ?.id;
+              final currentDestinationIdentity =
+                  downloadRecoveryDestinationIdentity(
+                    ref.read(downloadDestinationProvider),
+                    ref.read(novelExportDestinationProvider),
+                  );
+              if (currentAccountId == accountId &&
+                  currentDestinationIdentity == destinationIdentity) {
+                recoveryStatus.markCompleted(accountId, destinationIdentity);
+              }
+            })
+            .catchError((Object error) {
+              log(
+                'download fallback recovery error: ${CrashLog.describe(error)}',
+              );
+            })
+            .whenComplete(() {
+              if (mounted) setState(_refreshViewData);
+            }),
+      );
+    }
   }
 
   @override
@@ -369,7 +412,8 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
             )
           : AppTopBar(
               contentWidth: ContentWidths.management,
-              largeTitle: true,
+              largeTitle: _tasks.isNotEmpty,
+              scrollableLargeTitle: true,
               title: Text(context.l10n.downloaderSettings),
               actions: [
                 if (_tasks.isNotEmpty) ...[
@@ -393,38 +437,52 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
         alignStart: EmbeddedHeaderScope.isActiveOf(context),
         child: _tasks.isEmpty
             ? FeedEmpty(title: context.l10n.downloadTasksEmpty)
-            : DownloadTasksFilterFrame(
-                filter: _filter,
-                counts: _counts,
-                onFilterChanged: (value) => setState(() {
-                  _filter = value;
-                  _refreshViewData();
-                }),
-                onRetryAllFailed: () => retryAllFailedDownloads(_manager),
-                isEmpty: _entries.isEmpty,
-                child: RemovalScope(
-                  controller: removals,
-                  child: CustomScrollView(
-                    restorationId: 'download-tasks',
-                    slivers: [
-                      if (_entries.isNotEmpty)
-                        SliverPadding(
-                          padding: listPadding,
-                          sliver: SliverSurfaceList.builder(
-                            groups: _entryGroups,
-                            color: cardSurface,
-                            borderRadius: ParfaitShape.group,
-                            leadingGap: _groupGap,
-                            findChildIndexCallback: (key) =>
-                                _indexOfKey(_entries, key),
-                            itemBuilder: (context, index) => _row(
-                              _entries[index],
-                              orderedTaskIds: _orderedTaskIds,
-                            ),
+            : RemovalScope(
+                controller: removals,
+                child: CustomScrollView(
+                  restorationId: 'download-tasks',
+                  slivers: [
+                    SliverParfaitLargeTitleHeader(
+                      title: Text(context.l10n.downloaderSettings),
+                      preserveSpaceOnly: managing,
+                    ),
+                    SliverToBoxAdapter(
+                      child: DownloadTasksFilterHeader(
+                        filter: _filter,
+                        counts: _counts,
+                        onFilterChanged: (value) => setState(() {
+                          _filter = value;
+                          _refreshViewData();
+                        }),
+                        onRetryAllFailed: () =>
+                            retryAllFailedDownloads(_manager),
+                        isEmpty: _entries.isEmpty,
+                      ),
+                    ),
+                    if (_entries.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: FeedEmpty(
+                          title: context.l10n.downloadFilterEmpty,
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: listPadding,
+                        sliver: SliverSurfaceList.builder(
+                          groups: _entryGroups,
+                          color: cardSurface,
+                          borderRadius: ParfaitShape.group,
+                          leadingGap: _groupGap,
+                          findChildIndexCallback: (key) =>
+                              _indexOfKey(_entries, key),
+                          itemBuilder: (context, index) => _row(
+                            _entries[index],
+                            orderedTaskIds: _orderedTaskIds,
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
       ),

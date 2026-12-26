@@ -41,6 +41,7 @@ class AppTopBar extends StatelessWidget
     this.overArtwork = true,
     this.entrance,
     this.largeTitle = false,
+    this.scrollableLargeTitle = false,
     this.floatingActions = false,
   }) : assert(
          !tabsBesideTitle || (title != null && bottom is ParfaitTabBar),
@@ -63,6 +64,7 @@ class AppTopBar extends StatelessWidget
   final bool overArtwork;
   final Animation<double>? entrance;
   final bool largeTitle;
+  final bool scrollableLargeTitle;
   final bool floatingActions;
 
   bool get occludesContent => (immersion?.value ?? 1) > 0;
@@ -75,11 +77,13 @@ class AppTopBar extends StatelessWidget
   double resolvedBarHeight(BuildContext context) => resolvedHeight(context);
 
   /// Rendered chrome height of this bar in [context], excluding the status bar
-  /// inset: desktop/embedded flat headers (`52dp`) or unified compact mobile
-  /// bars (`48dp`), plus any large-title row or stacked [bottom] extension.
+  /// inset: desktop/embedded flat headers (`52dp`), inline top-level large
+  /// titles (`56dp`), or unified compact mobile bars (`48dp`), plus any stacked
+  /// [bottom] extension.
   double resolvedHeight(BuildContext context) => ParfaitTopBar.computeBarHeight(
     context,
     largeTitle: largeTitle,
+    scrollableLargeTitle: scrollableLargeTitle,
     hasTitle: title != null,
     hasLeadingWidget: leading != null,
     automaticallyImplyLeading: automaticallyImplyLeading,
@@ -91,7 +95,6 @@ class AppTopBar extends StatelessWidget
   @override
   Size get preferredSize => Size.fromHeight(
     kParfaitToolbarHeight +
-        (largeTitle ? 44.0 : 0.0) +
         (tabsBesideTitle ? 0.0 : (bottom?.preferredSize.height ?? 0.0)),
   );
 
@@ -119,7 +122,7 @@ class AppTopBar extends StatelessWidget
         (implyBack &&
                 immersion != null &&
                 overArtwork &&
-                (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
+                ParfaitTopBar.impliesDismissalOf(context)
             ? ParfaitBackButton(
                 color: foregroundColor,
                 floating: floatingActions,
@@ -147,6 +150,7 @@ class AppTopBar extends StatelessWidget
       immersion: immersion,
       entrance: entrance,
       largeTitle: largeTitle,
+      scrollableLargeTitle: scrollableLargeTitle,
       floatingActions: floatingActions,
       titleIsTabs: title is ParfaitTabBar,
     );

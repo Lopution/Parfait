@@ -273,12 +273,16 @@ class _HistorySnapshotTile extends StatelessWidget {
                 child: Icon(placeholderIcon, size: 42),
               )
             : LayoutBuilder(
-                builder: (context, constraints) => PixivImage.feed(
-                  coverUrl!,
-                  layoutWidth: constraints.maxWidth.isFinite
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth.isFinite
                       ? constraints.maxWidth
-                      : HomeShellChrome.contentSizeOf(context).width / 2,
-                ),
+                      : HomeShellChrome.contentSizeOf(context).width / 2;
+                  return PixivImage.feed(
+                    coverUrl!,
+                    layoutWidth: width,
+                    decodeWidth: PixivImage.feedDecodeWidthOf(context, width),
+                  );
+                },
               ),
       ),
     );

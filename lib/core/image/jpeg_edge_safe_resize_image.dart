@@ -46,8 +46,25 @@ class JpegEdgeSafeResizeImage extends BoundedResizeImage {
 
   /// Whether [url] names a JPEG file, the only kind decoded by DCT blocks.
   static bool appliesTo(String url) {
-    final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
-    return path.endsWith('.jpg') || path.endsWith('.jpeg');
+    var end = url.length;
+    final query = url.indexOf('?');
+    if (query >= 0 && query < end) end = query;
+    final hash = url.indexOf('#');
+    if (hash >= 0 && hash < end) end = hash;
+    return _hasAsciiSuffix(url, end, '.jpg') ||
+        _hasAsciiSuffix(url, end, '.jpeg');
+  }
+
+  static bool _hasAsciiSuffix(String s, int end, String lowerSuffix) {
+    final len = lowerSuffix.length;
+    if (end < len) return false;
+    final start = end - len;
+    for (var i = 0; i < len; i++) {
+      var code = s.codeUnitAt(start + i);
+      if (code >= 0x41 && code <= 0x5A) code |= 0x20;
+      if (code != lowerSuffix.codeUnitAt(i)) return false;
+    }
+    return true;
   }
 }
 

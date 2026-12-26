@@ -89,6 +89,12 @@ class WatchlistStore
     if (added == null) return;
     final entry = state[key];
     if (!canAcceptRemoteSnapshot(entry, snapshotRevision)) return;
+    if (entry == null
+        ? !added
+        : (entry.isSettledClean && entry.added == added)) {
+      _mirror(key, added);
+      return;
+    }
     put(
       key,
       WatchlistEntry(

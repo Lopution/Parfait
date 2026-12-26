@@ -14,7 +14,6 @@ import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/feed/illust_card.dart';
 import '../../../app/widgets/novel_entry.dart';
 import '../../../app/widgets/page_header.dart';
-import '../../../app/widgets/skeleton/illust_grid_skeleton.dart';
 import '../../../app/widgets/skeleton/list_skeletons.dart';
 import '../../../app/widgets/tab_swipe_switcher.dart';
 import '../../../app/widgets/user_preview_row.dart';
@@ -49,7 +48,7 @@ String _recommendedLabelKey(RecommendedContentType type) => switch (type) {
 /// changes echo back through [onTypeChanged]. Each type keeps its own
 /// cursor/scroll state via the TabSlideStack, so switching back does not
 /// refetch.
-/// Grid padding shared by the feed sliver and its first-load skeleton.
+/// Grid padding used by the feed sliver.
 const _gridPadding = IllustFeedGrid.defaultPadding;
 
 class RecommendedHomePage extends ConsumerStatefulWidget {
@@ -159,11 +158,8 @@ class _RecommendedFeedView extends ConsumerWidget {
     RecommendedContentType.user => UserListSkeleton(
       label: context.l10n.contentLoading,
     ),
-    RecommendedContentType.illust ||
-    RecommendedContentType.manga => IllustGridSkeleton(
-      label: context.l10n.contentLoading,
-      padding: _gridPadding,
-    ),
+    RecommendedContentType.illust || RecommendedContentType.manga =>
+      FeedLoading(label: context.l10n.contentLoading),
   };
 
   @override

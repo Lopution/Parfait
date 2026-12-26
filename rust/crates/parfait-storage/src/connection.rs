@@ -25,6 +25,7 @@ pub const RAW_SCHEMA: SchemaSpec = SchemaSpec {
     downgrade_policy: DowngradePolicy::Refuse,
     on_create: |_| Ok(()),
     on_upgrade: |_, _, _| Ok(()),
+    ensure_indexes: None,
 };
 
 /// Where a database connection lives.
@@ -55,6 +56,10 @@ pub struct SchemaSpec {
     pub downgrade_policy: DowngradePolicy,
     pub on_create: fn(&Transaction<'_>) -> StorageResult<()>,
     pub on_upgrade: fn(&Transaction<'_>, i32, i32) -> StorageResult<()>,
+    /// Optional idempotent secondary-index check run after version validation
+    /// and migrations so existing same-version DBs gain new indexes without
+    /// mutating `user_version` or touching future-version files.
+    pub ensure_indexes: Option<fn(&mut Connection) -> StorageResult<()>>,
 }
 
 enum ConnectionState {
@@ -132,11 +137,23 @@ impl StorageDatabase {
     where
         F: FnOnce(&Transaction<'_>) -> StorageResult<R>,
     {
+        self.with_tx_after_commit(f, |out| out)
+    }
+
+    /// Runs `f` inside an atomic `BEGIN IMMEDIATE` transaction, commits on
+    /// `Ok`, and invokes `after_commit` before releasing the connection lock
+    /// so in-memory caches derived from committed rows stay strictly
+    /// serialized with subsequent transactions.
+    pub(crate) fn with_tx_after_commit<T, U, F, A>(&self, f: F, after_commit: A) -> StorageResult<U>
+    where
+        F: FnOnce(&Transaction<'_>) -> StorageResult<T>,
+        A: FnOnce(T) -> U,
+    {
         self.with_conn(|conn| {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let out = f(&tx)?;
             tx.commit()?;
-            Ok(out)
+            Ok(after_commit(out))
         })
     }
 
@@ -381,6 +398,10 @@ fn open_and_migrate(target: &DatabaseTarget, spec: SchemaSpec) -> StorageResult<
         migrate_under_immediate_lock(&mut conn, spec)?;
     }
 
+    if let Some(ensure_indexes) = spec.ensure_indexes {
+        ensure_indexes(&mut conn)?;
+    }
+
     Ok(conn)
 }
 
@@ -482,6 +503,8 @@ fn configure_connection(
     // SQLITE-01: configure busy_timeout and disk WAL + synchronous=NORMAL
     // BEFORE caller onConfigure (PRAGMA foreign_keys = ON).
     conn.pragma_update(None, "busy_timeout", 5000)?;
+    conn.pragma_update(None, "temp_store", "MEMORY")?;
+    conn.pragma_update(None, "cache_size", -4000_i64)?;
     if matches!(target, DatabaseTarget::File(_)) {
         enable_wal_mode(conn)?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;

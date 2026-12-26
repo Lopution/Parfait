@@ -103,12 +103,16 @@ class RecommendationMixer {
   final Map<(String, RecommendedContentType), MixerSession> _sessions = {};
   final Map<String, DateTime> _relatedCircuitUntil = {};
   final Map<String, DateTime> _inNetworkCircuitUntil = {};
+  Object? _lastFollowState;
+  Set<int> _lastFollowedAuthorIds = const {};
 
   /// Marks this mixer disposed so background cache/warmup writes stop.
   void dispose() {
     _disposed = true;
     _warmup.dispose();
     _sessions.clear();
+    _lastFollowState = null;
+    _lastFollowedAuthorIds = const {};
   }
 
   /// Drops in-memory sessions and cancels warm-ups for [accountId] (or all).
@@ -117,6 +121,8 @@ class RecommendationMixer {
     accountId == null
         ? _sessions.clear()
         : _sessions.removeWhere((key, _) => key.$1 == accountId);
+    _lastFollowState = null;
+    _lastFollowedAuthorIds = const {};
   }
 
   /// Fetches and ranks one personalized page for [contentType].
@@ -378,12 +384,19 @@ class RecommendationMixer {
       throw const ApiCancelled();
     }
 
-    // Read live FollowStore state (STORE-02).
+    // Read live FollowStore state (STORE-02), reusing the author set while the
+    // store map identity is unchanged.
     final followState = _ref.read(followStoreProvider);
-    final followedAuthorIds = {
-      for (final entry in followState.entries)
-        if (entry.value.followed) entry.key,
-    };
+    final Set<int> followedAuthorIds;
+    if (identical(followState, _lastFollowState)) {
+      followedAuthorIds = _lastFollowedAuthorIds;
+    } else {
+      _lastFollowState = followState;
+      _lastFollowedAuthorIds = followedAuthorIds = {
+        for (final entry in followState.entries)
+          if (entry.value.followed) entry.key,
+      };
+    }
 
     // Offload multi-head scoring and greedy diversity selection off UI isolate.
     final ranked = await runRankRecommendationCandidates(worker, (
@@ -397,7 +410,7 @@ class RecommendationMixer {
       skipEvidence: skipEvidence,
       followedAuthorIds: followedAuthorIds,
       blurMutes: blurMutes,
-      tagFold: _tagFold.snapshot(),
+      tagFold: _tagFold,
     ), label: 'rec.rank');
     if (_disposed || context.cancelToken.isCancelled) {
       throw const ApiCancelled();

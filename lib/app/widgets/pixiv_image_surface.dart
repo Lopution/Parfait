@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:collection' show LinkedHashSet;
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/platform/app_root_pipeline_owner.dart';
@@ -83,20 +85,144 @@ class PixivImageSurface extends StatefulWidget {
   State<PixivImageSurface> createState() => _PixivImageSurfaceState();
 }
 
+/// Coordinates offscreen VRAM release across hidden [PixivImageSurface]
+/// instances so returning from a tab switch never triggers a synchronous
+/// thundering herd of `setState` + texture teardowns.
+abstract final class OffscreenImageReleaseQueue {
+  static const int maxPerFrame = 2;
+  static const Duration idleCooldown = Duration(seconds: 2);
+  static const int _smallImageMaxPixels = 512 * 512;
+
+  static final LinkedHashSet<_PixivImageSurfaceState> _pending =
+      LinkedHashSet<_PixivImageSurfaceState>();
+  static bool _listeningMotion = false;
+  static bool _drainScheduled = false;
+  static Timer? _cooldownTimer;
+
+  @visibleForTesting
+  static int get debugPendingCount => _pending.length;
+
+  @visibleForTesting
+  static bool get debugIsListeningMotion => _listeningMotion;
+
+  @visibleForTesting
+  static void debugReset() {
+    _pending.clear();
+    _drainScheduled = false;
+    _cancelCooldown();
+    _setMotionListener(false);
+  }
+
+  static void _cancelCooldown() {
+    _cooldownTimer?.cancel();
+    _cooldownTimer = null;
+  }
+
+  static void _setMotionListener(bool on) {
+    if (_listeningMotion == on) return;
+    (_listeningMotion = on)
+        ? AppRootPipelineOwner.addMotionListener(_onMotionChanged)
+        : AppRootPipelineOwner.removeMotionListener(_onMotionChanged);
+  }
+
+  static void _enqueue(_PixivImageSurfaceState state) {
+    _pending.add(state);
+    _setMotionListener(true);
+    if (AppRootPipelineOwner.isMotionActive) {
+      _cancelCooldown();
+    } else {
+      _armCooldown();
+    }
+  }
+
+  static void _cancel(_PixivImageSurfaceState state) {
+    if (!_pending.remove(state)) return;
+    if (_pending.isEmpty) {
+      _cancelCooldown();
+      _setMotionListener(false);
+    }
+  }
+
+  static void _onMotionChanged() {
+    if (_pending.isEmpty) {
+      _cancelCooldown();
+      _setMotionListener(false);
+      return;
+    }
+    if (AppRootPipelineOwner.isMotionActive) {
+      _cancelCooldown();
+    } else {
+      _armCooldown();
+    }
+  }
+
+  static void _armCooldown() {
+    if (_drainScheduled || _cooldownTimer != null || _pending.isEmpty) return;
+    _cooldownTimer = Timer(idleCooldown, () {
+      _cooldownTimer = null;
+      if (_pending.isEmpty) {
+        _setMotionListener(false);
+        return;
+      }
+      if (AppRootPipelineOwner.isMotionActive) return;
+      _scheduleDrain();
+    });
+  }
+
+  static void _scheduleDrain() {
+    if (_drainScheduled || _pending.isEmpty) return;
+    _drainScheduled = true;
+    final scheduler = SchedulerBinding.instance;
+    scheduler.addPostFrameCallback(_drain);
+    if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      scheduler.ensureVisualUpdate();
+    }
+  }
+
+  static void _drain(Duration _) {
+    _drainScheduled = false;
+    if (_pending.isEmpty) {
+      _setMotionListener(false);
+      return;
+    }
+    if (AppRootPipelineOwner.isMotionActive) return;
+    var drained = 0;
+    while (drained < maxPerFrame && _pending.isNotEmpty) {
+      if (AppRootPipelineOwner.isMotionActive) return;
+      final state = _pending.first;
+      _pending.remove(state);
+      if (!state.mounted || state.tickersEnabled || state._isSmallImage) {
+        continue;
+      }
+      state._releaseOffscreenNow();
+      drained++;
+    }
+    if (_pending.isEmpty) {
+      _setMotionListener(false);
+    } else {
+      _scheduleDrain();
+    }
+  }
+}
+
 class _PixivImageSurfaceState extends State<PixivImageSurface>
     with TickerModeWatch, TickerProviderStateMixin {
   late final DisposableBuildContext<State<PixivImageSurface>>
   _scrollAwareContext = DisposableBuildContext<State<PixivImageSurface>>(this);
-  late final VoidCallback _onMotionSettled = _onMotionSettledForRelease;
   ImageStream? _imageStream;
   ImageStreamListener? _listener;
   ImageInfo? _imageInfo;
   Object? _error;
   AnimationController? _fadeController;
   bool _currentResolved = false, _everResolved = false, _fadeActive = false;
-  bool _inResolve = false, _releasedOffscreen = false;
-  bool _waitingMotionForRelease = false;
-  int _releaseToken = 0;
+  bool _inResolve = false;
+
+  bool get _isSmallImage {
+    final image = _imageInfo?.image;
+    return image != null &&
+        image.width * image.height <=
+            OffscreenImageReleaseQueue._smallImageMaxPixels;
+  }
 
   bool get _hasVisiblePlaceholder =>
       widget.customPlaceholderBuilder != null ||
@@ -114,13 +240,6 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_imageStream == null && tickersEnabled) _resolveImage();
-  }
-
-  void _setMotionReleaseWatch(bool on) {
-    if (_waitingMotionForRelease == on) return;
-    (_waitingMotionForRelease = on)
-        ? AppRootPipelineOwner.addMotionListener(_onMotionSettled)
-        : AppRootPipelineOwner.removeMotionListener(_onMotionSettled);
   }
 
   void _disposeFade() {
@@ -143,57 +262,40 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
     unawaited(c.forward(from: 0));
   }
 
-  void _onMotionSettledForRelease() {
-    if (AppRootPipelineOwner.isMotionActive) return;
-    _setMotionReleaseWatch(false);
-    if (mounted && !tickersEnabled) _releaseOffscreenNow();
-  }
-
   void _clearImageInfo() {
     _imageInfo?.dispose();
     _imageInfo = null;
   }
 
   void _releaseOffscreenNow() {
+    if (_isSmallImage) return;
     _stopListeningToStream();
     if (_imageInfo == null) return;
     setState(() {
       _clearImageInfo();
       _disposeFade();
       _currentResolved = false;
-      _releasedOffscreen = true;
     });
   }
 
   @override
   void didChangeTickerMode(bool enabled) {
-    final token = ++_releaseToken;
-    _setMotionReleaseWatch(false);
+    OffscreenImageReleaseQueue._cancel(this);
     if (enabled) {
       if (_imageStream == null && _error == null) {
-        final wasReleased = _releasedOffscreen;
-        _releasedOffscreen = false;
         _resolveImage();
-        if (mounted && (wasReleased || _imageInfo != null || _error != null)) {
+        if (mounted && (_imageInfo != null || _error != null)) {
           setState(() {});
         }
       }
       return;
     }
     if (_imageInfo == null && _imageStream == null) return;
-    // Wait past active transitions so outgoing branches never rebuild
-    // mid-slide before unpinning VRAM.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || tickersEnabled || token != _releaseToken) return;
-      if (AppRootPipelineOwner.isMotionActive) {
-        _setMotionReleaseWatch(true);
-        return;
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || tickersEnabled || token != _releaseToken) return;
-        _releaseOffscreenNow();
-      });
-    });
+    // Keep small covers and avatars (<= 512x512, <= 1 MB RGBA) pinned live
+    // across tab switches to avoid eviction/cold-decode storms on return.
+    if (_isSmallImage) return;
+    // Release large bitmaps in small idle batches after a quiet cooldown.
+    OffscreenImageReleaseQueue._enqueue(this);
   }
 
   @override
@@ -203,7 +305,6 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
     if (widget.image == oldWidget.image) return;
     _everResolved = false;
     if (tickersEnabled) {
-      _releasedOffscreen = false;
       _resolveImage();
       return;
     }
@@ -222,7 +323,7 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
 
   @override
   void dispose() {
-    _setMotionReleaseWatch(false);
+    OffscreenImageReleaseQueue._cancel(this);
     _stopListeningToStream();
     _disposeFade();
     _clearImageInfo();
@@ -279,7 +380,8 @@ class _PixivImageSurfaceState extends State<PixivImageSurface>
           !hadPriorFrame &&
           !wasEverResolved &&
           _hasVisiblePlaceholder &&
-          widget.fadeOutDuration > Duration.zero) {
+          widget.fadeOutDuration > Duration.zero &&
+          !AppRootPipelineOwner.isMotionActive) {
         _startFade();
       }
     }

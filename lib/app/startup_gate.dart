@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 
 import 'ui/chrome/parfait_scaffold.dart';
 import 'ui/controls/parfait_button.dart';
-import 'ui/glass/liquid_glass_surface.dart';
 import 'ui/theme/parfait_theme_data.dart';
 import 'ui/tokens/parfait_elevation.dart';
 import 'ui/tokens/parfait_shape.dart';
@@ -138,7 +137,33 @@ class _StartupGateState extends ConsumerState<StartupGate> {
     final router = widget.router;
     final settings = widget.settings;
     final child = widget.child;
-    final accounts = ref.watch(accountStoreProvider);
+    final gate = ref.watch(
+      accountStoreProvider.select(
+        (async) => async.when(
+          loading: () => (
+            loading: true,
+            asyncError: null as Object?,
+            status: null as AccountStatus?,
+            accountError: null as Object?,
+            hasAccount: false,
+          ),
+          error: (error, _) => (
+            loading: false,
+            asyncError: error,
+            status: null as AccountStatus?,
+            accountError: null as Object?,
+            hasAccount: false,
+          ),
+          data: (state) => (
+            loading: false,
+            asyncError: null as Object?,
+            status: state.status,
+            accountError: state.error,
+            hasAccount: state.usableCurrent != null,
+          ),
+        ),
+      ),
+    );
     if (widget.settingsPending) return child;
     // The gate must rebuild when the route changes: while a redirect is
     // pending the route child is held back, so only a route notification
@@ -166,49 +191,49 @@ class _StartupGateState extends ConsumerState<StartupGate> {
         // spinner and there is no way to start the first login.
         final isLoginRoute = StartupGate._matchesRoot(path, '/login');
         final isStartupDocument = path == '/user-agreement';
-        return accounts.when(
-          loading: () => isSplash || isLoginRoute || isStartupDocument
+        if (gate.loading) {
+          return isSplash || isLoginRoute || isStartupDocument
               ? child
-              : const _StartupProgress(),
-          error: (error, stackTrace) => isLoginRoute || isStartupDocument
+              : const _StartupProgress();
+        }
+        if (gate.asyncError case final error?) {
+          return isLoginRoute || isStartupDocument
               ? child
-              : _StartupError(error: error),
-          data: (state) {
-            if (state.status == AccountStatus.failure) {
-              return _StartupError(
-                error: state.error ?? 'unknown account error',
-              );
+              : _StartupError(error: error);
+        }
+        if (gate.status == AccountStatus.failure) {
+          return _StartupError(
+            error: gate.accountError ?? 'unknown account error',
+          );
+        }
+        if (!gate.hasAccount) {
+          // /user-agreement is part of the no-account flow (opened from
+          // the login page). Keep child mounted while a redirect is in
+          // flight so the Router consumes the scheduled go().
+          _ensureLocation(context, const {
+            '/login',
+            '/login/web',
+            '/login/callback',
+            '/user-agreement',
+          });
+        } else if (StartupGate._isAuthFlowPath(path) &&
+            StartupGate._isAuthFlowPath(StartupGate._basePath(router))) {
+          // Signed-in: rescue users still sitting on an auth/onboarding
+          // route or the pending splash. Every other location (branch
+          // roots, /me, pushed detail and settings pages…) is a
+          // legitimate place to be — a rebuild here must never navigate.
+          // Login pushed over an app page is "add account": a token
+          // refresh or settings write rebuilding the gate mid-OAuth
+          // must leave it alone. So must a page pushed over the splash,
+          // such as an image shared into a cold start.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) {
+              final latest = ref.read(settingsProvider).value ?? settings;
+              router.go(homeStartDestination(latest).rootPath);
             }
-            if (state.usableCurrent == null) {
-              // /user-agreement is part of the no-account flow (opened from
-              // the login page). Keep child mounted while a redirect is in
-              // flight so the Router consumes the scheduled go().
-              _ensureLocation(context, const {
-                '/login',
-                '/login/web',
-                '/login/callback',
-                '/user-agreement',
-              });
-            } else if (StartupGate._isAuthFlowPath(path) &&
-                StartupGate._isAuthFlowPath(StartupGate._basePath(router))) {
-              // Signed-in: rescue users still sitting on an auth/onboarding
-              // route or the pending splash. Every other location (branch
-              // roots, /me, pushed detail and settings pages…) is a
-              // legitimate place to be — a rebuild here must never navigate.
-              // Login pushed over an app page is "add account": a token
-              // refresh or settings write rebuilding the gate mid-OAuth
-              // must leave it alone. So must a page pushed over the splash,
-              // such as an image shared into a cold start.
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (context.mounted) {
-                  final latest = ref.read(settingsProvider).value ?? settings;
-                  router.go(homeStartDestination(latest).rootPath);
-                }
-              });
-            }
-            return child;
-          },
-        );
+          });
+        }
+        return child;
       },
     );
   }
@@ -265,7 +290,6 @@ class _PipelineWarmupState extends State<PipelineWarmup> {
   @override
   void initState() {
     super.initState();
-    unawaited(LiquidGlassProgram.warmUp());
     _tick();
   }
 
@@ -361,14 +385,6 @@ class _PipelineWarmupState extends State<PipelineWarmup> {
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                        const LiquidGlassHost(
-                          child: LiquidGlassSurface(
-                            borderRadius: ParfaitShape.pill,
-                            modeOverride: GlassMaterialMode.standard,
-                            shadows: ParfaitElevation.none,
-                            child: SizedBox.expand(),
                           ),
                         ),
                       ],

@@ -287,11 +287,12 @@ class MuteState implements EffectiveMutes {
   @override
   bool isWorkMuted(int illustId) => works.containsKey(illustId);
 
-  MuteFilterSnapshot get effective => MuteFilterSnapshot(
-    tags: tags,
-    users: users,
-    workIds: works.isEmpty ? const {} : works.keys.toSet(),
-  );
+  MuteFilterSnapshot get effective =>
+      _muteEffectiveCache[this] ??= MuteFilterSnapshot(
+        tags: tags,
+        users: users,
+        workIds: works.isEmpty ? const {} : Set.unmodifiable(works.keys),
+      );
 
   MuteState copyWith({
     Set<String>? tags,
@@ -309,3 +310,6 @@ class MuteState implements EffectiveMutes {
     );
   }
 }
+
+final Expando<MuteFilterSnapshot> _muteEffectiveCache =
+    Expando<MuteFilterSnapshot>();

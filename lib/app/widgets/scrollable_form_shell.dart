@@ -1,10 +1,9 @@
 import 'dart:math' as math;
 
-import '../../app/ui/chrome/parfait_scaffold.dart';
-
-import 'dart:ui' as ui;
-
 import 'package:flutter/widgets.dart';
+
+import '../../app/ui/chrome/parfait_scaffold.dart';
+import '../../core/image/blurred_image.dart';
 
 import '../layout/app_breakpoints.dart';
 import '../layout/content_widths.dart';
@@ -351,6 +350,9 @@ class _BrandGlow extends StatelessWidget {
   /// The fade in from the top edge: the stacked header's top padding.
   static const _topFade = ParfaitSpacing.xl + ParfaitSpacing.xxxl;
 
+  static const _brandIconAsset = AssetImage('assets/branding/parfait_icon.png');
+  static const _blurSigma = 48.0;
+
   @override
   Widget build(BuildContext context) {
     final direction = Directionality.of(context);
@@ -370,6 +372,9 @@ class _BrandGlow extends StatelessWidget {
           TextDirection.rtl => size.width - fromStart,
         }, verticalCenter);
         final icon = scale * 0.9;
+        // Quantize icon width into 64dp buckets so resizes reuse the cached
+        // one-shot BlurredImage instead of running a live full-screen blur.
+        final quantizedIcon = math.max(64.0, ((icon + 63) ~/ 64) * 64.0);
         final surface = theme.colors.surfaces.pageGallery;
         final align = Alignment(
           size.width > 0 ? (center.dx / size.width) * 2 - 1 : 0.0,
@@ -382,29 +387,26 @@ class _BrandGlow extends StatelessWidget {
               children: [
                 ColoredBox(
                   color: surface,
-                  child: ImageFiltered(
-                    imageFilter: ui.ImageFilter.blur(
-                      sigmaX: 48,
-                      sigmaY: 48,
-                      tileMode: TileMode.clamp,
-                    ),
-                    child: ColorFiltered(
-                      colorFilter: AmbientTone.of(theme),
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            left: center.dx - icon / 2,
-                            top: center.dy - icon / 2,
-                            width: icon,
-                            height: icon,
-                            child: Image.asset(
-                              'assets/branding/parfait_icon.png',
-                              excludeFromSemantics: true,
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        left: center.dx - icon / 2,
+                        top: center.dy - icon / 2,
+                        width: icon,
+                        height: icon,
+                        child: ColorFiltered(
+                          colorFilter: AmbientTone.of(theme),
+                          child: Image(
+                            image: BlurredImage(
+                              _brandIconAsset,
+                              sigmaPerWidth: _blurSigma / quantizedIcon,
                             ),
+                            filterQuality: FilterQuality.medium,
+                            excludeFromSemantics: true,
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
                 IgnorePointer(

@@ -54,11 +54,16 @@ Future<void> copyIllustOriginalImageToClipboard(
       showFailed();
       return;
     }
-    final fetched = await container
-        .read(imageWorkerProvider)
-        .fetch(url, priority: ImageFetchPriority.foreground);
+    final worker = container.read(imageWorkerProvider);
+    final fetched = await worker.fetch(
+      url,
+      priority: ImageFetchPriority.foreground,
+    );
     final copied = await ImageClipboard.copyImageFile(fetched.file.path);
     if (!copied) {
+      if (!fetched.file.existsSync()) {
+        worker.discard(url);
+      }
       AppHaptics.error();
       showFailed();
       return;

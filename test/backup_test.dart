@@ -19,6 +19,7 @@ import 'package:parfait/core/history/history_models.dart';
 import 'package:parfait/core/history/history_repository.dart';
 import 'package:parfait/core/mute/mute_models.dart';
 import 'package:parfait/core/mute/mute_store.dart';
+import 'package:parfait/core/network/data_worker.dart';
 import 'package:parfait/core/platform/desktop_file_sink.dart';
 import 'package:parfait/core/platform/saf_tree.dart';
 import 'package:parfait/core/settings/app_settings.dart';
@@ -28,6 +29,7 @@ import 'package:parfait/features/settings/pages/backup_settings_page.dart';
 
 import 'helpers/api_responses.dart';
 import 'helpers/fake_account.dart';
+import 'helpers/fake_data_worker.dart';
 import 'helpers/test_preferences.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/localized_app.dart';
@@ -362,6 +364,32 @@ void main() {
       expect(
         BackupEnvelope.fileName(DateTime.utc(2026, 9, 20, 10, 5)),
         'parfait-backup-20260920-1005.json',
+      );
+    });
+
+    test('encodeOn and parseOn round-trip across IsolateDataWorker', () async {
+      final worker = IsolateDataWorker();
+      addTearDown(worker.close);
+      final envelope = _envelope(
+        accountId: '999',
+        muteTags: {'t1'},
+        muteWorks: _works([10]),
+        history: [_record(7)],
+      );
+      final encoded = await envelope.encodeOn(worker);
+      final parsed = await BackupEnvelope.parseOn(worker, encoded);
+      expect(parsed.accountId, '999');
+      expect(parsed.muteTags, {'t1'});
+      expect(parsed.history.single.contentId, 7);
+      await expectLater(
+        BackupEnvelope.parseOn(worker, utf8.encode('not json {')),
+        throwsA(
+          isA<BackupImportException>().having(
+            (e) => e.code,
+            'code',
+            BackupImportErrorCode.notJson,
+          ),
+        ),
       );
     });
   });
@@ -752,12 +780,14 @@ void main() {
       WidgetTester tester, {
       List<int>? fileBytes,
       Future<List<int>?> Function()? picker,
+      DataWorker worker = const InlineDataWorker(),
       double textScale = 1,
     }) async {
       final service = _FakeBackupService();
       await tester.pumpWidget(
         localizedApp(
           overrides: [
+            dataWorkerProvider.overrideWithValue(worker),
             backupServiceProvider.overrideWithValue(service),
             backupFilePickerProvider.overrideWithValue(
               picker ?? () async => fileBytes,
@@ -890,6 +920,20 @@ void main() {
 
       expect(find.textContaining('备份文件无效'), findsOneWidget);
       expect(find.text('选择导入方式'), findsNothing);
+    });
+
+    testWidgets('a DataWorker failure during parse surfaces an error', (
+      tester,
+    ) async {
+      await pumpPage(
+        tester,
+        fileBytes: _envelope().encode(),
+        worker: CallbackDataWorker.failing(StateError('data worker exited')),
+      );
+      await tapSettle(tester, find.text('导入备份'));
+
+      expect(find.textContaining('导入失败'), findsOneWidget);
+      expect(find.byType(ParfaitSpinner), findsNothing);
     });
 
     testWidgets('apply failure surfaces a visible error', (tester) async {

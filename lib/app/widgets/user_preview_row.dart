@@ -98,7 +98,7 @@ class UserPreviewRow extends ConsumerWidget {
                 UserRelationPage.previewLimit;
             final decodeWidth = previews.isEmpty
                 ? 0
-                : PixivImage.decodeWidthOf(context, tileWidth);
+                : PixivImage.feedDecodeWidthOf(context, tileWidth);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

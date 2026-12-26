@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
@@ -354,6 +354,8 @@ struct PipelineInner {
     progress_watchers: Arc<Mutex<ProgressWatcherMap>>,
     watched_urls: Arc<Mutex<HashSet<String>>>,
     global_progress_listener: Arc<Mutex<Option<UrlProgressListener>>>,
+    per_req_watcher_count: Arc<AtomicUsize>,
+    watched_url_count: Arc<AtomicUsize>,
     next_request_id: AtomicU64,
     network_epoch: Arc<AtomicU64>,
     last_synced_revision: Mutex<(i64, String)>,
@@ -370,6 +372,8 @@ struct PipelineRuntimeHooks {
     progress_watchers: Arc<Mutex<ProgressWatcherMap>>,
     watched_urls: Arc<Mutex<HashSet<String>>>,
     global_progress_listener: Arc<Mutex<Option<UrlProgressListener>>>,
+    per_req_watcher_count: Arc<AtomicUsize>,
+    watched_url_count: Arc<AtomicUsize>,
     last_thumbnail: Arc<Mutex<Option<(String, i64)>>>,
     clock: EpochClock,
     network_epoch: Arc<AtomicU64>,
@@ -575,6 +579,8 @@ impl ParfaitImagePipeline {
         let watched_urls: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
         let global_progress_listener: Arc<Mutex<Option<UrlProgressListener>>> =
             Arc::new(Mutex::new(None));
+        let per_req_watcher_count = Arc::new(AtomicUsize::new(0));
+        let watched_url_count = Arc::new(AtomicUsize::new(0));
         let network_epoch = Arc::new(AtomicU64::new(0));
 
         let hooks = Arc::new(PipelineRuntimeHooks {
@@ -587,6 +593,8 @@ impl ParfaitImagePipeline {
             progress_watchers: Arc::clone(&progress_watchers),
             watched_urls: Arc::clone(&watched_urls),
             global_progress_listener: Arc::clone(&global_progress_listener),
+            per_req_watcher_count: Arc::clone(&per_req_watcher_count),
+            watched_url_count: Arc::clone(&watched_url_count),
             last_thumbnail: Arc::clone(&last_thumbnail),
             clock: Arc::clone(&clock),
             network_epoch: Arc::clone(&network_epoch),
@@ -659,6 +667,8 @@ impl ParfaitImagePipeline {
                 progress_watchers,
                 watched_urls,
                 global_progress_listener,
+                per_req_watcher_count,
+                watched_url_count,
                 next_request_id: AtomicU64::new(1),
                 network_epoch,
                 last_synced_revision: Mutex::new((initial_rev.value, active_identity)),
@@ -689,6 +699,9 @@ impl ParfaitImagePipeline {
         } else {
             watched.remove(canonical_url);
         }
+        self.inner
+            .watched_url_count
+            .store(watched.len(), Ordering::Release);
     }
 
     /// Installs or clears the pipeline-wide listener receiving throttled progress
@@ -722,11 +735,12 @@ impl ParfaitImagePipeline {
             return Err(ImagePipelineError::Dropped);
         }
 
-        // Fast disk hit: never queues behind busy network lanes (`IMG-02`).
+        // Fast disk hit: never queues behind busy network lanes (`IMG-02`),
+        // and trusts indexed entries without spawning a blocking stat task.
         let cached = self
             .inner
             .cache
-            .lookup_entry(&request.canonical_url, false)
+            .lookup_entry_trusted(&request.canonical_url, false)
             .await;
         if self.inner.disposed.load(Ordering::Acquire) {
             return Err(ImagePipelineError::Disposed);
@@ -759,6 +773,9 @@ impl ParfaitImagePipeline {
                 .entry(request.canonical_url.clone())
                 .or_default()
                 .push((req_id, cb));
+            self.inner
+                .per_req_watcher_count
+                .fetch_add(1, Ordering::Release);
             true
         } else {
             false
@@ -1067,14 +1084,19 @@ impl PipelineInner {
         *self.front_slot.lock().unwrap_or_else(|e| e.into_inner()) = None;
         *self.origin_slot.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.scheduler.dispose();
-        self.progress_watchers
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
-        self.watched_urls
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clear();
+        {
+            let mut watchers = self
+                .progress_watchers
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            watchers.clear();
+            self.per_req_watcher_count.store(0, Ordering::Release);
+        }
+        {
+            let mut watched = self.watched_urls.lock().unwrap_or_else(|e| e.into_inner());
+            watched.clear();
+            self.watched_url_count.store(0, Ordering::Release);
+        }
         *self
             .global_progress_listener
             .lock()
@@ -1105,7 +1127,14 @@ impl Drop for FetchRequestGuard {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
             if let Some(list) = watchers.get_mut(&self.url) {
+                let before = list.len();
                 list.retain(|(id, _)| *id != self.req_id);
+                let removed = before - list.len();
+                if removed > 0 {
+                    self.inner
+                        .per_req_watcher_count
+                        .fetch_sub(removed, Ordering::Release);
+                }
                 if list.is_empty() {
                     watchers.remove(&self.url);
                 }
@@ -1144,8 +1173,10 @@ async fn download_once(
     url: &str,
     flight: &ImageFlight,
 ) -> Result<FetchImageOutcome, ImagePipelineError> {
-    // Re-check disk cache in case another flight committed between lookup and admission.
-    if let Some((path, bytes)) = hooks.cache.lookup_entry(url, false).await {
+    // Pure in-memory index check (zero `spawn_blocking` / syscall) closing the
+    // TOCTOU window between `fetch()`'s initial miss and scheduler execution
+    // (including while deferred scan or a concurrent flight populates the entry).
+    if let Some((path, bytes)) = hooks.cache.lookup_entry_trusted(url, false).await {
         return Ok(FetchImageOutcome {
             path,
             bytes,
@@ -1169,14 +1200,7 @@ async fn download_once(
                 let last_thumbnail = Arc::clone(&last_thumbnail);
                 let clock = Arc::clone(&clock);
                 Box::pin(async move {
-                    let path = cache.store(&store_url, body, expected_length).await?;
-                    let bytes = match expected_length {
-                        Some(len) => len,
-                        None => file_len_async(path.clone())
-                            .await
-                            .map_err(ImageCacheError::Io)
-                            .map_err(ImageStoreError::Store)?,
-                    };
+                    let (path, bytes) = cache.store(&store_url, body, expected_length).await?;
                     if extract_host(&store_url).as_deref() == Some(FrontDiscoveryRules::IMAGE_HOST)
                     {
                         let now_ms = (clock)();
@@ -1295,21 +1319,13 @@ async fn download_once(
     flush_hooks_policy_effects(hooks);
 
     match stored {
-        Ok(path) => {
-            let bytes = match total {
-                Some(len) => len,
-                None => file_len_async(path.clone())
-                    .await
-                    .map_err(ImageCacheError::Io)?,
-            };
-            Ok(FetchImageOutcome {
-                path,
-                bytes,
-                from_cache: false,
-                route,
-                hedge: None,
-            })
-        }
+        Ok((path, bytes)) => Ok(FetchImageOutcome {
+            path,
+            bytes,
+            from_cache: false,
+            route,
+            hedge: None,
+        }),
         Err(ImageStoreError::Stream(err)) => Err(if flight.is_cancelled() {
             ImagePipelineError::Dropped
         } else {
@@ -1323,22 +1339,32 @@ fn make_progress_callback(hooks: &PipelineRuntimeHooks, url: &str) -> ProgressCa
     let watchers = Arc::clone(&hooks.progress_watchers);
     let watched_urls = Arc::clone(&hooks.watched_urls);
     let global_listener = Arc::clone(&hooks.global_progress_listener);
+    let per_req_count = Arc::clone(&hooks.per_req_watcher_count);
+    let watched_count = Arc::clone(&hooks.watched_url_count);
     let clock = Arc::clone(&hooks.clock);
     let key = url.to_owned();
     let throttle = Mutex::new(super::policy_adapters::ImageProgressThrottle::default());
 
     Arc::new(move |received: u64, total: Option<u64>| {
-        let callbacks: Vec<ProgressCallback> = {
+        let has_per_req = per_req_count.load(Ordering::Acquire) > 0;
+        let has_watched = watched_count.load(Ordering::Acquire) > 0;
+        if !has_per_req && !has_watched {
+            return;
+        }
+        let callbacks: Vec<ProgressCallback> = if has_per_req {
             let guard = watchers.lock().unwrap_or_else(|e| e.into_inner());
             guard
                 .get(&key)
                 .map(|entries| entries.iter().map(|(_, cb)| Arc::clone(cb)).collect())
                 .unwrap_or_default()
+        } else {
+            Vec::new()
         };
-        let global = if watched_urls
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .contains(&key)
+        let global = if has_watched
+            && watched_urls
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains(&key)
         {
             global_listener
                 .lock()
@@ -1442,12 +1468,6 @@ fn sync_discovery_to_policy(
         .map(|(ip, c)| (ip.to_string(), c.colo.clone()))
         .collect();
     policy.update_discovery(network_identity, fronts, colos);
-}
-
-async fn file_len_async(path: PathBuf) -> std::io::Result<u64> {
-    tokio::task::spawn_blocking(move || std::fs::metadata(path).map(|m| m.len()))
-        .await
-        .map_err(std::io::Error::other)?
 }
 
 struct RecordingFrontBackend {

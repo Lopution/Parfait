@@ -5,6 +5,8 @@ import 'package:parfait/core/actionqueue/action_bootstrap.dart';
 import 'package:parfait/core/actionqueue/action_models.dart';
 import 'package:parfait/core/actionqueue/action_store.dart';
 import 'package:parfait/core/mutation/mutation_models.dart';
+import 'package:parfait/core/series/series_models.dart';
+import 'package:parfait/core/series/series_store.dart';
 import 'package:parfait/core/watchlist/watchlist_actions.dart';
 import 'package:parfait/core/watchlist/watchlist_feed_controller.dart';
 import 'package:parfait/core/watchlist/watchlist_models.dart';
@@ -160,6 +162,31 @@ void main() {
         isFalse,
       );
     });
+
+    test(
+      'observeRemote mirrors false onto IllustSeriesStore even when absent',
+      () async {
+        final world = await _makeWorld();
+        world.container.read(illustSeriesStoreProvider.notifier).mergeAll([
+          const IllustSeriesEntity(
+            id: 9,
+            title: 'Series Nine',
+            userId: 5,
+            userName: 'author',
+            watchlistAdded: true,
+          ),
+        ]);
+
+        world.container
+            .read(watchlistStoreProvider.notifier)
+            .observeRemote(_mangaKey, added: false);
+
+        expect(
+          world.container.read(illustSeriesStoreProvider)[9]!.watchlistAdded,
+          isFalse,
+        );
+      },
+    );
 
     test('business rejection fails visibly without queueing', () async {
       final world = await _makeWorld();

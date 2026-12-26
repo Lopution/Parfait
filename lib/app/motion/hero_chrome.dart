@@ -3,7 +3,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/settings/theme_appearance_settings.dart'
+    show GlassMaterialMode;
 import '../navigation/route_animation.dart';
+import '../ui/glass/liquid_glass_layers.dart'
+    show LiquidGlassFadeLayer, LiquidGlassSuppressionScope;
+import '../ui/theme/glass_scope.dart';
 import 'motion_tokens.dart';
 
 /// Chrome drawn over a Hero image: a card's badges, the detail page's top
@@ -97,10 +102,8 @@ class _HeroChromeState extends State<HeroChrome>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _shown?.duration = _fadeDuration = MotionTokens.resolve(
-      context,
-      MotionTokens.stateFade,
-    );
+    _fadeDuration = MotionTokens.resolve(context, MotionTokens.stateFade);
+    _shown?.duration = _fadeDuration;
     final route = RouteAnimationScope.routeOf(context);
     if (route == _route) return;
     _unregister();
@@ -150,27 +153,37 @@ class _HeroChromeState extends State<HeroChrome>
   }
 
   @override
-  Widget build(BuildContext context) => DirectFadeTransition(
-    opacity: _proxy,
-    alwaysIncludeSemantics: true,
-    child: widget.child,
-  );
+  Widget build(BuildContext context) {
+    final glassActive =
+        GlassScope.of(context) != GlassMaterialMode.none &&
+        !LiquidGlassSuppressionScope.isSuppressedOf(context);
+    return DirectFadeTransition(
+      opacity: _proxy,
+      alwaysIncludeSemantics: true,
+      glassTransparent: glassActive,
+      child: widget.child,
+    );
+  }
 }
 
 /// Zero-rest-layer animated opacity: paints [child] directly with zero
 /// [OpacityLayer] and zero `RepaintBoundary` split at rest (`opacity == 1.0`),
 /// skips painting while hidden (`opacity == 0.0`), and pushes a pooled
-/// `OpacityLayer` only during `0 < opacity < 1`.
+/// [OpacityLayer] (or transparent [LiquidGlassFadeLayer] when
+/// [glassTransparent] is true so descendant liquid glass keeps live
+/// refraction throughout the fade) only during `0 < opacity < 1`.
 class DirectFadeTransition extends SingleChildRenderObjectWidget {
   const DirectFadeTransition({
     super.key,
     required this.opacity,
     this.alwaysIncludeSemantics = false,
+    this.glassTransparent = false,
     required super.child,
   });
 
   final Animation<double> opacity;
   final bool alwaysIncludeSemantics;
+  final bool glassTransparent;
 
   /// Drop-in [AnimatedSwitcher.transitionBuilder] using [DirectFadeTransition].
   static Widget builder(Widget child, Animation<double> animation) =>
@@ -184,13 +197,15 @@ class DirectFadeTransition extends SingleChildRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) =>
       _RenderDirectOpacity()
         ..animation = opacity
-        ..alwaysIncludeSemantics = alwaysIncludeSemantics;
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics
+        ..glassTransparent = glassTransparent;
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
       (renderObject as _RenderDirectOpacity)
         ..animation = opacity
-        ..alwaysIncludeSemantics = alwaysIncludeSemantics;
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics
+        ..glassTransparent = glassTransparent;
 }
 
 /// Zero-rest-layer implicit opacity animation counterpart to [AnimatedOpacity].
@@ -294,9 +309,11 @@ class DirectSliverFadeTransition extends SingleChildRenderObjectWidget {
 mixin _DirectOpacityMixin<T extends RenderObject>
     on RenderObjectWithChildMixin<T> {
   late final VoidCallback _updateOpacityCb = _updateOpacity;
+  final _fadeLayer = LayerHandle<LiquidGlassFadeLayer>();
   Animation<double>? _animation;
   double _staticOpacity = 1.0;
   bool _alwaysIncludeSemantics = false;
+  bool _glassTransparent = false;
   int _alpha = 255;
 
   set animation(Animation<double>? value) {
@@ -319,6 +336,13 @@ mixin _DirectOpacityMixin<T extends RenderObject>
     markNeedsSemanticsUpdate();
   }
 
+  set glassTransparent(bool value) {
+    if (_glassTransparent == value) return;
+    _glassTransparent = value;
+    if (!value) _fadeLayer.layer = null;
+    markNeedsPaint();
+  }
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
@@ -330,6 +354,12 @@ mixin _DirectOpacityMixin<T extends RenderObject>
   void detach() {
     _animation?.removeListener(_updateOpacityCb);
     super.detach();
+  }
+
+  @override
+  void dispose() {
+    _fadeLayer.layer = null;
+    super.dispose();
   }
 
   void _updateOpacity() {
@@ -365,10 +395,20 @@ mixin _DirectOpacityMixin<T extends RenderObject>
   void _paintOpacity(PaintingContext context, Offset offset, T? target) {
     if (target == null || _alpha == 0) {
       layer = null;
+      _fadeLayer.layer = null;
     } else if (_alpha == 255) {
       layer = null;
+      _fadeLayer.layer = null;
       context.paintChild(target, offset);
+    } else if (_glassTransparent) {
+      layer = null;
+      final fade = _fadeLayer.layer ??= LiquidGlassFadeLayer();
+      fade
+        ..alpha = _alpha
+        ..offset = offset;
+      context.pushLayer(fade, (c, o) => c.paintChild(target, o), Offset.zero);
     } else {
+      _fadeLayer.layer = null;
       layer = context.pushOpacity(
         offset,
         _alpha,

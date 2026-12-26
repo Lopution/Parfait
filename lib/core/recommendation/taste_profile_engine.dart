@@ -21,6 +21,7 @@ class TagFoldTable {
 
   final Map<String, String> _translatedToCanonical = {};
   final Map<String, String> _canonicalDisplay = {};
+  native.RecTagFoldDto? _cachedDto;
 
   static const _maxEntries = 4096;
 
@@ -28,14 +29,18 @@ class TagFoldTable {
   TagFoldTable snapshot() =>
       TagFoldTable._copied(_translatedToCanonical, _canonicalDisplay);
 
-  /// Projects this fold table into an FRB DTO for `parfait_native` calls.
-  native.RecTagFoldDto toNativeDto() => native.RecTagFoldDto(
-    translatedToCanonical: Map<String, String>.of(_translatedToCanonical),
-    canonicalDisplay: Map<String, String>.of(_canonicalDisplay),
+  /// Projects this fold table into an FRB DTO for `parfait_native` calls,
+  /// reusing the cached immutable projection until the table mutates.
+  native.RecTagFoldDto toNativeDto() => _cachedDto ??= native.RecTagFoldDto(
+    translatedToCanonical: Map<String, String>.unmodifiable(
+      _translatedToCanonical,
+    ),
+    canonicalDisplay: Map<String, String>.unmodifiable(_canonicalDisplay),
   );
 
   /// Learns canonical/translated pairs from live [IllustEntity] payloads.
   void observeEntities(Iterable<IllustEntity> entities) {
+    var changed = false;
     for (final entity in entities) {
       for (final tag in entity.tags) {
         final raw = tag.name.trim();
@@ -46,25 +51,31 @@ class TagFoldTable {
             _canonicalDisplay.remove(_canonicalDisplay.keys.first);
           }
           _canonicalDisplay[canonical] = raw;
+          changed = true;
         }
         final translated = tag.translatedName?.trim();
         if (translated != null && translated.isNotEmpty) {
           final translatedKey = normalizeTagKey(translated);
-          if (translatedKey != canonical) {
+          if (translatedKey != canonical &&
+              _translatedToCanonical[translatedKey] != canonical) {
             if (_translatedToCanonical.length >= _maxEntries &&
                 !_translatedToCanonical.containsKey(translatedKey)) {
               _translatedToCanonical.remove(_translatedToCanonical.keys.first);
             }
             _translatedToCanonical[translatedKey] = canonical;
+            changed = true;
           }
         }
       }
     }
+    if (changed) _cachedDto = null;
   }
 
   void clear() {
+    if (_translatedToCanonical.isEmpty && _canonicalDisplay.isEmpty) return;
     _translatedToCanonical.clear();
     _canonicalDisplay.clear();
+    _cachedDto = null;
   }
 }
 

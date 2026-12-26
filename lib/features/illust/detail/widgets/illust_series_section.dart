@@ -45,7 +45,9 @@ class IllustSeriesSection extends ConsumerWidget {
     if (contextData == null) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
-    final detail = ref.watch(illustSeriesStoreProvider)[contextData.seriesId];
+    final detail = ref.watch(
+      illustSeriesStoreProvider.select((store) => store[contextData.seriesId]),
+    );
     if (detail == null) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }

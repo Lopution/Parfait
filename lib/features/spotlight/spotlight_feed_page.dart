@@ -13,6 +13,7 @@ import '../../app/widgets/feed/spotlight_article_card.dart';
 import '../../app/widgets/page_header.dart';
 import '../../app/widgets/skeleton/list_skeletons.dart';
 import '../../app/widgets/tab_swipe_switcher.dart';
+import '../../core/entity/stored_entities.dart';
 import '../../core/spotlight/spotlight_feed_controller.dart';
 import '../../core/spotlight/spotlight_models.dart';
 import '../../core/spotlight/spotlight_store.dart';
@@ -92,11 +93,13 @@ class _SpotlightCategoryFeed extends ConsumerWidget {
       retryLabel: l10n.retry,
       loadingBuilder: (_) => SpotlightListSkeleton(label: l10n.contentLoading),
       dataBuilder: (context, ref, feed) {
-        final store = ref.watch(spotlightArticleStoreProvider);
-        final articles = [
-          for (final id in feed.ids)
-            if (store[id] != null) store[id]!,
-        ];
+        final articles = ref
+            .watch(
+              spotlightArticleStoreProvider.select(
+                (store) => StoredEntities(store, feed.ids),
+              ),
+            )
+            .items;
         return PagedFeedScrollHost(
           itemCount: feed.ids.length,
           scrollController: scrollController,

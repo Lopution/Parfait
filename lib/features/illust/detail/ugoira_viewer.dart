@@ -372,25 +372,20 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
         ? widget.heroImageUrl!
         : (widget.detailUrl ?? widget.previewUrl);
     final tag = widget.heroTag;
-    Widget clipLeaf(Widget leaf) => tag == null
-        ? leaf
-        : ClipRSuperellipse(borderRadius: ParfaitShape.artwork, child: leaf);
-    final image = Stack(
+    final stack = Stack(
       fit: StackFit.expand,
       children: [
         Positioned.fill(
-          child: clipLeaf(
-            PixivImage.hero(
-              coverUrl,
-              tag: tag,
-              fit: BoxFit.fitWidth,
-              tierKey: '${widget.illustId}_0',
-              tier: onHeroPhase ? widget.heroTier : widget.tier,
-              // A recorded higher tier must not replace the feed URL during
-              // the flight — the upgrade would point at an undecoded entry.
-              tierUpgrade: !onHeroPhase,
-              decodeWidth: onHeroPhase ? widget.heroDecodeWidth : null,
-            ),
+          child: PixivImage.hero(
+            coverUrl,
+            tag: tag,
+            fit: BoxFit.fitWidth,
+            tierKey: '${widget.illustId}_0',
+            tier: onHeroPhase ? widget.heroTier : widget.tier,
+            // A recorded higher tier must not replace the feed URL during
+            // the flight — the upgrade would point at an undecoded entry.
+            tierUpgrade: !onHeroPhase,
+            decodeWidth: onHeroPhase ? widget.heroDecodeWidth : null,
           ),
         ),
         Positioned.fill(
@@ -400,12 +395,10 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
               builder: (context, _, _) {
                 final frame = _currentImage(_scheduler, _cache);
                 if (frame == null) return const SizedBox.shrink();
-                return clipLeaf(
-                  RawImage(
-                    image: frame,
-                    fit: BoxFit.fitWidth,
-                    width: double.infinity,
-                  ),
+                return RawImage(
+                  image: frame,
+                  fit: BoxFit.fitWidth,
+                  width: double.infinity,
                 );
               },
             ),
@@ -413,7 +406,11 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
         ),
       ],
     );
-    if (tag == null) return image;
+    if (tag == null) return stack;
+    final image = ClipRSuperellipse(
+      borderRadius: ParfaitShape.artwork,
+      child: stack,
+    );
     final popUrl = widget.heroPopUrl;
     final popChild = popUrl == null
         ? null

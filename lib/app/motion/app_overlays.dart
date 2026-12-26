@@ -4,10 +4,12 @@ import 'dart:ui' as ui show DisplayFeatureState, DisplayFeatureType;
 import 'package:flutter/gestures.dart' show HitTestResult, PointerUpEvent;
 import 'package:flutter/widgets.dart';
 
+import '../../core/settings/theme_appearance_settings.dart';
 import '../../l10n/context.dart';
 import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../layout/input_modality.dart';
+import '../ui/glass/liquid_glass_surface.dart';
 import '../ui/overlays/parfait_menu.dart';
 import '../ui/overlays/parfait_sheet.dart';
 import '../ui/primitives/parfait_surface.dart';
@@ -219,6 +221,9 @@ Duration _dialogDuration(BuildContext context) => MotionTokens.enabled(context)
     ? MotionTokens.resolve(context, MotionTokens.dialog)
     : Duration.zero;
 
+Color _alertScrimColor(ParfaitThemeData theme) =>
+    const Color(0xFF000000).withValues(alpha: theme.isDark ? 0.48 : 0.20);
+
 Future<T?> _pushDialogRoute<T>({
   required BuildContext context,
   required NavigatorState navigator,
@@ -229,18 +234,23 @@ Future<T?> _pushDialogRoute<T>({
   double topClearance = 0,
 }) {
   final duration = _dialogDuration(context);
+  final isGlass =
+      LiquidGlassSurface.resolveEffectiveMode(context) !=
+      GlassMaterialMode.none;
+  final theme = ParfaitTheme.of(context);
   return navigator.push(
     _AppDialogRoute<T>(
       topClearance: topClearance,
       anchorPoint: anchorPoint ?? _railClearDialogAnchorPoint(context),
       builder: builder,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
-      barrierColor: ParfaitTheme.colorsOf(context).scrim,
+      barrierColor: isGlass ? _alertScrimColor(theme) : theme.colors.scrim,
       barrierDismissible: barrierDismissible,
       barrierLabel: _barrierLabelOf(context, barrierLabel),
       traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
       transitionDuration: duration,
       reverseTransitionDuration: duration,
+      useGlassVeil: isGlass,
     ),
   );
 }
@@ -641,10 +651,12 @@ class _AppDialogRoute<T> extends _BaseAppOverlayRoute<T> {
     required super.reverseTransitionDuration,
     super.topClearance = 0,
     this.anchorPoint,
+    this.useGlassVeil = false,
     super.traversalEdgeBehavior,
   });
 
   final Offset? anchorPoint;
+  final bool useGlassVeil;
 
   @override
   Widget buildContent(BuildContext context) => DisplayFeatureSubScreen(
@@ -653,14 +665,37 @@ class _AppDialogRoute<T> extends _BaseAppOverlayRoute<T> {
   );
 
   @override
+  Widget buildModalBarrier() => _withTopClearance(
+    topClearance,
+    PromptCover(
+      animation: animation!,
+      child: _ReleaseDismissBarrier(
+        route: this,
+        onTapHint: barrierOnTapHint,
+        useGlassVeil: useGlassVeil,
+      ),
+    ),
+  );
+
+  @override
   Widget buildTransitions(
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => transitionDuration == Duration.zero
-      ? child
-      : buildDialogSpringTransition(context, animation, child);
+  ) {
+    if (transitionDuration == Duration.zero) return child;
+    final isGlass =
+        useGlassVeil ||
+        LiquidGlassSurface.resolveEffectiveMode(context) !=
+            GlassMaterialMode.none;
+    return buildDialogSpringTransition(
+      context,
+      animation,
+      child,
+      useGlassFade: isGlass,
+    );
+  }
 }
 
 class _SlideOverlayRoute<T> extends _BaseAppOverlayRoute<T> {
@@ -740,10 +775,15 @@ class _SlideOverlayRoute<T> extends _BaseAppOverlayRoute<T> {
 /// page below. The route is only popped while it is the current one, so a
 /// single touch never closes two layers.
 class _ReleaseDismissBarrier extends StatelessWidget {
-  const _ReleaseDismissBarrier({required this.route, this.onTapHint});
+  const _ReleaseDismissBarrier({
+    required this.route,
+    this.onTapHint,
+    this.useGlassVeil = false,
+  });
 
   final ModalRoute<Object?> route;
   final String? onTapHint;
+  final bool useGlassVeil;
 
   void _dismiss() {
     if (route.isCurrent && !(route.navigator?.userGestureInProgress ?? false)) {
@@ -780,20 +820,30 @@ class _ReleaseDismissBarrier extends StatelessWidget {
       final link = route is _SlideOverlayRoute
           ? (route as _SlideOverlayRoute).sheetLink
           : null;
-      scrim = AnimatedBuilder(
-        animation: link?.listenable(animation) ?? animation,
-        builder: (context, child) => ColoredBox(
-          color: Color.lerp(
-            transparent,
-            color,
-            route.barrierCurve.transform(
-              link?.mask(animation.value) ?? animation.value,
-            ),
-          )!,
-          child: child,
-        ),
-        child: scrim,
-      );
+      scrim = useGlassVeil
+          ? LiquidGlassVeil(
+              color: animation.drive(
+                ColorTween(
+                  begin: transparent,
+                  end: color,
+                ).chain(CurveTween(curve: route.barrierCurve)),
+              ),
+              child: scrim,
+            )
+          : AnimatedBuilder(
+              animation: link?.listenable(animation) ?? animation,
+              builder: (context, child) => ColoredBox(
+                color: Color.lerp(
+                  transparent,
+                  color,
+                  route.barrierCurve.transform(
+                    link?.mask(animation.value) ?? animation.value,
+                  ),
+                )!,
+                child: child,
+              ),
+              child: scrim,
+            );
     }
     final announce = semanticsDismissible && label != null;
     return BlockSemantics(

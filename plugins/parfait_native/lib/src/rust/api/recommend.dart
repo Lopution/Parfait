@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `join_error`, `non_negative_usize`
@@ -118,11 +119,7 @@ class RecBuildSkipInputDto {
           tagFold == other.tagFold;
 }
 
-enum RecCandidateSourceDto {
-  inNetworkFollow,
-  officialRecommended,
-  relatedSeed,
-}
+enum RecCandidateSourceDto { inNetworkFollow, officialRecommended, relatedSeed }
 
 class RecCandidateWorkDto {
   final PlatformInt64 workId;
@@ -175,16 +172,9 @@ class RecCandidateWorkDto {
           relatedHitCount == other.relatedHitCount;
 }
 
-enum RecContentTypeDto {
-  illust,
-  novel,
-}
+enum RecContentTypeDto { illust, novel }
 
-enum RecExplorationTiltDto {
-  focused,
-  balanced,
-  explore,
-}
+enum RecExplorationTiltDto { focused, balanced, explore }
 
 class RecImpressionDto {
   final PlatformInt64 workId;
@@ -322,10 +312,7 @@ class RecRankOutputDto {
   final List<RecScoredCandidateRefDto> selected;
   final List<RecScoredCandidateRefDto> remaining;
 
-  const RecRankOutputDto({
-    required this.selected,
-    required this.remaining,
-  });
+  const RecRankOutputDto({required this.selected, required this.remaining});
 
   @override
   int get hashCode => selected.hashCode ^ remaining.hashCode;
@@ -569,18 +556,12 @@ class RecTasteProfileDto {
           positiveWorkIds == other.positiveWorkIds;
 }
 
-enum RecWorkSubtypeDto {
-  illust,
-  manga,
-  unknown,
-}
+enum RecWorkSubtypeDto { illust, manga, unknown }
 
 class RecommendFfiError implements FrbException {
   final String message;
 
-  const RecommendFfiError({
-    required this.message,
-  });
+  const RecommendFfiError({required this.message});
 
   @override
   int get hashCode => message.hashCode;

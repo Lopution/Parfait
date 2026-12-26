@@ -100,23 +100,23 @@ reviewed: 2026-11-28
 
 ## First-load skeletons
 
-### FEED-14 Skeletons cover the first load only
-- **Rule:** Initial loads of network feeds paint a layout-shaped skeleton (`IllustGridSkeleton`, `NovelListSkeleton`, `UserListSkeleton`, `SpotlightListSkeleton`, `ProfileSkeleton`; never `FeedEmpty`, blank space, or a lone spinner; instant local SQLite pages may omit shimmer); refresh and load-more keep existing content; `IllustDetailSkeleton` shows only without `initialEntity`.
-- **Why:** Dropping content on refresh or masking snapshots broke Hero hand-offs, while bare spinners on slow network lists caused layout jumps.
-- **Check:** `test/spotlight_feed_test.dart` "SpotlightListSkeleton renders bones, AppChoiceChip omits PressScale, and UserPreviewRow mounts Hero without press ink"
-- **Code:** `lib/app/widgets/skeleton/func_skeleton.dart`, `lib/app/widgets/skeleton/list_skeletons.dart`, `lib/features/illust/detail/widgets/illust_detail_skeleton.dart`
+### FEED-14 Skeletons cover predictable first loads; masonry feeds wait cleanly
+- **Rule:** Initial loads of predictable fixed-structure lists (`NovelListSkeleton`, `UserListSkeleton`, `SpotlightListSkeleton`, `ProfileSkeleton` header, `RankingPodiumSkeleton` top-3 podium) paint a layout-shaped skeleton; unpredictable variable-aspect masonry feeds wait behind a 150ms `PagedFeedView` grace period before revealing `FeedLoading` (`ParfaitSpinner`) and fade once into locked real-aspect cards (`fadeFromLoading: true` on `data` only, never double-wrapping `FeedError`/`FeedEmpty`). Refresh and load-more keep existing content; `IllustDetailSkeleton` shows only without `initialEntity`.
+- **Why:** Fake-ratio masonry skeletons caused a triple-refresh sensation (fake bones → full-screen reflow into gray boxes → image pop), while bare fast flashes on cached loads felt noisy.
+- **Check:** `test/spotlight_feed_test.dart` "SpotlightListSkeleton renders bones, AppChoiceChip omits PressScale, and UserPreviewRow mounts Hero without press ink"; `test/masonry_first_load_test.dart` "PagedFeedView hides loader for fast loads (<150ms) and reveals at 150ms"
+- **Code:** `lib/app/widgets/feed/paged_feed_view.dart`, `lib/app/widgets/skeleton/func_skeleton.dart`, `lib/app/widgets/skeleton/list_skeletons.dart`, `lib/features/ranking/ranking_podium_skeleton.dart`, `lib/features/illust/detail/widgets/illust_detail_skeleton.dart`
 
 ### FEED-15 One skeleton root paints, animates and speaks
-- **Rule:** The outermost `FuncSkeleton` owns the single shimmer controller, shared gradient (painted per `SkeletonBone`, no `ShaderMask`), and single localized loading semantics node (`UserListSkeleton` separates title and `@handle` bones). Nested `FuncSkeleton`s render their child as-is; reduced motion keeps bones static.
+- **Rule:** The outermost `FuncSkeleton` owns the single shimmer controller, shared gradient (painted per `SkeletonBone`, no `ShaderMask`, base aligned to `surfaces.inset`), and single localized loading semantics node (`UserListSkeleton` separates title and `@handle` bones). Nested `FuncSkeleton`s render their child as-is; reduced motion keeps bones static.
 - **Why:** Eliminates per-frame `ShaderMask` offscreen layers and duplicate shimmer tickers/announcements.
 - **Check:** `test/motion_test.dart` "FuncSkeleton owns one shimmer root, passes nested roots through, and stays static under reduced motion"
 - **Code:** `lib/app/widgets/skeleton/func_skeleton.dart`, `lib/app/widgets/skeleton/list_skeletons.dart`
 
 ### FEED-16 Skeleton geometry matches the real layout
-- **Rule:** `IllustGridSkeleton` matches `illustColumnsForContext`, `FoldPosture.book` wing splits (`WindowLayoutSpec.bookSplitFor`), padding, and spacing (non-scrolling, clipped); `ProfileSkeleton` aligns avatar/name with the real header and keeps a real `BackButton` outside excluded semantics.
+- **Rule:** `RankingPodiumSkeleton` shares `RankingPodiumSliver.geometryFor` (top-3 compact/wide spread) and `ProfileSkeleton` aligns avatar/name with the real header while keeping a real `BackButton` outside excluded semantics and leaving the lower masonry area calm (no fake grid bones).
 - **Why:** Prevents layout jumps on load and lets users leave slow profiles.
-- **Check:** `test/user_profile_test.dart` "a pending profile shows the skeleton and the back button leaves"
-- **Code:** `lib/app/widgets/skeleton/illust_grid_skeleton.dart`, `lib/features/profile/profile_skeleton.dart`
+- **Check:** `test/user_profile_test.dart` "a pending profile shows the skeleton and the back button leaves"; `test/masonry_first_load_test.dart` "RankingPodiumSkeleton matches compact and wide layouts without overflow"
+- **Code:** `lib/features/ranking/ranking_podium_skeleton.dart`, `lib/features/profile/profile_skeleton.dart`
 
 ### FEED-23 A restored offset lands on content or on a skeleton that reaches it
 - **Rule:** Scroll views with `restorationId` build only with their content (feed skeletons sit outside); mixed-section skeletons (search trending grid) extend a viewport past the restored offset and recompute on resize.

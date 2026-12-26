@@ -83,22 +83,33 @@ class NovelIllustration extends ConsumerWidget {
   Widget _image(BuildContext context, String url) {
     final onTap = this.onTap;
     final open = onTap == null ? null : () => onTap(image);
-    return Center(
-      child: Semantics(
-        button: open != null,
-        label: context.l10n.novelIllustration,
-        onTap: open,
-        child: GestureDetector(
-          onTap: open,
-          child: PixivImage(
-            url: url,
-            fit: BoxFit.contain,
-            sizeToImage: true,
-            memCacheWidth: PixivImage.screenDecodeWidthOf(context),
-            placeholderWidget: _placeholder(),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columnWidth =
+            constraints.maxWidth.isFinite && constraints.maxWidth > 0
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        return Center(
+          child: Semantics(
+            button: open != null,
+            label: context.l10n.novelIllustration,
+            onTap: open,
+            child: GestureDetector(
+              onTap: open,
+              child: PixivImage(
+                url: url,
+                fit: BoxFit.contain,
+                sizeToImage: true,
+                memCacheWidth: PixivImage.feedDecodeWidthOf(
+                  context,
+                  columnWidth,
+                ),
+                placeholderWidget: _placeholder(),
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 

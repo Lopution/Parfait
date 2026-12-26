@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,6 +10,7 @@ import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/motion/hero_transition.dart';
 import '../../app/motion/motion_tokens.dart';
+import '../../app/navigation/route_animation.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pixiv_image.dart';
 import '../../app/ui/ui.dart';
@@ -21,6 +23,7 @@ import '../../core/entity/illust_entity.dart';
 import '../../core/entity/illust_store.dart';
 import '../../core/history/history_models.dart';
 import '../../core/history/history_repository.dart';
+import '../../core/platform/app_root_pipeline_owner.dart';
 import '../../l10n/context.dart';
 import 'me_history_cover_row.dart';
 
@@ -60,7 +63,7 @@ class MeRecentHistory extends ConsumerStatefulWidget {
 }
 
 class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, TickerModeWatch {
   @override
   bool get wantKeepAlive => true;
 
@@ -91,9 +94,11 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
   /// so it cannot tell a page over the row from another tab.
   List<Animation<double>> _covers = const [];
   bool _covered = false;
-  bool _showing = true;
   bool _historyStale = false;
+  bool _flushPostFrame = false;
+  bool _waitingMotionForHistory = false;
   StreamSubscription<void>? _historySub;
+  late final VoidCallback _onMotionSettledForHistory = _onHistoryMotionSettled;
 
   /// Whether the open work flew in. One opened without a flight (its work
   /// not in the store yet, no ratio to fly by) takes none back either.
@@ -112,36 +117,86 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
     }, fireImmediately: true);
   }
 
+  void _setHistoryMotionWait(bool on) {
+    if (_waitingMotionForHistory == on) return;
+    (_waitingMotionForHistory = on)
+        ? AppRootPipelineOwner.addMotionListener(_onMotionSettledForHistory)
+        : AppRootPipelineOwner.removeMotionListener(_onMotionSettledForHistory);
+  }
+
+  void _onHistoryMotionSettled() {
+    if (AppRootPipelineOwner.isMotionActive) return;
+    _setHistoryMotionWait(false);
+    _flushHistory(defer: true);
+  }
+
   void _flushHistory({bool defer = false}) {
-    if (!_historyStale || !_showing || _covered) return;
-    _historyStale = false;
+    if (!_historyStale || !tickersEnabled || _covered) return;
+    if (AppRootPipelineOwner.isMotionActive) {
+      _setHistoryMotionWait(true);
+      return;
+    }
+    _setHistoryMotionWait(false);
     void run() {
-      if (mounted) ref.invalidate(meRecentHistoryProvider);
+      if (!mounted || !_historyStale) return;
+      if (!tickersEnabled || _covered) return;
+      if (AppRootPipelineOwner.isMotionActive) {
+        _setHistoryMotionWait(true);
+        return;
+      }
+      _historyStale = false;
+      ref.invalidate(meRecentHistoryProvider);
     }
 
-    defer ? WidgetsBinding.instance.addPostFrameCallback((_) => run()) : run();
+    if (!defer) {
+      run();
+      return;
+    }
+    if (_flushPostFrame) return;
+    _flushPostFrame = true;
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) {
+      _flushPostFrame = false;
+      run();
+    });
+    if (binding.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      binding.ensureVisualUpdate();
+    }
+  }
+
+  @override
+  void didChangeTickerMode(bool enabled) {
+    if (!enabled) {
+      _setHistoryMotionWait(false);
+      return;
+    }
+    if (!_covered && _pendingOrderChanges()) {
+      setState(() {});
+    }
+    _flushHistory(defer: true);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _showing = TickerMode.valuesOf(context).enabled;
     final covers = <Animation<double>>[];
     final seenRoutes = <ModalRoute<dynamic>>{};
-    void collect(ModalRoute<dynamic>? candidate) {
-      if (candidate == null || !seenRoutes.add(candidate)) return;
+    void collect(Route<dynamic>? candidate) {
+      if (candidate is! ModalRoute<dynamic> || !seenRoutes.add(candidate)) {
+        return;
+      }
       final secondary = candidate.secondaryAnimation;
       if (secondary != null && !covers.contains(secondary)) {
         covers.add(secondary);
       }
     }
 
-    collect(ModalRoute.of(context));
+    collect(RouteAnimationScope.routeOf(context));
     final seenNavigators = <NavigatorState>{};
     var navigator = Navigator.maybeOf(context);
     while (navigator != null && seenNavigators.add(navigator)) {
       final navContext = navigator.context;
-      collect(ModalRoute.of(navContext));
+      collect(RouteAnimationScope.routeOf(navContext));
       // Navigator.maybeOf(navContext) returns `navigator` itself because
       // `navContext` is its own StatefulElement; use findAncestorStateOfType
       // to step strictly above it toward the root Navigator.
@@ -162,6 +217,7 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
 
   @override
   void dispose() {
+    _setHistoryMotionWait(false);
     unawaited(_historySub?.cancel());
     for (final cover in _covers) {
       cover.removeStatusListener(_onCover);
@@ -169,15 +225,34 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
     super.dispose();
   }
 
+  bool _pendingOrderChanges() {
+    final latest = ref.read(meRecentHistoryProvider).value;
+    if (latest == null) return false;
+    final account = ref.read(historyAccountIdProvider);
+    var i = 0;
+    for (final record in latest) {
+      if (record.accountId != account) continue;
+      if (i >= _shown.length || _keyOf(record) != _keyOf(_shown[i])) {
+        return true;
+      }
+      i++;
+    }
+    return i != _shown.length;
+  }
+
   /// A page starts covering the row, or the last one over it has left
   /// and its image has landed.
   void _onCover(AnimationStatus status) {
     final covered = _covers.any((cover) => !cover.isDismissed);
     if (covered == _covered) return;
-    setState(() {
-      _covered = covered;
-      if (!covered) _flies = true;
-    });
+    _covered = covered;
+    if (covered) return;
+    final resetFlies = !_flies;
+    if (resetFlies || _pendingOrderChanges()) {
+      setState(() {
+        if (resetFlies) _flies = true;
+      });
+    }
     _flushHistory();
   }
 
@@ -259,7 +334,7 @@ class _MeRecentHistoryState extends ConsumerState<MeRecentHistory>
     super.build(context);
     // Under another tab the row is left; it catches up once it shows
     // again. Under a page it holds until that page has left.
-    final showing = _showing;
+    final showing = tickersEnabled;
     // After a switch the provider keeps the previous account's records
     // while the next ones load, or for good if that read fails: covers of
     // another account leave at once, slide-free, whatever is over the row.

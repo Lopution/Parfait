@@ -13,6 +13,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
+use bytes::Bytes;
 use parfait_core::net::destination::NetworkFailureKind;
 use parfait_core::net::range::{parse_content_range, ContentRange};
 use tokio_util::sync::CancellationToken;
@@ -324,7 +325,7 @@ impl<S: AsyncChunkStream, O: ContinuationOpener<S>> ContinuedFetchStream<S, O> {
     }
 
     /// Pulls the next verified contiguous chunk, seamlessly continuing across stalls/drops.
-    pub async fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, ContinuedFetchError> {
+    pub async fn next_chunk(&mut self) -> Result<Option<Bytes>, ContinuedFetchError> {
         loop {
             if self.tracker.is_closed() {
                 return Ok(None);
@@ -500,9 +501,7 @@ impl<S: AsyncChunkStream, O: ContinuationOpener<S>> crate::client::ChunkSource
 {
     type Error = ContinuedFetchError;
 
-    fn next_raw_chunk(
-        &mut self,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, Self::Error>> + Send + '_>> {
+    fn next_raw_chunk(&mut self) -> crate::client::BoxChunkFuture<'_, Self::Error> {
         Box::pin(ContinuedFetchStream::next_chunk(self))
     }
 
@@ -521,14 +520,11 @@ mod tests {
     use crate::error::TransportError;
 
     struct VecStream {
-        rx: mpsc::UnboundedReceiver<Result<Vec<u8>, TransportError>>,
+        rx: mpsc::UnboundedReceiver<Result<Bytes, TransportError>>,
     }
 
     impl AsyncChunkStream for VecStream {
-        fn next_chunk(
-            &mut self,
-        ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, TransportError>> + Send + '_>>
-        {
+        fn next_chunk(&mut self) -> crate::policy::idle_guard::ChunkFuture<'_> {
             Box::pin(async move {
                 match self.rx.recv().await {
                     Some(Ok(b)) => Ok(Some(b)),
@@ -581,7 +577,7 @@ mod tests {
                 elsewhere,
             });
             let (tx, rx) = mpsc::unbounded_channel();
-            let slice = self.data[start_byte as usize..].to_vec();
+            let slice = Bytes::copy_from_slice(&self.data[start_byte as usize..]);
             let _ = tx.send(Ok(slice));
             drop(tx);
             let total = self.data.len();
@@ -602,7 +598,7 @@ mod tests {
     async fn continued_fetch_resumes_with_if_range_and_rejects_validator_mismatch() {
         let data: Vec<u8> = (0..100u8).collect();
         let (tx, rx) = mpsc::unbounded_channel();
-        tx.send(Ok(data[..40].to_vec())).unwrap();
+        tx.send(Ok(Bytes::copy_from_slice(&data[..40]))).unwrap();
         tx.send(Err(TransportError::Connection("reset".into())))
             .unwrap();
 
@@ -643,7 +639,7 @@ mod tests {
 
         // Now verify 200 to If-Range fails terminally with Mismatch without retry.
         let (tx2, rx2) = mpsc::unbounded_channel();
-        tx2.send(Ok(data[..30].to_vec())).unwrap();
+        tx2.send(Ok(Bytes::copy_from_slice(&data[..30]))).unwrap();
         tx2.send(Err(TransportError::Connection("reset".into())))
             .unwrap();
         let reqs2 = Arc::new(Mutex::new(Vec::new()));
@@ -677,7 +673,7 @@ mod tests {
     async fn continued_fetch_200_without_etag_retries_elsewhere() {
         let data: Vec<u8> = (0..80u8).collect();
         let (tx, rx) = mpsc::unbounded_channel();
-        tx.send(Ok(data[..20].to_vec())).unwrap();
+        tx.send(Ok(Bytes::copy_from_slice(&data[..20]))).unwrap();
         drop(tx); // truncated EOF
 
         let reqs = Arc::new(Mutex::new(Vec::new()));
@@ -733,7 +729,7 @@ mod tests {
         }
 
         let (tx, rx) = mpsc::unbounded_channel();
-        tx.send(Ok(vec![1, 2, 3, 4])).unwrap();
+        tx.send(Ok(Bytes::from_static(&[1, 2, 3, 4]))).unwrap();
         drop(tx); // truncated EOF triggers continuation
 
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -757,7 +753,10 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(cf.next_chunk().await.unwrap(), Some(vec![1, 2, 3, 4]));
+        assert_eq!(
+            cf.next_chunk().await.unwrap(),
+            Some(Bytes::from_static(&[1, 2, 3, 4]))
+        );
         assert_eq!(cf.next_chunk().await, Err(ContinuedFetchError::Disposed));
         assert_eq!(calls.load(std::sync::atomic::Ordering::Acquire), 1);
         assert!(cf.tracker().is_closed());

@@ -8,6 +8,7 @@ import '../../app/motion/removal.dart';
 import '../../app/pull_to_refresh.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/parfait_large_title_header.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/feed/desktop_gallery_controls.dart';
 import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
@@ -111,6 +112,8 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage>
     final l10n = context.l10n;
     final entries = ref.watch(watchLaterStoreProvider);
     final list = entries.value ?? const <WatchLaterEntry>[];
+    final hasScrollableList =
+        entries.hasValue && !entries.hasError && list.isNotEmpty;
     // Entries removed elsewhere (a card's own action) leave the selection;
     // when the last item disappears, leave managing mode too.
     ref.listen(watchLaterStoreProvider, (_, next) {
@@ -152,7 +155,8 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage>
               )
             : AppTopBar(
                 title: Text(l10n.watchLaterTitle),
-                largeTitle: true,
+                largeTitle: hasScrollableList,
+                scrollableLargeTitle: true,
                 actions: [
                   DesktopGalleryControls(visible: list.isNotEmpty && !managing),
                   // Spelled out like every list's manage entry.
@@ -175,63 +179,70 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage>
                 retryLabel: l10n.retry,
                 onRetry: () => ref.invalidate(watchLaterStoreProvider),
               ),
-              data: (list) => list.isEmpty
-                  ? FeedEmpty(
-                      icon: AppIcons.watchLater,
-                      title: l10n.watchLaterEmpty,
-                    )
-                  : RemovalScope(
-                      controller: removals,
-                      child: SmoothWheelScroll(
-                        builder: (context, controller, physics) =>
-                            DeferredCacheScrollView(
-                              controller: controller,
-                              physics: physics,
-                              scrollCacheExtent: kFeedCacheExtent,
-                              restorationId: 'watchlater',
-                              slivers: [
-                                IllustFeedGrid(
-                                  padding: EdgeInsets.fromLTRB(
-                                    ParfaitSpacing.lg - ParfaitSpacing.xxs,
-                                    ParfaitSpacing.sm,
-                                    ParfaitSpacing.lg - ParfaitSpacing.xxs,
-                                    ParfaitSpacing.sm +
-                                        MediaQuery.paddingOf(context).bottom,
-                                  ),
-                                  mainAxisSpacing:
-                                      IllustFeedGrid.defaultMainAxisSpacing,
-                                  itemIds: [for (final e in list) e.entity.id],
-                                  itemCount: list.length,
-                                  warmTexts: (context, index) =>
-                                      IllustCard.warmTexts(
-                                        context,
-                                        list[index].entity,
-                                      ),
-                                  itemBuilder: (context, index) {
-                                    final id = list[index].entity.id;
-                                    final orderedIds = [
-                                      for (final e in list) e.entity.id,
-                                    ];
-                                    return Removable(
-                                      id: id,
-                                      style: RemovalStyle.tile,
-                                      child: SelectableTile(
-                                        managing: managing,
-                                        selected: selectedKeys.contains(id),
-                                        onToggle: () =>
-                                            handleItemToggle(id, orderedIds),
-                                        child: IllustCard(
-                                          entity: list[index].entity,
-                                          heroScope: 'watchlater',
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
+              data: (list) {
+                if (list.isEmpty) {
+                  return FeedEmpty(
+                    icon: AppIcons.watchLater,
+                    title: l10n.watchLaterEmpty,
+                  );
+                }
+                final orderedIds = [for (final e in list) e.entity.id];
+                return RemovalScope(
+                  controller: removals,
+                  child: SmoothWheelScroll(
+                    builder: (context, controller, physics) =>
+                        DeferredCacheScrollView(
+                          controller: controller,
+                          physics: physics,
+                          scrollCacheExtent: kFeedCacheExtent,
+                          restorationId: 'watchlater',
+                          slivers: [
+                            SliverParfaitLargeTitleHeader(
+                              title: Text(l10n.watchLaterTitle),
+                              preserveSpaceOnly: managing,
                             ),
-                      ),
-                    ),
+                            IllustFeedGrid(
+                              padding: EdgeInsets.fromLTRB(
+                                ParfaitSpacing.lg - ParfaitSpacing.xxs,
+                                ParfaitSpacing.sm,
+                                ParfaitSpacing.lg - ParfaitSpacing.xxs,
+                                ParfaitSpacing.sm +
+                                    MediaQuery.paddingOf(context).bottom,
+                              ),
+                              mainAxisSpacing:
+                                  IllustFeedGrid.defaultMainAxisSpacing,
+                              itemIds: orderedIds,
+                              itemCount: list.length,
+                              items: list,
+                              itemDeps: managing ? Object() : false,
+                              warmTexts: (context, index) =>
+                                  IllustCard.warmTexts(
+                                    context,
+                                    list[index].entity,
+                                  ),
+                              itemBuilder: (context, index) {
+                                final id = orderedIds[index];
+                                return Removable(
+                                  id: id,
+                                  style: RemovalStyle.tile,
+                                  child: SelectableTile(
+                                    managing: managing,
+                                    selected: selectedKeys.contains(id),
+                                    onToggle: () =>
+                                        handleItemToggle(id, orderedIds),
+                                    child: IllustCard(
+                                      entity: list[index].entity,
+                                      heroScope: 'watchlater',
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                  ),
+                );
+              },
             ),
           ),
         ),

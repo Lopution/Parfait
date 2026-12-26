@@ -474,7 +474,7 @@ impl PolicyImageAttemptBackend {
                     |(mut opt_stream, drain)| async move {
                         let cf = opt_stream.as_mut()?;
                         match cf.next_chunk().await {
-                            Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), (opt_stream, drain))),
+                            Ok(Some(chunk)) => Some((Ok(chunk), (opt_stream, drain))),
                             Ok(None) => {
                                 drop(opt_stream);
                                 drain.flush();
@@ -985,7 +985,7 @@ where
         |(mut opt_stream, drain)| async move {
             let s = opt_stream.as_mut()?;
             match s.next_chunk().await {
-                Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), (opt_stream, drain))),
+                Ok(Some(chunk)) => Some((Ok(chunk), (opt_stream, drain))),
                 Ok(None) => {
                     drop(opt_stream);
                     drain.flush();
@@ -1214,15 +1214,7 @@ struct LoopbackChunkStream {
 
 #[allow(clippy::manual_async_fn)]
 impl AsyncChunkStream for LoopbackChunkStream {
-    fn next_chunk(
-        &mut self,
-    ) -> std::pin::Pin<
-        Box<
-            dyn std::future::Future<Output = Result<Option<Vec<u8>>, crate::error::TransportError>>
-                + Send
-                + '_,
-        >,
-    > {
+    fn next_chunk(&mut self) -> crate::policy::idle_guard::ChunkFuture<'_> {
         Box::pin(async move { self.stream.next_chunk().await })
     }
 }
@@ -1316,7 +1308,7 @@ impl super::ImagePipelineTransport for LoopbackImageTransport {
             let body: ImageBodyStream<super::ImagePipelineError> =
                 Box::pin(stream::unfold(stream, |mut s| async move {
                     match s.next_chunk().await {
-                        Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), s)),
+                        Ok(Some(chunk)) => Some((Ok(chunk), s)),
                         Ok(None) => None,
                         Err(err) => Some((
                             Err(super::ImagePipelineError::Transport(err.to_string())),
@@ -1423,7 +1415,7 @@ impl super::ImagePipelineTransport for LoopbackImageTransport {
             let body: ImageBodyStream<super::ImagePipelineError> =
                 Box::pin(stream::unfold(first, |mut s| async move {
                     match s.next_chunk().await {
-                        Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), s)),
+                        Ok(Some(chunk)) => Some((Ok(chunk), s)),
                         Ok(None) => None,
                         Err(err) => Some((
                             Err(super::ImagePipelineError::Transport(err.to_string())),

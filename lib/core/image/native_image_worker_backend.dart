@@ -56,6 +56,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
   final _rechecks = <String, Timer>{};
   final _watchedUrls = <String>{};
   var _nextId = 1;
+  var _hadNetworkActivitySinceIdle = false;
   Object? _dead;
 
   @override
@@ -148,7 +149,10 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
         isCancelled: entry.cancel.isCompleted,
         whenCancel: entry.cancel.future,
       );
-      unawaited(_scheduleSideEffectDrain(pipeline));
+      if (!outcome.fromCache) {
+        _hadNetworkActivitySinceIdle = true;
+        unawaited(_scheduleSideEffectDrain(pipeline));
+      }
       _finish(
         id,
         (pending) => pending.completer.complete(
@@ -156,6 +160,7 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
         ),
       );
     } on native.ImagePipelineFfiError catch (error) {
+      _hadNetworkActivitySinceIdle = true;
       unawaited(_scheduleSideEffectDrain(pipeline));
       if (error.kind == native.ImagePipelineErrorKindDto.disposed &&
           !retriedOnRebuild &&
@@ -203,9 +208,11 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
 
   void _notifyIdleIfDrained() {
     if (_pending.isEmpty &&
+        _hadNetworkActivitySinceIdle &&
         _dead == null &&
         _config.devLoopbackOrigin == null &&
         native.ParfaitTransport.isLiveEnabled) {
+      _hadNetworkActivitySinceIdle = false;
       _asyncOp('on_idle');
     }
   }
@@ -233,7 +240,10 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
         entry.completer.completeError(ImageFetchDropped(url));
       }
     }
-    if (removedAny) _notifyIdleIfDrained();
+    if (removedAny) {
+      _hadNetworkActivitySinceIdle = true;
+      _notifyIdleIfDrained();
+    }
   }
 
   @override
@@ -331,24 +341,84 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
     }
     _config = config;
 
-    _sync('set_image_mirror', {'mirrorSource': config.effectiveMirrorSource});
-    _sync('set_bootstrap_no_sni', {'enabled': config.bootstrapNoSniEnabled});
+    var syncedAny = false;
+    if (config.effectiveMirrorSource != previous.effectiveMirrorSource) {
+      _sync('set_image_mirror', {'mirrorSource': config.effectiveMirrorSource});
+      syncedAny = true;
+    }
+    if (config.bootstrapNoSniEnabled != previous.bootstrapNoSniEnabled) {
+      _sync('set_bootstrap_no_sni', {'enabled': config.bootstrapNoSniEnabled});
+      syncedAny = true;
+    }
     if (config.routeDiscovery case final disc?) {
-      _sync('reseed_discovery', {
-        'networkIdentity': config.networkIdentity,
-        'discovery': disc.toJson(),
-      });
+      final prevDisc = previous.routeDiscovery;
+      if (config.networkIdentity != previous.networkIdentity ||
+          prevDisc == null ||
+          !_sameDiscovery(disc, prevDisc)) {
+        _sync('reseed_discovery', {
+          'networkIdentity': config.networkIdentity,
+          'discovery': disc.toJson(),
+        });
+        syncedAny = true;
+      }
     }
     if (config.provenOrigins case final origins?) {
-      _sync('reseed_proven_origins', {'origins': origins.toJson()});
+      final prevOrigins = previous.provenOrigins;
+      if (prevOrigins == null || !_sameProvenOrigins(origins, prevOrigins)) {
+        _sync('reseed_proven_origins', {'origins': origins.toJson()});
+        syncedAny = true;
+      }
     }
     final latestRev = latestPolicy.revision.value;
     if (config.networkIdentity != previous.networkIdentity ||
         latestRev != _lastPolicyRevision) {
       _lastPolicyRevision = latestRev;
       _sync('sync_network_revision');
+      syncedAny = true;
     }
-    _drainSideEffects(_pipeline);
+    if (syncedAny) _drainSideEffects(_pipeline);
+  }
+
+  static bool _sameDiscovery(ImageRouteDiscovery a, ImageRouteDiscovery b) {
+    if (identical(a, b)) return true;
+    if (a.lastRunAt != b.lastRunAt ||
+        a.fruitless != b.fruitless ||
+        a.fronts.length != b.fronts.length ||
+        a.rejected.length != b.rejected.length ||
+        a.colos.length != b.colos.length) {
+      return false;
+    }
+    for (var i = 0; i < a.fronts.length; i++) {
+      final af = a.fronts[i];
+      final bf = b.fronts[i];
+      if (af.address != bf.address ||
+          af.at != bf.at ||
+          af.worseSince != bf.worseSince) {
+        return false;
+      }
+    }
+    for (final MapEntry(:key, :value) in a.rejected.entries) {
+      if (b.rejected[key] != value) return false;
+    }
+    for (final MapEntry(:key, :value) in a.colos.entries) {
+      final other = b.colos[key];
+      if (other == null || other.colo != value.colo || other.at != value.at) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static bool _sameProvenOrigins(ProvenOrigins a, ProvenOrigins b) {
+    if (identical(a, b)) return true;
+    if (a.refreshedAt != b.refreshedAt ||
+        a.addresses.length != b.addresses.length) {
+      return false;
+    }
+    for (var i = 0; i < a.addresses.length; i++) {
+      if (a.addresses[i] != b.addresses[i]) return false;
+    }
+    return true;
   }
 
   Map<String, Object?>? _sync(String op, [Map<String, Object?>? args]) =>

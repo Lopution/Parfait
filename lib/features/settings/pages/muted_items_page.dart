@@ -10,6 +10,7 @@ import '../../../app/navigation/route_facade.dart';
 import '../../../app/person_avatar.dart';
 import '../../../app/pixiv_image.dart';
 import '../../../app/ui/ui.dart';
+import '../../../app/widgets/parfait_large_title_header.dart';
 import '../../../app/widgets/errors/error_details.dart';
 import '../../../app/widgets/feed/muted_cover.dart';
 import '../../../app/widgets/settings/settings_group.dart';
@@ -135,8 +136,10 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage>
     return SettingsPageScaffold(
       title: l10n.mutedItemsSettings,
       largeTitle: true,
+      scrollableLargeTitle: true,
       removals: _removals,
       children: [
+        ParfaitLargeTitleHeader(title: Text(l10n.mutedItemsSettings)),
         SettingsGroup(
           setting: Setting.mutedTags,
           title: Text(l10n.mutedTagsSection),

@@ -3,6 +3,8 @@
 /// See `backend/stores.md`.
 library;
 
+import 'dart:collection';
+
 import 'package:meta/meta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -84,7 +86,7 @@ class _CommentStore extends Notifier<_CommentStoreState>
     if (nextEntities == null && nextIds == null) return;
     final entities = nextEntities == null
         ? state.entities
-        : Map<int, CommentEntity>.unmodifiable(nextEntities);
+        : UnmodifiableMapView<int, CommentEntity>(nextEntities);
     state = nextIds == null
         ? state.copyWith(entities: entities)
         : _withThread(entities, query, nextIds);
@@ -97,7 +99,7 @@ class _CommentStore extends Notifier<_CommentStoreState>
     final merged = existing == null ? comment : existing.merge(comment);
     final entities = identical(existing, merged)
         ? state.entities
-        : Map<int, CommentEntity>.unmodifiable({
+        : UnmodifiableMapView<int, CommentEntity>({
             ...state.entities,
             comment.id: merged,
           });
@@ -293,7 +295,7 @@ class _CommentStore extends Notifier<_CommentStoreState>
     final root = state.entities[rootCommentId];
     if (root == null || !root.isRoot) return;
     final nextCount = (root.replyCount + delta).clamp(0, 1 << 30);
-    final entities = Map<int, CommentEntity>.unmodifiable({
+    final entities = UnmodifiableMapView<int, CommentEntity>({
       ...state.entities,
       rootCommentId: root.copyWith(
         replyCount: nextCount,
@@ -344,13 +346,29 @@ class _CommentStore extends Notifier<_CommentStoreState>
       );
     }
     if (next == null) return;
-    state = state.copyWith(mutations: Map.unmodifiable(next));
+    state = state.copyWith(mutations: UnmodifiableMapView(next));
   }
 
-  void _setMutation(String key, CommentMutation mutation) =>
-      state = state.copyWith(
-        mutations: Map.unmodifiable({...state.mutations, key: mutation}),
-      );
+  static const int _maxSettledMutations = 64;
+
+  void _setMutation(String key, CommentMutation mutation) {
+    final next = Map<String, CommentMutation>.of(state.mutations)
+      ..remove(key)
+      ..[key] = mutation;
+    var settled = 0;
+    for (final entry in next.values) {
+      if (!entry.pending) settled++;
+    }
+    if (settled > _maxSettledMutations) {
+      var excess = settled - _maxSettledMutations;
+      next.removeWhere((_, entry) {
+        if (excess <= 0 || entry.pending) return false;
+        excess--;
+        return true;
+      });
+    }
+    state = state.copyWith(mutations: UnmodifiableMapView(next));
+  }
 
   void _removeEntity(CommentEntity target) {
     final removeIds = <int>{target.id};
@@ -371,7 +389,7 @@ class _CommentStore extends Notifier<_CommentStoreState>
       }
     }
     state = state.copyWith(
-      entities: Map.unmodifiable(entities),
+      entities: UnmodifiableMapView(entities),
       rootIdsByWork: _stripIndex(state.rootIdsByWork, removeIds),
       replyIdsByRoot: _stripIndex(
         state.replyIdsByRoot,
@@ -391,9 +409,12 @@ class _CommentStore extends Notifier<_CommentStoreState>
       entities: entities,
       rootIdsByWork: query.isReplies
           ? null
-          : Map.unmodifiable({...state.rootIdsByWork, query.workKey: frozen}),
+          : UnmodifiableMapView({
+              ...state.rootIdsByWork,
+              query.workKey: frozen,
+            }),
       replyIdsByRoot: query.isReplies
-          ? Map.unmodifiable({
+          ? UnmodifiableMapView({
               ...state.replyIdsByRoot,
               query.rootCommentId!: frozen,
             })
@@ -423,7 +444,7 @@ class _CommentStore extends Notifier<_CommentStoreState>
         next[e.key] = List.unmodifiable(kept);
       }
     }
-    return next == null ? source : Map.unmodifiable(next);
+    return next == null ? source : UnmodifiableMapView(next);
   }
 
   bool _belongsToQuery(CommentFeedQuery query, CommentEntity comment) {

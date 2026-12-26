@@ -38,7 +38,7 @@ class ProfileUserFeed extends ConsumerWidget {
       controller: controller,
       errorTitle: l10n.profileLoadFailed,
       retryLabel: l10n.profileRetry,
-      useBodySnapshot: false,
+      useBodySnapshot: true,
       listenRefreshError: false,
       loadingBuilder: (_) => UserListSkeleton(label: l10n.profileLoading),
       dataBuilder: (context, ref, feed) {
@@ -111,8 +111,8 @@ class ProfileUserFeed extends ConsumerWidget {
           ],
           tail: users.isEmpty
               ? null
-              : FeedTail(
-                  feed: feed,
+              : ProviderFeedTail(
+                  provider: provider,
                   onRetry: () => controller().retryLoadMore(),
                   errorTitle: l10n.profileLoadMoreFailed,
                   retryLabel: l10n.profileRetry,

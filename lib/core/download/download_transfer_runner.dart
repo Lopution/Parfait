@@ -141,6 +141,8 @@ class DownloadTransferRunner {
     DownloadSink sink,
     DownloadTargetExecutor executor,
   ) async {
+    DateTime? lastEmit;
+    int? lastTotal;
     await executor(
       request: job.request,
       snapshot: job.submission,
@@ -148,11 +150,23 @@ class DownloadTransferRunner {
       cancelToken: job.cancelToken,
       checkOwner: () => _rt.checkOwner(job),
       onProgress: ({int? receivedBytes, int? totalBytes}) {
+        final nextReceived = receivedBytes ?? job.snapshot.receivedBytes;
+        final nextTotal = totalBytes ?? job.snapshot.totalBytes;
+        final now = _rt.now();
+        final isBoundary =
+            lastEmit == null ||
+            nextTotal != lastTotal ||
+            (nextTotal != null && nextReceived >= nextTotal);
+        if (!isBoundary && now.difference(lastEmit!) < _rt.progressThrottle) {
+          return;
+        }
+        lastEmit = now;
+        lastTotal = nextTotal;
         _rt.notifyProgress(
           job,
           job.snapshot.copyWith(
-            receivedBytes: receivedBytes ?? job.snapshot.receivedBytes,
-            totalBytes: totalBytes ?? job.snapshot.totalBytes,
+            receivedBytes: nextReceived,
+            totalBytes: nextTotal,
           ),
         );
       },

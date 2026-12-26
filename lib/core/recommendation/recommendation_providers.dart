@@ -217,7 +217,7 @@ class RecommendationProfileController
         accountId: accountId,
         contentType: RecommendationContentType.illust,
         now: clock.now(),
-        tagFold: tagFold.snapshot(),
+        tagFold: tagFold,
         mutes: mutes,
       ),
       repository.loadSoftDislikes(

@@ -8,7 +8,7 @@ use super::models::{
     ActionPredictions, CandidateSource, CandidateWork, ExplorationTilt, MuteFilter,
     NegativeSkipEvidence, RankResult, RecommendationReasonKind, ScoredCandidateRef, TasteProfile,
 };
-use super::probability::predict_action_probabilities;
+use super::probability::predict_action_probabilities_with_df;
 use super::tags::{normalize_tag_key, TagFoldTable};
 
 pub const W_DWELL: f64 = 1.0;
@@ -89,14 +89,13 @@ pub fn rank_candidates(
         };
     }
 
-    // Combined corpus DF (profile history + current pool).
-    let mut df_map = profile.tag_document_frequency.clone();
+    // Combined corpus DF (profile history + current pool) without cloning
+    // `profile.tag_document_frequency`.
     let corpus_size = profile.observed_work_count + candidates.len();
     let mut candidate_canonical_tags: Vec<Vec<String>> = Vec::with_capacity(candidates.len());
 
     for candidate in candidates {
-        let mut seen = HashSet::new();
-        let mut tags = Vec::new();
+        let mut tags: Vec<String> = Vec::with_capacity(candidate.tags.len());
         for raw_tag in &candidate.tags {
             let raw = raw_tag.trim();
             if raw.is_empty() {
@@ -106,13 +105,19 @@ pub fn rank_candidates(
                 Some(fold) => fold.fold_key(raw),
                 None => normalize_tag_key(raw),
             };
-            let key = profile.canonical_alias(&folded).to_owned();
-            if seen.insert(key.clone()) {
-                *df_map.entry(key.clone()).or_insert(0) += 1;
-                tags.push(key);
+            let key = profile.canonical_alias(&folded);
+            if !tags.iter().any(|existing| existing == key) {
+                tags.push(key.to_owned());
             }
         }
         candidate_canonical_tags.push(tags);
+    }
+
+    let mut pool_df: HashMap<&str, usize> = HashMap::new();
+    for tags in &candidate_canonical_tags {
+        for tag in tags {
+            *pool_df.entry(tag.as_str()).or_insert(0) += 1;
+        }
     }
 
     let mut scored: Vec<ScoredWork> = Vec::with_capacity(candidates.len());
@@ -123,13 +128,20 @@ pub fn rank_candidates(
         let tags = &candidate_canonical_tags[idx];
 
         // Stage 1: Multi-head ActionProbabilityModel.
-        let pred = predict_action_probabilities(
+        let pred = predict_action_probabilities_with_df(
             candidate,
             tags,
             profile,
             skip_evidence,
             followed_author_ids,
-            &df_map,
+            |key| {
+                profile
+                    .tag_document_frequency
+                    .get(key)
+                    .copied()
+                    .unwrap_or(0)
+                    + pool_df.get(key).copied().unwrap_or(0)
+            },
             corpus_size,
             now_micros,
         );
@@ -249,12 +261,15 @@ pub fn rank_candidates(
         for (i, item) in available.iter().enumerate() {
             let k_author = author_counts.get(&item.author_id).copied().unwrap_or(0);
             let eff = apply_author_diversity(item.raw_score, k_author);
-            if eff > best_effective {
+            if eff > best_effective
+                || (eff == best_effective
+                    && item.candidate_index < available[best_index].candidate_index)
+            {
                 best_effective = eff;
                 best_index = i;
             }
         }
-        let picked = available.remove(best_index);
+        let picked = available.swap_remove(best_index);
         *author_counts.entry(picked.author_id).or_insert(0) += 1;
         personalized_picks.push(ScoredCandidateRef {
             candidate_index: picked.candidate_index,
@@ -268,7 +283,11 @@ pub fn rank_candidates(
 
     let selected = interleave(personalized_picks, explore_picks);
 
-    available.sort_by(|a, b| b.raw_score.total_cmp(&a.raw_score));
+    available.sort_by(|a, b| {
+        b.raw_score
+            .total_cmp(&a.raw_score)
+            .then_with(|| a.candidate_index.cmp(&b.candidate_index))
+    });
     let remaining = available
         .into_iter()
         .map(|item| ScoredCandidateRef {

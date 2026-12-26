@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../motion/motion_tokens.dart';
+import '../ui/glass/lens_content.dart' show LensContent;
 import '../ui/primitives/parfait_tappable.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_shape.dart';
 import '../ui/tokens/parfait_spacing.dart';
 import 'fit_label.dart';
+import 'func_bottom_nav_lens.dart' show DockLensLightScope, navLensDecoration;
 import 'func_bottom_nav_surface.dart';
 
 /// One destination cell inside `FuncBottomNav`: crisp filled/outlined icon and
@@ -117,7 +119,11 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
       final resolvedIcon = widget.selected && activeIcon != null
           ? activeIcon
           : widget.icon;
-      final dockColor = widget.selected ? colors.accentText : idleIcon;
+      final lensBrightness = DockLensLightScope.brightnessOf(context);
+      final activeColor = lensBrightness == 1.0
+          ? colors.accentText
+          : LensContent.litColor(colors.accentText, brightness: lensBrightness);
+      final dockColor = widget.selected ? activeColor : idleIcon;
       final dockLabelStyle = baseLabel.copyWith(
         color: dockColor,
         fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,

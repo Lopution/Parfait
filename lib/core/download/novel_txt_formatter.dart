@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -93,18 +94,38 @@ String _bodyOf(NovelEntity novel) {
   return [for (final p in novel.paragraphs) p.text].join('\n');
 }
 
-/// In-memory payload registry for queued `DownloadTarget.novelTxt` exports
-/// (keyed by synthetic request URL string so retries within the process reuse
-/// pre-assembled merged series or local TXT bytes; single Pixiv novels can
-/// also fall back to fetching from `NovelRepository`).
+/// Bounded in-memory LRU payload registry for queued `DownloadTarget.novelTxt`
+/// exports (keyed by synthetic request URL string so retries within the
+/// process reuse pre-assembled merged series or local TXT bytes without
+/// retaining unbounded text for the process lifetime).
 class NovelTxtPayloadStore {
-  final Map<String, String> _payloads = {};
+  static const int _maxEntries = 8;
+  static const int _maxTotalChars = 16 * 1024 * 1024;
+
+  final LinkedHashMap<String, String> _payloads = LinkedHashMap();
+  int _totalChars = 0;
 
   void put(Uri url, String text) {
-    _payloads[url.toString()] = text;
+    final key = url.toString();
+    final existing = _payloads.remove(key);
+    if (existing != null) _totalChars -= existing.length;
+    _payloads[key] = text;
+    _totalChars += text.length;
+    while (_payloads.length > 1 &&
+        (_payloads.length > _maxEntries || _totalChars > _maxTotalChars)) {
+      final oldestKey = _payloads.keys.first;
+      final oldest = _payloads.remove(oldestKey)!;
+      _totalChars -= oldest.length;
+    }
   }
 
-  String? get(Uri url) => _payloads[url.toString()];
+  String? get(Uri url) {
+    final key = url.toString();
+    final value = _payloads.remove(key);
+    if (value == null) return null;
+    _payloads[key] = value;
+    return value;
+  }
 }
 
 /// Result of paginating a Pixiv novel series' viewable chapters.

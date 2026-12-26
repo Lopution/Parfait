@@ -490,18 +490,9 @@ class _IllustCardBody extends StatelessWidget {
                   ),
                 ),
               if (inspectorId != null)
-                ValueListenableBuilder<int?>(
-                  valueListenable: inspectorId,
-                  builder: (ctx, id, _) => id != entity.id
-                      ? const SizedBox.shrink()
-                      : Positioned.fill(
-                          child: IgnorePointer(
-                            child: _artworkBorder(
-                              const SizedBox.expand(),
-                              color: ParfaitTheme.colorsOf(ctx).accentGraphic,
-                            ),
-                          ),
-                        ),
+                _InspectorSelectionBorder(
+                  inspectorId: inspectorId,
+                  entityId: entity.id,
                 ),
             ],
           );
@@ -703,6 +694,66 @@ class _IllustCardBody extends StatelessWidget {
       warm(standIn, screenW, priority: ImageFetchPriority.foreground);
     }
   }
+}
+
+class _InspectorSelectionBorder extends StatefulWidget {
+  const _InspectorSelectionBorder({
+    required this.inspectorId,
+    required this.entityId,
+  });
+
+  final ValueListenable<int?> inspectorId;
+  final int entityId;
+
+  @override
+  State<_InspectorSelectionBorder> createState() =>
+      _InspectorSelectionBorderState();
+}
+
+class _InspectorSelectionBorderState extends State<_InspectorSelectionBorder> {
+  var _selected = false;
+
+  void _onChanged() {
+    final next = widget.inspectorId.value == widget.entityId;
+    if (next != _selected && mounted) {
+      setState(() => _selected = next);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = widget.inspectorId.value == widget.entityId;
+    widget.inspectorId.addListener(_onChanged);
+  }
+
+  @override
+  void didUpdateWidget(_InspectorSelectionBorder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.inspectorId, widget.inspectorId)) {
+      oldWidget.inspectorId.removeListener(_onChanged);
+      widget.inspectorId.addListener(_onChanged);
+    }
+    _selected = widget.inspectorId.value == widget.entityId;
+  }
+
+  @override
+  void dispose() {
+    widget.inspectorId.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => !_selected
+      ? const SizedBox.shrink()
+      : Positioned.fill(
+          child: IgnorePointer(
+            child: _artworkBorder(
+              const SizedBox.expand(),
+              color: ParfaitTheme.colorsOf(context).accentGraphic,
+            ),
+          ),
+        );
 }
 
 Widget _artworkBorder(Widget child, {Color? color, double width = 2}) =>

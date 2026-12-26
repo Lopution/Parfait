@@ -89,4 +89,29 @@ void main() {
       expect(jpegEdgeSafeDecodeWidth(tallCap, 999, maxWidth: tallCap), tallCap);
     });
   });
+
+  test('appliesTo matches JPEG suffixes case-insensitively before ?/#', () {
+    expect(
+      JpegEdgeSafeResizeImage.appliesTo('https://i.pximg.net/a.jpg'),
+      isTrue,
+    );
+    expect(
+      JpegEdgeSafeResizeImage.appliesTo('https://i.pximg.net/a.JPG?x=1'),
+      isTrue,
+    );
+    expect(
+      JpegEdgeSafeResizeImage.appliesTo('https://i.pximg.net/a.Jpeg#frag'),
+      isTrue,
+    );
+    expect(
+      JpegEdgeSafeResizeImage.appliesTo('https://i.pximg.net/a.png?f=a.jpg'),
+      isFalse,
+    );
+    expect(
+      JpegEdgeSafeResizeImage.appliesTo('https://i.pximg.net/a.jpg.png'),
+      isFalse,
+    );
+    expect(JpegEdgeSafeResizeImage.appliesTo(''), isFalse);
+    expect(JpegEdgeSafeResizeImage.appliesTo('.jp'), isFalse);
+  });
 }

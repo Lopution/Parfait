@@ -20,6 +20,10 @@ const Duration passiveProfileRefreshInterval = Duration(minutes: 2);
 /// rebuild ahead of [passiveProfileRefreshInterval].
 const int passiveProfileRefreshSignals = 5;
 
+/// Maximum impression records kept in memory per session, matching the
+/// SQLite retention cap enforced in native storage.
+const int maxSessionImpressions = 1500;
+
 /// Mutable state scoped to one personalized feed generation.
 class MixerSession {
   MixerSession({required this.generation, this.cursorSeq = 0});
@@ -47,24 +51,38 @@ class MixerSession {
   Set<int>? cachedViewedIds;
   int cachedHistoryVersion = -1;
   Map<int, ImpressionRecord>? cachedImpressions;
-  Map<int, int> cachedImpressionCounts = const {};
+  Map<int, int> cachedImpressionCounts = {};
   NegativeSkipEvidence? cachedSkipEvidence;
   bool impressionsDirty = false;
 
+  void pruneRelatedSeedHits() {
+    if (relatedSeedHits.isEmpty) return;
+    relatedSeedHits.removeWhere((id, _) => !candidatePool.containsKey(id));
+  }
+
   void setImpressions(List<ImpressionRecord> items) {
-    cachedImpressions = {for (final item in items) item.workId: item};
-    cachedImpressionCounts = {
-      for (final item in items) item.workId: item.showCount,
-    };
+    final start = items.length > maxSessionImpressions
+        ? items.length - maxSessionImpressions
+        : 0;
+    final impressions = <int, ImpressionRecord>{};
+    final counts = <int, int>{};
+    for (var i = start; i < items.length; i++) {
+      final item = items[i];
+      impressions[item.workId] = item;
+      counts[item.workId] = item.showCount;
+    }
+    cachedImpressions = impressions;
+    cachedImpressionCounts = counts;
     impressionsDirty = true;
   }
 
   void recordEmittedImpressions(List<IllustEntity> entities) {
+    pruneRelatedSeedHits();
     final map = cachedImpressions;
     if (map == null) return;
-    final counts = Map<int, int>.of(cachedImpressionCounts);
+    final counts = cachedImpressionCounts;
     for (final e in entities) {
-      final prev = map[e.id];
+      final prev = map.remove(e.id);
       final nextCount = (prev?.showCount ?? 0) + 1;
       map[e.id] = ImpressionRecord(
         workId: e.id,
@@ -74,7 +92,11 @@ class MixerSession {
       );
       counts[e.id] = nextCount;
     }
-    cachedImpressionCounts = counts;
+    while (map.length > maxSessionImpressions) {
+      final evictedId = map.keys.first;
+      map.remove(evictedId);
+      counts.remove(evictedId);
+    }
     impressionsDirty = true;
   }
 }
@@ -139,7 +161,7 @@ loadMixerAccountContext(
         accountId: accountId,
         recentViewedIds: viewedIds,
         now: now,
-        tagFold: tagFold.snapshot(),
+        tagFold: tagFold,
         mutes: mutes,
         worker: worker,
       );
@@ -165,14 +187,14 @@ loadMixerAccountContext(
     final profile = await repository.buildProfileFromDb(
       accountId: accountId,
       now: now,
-      tagFold: tagFold.snapshot(),
+      tagFold: tagFold,
       mutes: mutes,
     );
     final skipEvidence = await runBuildSkipEvidence(worker, (
       impressions: impressionList,
       recentViewedIds: viewedIds,
       profile: profile,
-      tagFold: tagFold.snapshot(),
+      tagFold: tagFold,
     ), label: 'rec.profile_and_skip');
     session
       ..cachedProfile = profile
@@ -214,7 +236,7 @@ loadMixerAccountContext(
       impressions: impressionList,
       recentViewedIds: viewedIds,
       profile: cachedProfile,
-      tagFold: tagFold.snapshot(),
+      tagFold: tagFold,
     ), label: 'rec.skip_evidence');
     session
       ..cachedSkipEvidence = skipEvidence

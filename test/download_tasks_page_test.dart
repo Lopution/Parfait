@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/app/haptics/haptics_driver.dart';
 import 'package:parfait/app/motion/state_icon_switcher.dart';
 import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/app_top_bar.dart';
+import 'package:parfait/app/widgets/parfait_large_title_header.dart';
 import 'package:parfait/core/download/download_destination.dart';
 import 'package:parfait/core/download/download_manager.dart';
 import 'package:parfait/core/download/download_providers.dart';
@@ -305,7 +307,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(manager.tasks.single.status, DownloadStatus.running);
       expect(_selectionTitle('已选 0 项'), findsNothing);
-      expect(find.text('下载任务'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ParfaitLargeTitleHeader),
+          matching: find.text('下载任务'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AppTopBar),
+          matching: find.text('下载任务'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('已移除 1 条记录'), findsOneWidget);
       await _tapUndo(tester);
       await tester.pump();

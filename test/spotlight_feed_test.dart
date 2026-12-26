@@ -24,6 +24,7 @@ import 'helpers/illust_fixtures.dart';
 import 'helpers/spotlight_world.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
+
 import 'package:parfait/app/icons/ui_icons.dart';
 
 void main() {
@@ -180,7 +181,7 @@ void main() {
         'https://i.pximg.net/spotlight/102.jpg',
       ]);
       expect(thumbnails.map((image) => image.memCacheWidth).toSet(), {
-        PixivImage.decodeWidthFor(tester.getSize(image).width),
+        PixivImage.feedDecodeWidthFor(tester.getSize(image).width),
       });
 
       // Category tabs drive independent family feeds.

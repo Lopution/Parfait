@@ -105,30 +105,15 @@ bool needsLocalExactTagFilter(
 
 final _whitespaceSplit = RegExp(r'[\s\u3000]+');
 
-/// Client-side exact tag match compensation for free-account synthesized
-/// queries. Matches each positive term (or `OR` group) case-insensitively
-/// against any tag's raw `name` or `translatedName`, and rejects excluded
-/// `-term` tokens.
-bool matchesExactTagsLocally(
-  String rawKeyword,
-  Iterable<({String name, String? translatedName})> tags,
-) {
-  final tokens = rawKeyword
-      .trim()
-      .split(_whitespaceSplit)
-      .where((t) => t.isNotEmpty)
-      .toList();
-  if (tokens.isEmpty) return true;
+/// Pre-parsed client-side exact tag matcher for free-account synthesized
+/// queries so each page parses the keyword string once instead of per item.
+final class ExactTagQuery {
+  const ExactTagQuery._(this._positiveGroups, this._excluded);
 
-  final tagSet = <String>{};
-  for (final tag in tags) {
-    final name = tag.name.trim().toLowerCase();
-    if (name.isNotEmpty) tagSet.add(name);
-    final translated = tag.translatedName?.trim().toLowerCase();
-    if (translated != null && translated.isNotEmpty) tagSet.add(translated);
-  }
+  final List<List<String>> _positiveGroups;
+  final List<String> _excluded;
 
-  String stripParens(String token) {
+  static String _stripParens(String token) {
     var s = token;
     while (s.startsWith('(') && s.length > 1) {
       s = s.substring(1);
@@ -139,40 +124,70 @@ bool matchesExactTagsLocally(
     return s;
   }
 
-  // Group space-separated tokens into AND clauses where adjacent `A OR B`
-  // terms form one OR group.
-  final positiveGroups = <List<String>>[];
-  final excluded = <String>[];
-  var i = 0;
-  while (i < tokens.length) {
-    final token = tokens[i];
-    if (token.toUpperCase() == 'OR') {
+  /// Parses [rawKeyword] into AND-ed OR-groups and excluded `-term` tokens.
+  factory ExactTagQuery.parse(String rawKeyword) {
+    final tokens = rawKeyword
+        .trim()
+        .split(_whitespaceSplit)
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (tokens.isEmpty) return const ExactTagQuery._([], []);
+
+    // Group space-separated tokens into AND clauses where adjacent `A OR B`
+    // terms form one OR group.
+    final positiveGroups = <List<String>>[];
+    final excluded = <String>[];
+    var i = 0;
+    while (i < tokens.length) {
+      final token = tokens[i];
+      if (token.toUpperCase() == 'OR') {
+        i++;
+        continue;
+      }
+      if (token.startsWith('-') && token.length > 1) {
+        final term = _stripParens(token.substring(1)).toLowerCase();
+        if (term.isNotEmpty) excluded.add(term);
+        i++;
+        continue;
+      }
+      final group = <String>[];
+      final first = _stripParens(token).toLowerCase();
+      if (first.isNotEmpty) group.add(first);
+      while (i + 2 < tokens.length && tokens[i + 1].toUpperCase() == 'OR') {
+        final next = _stripParens(tokens[i + 2]).toLowerCase();
+        if (next.isNotEmpty) group.add(next);
+        i += 2;
+      }
+      if (group.isNotEmpty) positiveGroups.add(group);
       i++;
-      continue;
     }
-    if (token.startsWith('-') && token.length > 1) {
-      final term = stripParens(token.substring(1)).toLowerCase();
-      if (term.isNotEmpty) excluded.add(term);
-      i++;
-      continue;
-    }
-    final group = <String>[];
-    final first = stripParens(token).toLowerCase();
-    if (first.isNotEmpty) group.add(first);
-    while (i + 2 < tokens.length && tokens[i + 1].toUpperCase() == 'OR') {
-      final next = stripParens(tokens[i + 2]).toLowerCase();
-      if (next.isNotEmpty) group.add(next);
-      i += 2;
-    }
-    if (group.isNotEmpty) positiveGroups.add(group);
-    i++;
+    return ExactTagQuery._(positiveGroups, excluded);
   }
 
-  for (final term in excluded) {
-    if (tagSet.contains(term)) return false;
+  bool matches(Iterable<({String name, String? translatedName})> tags) {
+    if (_positiveGroups.isEmpty && _excluded.isEmpty) return true;
+    final tagSet = <String>{};
+    for (final tag in tags) {
+      final name = tag.name.trim().toLowerCase();
+      if (name.isNotEmpty) tagSet.add(name);
+      final translated = tag.translatedName?.trim().toLowerCase();
+      if (translated != null && translated.isNotEmpty) tagSet.add(translated);
+    }
+    for (final term in _excluded) {
+      if (tagSet.contains(term)) return false;
+    }
+    for (final group in _positiveGroups) {
+      if (!group.any(tagSet.contains)) return false;
+    }
+    return true;
   }
-  for (final group in positiveGroups) {
-    if (!group.any(tagSet.contains)) return false;
-  }
-  return true;
 }
+
+/// Client-side exact tag match compensation for free-account synthesized
+/// queries. Matches each positive term (or `OR` group) case-insensitively
+/// against any tag's raw `name` or `translatedName`, and rejects excluded
+/// `-term` tokens.
+bool matchesExactTagsLocally(
+  String rawKeyword,
+  Iterable<({String name, String? translatedName})> tags,
+) => ExactTagQuery.parse(rawKeyword).matches(tags);

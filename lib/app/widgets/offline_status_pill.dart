@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/actionqueue/action_bootstrap.dart';
 import '../../core/network/network_restore_signal.dart';
+import '../../core/settings/theme_appearance_settings.dart';
 import '../../l10n/context.dart';
 import '../icons/app_icons.dart';
 import '../motion/motion_tokens.dart';
@@ -75,6 +76,16 @@ class _OfflineStatusPillState extends ConsumerState<OfflineStatusPill> {
     if (label != null) {
       final theme = ParfaitTheme.of(context);
       final c = theme.colors;
+      final isGlass =
+          LiquidGlassSurface.resolveEffectiveMode(context) !=
+          GlassMaterialMode.none;
+      final glassShadows = [
+        BoxShadow(
+          color: const Color(0xFF000000).withValues(alpha: 0.04),
+          blurRadius: 10,
+          offset: const Offset(0, 2),
+        ),
+      ];
       child = Semantics(
         key: const ValueKey('home-offline-banner'),
         liveRegion: true,
@@ -87,31 +98,36 @@ class _OfflineStatusPillState extends ConsumerState<OfflineStatusPill> {
               unawaited(r.push<void>('/settings/network'));
             }
           },
-          child: ParfaitSurface(
-            color: c.surfaces.floating,
+          child: LiquidGlassSurface(
+            style: LiquidGlassStyle.banner(c),
+            opaqueColor: c.surfaces.floating,
             borderRadius: ParfaitShape.pill,
             borderSide: BorderSide(color: c.neutralHairline),
-            shadows: theme.isDark
-                ? ParfaitElevation.floatingDark
-                : ParfaitElevation.floatingLight,
-            padding: const EdgeInsets.symmetric(
-              horizontal: ParfaitSpacing.md,
-              vertical: ParfaitSpacing.xs,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: ParfaitSpacing.xs,
-              children: [
-                Icon(AppIcons.cloudOff, size: 15, color: c.warning),
-                Flexible(
-                  child: Text(
-                    label,
-                    style: theme.typography.labelMedium.copyWith(
-                      color: c.textPrimary,
+            shadows: isGlass
+                ? glassShadows
+                : (theme.isDark
+                      ? ParfaitElevation.floatingDark
+                      : ParfaitElevation.floatingLight),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: ParfaitSpacing.md,
+                vertical: ParfaitSpacing.xs,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: ParfaitSpacing.xs,
+                children: [
+                  Icon(AppIcons.cloudOff, size: 15, color: c.warning),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: theme.typography.labelMedium.copyWith(
+                        color: c.textPrimary,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

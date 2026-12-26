@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import '../../core/platform/app_root_pipeline_owner.dart';
+import '../ui/glass/liquid_glass_layers.dart' show LiquidGlassCaptureBoundary;
 
 /// A route transition's curve that turns around where it is: over a whole
 /// opening it is [curve] and over a whole leave [reverseCurve], but a leave
@@ -102,6 +103,7 @@ class FuncTransitionGuard extends StatelessWidget {
     required this.animation,
     required this.secondaryAnimation,
     required this.transition,
+    this.isolateGlassCapture = false,
     required this.child,
   });
 
@@ -111,6 +113,10 @@ class FuncTransitionGuard extends StatelessWidget {
   /// The route's visual transition, applied around the snapshot.
   final Widget Function(Widget child) transition;
 
+  /// Scopes glass backdrop capture to this opaque route's local layer so
+  /// route slides reuse cached glass atlases across all transition frames.
+  final bool isolateGlassCapture;
+
   final Widget child;
 
   @override
@@ -119,6 +125,7 @@ class FuncTransitionGuard extends StatelessWidget {
       RoutePopSnapshot(
         animation: animation,
         secondaryAnimation: secondaryAnimation,
+        isolateGlassCapture: isolateGlassCapture,
         child: child,
       ),
     );
@@ -134,6 +141,7 @@ class RoutePopSnapshot extends StatefulWidget {
     super.key,
     required this.animation,
     required this.secondaryAnimation,
+    this.isolateGlassCapture = false,
     required this.child,
   });
 
@@ -143,6 +151,7 @@ class RoutePopSnapshot extends StatefulWidget {
   /// The animation of the route stacked above — animates while that route
   /// covers or reveals this page.
   final Animation<double> secondaryAnimation;
+  final bool isolateGlassCapture;
   final Widget child;
 
   @override
@@ -197,7 +206,12 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
   }
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(child: widget.child);
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: LiquidGlassCaptureBoundary(
+      enabled: widget.isolateGlassCapture,
+      child: widget.child,
+    ),
+  );
 }
 
 /// Mobile route push/pop transition shared by both Android and iOS (`0`

@@ -685,7 +685,85 @@ class FeedSelectableCardDecorator extends StatefulWidget {
 
 class _FeedSelectableCardDecoratorState
     extends State<FeedSelectableCardDecorator> {
+  FeedSelectionController? _controller;
+  var _isPointer = false;
   var _hovered = false;
+  var _enabled = false;
+  var _selected = false;
+  var _showBadge = false;
+
+  void _syncFromController() {
+    final controller = _controller;
+    if (controller == null) {
+      _enabled = false;
+      _selected = false;
+      _showBadge = false;
+      return;
+    }
+    _enabled = controller.enabled;
+    _selected = controller.isSelected(widget.entityId);
+    _showBadge =
+        _enabled &&
+        (_selected || controller.hasSelection || (_hovered && _isPointer));
+  }
+
+  void _onSelectionChanged() {
+    final controller = _controller;
+    if (!mounted || controller == null) return;
+    final enabled = controller.enabled;
+    final selected = controller.isSelected(widget.entityId);
+    final showBadge =
+        enabled &&
+        (selected || controller.hasSelection || (_hovered && _isPointer));
+    if (enabled == _enabled &&
+        selected == _selected &&
+        showBadge == _showBadge) {
+      return;
+    }
+    setState(() {
+      _enabled = enabled;
+      _selected = selected;
+      _showBadge = showBadge;
+    });
+  }
+
+  void _onHover(bool hovered) {
+    if (_hovered == hovered) return;
+    _hovered = hovered;
+    _onSelectionChanged();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final parfait = ParfaitTheme.of(context);
+    _isPointer =
+        (InputModalityScope.maybeOf(context) ??
+            defaultInputModalityFor(parfait.platform)) ==
+        InputModality.pointer;
+    final nextController = FeedSelectionScope.maybeOf(context);
+    if (!identical(nextController, _controller)) {
+      _controller?.removeListener(_onSelectionChanged);
+      _controller = nextController;
+      _controller?.addListener(_onSelectionChanged);
+    }
+    _syncFromController();
+  }
+
+  @override
+  void didUpdateWidget(FeedSelectableCardDecorator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entityId != widget.entityId) {
+      _syncFromController();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.removeListener(_onSelectionChanged);
+    _controller = null;
+    super.dispose();
+  }
 
   void _onBadgeTap(FeedSelectionController controller) {
     if (_hasShiftPressed()) {
@@ -697,93 +775,72 @@ class _FeedSelectableCardDecoratorState
 
   @override
   Widget build(BuildContext context) {
-    final controller = FeedSelectionScope.maybeOf(context);
+    final controller = _controller;
     if (controller == null) return widget.child;
-    final parfait = ParfaitTheme.of(context);
-    final isPointer =
-        (InputModalityScope.maybeOf(context) ??
-            defaultInputModalityFor(parfait.platform)) ==
-        InputModality.pointer;
-    final colors = parfait.colors;
-    final content = ListenableBuilder(
-      listenable: controller,
-      builder: (context, child) {
-        final enabled = controller.enabled;
-        final selected = controller.isSelected(widget.entityId);
-        final showBadge =
-            enabled &&
-            (selected || controller.hasSelection || (_hovered && isPointer));
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            FeedSelectionCornerScope(occupied: showBadge, child: child!),
-            if (selected)
-              Positioned(
-                left: -ParfaitSpacing.xs,
-                top: -ParfaitSpacing.xs,
-                right: -ParfaitSpacing.xs,
-                bottom: -(ParfaitSpacing.xs + ParfaitSpacing.xxs),
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.accentGraphic.withValues(alpha: 0.06),
-                      borderRadius: ParfaitShape.card,
-                      border: Border.all(color: colors.accentGraphic, width: 2),
-                    ),
-                  ),
+    final colors = ParfaitTheme.of(context).colors;
+    final selected = _selected;
+    final showBadge = _showBadge;
+    final content = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        FeedSelectionCornerScope(occupied: showBadge, child: widget.child),
+        if (selected)
+          Positioned(
+            left: -ParfaitSpacing.xs,
+            top: -ParfaitSpacing.xs,
+            right: -ParfaitSpacing.xs,
+            bottom: -(ParfaitSpacing.xs + ParfaitSpacing.xxs),
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.accentGraphic.withValues(alpha: 0.06),
+                  borderRadius: ParfaitShape.card,
+                  border: Border.all(color: colors.accentGraphic, width: 2),
                 ),
               ),
-            if (showBadge)
-              PositionedDirectional(
-                top: ParfaitSpacing.xs + ParfaitSpacing.xxs,
-                start: ParfaitSpacing.xs + ParfaitSpacing.xxs,
-                child: Semantics(
-                  button: true,
-                  selected: selected,
-                  label: selected
-                      ? context.l10n.batchDeselectWork
-                      : context.l10n.batchSelectWork,
-                  child: GestureDetector(
-                    key: Key('feed-select-badge-${widget.entityId}'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _onBadgeTap(controller),
+            ),
+          ),
+        if (showBadge)
+          PositionedDirectional(
+            top: ParfaitSpacing.xs + ParfaitSpacing.xxs,
+            start: ParfaitSpacing.xs + ParfaitSpacing.xxs,
+            child: Semantics(
+              button: true,
+              selected: selected,
+              label: selected
+                  ? context.l10n.batchDeselectWork
+                  : context.l10n.batchSelectWork,
+              child: GestureDetector(
+                key: Key('feed-select-badge-${widget.entityId}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _onBadgeTap(controller),
+                child: Padding(
+                  padding: const EdgeInsets.all(ParfaitSpacing.xxs),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected
+                          ? colors.accentFill
+                          : colors.surfaces.pageGallery.withValues(alpha: 0.85),
+                    ),
                     child: Padding(
                       padding: const EdgeInsets.all(ParfaitSpacing.xxs),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: selected
-                              ? colors.accentFill
-                              : colors.surfaces.pageGallery.withValues(
-                                  alpha: 0.85,
-                                ),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(ParfaitSpacing.xxs),
-                          child: Icon(
-                            selected
-                                ? UiIcons.checkCircle
-                                : UiIcons.circleUnchecked,
-                            size: 20,
-                            color: selected
-                                ? colors.onAccent
-                                : colors.textPrimary,
-                          ),
-                        ),
+                      child: Icon(
+                        selected
+                            ? UiIcons.checkCircle
+                            : UiIcons.circleUnchecked,
+                        size: 20,
+                        color: selected ? colors.onAccent : colors.textPrimary,
                       ),
                     ),
                   ),
                 ),
               ),
-          ],
-        );
-      },
-      child: widget.child,
+            ),
+          ),
+      ],
     );
-    if (!isPointer && !controller.enabled) return content;
-    return ScrollAwareHoverRegion(
-      onHover: (h) => _hovered == h ? null : setState(() => _hovered = h),
-      child: content,
-    );
+    if (!_isPointer && !_enabled) return content;
+    return ScrollAwareHoverRegion(onHover: _onHover, child: content);
   }
 }

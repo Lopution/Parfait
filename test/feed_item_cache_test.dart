@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/layout/card_columns.dart';
 import 'package:parfait/app/widgets/feed/feed_grid.dart';
+import 'package:parfait/app/widgets/re_tap_scroll.dart';
 import 'package:parfait/core/entity/stored_entities.dart';
+import 'package:parfait/core/settings/app_settings.dart';
+import 'package:parfait/core/settings/settings_controller.dart';
 
 /// An entity: equal only to itself (never const, which would share one).
 class _Entity {
@@ -63,6 +66,85 @@ void main() {
       expect(find.textContaining(' other'), findsNWidgets(4));
     });
   }
+
+  testWidgets('deep reTapScrollToTop resets masonry sliver in O(1) without '
+      'walking skipped cards or snapping to zero', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final builtOnJump = <int>[];
+    var recording = false;
+
+    Widget buildTree(FeedDensity density) => ProviderScope(
+      overrides: [feedDensityProvider.overrideWithValue(density)],
+      child: MaterialApp(
+        home: Scaffold(
+          body: CustomScrollView(
+            controller: controller,
+            scrollCacheExtent: kFeedCacheExtent,
+            slivers: [
+              IllustFeedGrid(
+                itemCount: 300,
+                itemBuilder: (_, index) {
+                  if (recording) builtOnJump.add(index);
+                  return SizedBox(
+                    height: 180.0 + (index % 3) * 40.0,
+                    child: Text('item $index'),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(buildTree(FeedDensity.standard));
+
+    // Scroll deep into the masonry grid (hundreds of cards past index 0).
+    for (var i = 0; i < 12; i++) {
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -1400));
+      await tester.pump();
+    }
+    expect(
+      controller.offset,
+      greaterThan(controller.position.viewportDimension * 6),
+    );
+
+    recording = true;
+    reTapScrollToTop(tester.element(find.byType(CustomScrollView)), controller);
+    await tester.pump();
+    recording = false;
+
+    // First frame after deep jump lands near one viewport (animated descent
+    // intact) and builds only the top ~25 items instead of walking 150+ back.
+    expect(
+      controller.offset,
+      greaterThan(controller.position.viewportDimension * 0.5),
+    );
+    expect(builtOnJump.length, lessThan(35));
+    expect(builtOnJump, isNot(contains(80)));
+
+    await tester.pumpAndSettle();
+    expect(controller.offset, 0);
+    expect(find.text('item 0'), findsOneWidget);
+
+    // Deep-scroll cross-column resize must NOT seed and walk from index 0:
+    // it keeps O(1) scrollOffsetCorrection and never builds skipped mid items.
+    for (var i = 0; i < 12; i++) {
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -1400));
+      await tester.pump();
+    }
+    expect(
+      controller.offset,
+      greaterThan(controller.position.viewportDimension * 6),
+    );
+    builtOnJump.clear();
+    recording = true;
+    await tester.pumpWidget(buildTree(FeedDensity.compact));
+    recording = false;
+    expect(builtOnJump.length, lessThan(40));
+    expect(builtOnJump, isNot(contains(80)));
+  });
 
   test('stored entities list theirs in order and differ once one is '
       'replaced', () {

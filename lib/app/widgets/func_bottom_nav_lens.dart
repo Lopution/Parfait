@@ -6,10 +6,13 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:material_color_utilities/material_color_utilities.dart'
+    show Hct;
 
 import '../../core/settings/theme_appearance_settings.dart';
-import '../ui/theme/glass_scope.dart';
+import '../ui/glass/liquid_glass_surface.dart' show LiquidGlassSurface;
 import '../ui/theme/parfait_theme_data.dart';
+import '../ui/tokens/parfait_color_engine.dart';
 import '../ui/tokens/parfait_shape.dart';
 import 'func_bottom_nav.dart' show BottomBarStyleScope;
 
@@ -19,11 +22,12 @@ import 'func_bottom_nav.dart' show BottomBarStyleScope;
 /// while computing frame-rate-independent analytical acceleration.
 class DockSpringDriver extends ChangeNotifier
     implements ValueListenable<double> {
-  DockSpringDriver(TickerProvider vsync, this._value) : _target = _value {
+  DockSpringDriver(TickerProvider vsync, this._value, {this.rest = 1e-3})
+    : _target = _value {
     _ticker = vsync.createTicker(_onTick);
   }
 
-  static const _rest = 1e-3;
+  final double rest;
   late final Ticker _ticker;
   double _value;
   double _target;
@@ -64,8 +68,8 @@ class DockSpringDriver extends ChangeNotifier
       next,
       v,
       tolerance: Tolerance(
-        distance: _rest,
-        velocity: _rest * math.sqrt(spring.stiffness / spring.mass),
+        distance: rest,
+        velocity: rest * math.sqrt(spring.stiffness / spring.mass),
       ),
     );
     _spring = spring;
@@ -144,6 +148,60 @@ class DockTouchGlowPainter extends CustomPainter {
       oldDelegate.center != center ||
       oldDelegate.strength != strength ||
       oldDelegate.dark != dark;
+}
+
+final _dockPlatterCache = <(Brightness, int), Color>{};
+
+/// FlClash-faithful HCT resting capsule platter color: active accent hue with
+/// secondary-range clamped chroma (`<= 18.0`), tone `90` in light mode and
+/// tone `4` in dark mode, at `85%` alpha.
+Color dockRestingPlatterColor(ParfaitColorTokens colors) {
+  final accentArgb = colors.accentText.toARGB32();
+  final key = (colors.brightness, accentArgb);
+  if (_dockPlatterCache.length > 16) {
+    _dockPlatterCache.clear();
+  }
+  return _dockPlatterCache.putIfAbsent(key, () {
+    final accent = Hct.fromInt(accentArgb);
+    final tone = colors.brightness == Brightness.dark ? 4.0 : 90.0;
+    final chroma = math.min(accent.chroma, 18.0);
+    return Color(
+      Hct.from(accent.hue, chroma, tone).toInt(),
+    ).withValues(alpha: 0.85);
+  });
+}
+
+/// Soft drop shadow cast outside the lifted clear [LensGlass] at full lift.
+BoxShadow dockLensShadow(ParfaitColorTokens colors) {
+  final strength = colors.brightness == Brightness.dark ? 3.0 : 1.0;
+  return BoxShadow(
+    color: const Color(0xFF000000).withValues(alpha: 0.055 * strength),
+    blurRadius: 5,
+    offset: const Offset(0, 8),
+  );
+}
+
+/// Ambient brightness multiplier published into [DockLensComposite.activeChild]
+/// so `FuncBottomNavItem` bakes `LensContent.litColor` (`1.33x` dark boost)
+/// directly into the cached magnified strip bitmap.
+class DockLensLightScope extends InheritedWidget {
+  const DockLensLightScope({
+    super.key,
+    required this.brightness,
+    required super.child,
+  });
+
+  final double brightness;
+
+  static double brightnessOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<DockLensLightScope>()
+          ?.brightness ??
+      1.0;
+
+  @override
+  bool updateShouldNotify(DockLensLightScope oldWidget) =>
+      brightness != oldWidget.brightness;
 }
 
 enum DockLensSlot { resting, active }
@@ -341,7 +399,7 @@ class _RenderDockLensComposite extends RenderBox
 
   (ui.Image, double)? _ensureStripSnapshot(RenderBox active) {
     if (_stripDisabled) return null;
-    final captureDpr = _dpr.clamp(1.0, 2.5);
+    final captureDpr = _dpr.clamp(1.0, 2.0);
     final key = (size, captureDpr, _contentVersion);
     if (_cachedStrip != null && _cachedStripKey == key) {
       return (_cachedStrip!, captureDpr);
@@ -387,11 +445,8 @@ class _RenderDockLensComposite extends RenderBox
     if (_cachedSize != size || _cachedLens != lens) {
       _cachedSize = size;
       _cachedLens = lens;
-      final lensShape = RSuperellipse.fromRectXY(
-        lens,
-        lens.height / 2,
-        lens.height / 2,
-      );
+      final halfHeight = lens.height * 0.5;
+      final lensShape = RSuperellipse.fromRectXY(lens, halfHeight, halfHeight);
       final outer = Rect.fromLTWH(
         -size.width,
         -size.height,
@@ -456,27 +511,34 @@ class _RenderDockLensComposite extends RenderBox
   }
 }
 
-/// Neutral full-cell sliding superellipse platter / lifted lens decoration.
-/// Never uses a pink accent fill.
+/// Resting selected capsule decoration (glass mode uses FlClash HCT accented
+/// platter fading out into `LensGlass`; solid mode uses neutral elevation pill).
 ShapeDecoration navLensDecoration(
   BuildContext context, {
   double lift = 0,
   double opacity = 1,
   bool? glass,
 }) {
-  final dark = ParfaitTheme.of(context).isDark;
+  final theme = ParfaitTheme.of(context);
+  final dark = theme.isDark;
   final isGlass =
       glass ??
       (BottomBarStyleScope.floatingOf(context) &&
-          GlassScope.of(context) != GlassMaterialMode.none);
+          LiquidGlassSurface.resolveEffectiveMode(context) !=
+              GlassMaterialMode.none);
   final t = lift.clamp(0.0, 1.0);
   final alpha = opacity.clamp(0.0, 1.0);
+  if (isGlass) {
+    final platter = dockRestingPlatterColor(theme.colors);
+    return ShapeDecoration(
+      color: platter.withValues(alpha: platter.a * (1 - t) * alpha),
+      shape: ParfaitShape.superellipse(ParfaitShape.pill),
+    );
+  }
   Color scaleAlpha(Color c) =>
       alpha >= 1 ? c : c.withValues(alpha: c.a * alpha);
 
-  final resting = dark
-      ? (isGlass ? const Color(0x24FFFFFF) : const Color(0x1AFFFFFF))
-      : (isGlass ? const Color(0x16000000) : const Color(0x12000000));
+  final resting = dark ? const Color(0x1AFFFFFF) : const Color(0x12000000);
   final restingRim = dark ? const Color(0x22FFFFFF) : const Color(0x14000000);
 
   Color lerpPremul(Color a, Color b) {

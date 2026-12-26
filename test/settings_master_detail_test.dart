@@ -8,8 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/layout/content_widths.dart';
+import 'package:parfait/app/widgets/parfait_large_title_header.dart'
+    show ParfaitLargeTitleHeader;
 import 'package:parfait/app/widgets/master_detail_workspace.dart'
     show MasterDetailIndexScope;
+import 'package:parfait/app/window/desktop_command_bar_scope.dart'
+    show DesktopCommandBarScope;
 import 'package:parfait/app/widgets/settings/settings_anchor.dart'
     show SettingsFocusScope;
 import 'package:parfait/app/widgets/settings/settings_group.dart'
@@ -291,7 +295,7 @@ void main() {
 
       await tester.tapAndSettle(
         find.descendant(
-          of: find.byType(ListView).first,
+          of: find.bySubtype<ListView>().first,
           matching: find.text(zh.watchLaterTitle),
         ),
       );
@@ -396,5 +400,54 @@ void main() {
       );
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'ParfaitLargeTitleHeader hides in workspace scopes and holds height when preserveSpaceOnly',
+    (tester) async {
+      Widget wrap(Widget child) => localizedApp(
+        home: Align(alignment: Alignment.topLeft, child: child),
+      );
+      const header = ParfaitLargeTitleHeader(title: Text('Settings'));
+      await tester.pumpWidget(wrap(header));
+      final naturalHeight = tester
+          .getSize(find.byType(ParfaitLargeTitleHeader))
+          .height;
+      expect(naturalHeight, greaterThan(0));
+      await tester.pumpWidget(
+        wrap(
+          const ParfaitLargeTitleHeader(
+            title: Text('Settings'),
+            preserveSpaceOnly: true,
+          ),
+        ),
+      );
+      expect(
+        tester.getSize(find.byType(ParfaitLargeTitleHeader)).height,
+        naturalHeight,
+      );
+      expect(
+        tester
+            .widget<DirectOpacity>(
+              find.descendant(
+                of: find.byType(ParfaitLargeTitleHeader),
+                matching: find.byType(DirectOpacity),
+              ),
+            )
+            .opacity,
+        0.0,
+      );
+      for (final scoped in [
+        const MasterDetailIndexScope(child: header),
+        const EmbeddedHeaderScope(child: header),
+        const DesktopCommandBarScope(active: true, child: header),
+      ]) {
+        await tester.pumpWidget(wrap(scoped));
+        expect(
+          tester.getSize(find.byType(ParfaitLargeTitleHeader)).height,
+          0.0,
+        );
+      }
+    },
   );
 }

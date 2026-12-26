@@ -241,19 +241,31 @@ class CommentComposerState extends State<CommentComposer>
     });
   }
 
-  /// Decodes the emoji images on first composer interaction rather than on
-  /// every read-only comment-page open, keeping scroll arrivals decode-free.
+  static const _emojiWarmBatchSize = 8;
+
+  /// Warms emoji assets in small per-frame batches once the emoji picker opens,
+  /// keeping read-only visits and initial text focus decode-free without
+  /// bursting all 38 asset decodes onto the opening frame.
   void _warmEmojis() {
     if (_emojisWarmed || !mounted) return;
     _emojisWarmed = true;
-    for (final name in commentEmojiNames) {
+    _warmEmojiBatch(0);
+  }
+
+  void _warmEmojiBatch(int start) {
+    if (!mounted || start >= commentEmojiNames.length) return;
+    final end = math.min(start + _emojiWarmBatchSize, commentEmojiNames.length);
+    for (var i = start; i < end; i++) {
       unawaited(
         precacheImage(
-          AssetImage(commentEmojiAsset(name)),
+          AssetImage(commentEmojiAsset(commentEmojiNames[i])),
           context,
           onError: (_, _) {},
         ),
       );
+    }
+    if (end < commentEmojiNames.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _warmEmojiBatch(end));
     }
   }
 

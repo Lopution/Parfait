@@ -14,7 +14,8 @@ use flutter_rust_bridge::frb;
 use parfait_core::recommend::{MuteFilter, TagFoldTable};
 use parfait_storage::{
     migrate_legacy_db_file, ActionStore, DatabaseTarget, FeedStore, HistoryStore, LocalNovelStore,
-    RecommendationStore, StorageDatabase, StorageError, WatchLaterStore, RAW_SCHEMA,
+    ReadRawOutcome, RecommendationStore, StorageDatabase, StorageError, WatchLaterRow,
+    WatchLaterStore, RAW_SCHEMA,
 };
 
 use crate::api::recommend::{
@@ -88,6 +89,40 @@ pub struct RecDbProfileAndSkipOutputDto {
     pub profile: RecTasteProfileDto,
     pub skip_evidence: RecNegativeSkipEvidenceDto,
     pub impressions: Vec<RecImpressionDto>,
+}
+
+/// Outcome discriminator for [`storage_feeds_read_raw_sync`] / [`storage_feeds_read_raw_async`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FeedReadRawOutcomeKindDto {
+    Hit,
+    Miss,
+    Discarded,
+}
+
+/// Raw `feed_snapshots` row transferred directly across FRB without an outer JSON envelope.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FeedRawSnapshotDto {
+    pub ids_json: String,
+    pub entities_json: String,
+    pub cursor: Option<String>,
+    pub saved_at_ms: i64,
+    pub snapshot_version: i64,
+}
+
+/// Typed outcome returned by [`storage_feeds_read_raw_sync`] / [`storage_feeds_read_raw_async`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FeedReadRawOutcomeDto {
+    pub kind: FeedReadRawOutcomeKindDto,
+    pub snapshot: Option<FeedRawSnapshotDto>,
+}
+
+/// One `watch_later_entries` row transferred directly across FRB without an
+/// outer JSON envelope (`payload_json` stays raw JSON for `DataWorker` decode).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WatchLaterRowDto {
+    pub illust_id: i64,
+    pub added_at_ms: i64,
+    pub payload_json: String,
 }
 
 fn open_handle(
@@ -426,5 +461,401 @@ pub async fn storage_rec_build_profile_and_skip_async(
     .map_err(|e| StorageFfiError {
         kind: StorageFfiErrorKind::Io,
         message: format!("recommendation profile+skip worker failed: {e}"),
+    })?
+}
+
+fn feeds_read_raw_inner(
+    handle: &StorageHandle,
+    account_id: &str,
+    feed_key: &str,
+    now_ms: i64,
+    max_age_ms: i64,
+) -> Result<FeedReadRawOutcomeDto, StorageFfiError> {
+    let StorageHandle::Feeds(store) = handle else {
+        return Err(StorageFfiError {
+            kind: StorageFfiErrorKind::InvalidArgument,
+            message: "expected feeds database handle".to_owned(),
+        });
+    };
+    let outcome = store.read_raw(account_id, feed_key, now_ms, max_age_ms)?;
+    Ok(match outcome {
+        ReadRawOutcome::Hit(s) => FeedReadRawOutcomeDto {
+            kind: FeedReadRawOutcomeKindDto::Hit,
+            snapshot: Some(FeedRawSnapshotDto {
+                ids_json: s.ids_json,
+                entities_json: s.entities_json,
+                cursor: s.cursor,
+                saved_at_ms: s.saved_at_ms,
+                snapshot_version: s.snapshot_version,
+            }),
+        },
+        ReadRawOutcome::Miss => FeedReadRawOutcomeDto {
+            kind: FeedReadRawOutcomeKindDto::Miss,
+            snapshot: None,
+        },
+        ReadRawOutcome::Discarded => FeedReadRawOutcomeDto {
+            kind: FeedReadRawOutcomeKindDto::Discarded,
+            snapshot: None,
+        },
+    })
+}
+
+#[frb(sync)]
+pub fn storage_feeds_read_raw_sync(
+    db: &NativeStorageDb,
+    account_id: String,
+    feed_key: String,
+    now_ms: i64,
+    max_age_ms: i64,
+) -> Result<FeedReadRawOutcomeDto, StorageFfiError> {
+    feeds_read_raw_inner(&db.inner, &account_id, &feed_key, now_ms, max_age_ms)
+}
+
+pub async fn storage_feeds_read_raw_async(
+    db: &NativeStorageDb,
+    account_id: String,
+    feed_key: String,
+    now_ms: i64,
+    max_age_ms: i64,
+) -> Result<FeedReadRawOutcomeDto, StorageFfiError> {
+    let handle = Arc::clone(&db.inner);
+    tokio::task::spawn_blocking(move || {
+        feeds_read_raw_inner(&handle, &account_id, &feed_key, now_ms, max_age_ms)
+    })
+    .await
+    .map_err(|e| StorageFfiError {
+        kind: StorageFfiErrorKind::Io,
+        message: format!("feeds read worker failed: {e}"),
+    })?
+}
+
+#[allow(clippy::too_many_arguments)]
+fn feeds_write_encoded_inner(
+    handle: &StorageHandle,
+    account_id: &str,
+    feed_key: &str,
+    ids_json: &str,
+    entities_json: &str,
+    cursor: Option<&str>,
+    saved_at_ms: i64,
+    snapshot_version: i64,
+    max_entries_per_account: i64,
+) -> Result<(), StorageFfiError> {
+    let StorageHandle::Feeds(store) = handle else {
+        return Err(StorageFfiError {
+            kind: StorageFfiErrorKind::InvalidArgument,
+            message: "expected feeds database handle".to_owned(),
+        });
+    };
+    let cap = usize::try_from(max_entries_per_account.max(0)).unwrap_or(usize::MAX);
+    store
+        .write_encoded(
+            account_id,
+            feed_key,
+            ids_json,
+            entities_json,
+            cursor,
+            saved_at_ms,
+            snapshot_version,
+            cap,
+        )
+        .map_err(Into::into)
+}
+
+#[frb(sync)]
+#[allow(clippy::too_many_arguments)]
+pub fn storage_feeds_write_encoded_sync(
+    db: &NativeStorageDb,
+    account_id: String,
+    feed_key: String,
+    ids_json: String,
+    entities_json: String,
+    cursor: Option<String>,
+    saved_at_ms: i64,
+    snapshot_version: i64,
+    max_entries_per_account: i64,
+) -> Result<(), StorageFfiError> {
+    feeds_write_encoded_inner(
+        &db.inner,
+        &account_id,
+        &feed_key,
+        &ids_json,
+        &entities_json,
+        cursor.as_deref(),
+        saved_at_ms,
+        snapshot_version,
+        max_entries_per_account,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn storage_feeds_write_encoded_async(
+    db: &NativeStorageDb,
+    account_id: String,
+    feed_key: String,
+    ids_json: String,
+    entities_json: String,
+    cursor: Option<String>,
+    saved_at_ms: i64,
+    snapshot_version: i64,
+    max_entries_per_account: i64,
+) -> Result<(), StorageFfiError> {
+    let handle = Arc::clone(&db.inner);
+    tokio::task::spawn_blocking(move || {
+        feeds_write_encoded_inner(
+            &handle,
+            &account_id,
+            &feed_key,
+            &ids_json,
+            &entities_json,
+            cursor.as_deref(),
+            saved_at_ms,
+            snapshot_version,
+            max_entries_per_account,
+        )
+    })
+    .await
+    .map_err(|e| StorageFfiError {
+        kind: StorageFfiErrorKind::Io,
+        message: format!("feeds write worker failed: {e}"),
+    })?
+}
+
+fn rec_read_seed_cache_json_inner(
+    handle: &StorageHandle,
+    account_id: &str,
+    seed_work_id: i64,
+    now_micros: i64,
+) -> Result<Option<String>, StorageFfiError> {
+    let StorageHandle::Recommendation(store) = handle else {
+        return Err(StorageFfiError {
+            kind: StorageFfiErrorKind::InvalidArgument,
+            message: "expected recommendation database handle".to_owned(),
+        });
+    };
+    store
+        .read_seed_cache_json(account_id, seed_work_id, now_micros)
+        .map_err(Into::into)
+}
+
+#[frb(sync)]
+pub fn storage_rec_read_seed_cache_json_sync(
+    db: &NativeStorageDb,
+    account_id: String,
+    seed_work_id: i64,
+    now_micros: i64,
+) -> Result<Option<String>, StorageFfiError> {
+    rec_read_seed_cache_json_inner(&db.inner, &account_id, seed_work_id, now_micros)
+}
+
+pub async fn storage_rec_read_seed_cache_json_async(
+    db: &NativeStorageDb,
+    account_id: String,
+    seed_work_id: i64,
+    now_micros: i64,
+) -> Result<Option<String>, StorageFfiError> {
+    let handle = Arc::clone(&db.inner);
+    tokio::task::spawn_blocking(move || {
+        rec_read_seed_cache_json_inner(&handle, &account_id, seed_work_id, now_micros)
+    })
+    .await
+    .map_err(|e| StorageFfiError {
+        kind: StorageFfiErrorKind::Io,
+        message: format!("recommendation seed cache read worker failed: {e}"),
+    })?
+}
+
+fn rec_write_seed_cache_json_inner(
+    handle: &StorageHandle,
+    account_id: &str,
+    seed_work_id: i64,
+    payload_json: &str,
+    now_micros: i64,
+) -> Result<(), StorageFfiError> {
+    let StorageHandle::Recommendation(store) = handle else {
+        return Err(StorageFfiError {
+            kind: StorageFfiErrorKind::InvalidArgument,
+            message: "expected recommendation database handle".to_owned(),
+        });
+    };
+    store
+        .write_seed_cache_json(account_id, seed_work_id, payload_json, now_micros)
+        .map_err(Into::into)
+}
+
+#[frb(sync)]
+pub fn storage_rec_write_seed_cache_json_sync(
+    db: &NativeStorageDb,
+    account_id: String,
+    seed_work_id: i64,
+    payload_json: String,
+    now_micros: i64,
+) -> Result<(), StorageFfiError> {
+    rec_write_seed_cache_json_inner(
+        &db.inner,
+        &account_id,
+        seed_work_id,
+        &payload_json,
+        now_micros,
+    )
+}
+
+pub async fn storage_rec_write_seed_cache_json_async(
+    db: &NativeStorageDb,
+    account_id: String,
+    seed_work_id: i64,
+    payload_json: String,
+    now_micros: i64,
+) -> Result<(), StorageFfiError> {
+    let handle = Arc::clone(&db.inner);
+    tokio::task::spawn_blocking(move || {
+        rec_write_seed_cache_json_inner(
+            &handle,
+            &account_id,
+            seed_work_id,
+            &payload_json,
+            now_micros,
+        )
+    })
+    .await
+    .map_err(|e| StorageFfiError {
+        kind: StorageFfiErrorKind::Io,
+        message: format!("recommendation seed cache write worker failed: {e}"),
+    })?
+}
+
+fn watch_later_list_inner(
+    handle: &StorageHandle,
+    account_id: &str,
+) -> Result<Vec<WatchLaterRowDto>, StorageFfiError> {
+    let StorageHandle::WatchLater(store) = handle else {
+        return Err(StorageFfiError {
+            kind: StorageFfiErrorKind::InvalidArgument,
+            message: "expected watch-later database handle".to_owned(),
+        });
+    };
+    let rows = store.list(account_id)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| WatchLaterRowDto {
+            illust_id: row.illust_id,
+            added_at_ms: row.added_at_ms,
+            payload_json: row.payload_json,
+        })
+        .collect())
+}
+
+#[frb(sync)]
+pub fn storage_watch_later_list_sync(
+    db: &NativeStorageDb,
+    account_id: String,
+) -> Result<Vec<WatchLaterRowDto>, StorageFfiError> {
+    watch_later_list_inner(&db.inner, &account_id)
+}
+
+pub async fn storage_watch_later_list_async(
+    db: &NativeStorageDb,
+    account_id: String,
+) -> Result<Vec<WatchLaterRowDto>, StorageFfiError> {
+    let handle = Arc::clone(&db.inner);
+    tokio::task::spawn_blocking(move || watch_later_list_inner(&handle, &account_id))
+        .await
+        .map_err(|e| StorageFfiError {
+            kind: StorageFfiErrorKind::Io,
+            message: format!("watch-later list worker failed: {e}"),
+        })?
+}
+
+fn watch_later_add_inner(
+    handle: &StorageHandle,
+    account_id: &str,
+    illust_id: i64,
+    added_at_ms: i64,
+    payload_json: &str,
+) -> Result<(), StorageFfiError> {
+    let StorageHandle::WatchLater(store) = handle else {
+        return Err(StorageFfiError {
+            kind: StorageFfiErrorKind::InvalidArgument,
+            message: "expected watch-later database handle".to_owned(),
+        });
+    };
+    store
+        .add(account_id, illust_id, added_at_ms, payload_json)
+        .map_err(Into::into)
+}
+
+#[frb(sync)]
+pub fn storage_watch_later_add_sync(
+    db: &NativeStorageDb,
+    account_id: String,
+    illust_id: i64,
+    added_at_ms: i64,
+    payload_json: String,
+) -> Result<(), StorageFfiError> {
+    watch_later_add_inner(&db.inner, &account_id, illust_id, added_at_ms, &payload_json)
+}
+
+pub async fn storage_watch_later_add_async(
+    db: &NativeStorageDb,
+    account_id: String,
+    illust_id: i64,
+    added_at_ms: i64,
+    payload_json: String,
+) -> Result<(), StorageFfiError> {
+    let handle = Arc::clone(&db.inner);
+    tokio::task::spawn_blocking(move || {
+        watch_later_add_inner(&handle, &account_id, illust_id, added_at_ms, &payload_json)
+    })
+    .await
+    .map_err(|e| StorageFfiError {
+        kind: StorageFfiErrorKind::Io,
+        message: format!("watch-later add worker failed: {e}"),
+    })?
+}
+
+fn watch_later_restore_all_inner(
+    handle: &StorageHandle,
+    account_id: &str,
+    entries: Vec<WatchLaterRowDto>,
+) -> Result<(), StorageFfiError> {
+    let StorageHandle::WatchLater(store) = handle else {
+        return Err(StorageFfiError {
+            kind: StorageFfiErrorKind::InvalidArgument,
+            message: "expected watch-later database handle".to_owned(),
+        });
+    };
+    let rows: Vec<WatchLaterRow> = entries
+        .into_iter()
+        .map(|entry| WatchLaterRow {
+            illust_id: entry.illust_id,
+            added_at_ms: entry.added_at_ms,
+            payload_json: entry.payload_json,
+        })
+        .collect();
+    store.restore_all(account_id, &rows).map_err(Into::into)
+}
+
+#[frb(sync)]
+pub fn storage_watch_later_restore_all_sync(
+    db: &NativeStorageDb,
+    account_id: String,
+    entries: Vec<WatchLaterRowDto>,
+) -> Result<(), StorageFfiError> {
+    watch_later_restore_all_inner(&db.inner, &account_id, entries)
+}
+
+pub async fn storage_watch_later_restore_all_async(
+    db: &NativeStorageDb,
+    account_id: String,
+    entries: Vec<WatchLaterRowDto>,
+) -> Result<(), StorageFfiError> {
+    let handle = Arc::clone(&db.inner);
+    tokio::task::spawn_blocking(move || {
+        watch_later_restore_all_inner(&handle, &account_id, entries)
+    })
+    .await
+    .map_err(|e| StorageFfiError {
+        kind: StorageFfiErrorKind::Io,
+        message: format!("watch-later restore worker failed: {e}"),
     })?
 }

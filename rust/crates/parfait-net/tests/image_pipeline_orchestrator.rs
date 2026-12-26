@@ -283,8 +283,9 @@ impl AsyncChunkStream for TransportChunkAdapter {
         &mut self,
     ) -> std::pin::Pin<
         Box<
-            dyn std::future::Future<Output = Result<Option<Vec<u8>>, parfait_net::TransportError>>
-                + Send
+            dyn std::future::Future<
+                    Output = Result<Option<bytes::Bytes>, parfait_net::TransportError>,
+                > + Send
                 + '_,
         >,
     > {

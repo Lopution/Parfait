@@ -482,9 +482,7 @@ class _NovelProgressBinding implements ReaderProgressBinding {
       _container
           .read(novelSeriesLastReadStoreProvider)
           .write(accountId, seriesId, _novelId)
-          .then(
-            (_) => _container.invalidate(novelSeriesLastReadProvider(seriesId)),
-          )
+          .then((_) => _container.invalidate(novelSeriesLastReadMapProvider))
           .catchError((Object error, _) {
             log('novel series last read not remembered: $error');
           }),

@@ -431,6 +431,97 @@ void main() {
     }
   });
 
+  test('decode gate splits header open from frame decode and prioritizes '
+      'urgent viewer decodes over foreground and background', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final worker = inProcessImageWorker(
+      () => MockClient(
+        (_) => Future.value(http.Response.bytes(onePixelPng, 200)),
+      ),
+    );
+    final realCodec = await ui.instantiateImageCodec(
+      Uint8List.fromList(onePixelPng),
+    );
+    final realFrame = await realCodec.getNextFrame();
+    realCodec.dispose();
+
+    final frameOrder = <String>[];
+    final activeGates = <Completer<ui.FrameInfo>>[];
+    final codecs = <String, _DeferredFrameCodec>{};
+    final streams = <(ImageStreamCompleter, ImageStreamListener)>[];
+    final headersOpened = <String>[];
+
+    void start(
+      String label, {
+      ImageFetchPriority priority = ImageFetchPriority.foreground,
+      int? maxDecodePixels,
+    }) {
+      final gate = Completer<ui.FrameInfo>();
+      activeGates.add(gate);
+      final codec = _DeferredFrameCodec(
+        gate,
+        onRequest: () => frameOrder.add(label),
+      );
+      codecs[label] = codec;
+      final provider = WorkerImageProvider(
+        worker,
+        'https://i.pximg.net/img-master/gate_$label.png',
+        priority: priority,
+        maxDecodePixels: maxDecodePixels,
+      );
+      final stream = provider.loadImage(provider, (
+        buffer, {
+        getTargetSize,
+      }) async {
+        headersOpened.add(label);
+        buffer.dispose();
+        return codec;
+      });
+      final listener = ImageStreamListener((info, _) => info.dispose());
+      stream.addListener(listener);
+      streams.add((stream, listener));
+    }
+
+    try {
+      // Fill both frame-decode slots.
+      start('slot0');
+      start('slot1');
+      await pollUntil(() => frameOrder.length == 2);
+
+      // Queue background, normal foreground, and urgent viewer decodes while
+      // both frame-decode slots are busy. Header decode must not be blocked.
+      start('bg', priority: ImageFetchPriority.background);
+      start('fg', priority: ImageFetchPriority.foreground);
+      start(
+        'viewer',
+        priority: ImageFetchPriority.foreground,
+        maxDecodePixels: 24000000,
+      );
+      await pollUntil(() => headersOpened.length == 5);
+      expect(frameOrder, ['slot0', 'slot1']);
+
+      // Release slots one by one: viewer -> fg -> bg.
+      for (var i = 0; i < 2; i++) {
+        activeGates[i].complete(_FakeFrameInfo(realFrame.image.clone()));
+      }
+      await pollUntil(() => frameOrder.length == 4);
+      expect(frameOrder.sublist(2), ['viewer', 'fg']);
+
+      for (final label in ['viewer', 'fg']) {
+        codecs[label]!.gate.complete(_FakeFrameInfo(realFrame.image.clone()));
+      }
+      await pollUntil(() => frameOrder.length == 5);
+      expect(frameOrder.last, 'bg');
+      codecs['bg']!.gate.complete(_FakeFrameInfo(realFrame.image.clone()));
+      await pumpEventQueue();
+    } finally {
+      for (final (stream, listener) in streams) {
+        stream.removeListener(listener);
+      }
+      realFrame.image.dispose();
+    }
+  });
+
   testWidgets(
     'cold solid, avatar icon, and aspect-ratio detail fades allocate zero '
     'OpacityLayer and exclude placeholders from semantics',
@@ -506,10 +597,21 @@ void main() {
   );
 }
 
-class _DeferredFrameCodec implements ui.Codec {
-  _DeferredFrameCodec(this._gate);
+class _FakeFrameInfo implements ui.FrameInfo {
+  _FakeFrameInfo(this.image);
 
-  final Completer<ui.FrameInfo> _gate;
+  @override
+  final ui.Image image;
+
+  @override
+  Duration get duration => Duration.zero;
+}
+
+class _DeferredFrameCodec implements ui.Codec {
+  _DeferredFrameCodec(this.gate, {this.onRequest});
+
+  final Completer<ui.FrameInfo> gate;
+  final VoidCallback? onRequest;
   bool requested = false;
   bool disposed = false;
 
@@ -522,7 +624,8 @@ class _DeferredFrameCodec implements ui.Codec {
   @override
   Future<ui.FrameInfo> getNextFrame() {
     requested = true;
-    return _gate.future;
+    onRequest?.call();
+    return gate.future;
   }
 
   @override

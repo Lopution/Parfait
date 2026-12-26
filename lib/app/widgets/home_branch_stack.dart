@@ -674,49 +674,52 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
         : FuncBottomNav.restingExtentOf(context);
     final tabTransition = ref.watch(tabTransitionStyleProvider);
     _syncSwitchAnimations(rail, order, tabTransition);
-    // Always mount LiquidGlassHost so glass toggles never remount branches.
+    final Widget stackContent = Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.hardEdge,
+      children: [
+        RepaintBoundary(
+          child: SwipePagerScope(
+            canPage: _canSwipeTo,
+            child: swipeGestures(
+              allowsPointer: _swipeAllowed,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (var i = 0; i < widget.children.length; i++)
+                    _buildBranch(i),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (!rail)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: FuncShellBottomNav(
+              destinations: arrangement.shown,
+              currentBranch: _current,
+              onSelected: _select,
+              scrollVisibility: _navVisibility,
+              visibleExtent: _navBarVisibleExtent,
+              onLensScrub: _onLensScrub,
+              onLensScrubEnd: _onLensScrubEnd,
+            ),
+          ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: OfflineStatusPill(currentBranch: _current),
+        ),
+      ],
+    );
+    // Reuse root AppChrome's LiquidGlassHost when mounted; isolated tests
+    // without AppChrome keep a stable fallback host so glass toggles never
+    // remount branches.
     final strip = NotificationListener<ScrollNotification>(
       onNotification: trackStillScroll,
-      child: LiquidGlassHost(
-        child: Stack(
-          fit: StackFit.expand,
-          clipBehavior: Clip.hardEdge,
-          children: [
-            RepaintBoundary(
-              child: SwipePagerScope(
-                canPage: _canSwipeTo,
-                child: swipeGestures(
-                  allowsPointer: _swipeAllowed,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      for (var i = 0; i < widget.children.length; i++)
-                        _buildBranch(i),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            if (!rail)
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: FuncShellBottomNav(
-                  destinations: arrangement.shown,
-                  currentBranch: _current,
-                  onSelected: _select,
-                  scrollVisibility: _navVisibility,
-                  visibleExtent: _navBarVisibleExtent,
-                  onLensScrub: _onLensScrub,
-                  onLensScrubEnd: _onLensScrubEnd,
-                ),
-              ),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: OfflineStatusPill(currentBranch: _current),
-            ),
-          ],
-        ),
-      ),
+      child: LiquidGlassHost.hasAncestor(context)
+          ? stackContent
+          : LiquidGlassHost(child: stackContent),
     );
     return AnimatedBuilder(
       animation: _railOpen,

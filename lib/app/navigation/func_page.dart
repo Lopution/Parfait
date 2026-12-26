@@ -498,6 +498,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
       _syncBoundedOverlay(boundedOverlay);
     }
     final shared = _page.sharedElement;
+    final isolateGlass = !shared && _page.opaque && !_page.boundedOverlayOnWide;
     final stageFade = boundedOverlay ? _boundedOverlayFade : _contentFade;
     final above = _above[this];
     final underBounded =
@@ -543,6 +544,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
       return FuncTransitionGuard(
         animation: animation,
         secondaryAnimation: secondary,
+        isolateGlassCapture: isolateGlass,
         transition: (child) => IgnorePointer(
           ignoring: animation.status == AnimationStatus.reverse,
           child: DirectFadeTransition(
@@ -568,6 +570,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
     return FuncTransitionGuard(
       animation: animation,
       secondaryAnimation: secondary,
+      isolateGlassCapture: isolateGlass,
       transition: (guardedChild) => ValueListenableBuilder<bool>(
         valueListenable: _popGestureNotifier,
         child: guardedChild,

@@ -467,6 +467,30 @@ void main() {
       expect(focus.hasFocus, isTrue);
       expect(controller.selection.baseOffset, 0);
       expect(controller.selection.extentOffset, 'sakura'.length);
+
+      focus.unfocus();
+      await tester.pumpWidget(
+        WindowEnvironmentOverride(
+          targetPlatform: TargetPlatform.android,
+          child: localizedApp(
+            theme: replicaTheme(Brightness.light),
+            home: Builder(
+              builder: (c) => ParfaitPageSearchBar.shortcutHost(
+                context: c,
+                focusNode: focus,
+                controller: controller,
+                child: const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final f = find.descendant(
+        of: find.byType(Actions),
+        matching: find.byType(Focus),
+      );
+      expect(tester.widget<Focus>(f.first).autofocus, isFalse);
     },
   );
 
@@ -788,38 +812,31 @@ void main() {
           ),
         ),
       );
-      bool hasGlassSheen() => tester
-          .widgetList<DecoratedBox>(
+      Iterable<Decoration> glassDecorations() => tester
+          .widgetList(
             find.descendant(
               of: find.byType(LiquidGlassSurface),
-              matching: find.byType(DecoratedBox),
+              matching: find.byWidgetPredicate((_) => true),
             ),
           )
-          .any(
-            (b) =>
-                b.decoration is ShapeDecoration &&
-                (b.decoration as ShapeDecoration).gradient != null,
-          );
+          .expand((w) => w.toDiagnosticsNode().getProperties())
+          .map((p) => p.value)
+          .whereType<Decoration>();
+      bool hasGlassSheen() => glassDecorations().any(
+        (d) => d is ShapeDecoration && d.gradient != null,
+      );
+      List<BoxDecoration> boxShadows() => glassDecorations()
+          .whereType<BoxDecoration>()
+          .where((d) => d.boxShadow?.isNotEmpty ?? false)
+          .toList();
       await tester.pumpWidget(mountedHarness(GlassMaterialMode.none));
+      expect(boxShadows().single.borderRadius, ParfaitShape.pill);
       await tester.pumpWidget(mountedHarness(GlassMaterialMode.standard));
       await tester.pump();
-      final activeCounts = _offscreen(tester);
-      expect(activeCounts['backdrop'] ?? 0, 0);
-      expect(activeCounts['glassPane'] ?? 0, 1);
+      expect(_offscreen(tester)['backdrop'] ?? 0, 0);
+      expect(_offscreen(tester)['glassPane'] ?? 0, 1);
       expect(hasGlassSheen(), isFalse);
-      final shadowDecorations = tester
-          .widgetList<DecoratedBox>(
-            find.descendant(
-              of: find.byType(LiquidGlassSurface),
-              matching: find.byType(DecoratedBox),
-            ),
-          )
-          .map((box) => box.decoration)
-          .whereType<BoxDecoration>()
-          .where((d) => d.boxShadow != null && d.boxShadow!.isNotEmpty)
-          .toList();
-      expect(shadowDecorations, hasLength(1));
-      expect(shadowDecorations.single.borderRadius, ParfaitShape.pill);
+      expect(boxShadows(), isEmpty);
       expect(
         LiquidGlassSurface.resolveEffectiveMode(glassCtx),
         GlassMaterialMode.standard,
@@ -1355,31 +1372,36 @@ void main() {
   );
 
   testWidgets(
-    'ParfaitTopBar keeps height stable with continuous t and ScrollEdgeFade resets on metrics shrink',
+    'ParfaitTopBar keeps 48dp height with hysteresis reveal and resets on shrink/toggle',
     (tester) async {
       final topScroll = ScrollController();
       final itemCount = ValueNotifier<int>(40);
+      final largeTitle = ValueNotifier<bool>(true);
       addTearDown(() {
         topScroll.dispose();
         itemCount.dispose();
+        largeTitle.dispose();
       });
       await tester.pumpWidget(
         _lightApp(
-          ParfaitScaffold(
-            appBar: const ParfaitTopBar(
-              largeTitle: true,
-              leading: ParfaitBackButton(),
-              title: Text('Settings'),
-            ),
-            body: ScrollEdgeFade(
-              axis: Axis.vertical,
-              child: ValueListenableBuilder<int>(
-                valueListenable: itemCount,
-                builder: (_, count, _) => ListView.builder(
-                  controller: topScroll,
-                  itemCount: count,
-                  itemExtent: 60,
-                  itemBuilder: (_, i) => Text('Row $i'),
+          ValueListenableBuilder<bool>(
+            valueListenable: largeTitle,
+            builder: (_, isLarge, _) => ParfaitScaffold(
+              appBar: ParfaitTopBar(
+                largeTitle: isLarge,
+                leading: const ParfaitBackButton(),
+                title: const Text('Settings'),
+              ),
+              body: ScrollEdgeFade(
+                axis: Axis.vertical,
+                child: ValueListenableBuilder<int>(
+                  valueListenable: itemCount,
+                  builder: (_, count, _) => ListView.builder(
+                    controller: topScroll,
+                    itemCount: count,
+                    itemExtent: 60,
+                    itemBuilder: (_, i) => Text('Row $i'),
+                  ),
                 ),
               ),
             ),
@@ -1387,37 +1409,37 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      Finder anc<T extends Widget>(int i) => find
-          .ancestor(of: find.text('Settings').at(i), matching: find.byType(T))
-          .first;
-      double op(int i) =>
-          tester.widget<DirectOpacity>(anc<DirectOpacity>(i)).opacity;
-      final h0 = tester.getSize(find.byType(ParfaitTopBar)).height;
+      DirectAnimatedOpacity titleFade() => tester.widget<DirectAnimatedOpacity>(
+        find.ancestor(
+          of: find.text('Settings'),
+          matching: find.byType(DirectAnimatedOpacity),
+        ),
+      );
+      expect(tester.getSize(find.byType(ParfaitTopBar)).height, 48.0);
       final fade = tester.state<ScrollEdgeFadeState>(
         find.byType(ScrollEdgeFade),
       );
-      expect(fade.fadeStrengths, (0.0, 1.0));
-      topScroll.jumpTo(15.0);
-      await tester.pump();
-      expect(tester.getSize(find.byType(ParfaitTopBar)).height, h0);
-      expect(op(0), closeTo(15.0 / 44.0, 0.02));
-      expect(op(1), closeTo(1.0 - 15.0 / 44.0, 0.02));
-      final midScale = tester
-          .widget<Transform>(anc<Transform>(1))
-          .transform
-          .storage[0];
-      expect(midScale, inExclusiveRange(20.0 / 24.0, 1.0));
-      expect(fade.fadeStrengths.$1, closeTo(15.0 / 24.0, 0.02));
-      topScroll.jumpTo(60.0);
-      await tester.pump();
-      expect(tester.getSize(find.byType(ParfaitTopBar)).height, h0);
-      expect(op(0), 1.0);
-      expect(fade.fadeStrengths, (1.0, 1.0));
+      expect((fade.fadeStrengths, titleFade().opacity), ((0.0, 1.0), 0.0));
+      topScroll.jumpTo(24.0);
+      await tester.pumpAndSettle();
+      expect(titleFade().opacity, 0.0);
+      topScroll.jumpTo(40.0);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(ParfaitTopBar)).height, 48.0);
+      expect(titleFade().opacity, 1.0);
+      topScroll.jumpTo(24.0);
+      await tester.pumpAndSettle();
+      expect(titleFade().opacity, 1.0); // stays revealed in hysteresis band
       itemCount.value = 2;
-      await tester.pump();
-      await tester.pump();
-      expect(op(0), 0.0);
-      expect(fade.fadeStrengths, (0.0, 0.0));
+      await tester.pumpAndSettle();
+      expect((fade.fadeStrengths, titleFade().opacity), ((0.0, 0.0), 0.0));
+      itemCount.value = 40;
+      await tester.pumpAndSettle();
+      topScroll.jumpTo(40.0);
+      await tester.pumpAndSettle();
+      largeTitle.value = false;
+      await tester.pumpAndSettle();
+      expect(find.byType(DirectAnimatedOpacity), findsNothing);
     },
   );
 }

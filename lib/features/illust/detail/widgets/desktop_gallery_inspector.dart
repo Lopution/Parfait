@@ -39,7 +39,7 @@ class DesktopGalleryInspector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final outerChrome = HomeShellChrome.maybeOf(context);
-    final outerMedia = MediaQuery.of(context);
+    final outerHeight = MediaQuery.sizeOf(context).height;
     final colors = ParfaitTheme.colorsOf(context);
     final entity = target.entity;
 
@@ -57,27 +57,29 @@ class DesktopGalleryInspector extends StatelessWidget {
           builder: (context, constraints) {
             final height = constraints.hasBoundedHeight
                 ? constraints.maxHeight
-                : outerMedia.size.height;
-            final framed = MediaQuery(
-              data: outerMedia
-                  .copyWith(size: Size(panelWidth, height))
-                  .removePadding(
-                    removeTop: true,
-                    removeBottom: true,
-                    removeLeft: true,
-                    removeRight: true,
-                  ),
-              child: outerChrome == null
-                  ? _buildDetail(entity)
-                  : HomeShellChrome(
-                      bottomBarExtent: 0,
-                      railExtent: 0,
-                      bottomBarVisibleExtent:
-                          outerChrome.bottomBarVisibleExtent,
-                      bottomBarVisibility: outerChrome.bottomBarVisibility,
-                      onBranchRootScroll: outerChrome.onBranchRootScroll,
-                      child: _buildDetail(entity),
+                : outerHeight;
+            final framed = Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(size: Size(panelWidth, height))
+                    .removePadding(
+                      removeTop: true,
+                      removeBottom: true,
+                      removeLeft: true,
+                      removeRight: true,
                     ),
+                child: outerChrome == null
+                    ? _buildDetail(entity)
+                    : HomeShellChrome(
+                        bottomBarExtent: 0,
+                        railExtent: 0,
+                        bottomBarVisibleExtent:
+                            outerChrome.bottomBarVisibleExtent,
+                        bottomBarVisibility: outerChrome.bottomBarVisibility,
+                        onBranchRootScroll: outerChrome.onBranchRootScroll,
+                        child: _buildDetail(entity),
+                      ),
+              ),
             );
             return NotificationListener<ScrollNotification>(
               onNotification: (_) => true,

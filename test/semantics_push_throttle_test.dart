@@ -332,7 +332,7 @@ void main() {
   );
 
   testWidgets(
-    'RouteAnimationScope transition defers LiquidGlassSurface backdrop and snaps StateFade until settled',
+    'RouteAnimationScope transition keeps LiquidGlassSurface live while snapping StateFade',
     (tester) async {
       int glassPaneLayers() {
         var count = 0;
@@ -385,9 +385,10 @@ void main() {
       routeAnim.forward();
       await tester.pumpWidget(harness('skeleton'));
       await tester.pump(const Duration(milliseconds: 50));
-      expect(glassPaneLayers(), 0);
+      // Live glass stays mounted across route flights (no opaque degradation).
+      expect(glassPaneLayers(), 1);
 
-      // Kind change mid-route-flight snaps directly to 1.0 (0 OpacityLayer stall).
+      // Kind change mid-route-flight still snaps StateFade directly to 1.0.
       await tester.pumpWidget(harness('content'));
       await tester.pump();
       final fade = tester.widget<DirectFadeTransition>(
@@ -399,9 +400,8 @@ void main() {
             .first,
       );
       expect(fade.opacity.value, 1.0);
-      expect(glassPaneLayers(), 0);
+      expect(glassPaneLayers(), 1);
 
-      // Settling the route animation seamlessly activates live glass backdrop.
       await tester.pumpAndSettle();
       expect(routeAnim.status, AnimationStatus.completed);
       expect(glassPaneLayers(), 1);
@@ -544,7 +544,8 @@ void main() {
     'LiquidGlassHost captures downscaled local backdrop and skips recapture on unrelated repaints',
     (tester) async {
       var unrelatedTick = 0;
-      var backdropShift = 0.0;
+      final backdropShift = ValueNotifier<double>(0.0);
+      addTearDown(backdropShift.dispose);
       Widget buildScene() => localizedApp(
         body: ParfaitTheme(
           data: ParfaitThemeData.resolve(brightness: Brightness.light),
@@ -561,11 +562,15 @@ void main() {
                     height: 40,
                     child: RepaintBoundary(child: Text('tick-$unrelatedTick')),
                   ),
-                  Positioned(
-                    left: 20,
-                    top: 400 + backdropShift,
-                    width: 300,
-                    height: 120,
+                  ValueListenableBuilder<double>(
+                    valueListenable: backdropShift,
+                    builder: (_, shift, child) => Positioned(
+                      left: 20,
+                      top: 400 + shift,
+                      width: 300,
+                      height: 120,
+                      child: child!,
+                    ),
                     child: const RepaintBoundary(
                       child: ColoredBox(color: Color(0xFF4488FF)),
                     ),
@@ -622,11 +627,87 @@ void main() {
       expect(pane.debugCaptureId, firstId);
 
       // Moving content behind the glass pane invalidates and recaptures.
-      backdropShift = 12;
-      await tester.pumpWidget(buildScene());
+      backdropShift.value = 12;
       await tester.pump();
       expect(pane.debugCaptureId, greaterThan(firstId!));
-      await tester.binding.delayed(kSemanticsPushInterval);
+
+      // At 120Hz (8ms) during active motion, frosted captures pace to ~60Hz
+      // and snap exact as soon as motion settles.
+      final hold = AppRootPipelineOwner.holdSemantics();
+      late int resumedId;
+      try {
+        backdropShift.value = 20;
+        await tester.pump(const Duration(milliseconds: 16));
+        final pacedBaseId = pane.debugCaptureId!;
+
+        backdropShift.value = 28;
+        await tester.pump(const Duration(milliseconds: 8));
+        expect(pane.debugCaptureId, pacedBaseId);
+
+        backdropShift.value = 36;
+        await tester.pump(const Duration(milliseconds: 8));
+        resumedId = pane.debugCaptureId!;
+        expect(resumedId, greaterThan(pacedBaseId));
+
+        // End motion on a skipped frame; settle listener forces exact recapture.
+        backdropShift.value = 44;
+        await tester.pump(const Duration(milliseconds: 8));
+        expect(pane.debugCaptureId, resumedId);
+      } finally {
+        hold();
+      }
+      await tester.binding.delayed(kSemanticsPushInterval * 2);
+      await tester.pump();
+      expect(pane.debugCaptureId, greaterThan(resumedId));
+
+      // Unblurred lenses (blur == 0) never skip frames during 120Hz motion.
+      final dark = ParfaitThemeData.resolve(brightness: Brightness.dark).colors;
+      final lensShift = ValueNotifier<double>(0.0);
+      addTearDown(lensShift.dispose);
+      await tester.pumpWidget(
+        localizedApp(
+          body: LiquidGlassHost(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ValueListenableBuilder<double>(
+                  valueListenable: lensShift,
+                  builder: (_, shift, child) => Positioned(
+                    left: 20,
+                    top: 200 + shift,
+                    width: 200,
+                    height: 100,
+                    child: child!,
+                  ),
+                  child: const ColoredBox(color: Color(0xFF4488FF)),
+                ),
+                Positioned(
+                  left: 40,
+                  top: 220,
+                  width: 120,
+                  height: 48,
+                  child: LiquidGlass(
+                    style: LiquidGlassStyle.lens(dark),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final holdLens = AppRootPipelineOwner.holdSemantics();
+      try {
+        await tester.pump(const Duration(milliseconds: 16));
+        final lensPane = findPane();
+        final lensId1 = lensPane.debugCaptureId!;
+        lensShift.value = 10;
+        await tester.pump(const Duration(milliseconds: 8));
+        expect(lensPane.debugCaptureId, greaterThan(lensId1));
+      } finally {
+        holdLens();
+      }
+      await tester.binding.delayed(kSemanticsPushInterval * 2);
     },
   );
 }

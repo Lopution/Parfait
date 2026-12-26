@@ -65,6 +65,21 @@ void main() {
     });
 
     test(
+      'an unsendable input cleans up pending state and leaves worker healthy',
+      () async {
+        final port = RawReceivePort();
+        addTearDown(port.close);
+        await expectLater(
+          worker.run((int _) => port.hashCode, 0, label: 'bad-closure'),
+          throwsA(isA<ArgumentError>()),
+        );
+        expect(await worker.run(_double, 7, label: 'double'), 14);
+        // Closing must not throw unhandled DataWorkerExited on a leaked entry.
+        await worker.close();
+      },
+    );
+
+    test(
       'a dead isolate fails its requests and the next one respawns',
       () async {
         await expectLater(

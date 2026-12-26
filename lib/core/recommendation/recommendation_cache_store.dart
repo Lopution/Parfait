@@ -5,6 +5,8 @@ library;
 
 import 'dart:convert';
 
+import 'package:parfait_native/parfait_native.dart' as native;
+
 import '../entity/illust_entity.dart';
 import '../network/data_worker.dart';
 import 'recommendation_database.dart';
@@ -111,14 +113,22 @@ class RecommendationCacheStore {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final payloadJson =
-        await db.call({
-              'op': 'rec_read_seed_cache_json',
-              'account_id': accountId,
-              'seed_work_id': seedWorkId,
-              'now_micros': _now().toUtc().microsecondsSinceEpoch,
-            })
-            as String?;
+    final nowMicros = _now().toUtc().microsecondsSinceEpoch;
+    final payloadJson = await db.runNative<String?>(
+      (handle, useSync) => useSync
+          ? native.storageRecReadSeedCacheJsonSync(
+              db: handle,
+              accountId: accountId,
+              seedWorkId: seedWorkId,
+              nowMicros: nowMicros,
+            )
+          : native.storageRecReadSeedCacheJsonAsync(
+              db: handle,
+              accountId: accountId,
+              seedWorkId: seedWorkId,
+              nowMicros: nowMicros,
+            ),
+    );
     if (payloadJson == null) return null;
     return _worker.run(
       _decodeSeedCacheJson,
@@ -142,13 +152,24 @@ class RecommendationCacheStore {
       bounded,
       label: 'rec.seed_cache.encode',
     );
-    await db.call({
-      'op': 'rec_write_seed_cache_json',
-      'account_id': accountId,
-      'seed_work_id': seedWorkId,
-      'payload_json': encoded,
-      'now_micros': _now().toUtc().microsecondsSinceEpoch,
-    });
+    final nowMicros = _now().toUtc().microsecondsSinceEpoch;
+    await db.runNative<void>(
+      (handle, useSync) => useSync
+          ? native.storageRecWriteSeedCacheJsonSync(
+              db: handle,
+              accountId: accountId,
+              seedWorkId: seedWorkId,
+              payloadJson: encoded,
+              nowMicros: nowMicros,
+            )
+          : native.storageRecWriteSeedCacheJsonAsync(
+              db: handle,
+              accountId: accountId,
+              seedWorkId: seedWorkId,
+              payloadJson: encoded,
+              nowMicros: nowMicros,
+            ),
+    );
   }
 
   Future<RecommendationAccountMeta> readAccountMeta(String accountId) async {

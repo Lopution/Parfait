@@ -406,8 +406,14 @@ class IllustDetailScrollController {
       if (ro is RenderBox && ro.attached && ro.hasSize) viewport = ro;
     }
     int? top;
+    List<int>? staleKeys;
     for (final entry in pageKeys.entries) {
-      final box = entry.value.currentContext?.findRenderObject();
+      final ctx = entry.value.currentContext;
+      if (ctx == null || !ctx.mounted) {
+        (staleKeys ??= <int>[]).add(entry.key);
+        continue;
+      }
+      final box = ctx.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
       if (viewport == null) {
         final Object? found = RenderAbstractViewport.maybeOf(box);
@@ -422,6 +428,11 @@ class IllustDetailScrollController {
         continue;
       }
       if (top == null || entry.key < top) top = entry.key;
+    }
+    if (staleKeys != null) {
+      for (final key in staleKeys) {
+        pageKeys.remove(key);
+      }
     }
     topVisiblePage.value = top;
     if (top != null && !_revealingNarrow) imageIndex = top;

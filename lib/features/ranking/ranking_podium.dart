@@ -21,11 +21,48 @@ class RankingPodiumSliver extends StatelessWidget {
   });
 
   static const double _wideBreakpoint = 680.0;
-  static const double _gap = ParfaitSpacing.md;
+  static const double gap = ParfaitSpacing.md;
 
   /// Approximate height of an [IllustCard] footer (`4dp` gap + `48dp` bookmark
   /// hit target), used to balance the `#01` hero height against `#02` + `#03`.
   static const double _cardFooterHeight = 52.0;
+
+  /// Shared podium slot geometry used by both [RankingPodiumSliver] and
+  /// `RankingPodiumSkeleton` so placeholder and real cards match exactly.
+  static ({
+    bool wide,
+    double heroWidth,
+    double heroImageHeight,
+    double sideWidth,
+    double sideImageHeight,
+  })
+  geometryFor(double contentWidth) {
+    final wide = contentWidth >= _wideBreakpoint;
+    if (wide) {
+      final heroWidth = (contentWidth - gap) * 0.62;
+      final sideWidth = math.max(1.0, contentWidth - gap - heroWidth);
+      final heroImageHeight = (heroWidth * 0.72).clamp(260.0, 440.0);
+      final sideImageHeight = math.max(
+        110.0,
+        (heroImageHeight - _cardFooterHeight - gap) / 2,
+      );
+      return (
+        wide: true,
+        heroWidth: heroWidth,
+        heroImageHeight: heroImageHeight,
+        sideWidth: sideWidth,
+        sideImageHeight: sideImageHeight,
+      );
+    }
+    final sideWidth = math.max(1.0, (contentWidth - gap) / 2);
+    return (
+      wide: false,
+      heroWidth: contentWidth,
+      heroImageHeight: contentWidth * 0.68,
+      sideWidth: sideWidth,
+      sideImageHeight: sideWidth * 1.05,
+    );
+  }
 
   final double crossAxisExtent;
   final EdgeInsets padding;
@@ -35,46 +72,49 @@ class RankingPodiumSliver extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final contentWidth = math.max(0.0, crossAxisExtent - padding.horizontal);
-    final wide = contentWidth >= _wideBreakpoint;
+    final geometry = geometryFor(contentWidth);
     return SliverPadding(
       padding: padding,
       sliver: SliverToBoxAdapter(
         child: KeyedSubtree(
           key: const Key('ranking-editorial-podium'),
-          child: wide
-              ? _buildWideSpread(contentWidth)
-              : _buildCompactSpread(contentWidth),
+          child: geometry.wide
+              ? _buildWideSpread(geometry)
+              : _buildCompactSpread(geometry),
         ),
       ),
     );
   }
 
-  Widget _buildWideSpread(double contentWidth) {
-    final heroWidth = (contentWidth - _gap) * 0.62;
-    final sideWidth = math.max(1.0, contentWidth - _gap - heroWidth);
-    final heroImageHeight = (heroWidth * 0.72).clamp(260.0, 440.0);
-    final heroRatio = heroImageHeight / math.max(1.0, heroWidth);
-    final sideImageHeight = math.max(
-      110.0,
-      (heroImageHeight - _cardFooterHeight - _gap) / 2,
-    );
-    final sideRatio = sideImageHeight / sideWidth;
+  Widget _buildWideSpread(
+    ({
+      bool wide,
+      double heroWidth,
+      double heroImageHeight,
+      double sideWidth,
+      double sideImageHeight,
+    })
+    geometry,
+  ) {
+    final heroRatio =
+        geometry.heroImageHeight / math.max(1.0, geometry.heroWidth);
+    final sideRatio = geometry.sideImageHeight / geometry.sideWidth;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: heroWidth,
-          child: buildItem(0, heroWidth, heightRatio: heroRatio),
+          width: geometry.heroWidth,
+          child: buildItem(0, geometry.heroWidth, heightRatio: heroRatio),
         ),
-        const SizedBox(width: _gap),
+        const SizedBox(width: gap),
         SizedBox(
-          width: sideWidth,
+          width: geometry.sideWidth,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              buildItem(1, sideWidth, heightRatio: sideRatio),
-              const SizedBox(height: _gap),
-              buildItem(2, sideWidth, heightRatio: sideRatio),
+              buildItem(1, geometry.sideWidth, heightRatio: sideRatio),
+              const SizedBox(height: gap),
+              buildItem(2, geometry.sideWidth, heightRatio: sideRatio),
             ],
           ),
         ),
@@ -82,24 +122,32 @@ class RankingPodiumSliver extends StatelessWidget {
     );
   }
 
-  Widget _buildCompactSpread(double contentWidth) {
-    final sideWidth = math.max(1.0, (contentWidth - _gap) / 2);
+  Widget _buildCompactSpread(
+    ({
+      bool wide,
+      double heroWidth,
+      double heroImageHeight,
+      double sideWidth,
+      double sideImageHeight,
+    })
+    geometry,
+  ) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        buildItem(0, contentWidth, heightRatio: 0.68),
-        const SizedBox(height: _gap),
+        buildItem(0, geometry.heroWidth, heightRatio: 0.68),
+        const SizedBox(height: gap),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: sideWidth,
-              child: buildItem(1, sideWidth, heightRatio: 1.05),
+              width: geometry.sideWidth,
+              child: buildItem(1, geometry.sideWidth, heightRatio: 1.05),
             ),
-            const SizedBox(width: _gap),
+            const SizedBox(width: gap),
             SizedBox(
-              width: sideWidth,
-              child: buildItem(2, sideWidth, heightRatio: 1.05),
+              width: geometry.sideWidth,
+              child: buildItem(2, geometry.sideWidth, heightRatio: 1.05),
             ),
           ],
         ),

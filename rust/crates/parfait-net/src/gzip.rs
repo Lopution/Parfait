@@ -44,11 +44,11 @@ impl ResponseEncoding {
 
 pub(crate) fn decode_buffered(
     encoding: ResponseEncoding,
-    raw: &[u8],
+    raw: Vec<u8>,
     max_decoded_bytes: usize,
 ) -> Result<Vec<u8>, TransportError> {
     if raw.is_empty() {
-        return Ok(Vec::new());
+        return Ok(raw);
     }
     if !encoding.is_compressed() {
         if raw.len() > max_decoded_bytes {
@@ -56,7 +56,7 @@ pub(crate) fn decode_buffered(
                 "response body exceeded {max_decoded_bytes} byte limit"
             )));
         }
-        return Ok(raw.to_vec());
+        return Ok(raw);
     }
     let take_limit = (max_decoded_bytes as u64).saturating_add(1);
     let initial_cap = raw
@@ -66,9 +66,9 @@ pub(crate) fn decode_buffered(
         .min(4 * 1024 * 1024);
     let mut out = Vec::with_capacity(initial_cap);
     match encoding {
-        ResponseEncoding::Identity => Ok(raw.to_vec()),
+        ResponseEncoding::Identity => Ok(raw),
         ResponseEncoding::Gzip => {
-            let mut decoder = ReadGzDecoder::new(raw).take(take_limit);
+            let mut decoder = ReadGzDecoder::new(raw.as_slice()).take(take_limit);
             decoder
                 .read_to_end(&mut out)
                 .map_err(|e| TransportError::Protocol(format!("gzip decode failed: {e}")))?;
@@ -80,7 +80,7 @@ pub(crate) fn decode_buffered(
             Ok(out)
         }
         ResponseEncoding::Deflate => {
-            let mut decoder = ReadZlibDecoder::new(raw).take(take_limit);
+            let mut decoder = ReadZlibDecoder::new(raw.as_slice()).take(take_limit);
             decoder
                 .read_to_end(&mut out)
                 .map_err(|e| TransportError::Protocol(format!("deflate decode failed: {e}")))?;
@@ -244,9 +244,16 @@ mod tests {
         let compressed = enc.finish().unwrap();
 
         assert_eq!(
-            decode_buffered(ResponseEncoding::Gzip, &compressed, payload.len()).unwrap(),
+            decode_buffered(ResponseEncoding::Gzip, compressed.clone(), payload.len()).unwrap(),
             payload
         );
+        // Identity returns the exact same backing buffer without reallocating.
+        let identity_buf = payload.clone();
+        let identity_ptr = identity_buf.as_ptr();
+        let identity_out =
+            decode_buffered(ResponseEncoding::Identity, identity_buf, payload.len()).unwrap();
+        assert_eq!(identity_out.as_ptr(), identity_ptr);
+        assert_eq!(identity_out, payload);
 
         assert!(StreamingDecoder::new(ResponseEncoding::Identity).is_none());
         let mut stream_dec = StreamingDecoder::new(ResponseEncoding::Gzip).unwrap();
@@ -263,7 +270,7 @@ mod tests {
         let mut expected_multi = payload.clone();
         expected_multi.extend_from_slice(&payload);
         assert_eq!(
-            decode_buffered(ResponseEncoding::Gzip, &multi, expected_multi.len()).unwrap(),
+            decode_buffered(ResponseEncoding::Gzip, multi.clone(), expected_multi.len()).unwrap(),
             expected_multi
         );
         let mut multi_stream = StreamingDecoder::new(ResponseEncoding::Gzip).unwrap();
@@ -284,7 +291,7 @@ mod tests {
         let gz_bomb = gz_enc.finish().unwrap();
         assert!(gz_bomb.len() < 2048);
 
-        let err = decode_buffered(ResponseEncoding::Gzip, &gz_bomb, 4096).unwrap_err();
+        let err = decode_buffered(ResponseEncoding::Gzip, gz_bomb, 4096).unwrap_err();
         assert!(matches!(err, TransportError::Protocol(msg) if msg.contains("exceeded")));
 
         let mut zlib_enc = ZlibEncoder::new(Vec::new(), Compression::best());
@@ -292,7 +299,7 @@ mod tests {
         let zlib_bomb = zlib_enc.finish().unwrap();
         assert!(zlib_bomb.len() < 2048);
 
-        let err = decode_buffered(ResponseEncoding::Deflate, &zlib_bomb, 4096).unwrap_err();
+        let err = decode_buffered(ResponseEncoding::Deflate, zlib_bomb, 4096).unwrap_err();
         assert!(matches!(err, TransportError::Protocol(msg) if msg.contains("exceeded")));
     }
 
