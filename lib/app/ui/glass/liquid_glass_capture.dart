@@ -209,6 +209,12 @@ class LiquidGlassHostLayer extends ContainerLayer {
   final _placed = <GlassCaptureEntry>[];
   final _members = <GlassCaptureEntry>[];
   final _snapshotMembers = <GlassCaptureEntry>[];
+  final _classes = <Object, List<GlassCaptureEntry>>{};
+  final _classListPool = <List<GlassCaptureEntry>>[];
+  final _bands = <_Band>[];
+  final _bandEntries = <List<GlassCaptureEntry>>[];
+  final _drawnPool = <List<Object?>>[];
+  final _opsPool = <List<GlassReplayOp>>[];
 
   void _requestRecomposite() {
     markNeedsAddToScene();
@@ -225,6 +231,9 @@ class LiquidGlassHostLayer extends ContainerLayer {
       atlas.image.dispose();
     }
     _atlases.clear();
+    _classListPool.clear();
+    _drawnPool.clear();
+    _opsPool.clear();
     _contrast.dispose();
   }
 
@@ -602,165 +611,215 @@ class LiquidGlassHostLayer extends ContainerLayer {
     int level,
     List<GlassCaptureEntry> members,
   ) {
-    final classes = <Object, List<GlassCaptureEntry>>{};
-    for (final entry in members) {
-      (classes[entry.blurSigma == 0 ? entry : entry.blurSigma] ??= []).add(
-        entry,
-      );
-    }
-    double step(double extent) => (extent / _atlasStep).ceil() * _atlasStep;
-    final bands = <_Band>[];
-    final bandEntries = <List<GlassCaptureEntry>>[];
-    var top = 0.0;
-    for (final entries in classes.values) {
-      var bottom = 0.0;
-      var width = 0.0;
-      for (final entry in entries) {
-        entry.place = Offset(0, top + bottom) & entry.texels;
-        bottom += entry.texels.height;
-        width = math.max(width, entry.texels.width);
-      }
-      final rect = Rect.fromLTWH(0, top, step(width), step(bottom));
-      final sigma = entries.first.blurSigma;
-      final drawn = <Object?>[sigma, rect.size];
-      for (final entry in entries) {
-        final place = entry.place.shift(-rect.topLeft);
-        final baseFill = identical(entry.root, this) || entry.usesLocalRoot
-            ? backdropBaseColor
-            : null;
-        final hasRootTransform =
-            !entry.usesLocalRoot && !entry.rootToHost.isIdentity();
-        drawn
-          ..add(place)
-          ..add(entry.slot)
-          ..add(baseFill)
-          ..add(hasRootTransform);
-        if (hasRootTransform) {
-          drawn.addAll(entry.rootToHost.storage);
+    var classCount = 0;
+    var bandIndex = 0;
+    var opsCount = 0;
+    try {
+      for (final entry in members) {
+        final key = entry.blurSigma == 0 ? entry : entry.blurSigma;
+        var list = _classes[key];
+        if (list == null) {
+          if (classCount == _classListPool.length) {
+            _classListPool.add(<GlassCaptureEntry>[]);
+          }
+          list = _classListPool[classCount++];
+          _classes[key] = list;
         }
-        final ops = <GlassReplayOp>[];
-        entry
-          ..veil = _replay.run(drawn, ops, entry)
-          ..replayOps = ops;
+        list.add(entry);
       }
-      bands.add((rect: rect, sigma: sigma, drawn: drawn));
-      bandEntries.add(entries);
-      top = rect.bottom;
-    }
-    final size = Size(
-      bands.fold(0.0, (width, band) => math.max(width, band.rect.width)),
-      top,
-    );
-    final previous = level < _atlases.length ? _atlases[level] : null;
-    final last = previous?.bands ?? const <_Band>[];
-    if (previous != null &&
-        previous.image.width == size.width &&
-        previous.image.height == size.height &&
-        _bandsMatch(bands, last)) {
+      double step(double extent) => (extent / _atlasStep).ceil() * _atlasStep;
+      var top = 0.0;
+      for (final entries in _classes.values) {
+        var bottom = 0.0;
+        var width = 0.0;
+        for (final entry in entries) {
+          entry.place = Offset(0, top + bottom) & entry.texels;
+          bottom += entry.texels.height;
+          width = math.max(width, entry.texels.width);
+        }
+        final rect = Rect.fromLTWH(0, top, step(width), step(bottom));
+        final sigma = entries.first.blurSigma;
+        if (bandIndex == _drawnPool.length) {
+          _drawnPool.add(<Object?>[]);
+        }
+        final drawn = _drawnPool[bandIndex++]
+          ..add(sigma)
+          ..add(rect.size);
+        for (final entry in entries) {
+          final place = entry.place.shift(-rect.topLeft);
+          final baseFill = identical(entry.root, this) || entry.usesLocalRoot
+              ? backdropBaseColor
+              : null;
+          final hasRootTransform =
+              !entry.usesLocalRoot && !entry.rootToHost.isIdentity();
+          drawn
+            ..add(place)
+            ..add(entry.slot)
+            ..add(baseFill)
+            ..add(hasRootTransform);
+          if (hasRootTransform) {
+            drawn.addAll(entry.rootToHost.storage);
+          }
+          if (opsCount == _opsPool.length) {
+            _opsPool.add(<GlassReplayOp>[]);
+          }
+          final ops = _opsPool[opsCount++];
+          entry
+            ..veil = _replay.run(drawn, ops, entry)
+            ..replayOps = ops;
+        }
+        _bands.add((rect: rect, sigma: sigma, drawn: drawn));
+        _bandEntries.add(entries);
+        top = rect.bottom;
+      }
+      final size = Size(
+        _bands.fold(0.0, (width, band) => math.max(width, band.rect.width)),
+        top,
+      );
+      final previous = level < _atlases.length ? _atlases[level] : null;
+      final last = previous?.bands ?? const <_Band>[];
+      if (previous != null &&
+          previous.image.width == size.width &&
+          previous.image.height == size.height &&
+          _bandsMatch(_bands, last)) {
+        return (id: previous.id, atlas: previous.image, taken: false, kept: 0);
+      }
+      // Skia retains draw references inside images; carry bands only on Impeller.
+      final carry =
+          (kDebugMode ? LiquidGlassDebug.carryBandsOverride : null) ??
+          ui.ImageFilter.isShaderFilterSupported;
+      final recorder = ui.PictureRecorder();
+      assert(() {
+        LiquidGlassDebug.atlasRecorders++;
+        return true;
+      }());
+      final canvas = Canvas(recorder);
+      var kept = 0;
+      for (var index = 0; index < _bands.length; index++) {
+        final band = _bands[index];
+        final old = carry ? _findMatchingBand(last, band.drawn) : null;
+        if (old != null) {
+          canvas.drawImageRect(
+            previous!.image,
+            old.rect,
+            band.rect,
+            Paint()
+              ..filterQuality = FilterQuality.none
+              ..blendMode = BlendMode.src,
+          );
+          kept++;
+        } else {
+          final entries = _bandEntries[index];
+          final sigma = band.sigma;
+          if (sigma == 0 && entries.length == 1) {
+            _paintBandEntry(canvas, entries.first, entries.first.place);
+          } else {
+            final bandRecorder = ui.PictureRecorder();
+            assert(() {
+              LiquidGlassDebug.atlasRecorders++;
+              return true;
+            }());
+            final bandCanvas = Canvas(bandRecorder)
+              ..drawRect(
+                Offset.zero & band.rect.size,
+                Paint()
+                  ..color = _transparent
+                  ..blendMode = BlendMode.src,
+              );
+            for (final entry in entries) {
+              _paintBandEntry(
+                bandCanvas,
+                entry,
+                entry.place.shift(-band.rect.topLeft),
+              );
+            }
+            final picture = bandRecorder.endRecording();
+            canvas
+              ..save()
+              ..clipRect(band.rect);
+            if (sigma > 0) {
+              canvas.saveLayer(
+                band.rect,
+                Paint()
+                  ..imageFilter = ui.ImageFilter.blur(
+                    sigmaX: sigma,
+                    sigmaY: sigma,
+                    tileMode: TileMode.clamp,
+                  ),
+              );
+            }
+            // Impeller filters a layer under the transform current at restore.
+            canvas
+              ..save()
+              ..translate(band.rect.left, band.rect.top)
+              ..drawPicture(picture)
+              ..restore();
+            if (sigma > 0) {
+              canvas.restore();
+            }
+            canvas.restore();
+            picture.dispose();
+          }
+        }
+      }
+      final picture = recorder.endRecording();
+      final image = picture.toImageSync(
+        size.width.toInt(),
+        size.height.toInt(),
+      );
+      picture.dispose();
+      final savedBands = [
+        for (final band in _bands)
+          (
+            rect: band.rect,
+            sigma: band.sigma,
+            drawn: List<Object?>.of(band.drawn),
+          ),
+      ];
+      final nextId = ++_captureSeq;
+      if (previous == null) {
+        _atlases.add((id: nextId, image: image, bands: savedBands));
+      } else {
+        previous.image.dispose();
+        _atlases[level] = (id: nextId, image: image, bands: savedBands);
+      }
+      return (id: nextId, atlas: image, taken: true, kept: kept);
+    } finally {
       for (final entry in members) {
         entry.replayOps = null;
       }
-      return (id: previous.id, atlas: previous.image, taken: false, kept: 0);
-    }
-    // Skia retains draw references inside images; carry bands only on Impeller.
-    final carry =
-        (kDebugMode ? LiquidGlassDebug.carryBandsOverride : null) ??
-        ui.ImageFilter.isShaderFilterSupported;
-    final recorder = ui.PictureRecorder();
-    assert(() {
-      LiquidGlassDebug.atlasRecorders++;
-      return true;
-    }());
-    final canvas = Canvas(recorder);
-    var kept = 0;
-    for (var index = 0; index < bands.length; index++) {
-      final band = bands[index];
-      final old = carry ? _findMatchingBand(last, band.drawn) : null;
-      if (old != null) {
-        canvas.drawImageRect(
-          previous!.image,
-          old.rect,
-          band.rect,
-          Paint()
-            ..filterQuality = FilterQuality.none
-            ..blendMode = BlendMode.src,
-        );
-        kept++;
-      } else {
-        final bandRecorder = ui.PictureRecorder();
-        assert(() {
-          LiquidGlassDebug.atlasRecorders++;
-          return true;
-        }());
-        final bandCanvas = Canvas(bandRecorder)
-          ..drawRect(
-            Offset.zero & band.rect.size,
-            Paint()
-              ..color = _transparent
-              ..blendMode = BlendMode.src,
-          );
-        for (final entry in bandEntries[index]) {
-          final place = entry.place.shift(-band.rect.topLeft);
-          bandCanvas
-            ..save()
-            ..clipRect(place);
-          if (backdropBaseColor case final baseFill?
-              when identical(entry.root, this) || entry.usesLocalRoot) {
-            bandCanvas.drawRect(place, Paint()..color = baseFill);
-          }
-          bandCanvas
-            ..translate(place.left, place.top)
-            ..scale(entry.texelsPerDp)
-            ..translate(-entry.slot.left, -entry.slot.top);
-          if (!entry.usesLocalRoot && !entry.rootToHost.isIdentity()) {
-            bandCanvas.transform(entry.rootToHost.storage);
-          }
-          replayGlassOps(bandCanvas, entry.replayOps!);
-          bandCanvas.restore();
-        }
-        final picture = bandRecorder.endRecording();
-        final sigma = band.sigma;
-        canvas
-          ..save()
-          ..clipRect(band.rect);
-        if (sigma > 0) {
-          canvas.saveLayer(
-            band.rect,
-            Paint()
-              ..imageFilter = ui.ImageFilter.blur(
-                sigmaX: sigma,
-                sigmaY: sigma,
-                tileMode: TileMode.clamp,
-              ),
-          );
-        }
-        // Impeller filters a layer under the transform current at restore.
-        canvas
-          ..save()
-          ..translate(band.rect.left, band.rect.top)
-          ..drawPicture(picture)
-          ..restore();
-        if (sigma > 0) {
-          canvas.restore();
-        }
-        canvas.restore();
-        picture.dispose();
+      for (var i = 0; i < opsCount; i++) {
+        _opsPool[i].clear();
       }
-      for (final entry in bandEntries[index]) {
-        entry.replayOps = null;
+      for (var i = 0; i < bandIndex; i++) {
+        _drawnPool[i].clear();
       }
+      for (var i = 0; i < classCount; i++) {
+        _classListPool[i].clear();
+      }
+      _classes.clear();
+      _bands.clear();
+      _bandEntries.clear();
     }
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(size.width.toInt(), size.height.toInt());
-    picture.dispose();
-    final nextId = ++_captureSeq;
-    if (previous == null) {
-      _atlases.add((id: nextId, image: image, bands: bands));
-    } else {
-      previous.image.dispose();
-      _atlases[level] = (id: nextId, image: image, bands: bands);
+  }
+
+  void _paintBandEntry(Canvas canvas, GlassCaptureEntry entry, Rect place) {
+    canvas
+      ..save()
+      ..clipRect(place);
+    if (backdropBaseColor case final baseFill?
+        when identical(entry.root, this) || entry.usesLocalRoot) {
+      canvas.drawRect(place, Paint()..color = baseFill);
     }
-    return (id: nextId, atlas: image, taken: true, kept: kept);
+    canvas
+      ..translate(place.left, place.top)
+      ..scale(entry.texelsPerDp)
+      ..translate(-entry.slot.left, -entry.slot.top);
+    if (!entry.usesLocalRoot && !entry.rootToHost.isIdentity()) {
+      canvas.transform(entry.rootToHost.storage);
+    }
+    replayGlassOps(canvas, entry.replayOps!);
+    canvas.restore();
   }
 
   static bool _bandsMatch(List<_Band> bands, List<_Band> last) {

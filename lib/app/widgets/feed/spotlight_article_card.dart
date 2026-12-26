@@ -64,6 +64,10 @@ class SpotlightArticleCard extends StatelessWidget {
                   : PixivImage.feed(
                       thumbnailUrl,
                       layoutWidth: imageWidth,
+                      decodeWidth: PixivImage.feedDecodeWidthOf(
+                        context,
+                        imageWidth,
+                      ),
                       width: imageWidth,
                     ),
             ),

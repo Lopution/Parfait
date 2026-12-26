@@ -395,7 +395,7 @@ class _ArticleImage extends ConsumerWidget {
       child: ColoredBox(color: colors.surfaces.insetDeep),
     );
     final host = Uri.tryParse(url)?.host ?? '';
-    final thirdPartyDecodeWidth = PixivImage.decodeWidthFor(
+    final decodeWidth = PixivImage.decodeWidthFor(
       ContentWidths.article - ParfaitSpacing.lg * 2,
       devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
     );
@@ -406,11 +406,12 @@ class _ArticleImage extends ConsumerWidget {
               fit: BoxFit.contain,
               sizeToImage: true,
               fade: false,
+              memCacheWidth: decodeWidth,
               placeholderWidget: placeholder,
             )
           : PixivImageSurface(
               image: ResizeImage.resizeIfNeeded(
-                thirdPartyDecodeWidth,
+                decodeWidth,
                 null,
                 _ThirdPartyImage(ref.watch(thirdPartyHttpClientProvider), url),
               ),

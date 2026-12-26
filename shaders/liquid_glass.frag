@@ -97,7 +97,9 @@ const vec3 kLuma = vec3(0.2126, 0.7152, 0.0722);
 // so a narrower frost takes a constant count of its own, its taps no further
 // apart than 64 leave those of the widest.
 const int kFrostTaps = 64;
-const float kGoldenAngle = 2.39996322973;
+// Precomputed cos/sin of the golden angle (2.39996322973 rad) to avoid
+// per-pixel trig in FROST_DISC.
+const vec2 kGoldenTurn = vec2(-0.73736888, 0.67549029);
 // 1.2 times the engine's kernel reach of (sigma - 0.5) * sqrt(3) pixels, which
 // on a Vogel disc fits its blur best.
 const float kFrostReach = 2.07846096908;
@@ -145,7 +147,6 @@ vec4 sampleHaze(vec2 point) {
 #define FROST_DISC(taps)                                                     \
   float decay = exp(-falloff / float(taps));                                  \
   float weight = sqrt(decay);                                                 \
-  vec2 turn = vec2(cos(kGoldenAngle), sin(kGoldenAngle));                     \
   vec2 ray = vec2(1.0, 0.0);                                                  \
   vec4 sum = vec4(0.0);                                                       \
   float total = 0.0;                                                          \
@@ -154,7 +155,10 @@ vec4 sampleHaze(vec2 point) {
     sum += texel(center + ray * reach * spread) * weight;                     \
     total += weight;                                                          \
     weight *= decay;                                                          \
-    ray = vec2(ray.x * turn.x - ray.y * turn.y, ray.x * turn.y + ray.y * turn.x); \
+    ray = vec2(                                                               \
+      ray.x * kGoldenTurn.x - ray.y * kGoldenTurn.y,                          \
+      ray.x * kGoldenTurn.y + ray.y * kGoldenTurn.x                           \
+    );                                                                        \
   }                                                                           \
   return sum / total;
 
@@ -186,7 +190,9 @@ vec4 sampleFrosted(vec2 point, float frost) {
   if (widest <= 2.0) {
     return frostDisc16(center, reach, falloff);
   }
-  if (widest <= 3.5) {
+  // Rim-only frost (blur == 0 on raised lenses) caps at 32 taps so a 3x DPR
+  // bevel never jumps into the 64-tap disc loop.
+  if (widest <= 3.5 || uShape.w <= 0.0) {
     return frostDisc32(center, reach, falloff);
   }
   return frostDisc64(center, reach, falloff);
@@ -235,8 +241,10 @@ float octantInset(vec2 point, float a, vec4 curve, vec2 center) {
   float n = curve.x;
   vec2 s = max(point, 0.0) / a;
   float major = max(max(s.x, s.y), 1e-4);
-  float norm = major * pow(1.0 + pow(min(s.x, s.y) / major, n), 1.0 / n);
-  vec2 slope = pow(s / norm, vec2(n - 1.0));
+  // Guard bases > 0 so straight mid-edges never evaluate undefined pow(0, n).
+  float minorRatio = max(min(s.x, s.y) / major, 1e-6);
+  float norm = major * pow(1.0 + pow(minorRatio, n), 1.0 / n);
+  vec2 slope = pow(max(s / norm, vec2(1e-6)), vec2(n - 1.0));
   return a * (1.0 - norm) / max(length(slope), 1e-4);
 }
 

@@ -59,19 +59,26 @@ class ParfaitStatusBadge extends StatelessWidget {
 class _ScallopedBadgePainter extends CustomPainter {
   const _ScallopedBadgePainter({required this.fill, required this.stroke});
 
+  static const int _lobes = 10;
+  static const double _depth = 0.085;
+  static const int _steps = 120;
+  static const int _maxCachedPaths = 8;
+  static final Map<(Size, int, double), Path> _pathCache = {};
+
   final Color fill;
   final Color stroke;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    const lobes = 10;
+  static Path _pathFor(Size size, int lobes, double depth) {
+    final key = (size, lobes, depth);
+    final cached = _pathCache[key];
+    if (cached != null) return cached;
+    if (_pathCache.length >= _maxCachedPaths) _pathCache.clear();
     final center = Offset(size.width / 2, size.height / 2);
     final baseR = math.min(size.width, size.height) * 0.455;
-    final amp = baseR * 0.085;
+    final amp = baseR * depth;
     final path = Path();
-    const steps = 120;
-    for (var i = 0; i <= steps; i++) {
-      final theta = (i / steps) * math.pi * 2;
+    for (var i = 0; i <= _steps; i++) {
+      final theta = (i / _steps) * math.pi * 2;
       final r = baseR + amp * math.cos(lobes * theta);
       final pt = Offset(
         center.dx + r * math.cos(theta),
@@ -84,6 +91,12 @@ class _ScallopedBadgePainter extends CustomPainter {
       }
     }
     path.close();
+    return _pathCache[key] = path;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = _pathFor(size, _lobes, _depth);
     canvas.drawPath(
       path,
       Paint()
