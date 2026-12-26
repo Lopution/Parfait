@@ -206,16 +206,10 @@ class RecommendationWarmupCoordinator {
         final now = _now();
         await _repository.recordSignalsBatch([
           for (final entity in page.illusts)
-            RecommendationSignal(
+            RecommendationSignal.fromIllust(
               accountId: accountId,
-              contentType: RecommendationContentType.illust,
-              workSubtype: WorkSubtype.fromIllustType(entity.type),
-              workId: entity.id,
-              authorId: entity.user.id,
-              authorName: entity.user.name,
-              signalKind: RecommendationSignalKind.bookmarkWarmup,
-              weight: RecommendationSignalKind.bookmarkWarmup.baseWeight,
-              tags: [for (final t in entity.tags) t.name],
+              entity: entity,
+              kind: RecommendationSignalKind.bookmarkWarmup,
               occurredAt: now,
             ),
         ]);

@@ -215,7 +215,10 @@ class ReverseImageSearchController extends Notifier<ReverseImageFlowState> {
     _cancelToken?.cancel();
     try {
       await _releaseInput();
-      _validateReference(reference);
+      ReverseImageInputValidator.validateReference(
+        reference,
+        allowLocalPickerPath: true,
+      );
     } on Object catch (error) {
       if (!_closed && generation == _generation) {
         _setFailure(_flowFailure(error));
@@ -563,62 +566,6 @@ class ReverseImageSearchController extends Notifier<ReverseImageFlowState> {
     ++_generation;
     _cancelToken?.cancel();
     await _releaseInput();
-  }
-
-  void _validateReference(ReverseImageInputReference reference) {
-    final raw = reference.contentUri.trim();
-    final uri = Uri.tryParse(raw);
-    final isAndroidContentUri =
-        uri != null &&
-        uri.scheme == 'content' &&
-        uri.host.isNotEmpty &&
-        uri.userInfo.isEmpty &&
-        !uri.hasPort &&
-        uri.fragment.isEmpty;
-    final isWindowsDrivePath = RegExp(r'^[A-Za-z]:[\\/]').hasMatch(raw);
-    final isLocalPickerPath =
-        reference.source == ReverseImageInputSource.picker &&
-        raw.isNotEmpty &&
-        (isWindowsDrivePath ||
-            uri == null ||
-            uri.scheme.isEmpty ||
-            uri.scheme == 'file');
-    final valid = switch (reference.source) {
-      ReverseImageInputSource.androidSend => isAndroidContentUri,
-      ReverseImageInputSource.picker =>
-        isAndroidContentUri || isLocalPickerPath,
-    };
-    if (!valid) {
-      throw const ReverseImageInputException(
-        ReverseImageInputFailureCode.invalidReference,
-        'selected image reference is invalid',
-      );
-    }
-    if (!reference.hasReadUriPermission) {
-      throw const ReverseImageInputException(
-        ReverseImageInputFailureCode.missingReadPermission,
-        'selected image permission is no longer available',
-      );
-    }
-    final mime = reference.mimeType.trim().toLowerCase();
-    if (!ReverseImageInputValidator.isSupportedMime(mime)) {
-      throw const ReverseImageInputException(
-        ReverseImageInputFailureCode.invalidMimeType,
-        'image MIME type is not supported',
-      );
-    }
-    if (reference.sizeBytes <= 0) {
-      throw const ReverseImageInputException(
-        ReverseImageInputFailureCode.empty,
-        'selected image is empty',
-      );
-    }
-    if (reference.sizeBytes > ReverseImageInputLimits.maxEncodedBytes) {
-      throw const ReverseImageInputException(
-        ReverseImageInputFailureCode.oversized,
-        'selected image exceeds the size limit',
-      );
-    }
   }
 
   Future<void> _releaseInput() async {

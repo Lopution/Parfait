@@ -128,6 +128,24 @@ class RecommendationSignal {
     required this.occurredAt,
   });
 
+  factory RecommendationSignal.fromIllust({
+    required String accountId,
+    required IllustEntity entity,
+    required RecommendationSignalKind kind,
+    required DateTime occurredAt,
+  }) => RecommendationSignal(
+    accountId: accountId,
+    contentType: RecommendationContentType.illust,
+    workSubtype: WorkSubtype.fromIllustType(entity.type),
+    workId: entity.id,
+    authorId: entity.user.id,
+    authorName: entity.user.name,
+    signalKind: kind,
+    weight: kind.baseWeight,
+    tags: [for (final t in entity.tags) t.name],
+    occurredAt: occurredAt,
+  );
+
   final String accountId;
   final RecommendationContentType contentType;
   final WorkSubtype workSubtype;

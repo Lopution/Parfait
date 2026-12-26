@@ -160,6 +160,64 @@ class OwnedReverseImageInput {
 }
 
 abstract final class ReverseImageInputValidator {
+  static final _windowsDrivePath = RegExp(r'^[A-Za-z]:[\\/]');
+
+  static void validateReference(
+    ReverseImageInputReference reference, {
+    bool allowLocalPickerPath = false,
+  }) {
+    final raw = allowLocalPickerPath
+        ? reference.contentUri.trim()
+        : reference.contentUri;
+    final uri = Uri.tryParse(raw);
+    final isAndroidContentUri =
+        uri != null &&
+        uri.scheme == 'content' &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty &&
+        !uri.hasPort &&
+        (allowLocalPickerPath ? uri.fragment.isEmpty : !uri.hasFragment);
+    final isLocalPickerPath =
+        allowLocalPickerPath &&
+        reference.source == ReverseImageInputSource.picker &&
+        raw.isNotEmpty &&
+        (_windowsDrivePath.hasMatch(raw) ||
+            uri == null ||
+            uri.scheme.isEmpty ||
+            uri.scheme == 'file');
+    if (!isAndroidContentUri && !isLocalPickerPath) {
+      throw const ReverseImageInputException(
+        ReverseImageInputFailureCode.invalidReference,
+        'selected image reference is invalid',
+      );
+    }
+    if (!reference.hasReadUriPermission) {
+      throw const ReverseImageInputException(
+        ReverseImageInputFailureCode.missingReadPermission,
+        'selected image permission is no longer available',
+      );
+    }
+    final mime = reference.mimeType.trim().toLowerCase();
+    if (!isSupportedMime(mime)) {
+      throw const ReverseImageInputException(
+        ReverseImageInputFailureCode.invalidMimeType,
+        'image MIME type is not supported',
+      );
+    }
+    if (reference.sizeBytes <= 0) {
+      throw const ReverseImageInputException(
+        ReverseImageInputFailureCode.empty,
+        'selected image is empty',
+      );
+    }
+    if (reference.sizeBytes > ReverseImageInputLimits.maxEncodedBytes) {
+      throw const ReverseImageInputException(
+        ReverseImageInputFailureCode.oversized,
+        'selected image exceeds the size limit',
+      );
+    }
+  }
+
   static Future<ReverseImageInputInfo> validateFile({
     required String path,
     required ReverseImageInputSource source,

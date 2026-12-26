@@ -252,8 +252,33 @@ class _SpotlightChallengeViewState
     return switch (_phase) {
       _ChallengePhase.verifying => _verifying(context),
       _ChallengePhase.interactive => _interactive(context),
-      _ChallengePhase.failed => _failed(context),
-      _ChallengePhase.unsupported => _unsupported(context),
+      _ChallengePhase.failed => _statusView(
+        context,
+        icon: AppIcons.globeOff,
+        message: context.l10n.spotlightChallengeFailed,
+        actionGap: ParfaitSpacing.md,
+        actions: [
+          StateActionButton(label: context.l10n.retry, onPressed: _retry),
+          ParfaitButton.quiet(
+            icon: AppIcons.externalLink,
+            onPressed: _openInBrowser,
+            child: Text(context.l10n.openInBrowser),
+          ),
+        ],
+      ),
+      _ChallengePhase.unsupported => _statusView(
+        context,
+        icon: AppIcons.externalLink,
+        message: context.l10n.spotlightExternalBrowserHint,
+        actionGap: ParfaitSpacing.lg,
+        actions: [
+          ParfaitButton.primary(
+            icon: AppIcons.externalLink,
+            onPressed: _openInBrowser,
+            child: Text(context.l10n.openInBrowser),
+          ),
+        ],
+      ),
     };
   }
 
@@ -350,65 +375,31 @@ class _SpotlightChallengeViewState
     );
   }
 
-  Widget _failed(BuildContext context) {
-    final l10n = context.l10n;
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(ParfaitSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                AppIcons.globeOff,
-                size: 48,
-                color: ParfaitTheme.of(context).colors.textSecondary,
-              ),
-              const SizedBox(height: ParfaitSpacing.md),
-              Text(l10n.spotlightChallengeFailed, textAlign: TextAlign.center),
-              const SizedBox(height: ParfaitSpacing.md),
-              StateActionButton(label: l10n.retry, onPressed: _retry),
-              ParfaitButton.quiet(
-                icon: AppIcons.externalLink,
-                onPressed: _openInBrowser,
-                child: Text(l10n.openInBrowser),
-              ),
-            ],
-          ),
+  Widget _statusView(
+    BuildContext context, {
+    required IconData icon,
+    required String message,
+    required double actionGap,
+    required List<Widget> actions,
+  }) => SafeArea(
+    child: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(ParfaitSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 48,
+              color: ParfaitTheme.of(context).colors.textSecondary,
+            ),
+            const SizedBox(height: ParfaitSpacing.md),
+            Text(message, textAlign: TextAlign.center),
+            SizedBox(height: actionGap),
+            ...actions,
+          ],
         ),
       ),
-    );
-  }
-
-  Widget _unsupported(BuildContext context) {
-    final l10n = context.l10n;
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(ParfaitSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                AppIcons.externalLink,
-                size: 48,
-                color: ParfaitTheme.of(context).colors.textSecondary,
-              ),
-              const SizedBox(height: ParfaitSpacing.md),
-              Text(
-                l10n.spotlightExternalBrowserHint,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: ParfaitSpacing.lg),
-              ParfaitButton.primary(
-                icon: AppIcons.externalLink,
-                onPressed: _openInBrowser,
-                child: Text(l10n.openInBrowser),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+    ),
+  );
 }

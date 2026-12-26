@@ -107,17 +107,52 @@ class NovelTxtPayloadStore {
   String? get(Uri url) => _payloads[url.toString()];
 }
 
+/// Result of paginating a Pixiv novel series' viewable chapters.
+typedef FetchedNovelSeries = ({
+  String? seriesTitle,
+  NovelSeriesDetail? detail,
+  List<NovelEntity> chapters,
+  int skipped,
+});
+
+/// Resolves the display title of a non-empty [fetched] novel series.
+String resolveNovelSeriesTitle(FetchedNovelSeries fetched) {
+  final first = fetched.chapters.first;
+  return (fetched.seriesTitle?.isNotEmpty ?? false)
+      ? fetched.seriesTitle!
+      : (first.seriesTitle ?? first.title);
+}
+
+/// Resolves display metadata and formats a non-empty [fetched] novel series
+/// as one merged UTF-8 `.txt` document.
+({String title, String author, int authorId, String text})
+formatFetchedNovelSeriesTxt(int seriesId, FetchedNovelSeries fetched) {
+  final detail = fetched.detail;
+  final first = fetched.chapters.first;
+  final title = resolveNovelSeriesTitle(fetched);
+  final detailUser = detail?.user;
+  final author = (detailUser != null && detailUser.name.isNotEmpty)
+      ? detailUser.name
+      : first.user.name;
+  final authorId = detailUser?.id ?? first.user.id;
+  return (
+    title: title,
+    author: author,
+    authorId: authorId,
+    text: formatPixivNovelSeriesTxt(
+      seriesTitle: title,
+      authorName: author,
+      authorId: authorId,
+      seriesId: seriesId,
+      chapters: fetched.chapters,
+      caption: detail?.caption,
+    ),
+  );
+}
+
 /// Paginates all chapters of [seriesId], skipping restricted or unavailable
 /// episodes while propagating cancellation, network, auth, and rate-limit errors.
-Future<
-  ({
-    String? seriesTitle,
-    NovelSeriesDetail? detail,
-    List<NovelEntity> chapters,
-    int skipped,
-  })
->
-fetchPixivNovelSeriesChapters({
+Future<FetchedNovelSeries> fetchPixivNovelSeriesChapters({
   required int seriesId,
   required Future<NovelSeriesPage> Function(
     int seriesId, {
@@ -209,23 +244,7 @@ Future<String> buildPixivNovelSeriesTxt({
   if (fetched.chapters.isEmpty) {
     throw const FormatException('novel series content is unavailable');
   }
-  final detail = fetched.detail;
-  final first = fetched.chapters.first;
-  final seriesTitle = (fetched.seriesTitle?.isNotEmpty ?? false)
-      ? fetched.seriesTitle!
-      : (first.seriesTitle ?? first.title);
-  final detailUser = detail?.user;
-  final authorName = (detailUser != null && detailUser.name.isNotEmpty)
-      ? detailUser.name
-      : first.user.name;
-  return formatPixivNovelSeriesTxt(
-    seriesTitle: seriesTitle,
-    authorName: authorName,
-    authorId: detailUser?.id ?? first.user.id,
-    seriesId: seriesId,
-    chapters: fetched.chapters,
-    caption: detail?.caption,
-  );
+  return formatFetchedNovelSeriesTxt(seriesId, fetched).text;
 }
 
 /// Executes [DownloadTarget.novelTxt] jobs inside [DownloadManager], writing
