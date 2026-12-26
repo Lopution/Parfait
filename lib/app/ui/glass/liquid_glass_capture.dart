@@ -282,6 +282,7 @@ class LiquidGlassHostLayer extends ContainerLayer {
     }
     var snapshots = 0;
     var keptBands = 0;
+    var anyContrast = false;
     for (var level = 0; level < levels; level++) {
       final members = [
         for (final entry in placed)
@@ -295,6 +296,9 @@ class LiquidGlassHostLayer extends ContainerLayer {
         keptBands += kept;
       }
       final contrastImage = _bakeContrast(level, atlas, members);
+      if (contrastImage != null) {
+        anyContrast = true;
+      }
       var contrastIndex = 0;
       for (final entry in members) {
         entry.atlas = atlas;
@@ -322,7 +326,7 @@ class LiquidGlassHostLayer extends ContainerLayer {
     while (_contrasts.length > levels) {
       _contrasts.removeLast()?.image.dispose();
     }
-    if (levels == 0) {
+    if (!anyContrast) {
       _disposeContrastShader();
     }
     assert(() {
@@ -559,7 +563,9 @@ class LiquidGlassHostLayer extends ContainerLayer {
       final drawn = <Object?>[sigma, rect.size];
       for (final entry in entries) {
         final place = entry.place.shift(-rect.topLeft);
-        final baseFill = identical(entry.root, this) ? backdropBaseColor : null;
+        final baseFill = identical(entry.root, this) || entry.usesLocalRoot
+            ? backdropBaseColor
+            : null;
         final hasRootTransform =
             !entry.usesLocalRoot && !entry.rootToHost.isIdentity();
         drawn
@@ -640,7 +646,7 @@ class LiquidGlassHostLayer extends ContainerLayer {
             ..save()
             ..clipRect(place);
           if (backdropBaseColor case final baseFill?
-              when identical(entry.root, this)) {
+              when identical(entry.root, this) || entry.usesLocalRoot) {
             bandCanvas.drawRect(place, Paint()..color = baseFill);
           }
           bandCanvas

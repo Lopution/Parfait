@@ -25,12 +25,16 @@ import '../../../app/widgets/local_selection_mixin.dart';
 import '../../../app/widgets/selection_app_bar.dart';
 import '../../../app/widgets/sliver_surface_list.dart';
 import '../../../app/widgets/undo_snack_bar.dart';
+import '../../../core/auth/account_store.dart';
 import '../../../core/download/download_manager.dart';
 import '../../../core/download/download_providers.dart';
 import '../../../core/download/download_task.dart';
 import '../../../core/errors/error_category.dart';
+import '../../../core/log.dart';
+import '../../../core/logging/crash_log.dart';
 import '../../../core/platform/desktop_file_actions.dart';
 import '../../../core/platform/platform_caps.dart';
+import '../../../core/settings/settings_controller.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/context.dart';
 import 'download_desktop_file_actions.dart';
@@ -136,11 +140,53 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
         if (mounted) setState(_refreshViewData);
       });
     });
-    if (!ref.read(downloadRecoveryStatusProvider).isCompleted) {
+    final recoveryStatus = ref.read(downloadRecoveryStatusProvider);
+    final accountId = ref
+        .read(accountStoreProvider)
+        .asData
+        ?.value
+        .usableCurrent
+        ?.id;
+    final destinationIdentity = downloadRecoveryDestinationIdentity(
+      ref.read(downloadDestinationProvider),
+      ref.read(novelExportDestinationProvider),
+    );
+    if (!recoveryStatus.isCompletedFor(accountId, destinationIdentity)) {
       unawaited(
-        _manager.recover().whenComplete(() {
-          if (mounted) setState(_refreshViewData);
-        }),
+        _manager
+            .recover()
+            .then((report) {
+              if (report.error case final error?) {
+                log(
+                  'download fallback recovery failed: ${CrashLog.describe(error)}',
+                );
+                return;
+              }
+              if (!mounted) return;
+              final currentAccountId = ref
+                  .read(accountStoreProvider)
+                  .asData
+                  ?.value
+                  .usableCurrent
+                  ?.id;
+              final currentDestinationIdentity =
+                  downloadRecoveryDestinationIdentity(
+                    ref.read(downloadDestinationProvider),
+                    ref.read(novelExportDestinationProvider),
+                  );
+              if (currentAccountId == accountId &&
+                  currentDestinationIdentity == destinationIdentity) {
+                recoveryStatus.markCompleted(accountId, destinationIdentity);
+              }
+            })
+            .catchError((Object error) {
+              log(
+                'download fallback recovery error: ${CrashLog.describe(error)}',
+              );
+            })
+            .whenComplete(() {
+              if (mounted) setState(_refreshViewData);
+            }),
       );
     }
   }

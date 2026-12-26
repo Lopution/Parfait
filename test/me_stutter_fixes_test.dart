@@ -13,12 +13,16 @@ import 'package:parfait/app/widgets/ambient_wash.dart';
 import 'package:parfait/app/widgets/feed/feed_text_warmup.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/app/widgets/pixiv_image_surface.dart';
+import 'package:parfait/core/auth/account_store.dart';
+import 'package:parfait/core/download/download_destination.dart';
 import 'package:parfait/core/download/download_manager.dart';
 import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_recovery.dart';
 import 'package:parfait/core/download/download_sink.dart';
 import 'package:parfait/core/history/history_models.dart';
+import 'package:parfait/core/platform/android_platform_interfaces.dart';
 import 'package:parfait/core/platform/app_root_pipeline_owner.dart';
+import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/core/settings/theme_appearance_settings.dart';
 import 'package:parfait/core/translation/translation_credentials.dart';
 import 'package:parfait/features/settings/me_dashboard_page.dart';
@@ -29,6 +33,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'helpers/app_root_binding.dart';
 import 'helpers/connectivity_channels.dart';
 import 'helpers/download_world.dart';
+import 'helpers/fake_account.dart';
 import 'helpers/history_world.dart';
 import 'helpers/localized_app.dart';
 
@@ -46,9 +51,10 @@ class _Img extends ImageProvider<Object> {
 }
 
 class _CountingRecoverManager extends DownloadManager {
-  _CountingRecoverManager()
+  _CountingRecoverManager({this.cannedReport})
     : super(transport: FakeTransport(), sinkFactory: MemorySinkFactory());
 
+  final DownloadRecoveryReport? cannedReport;
   var recoverCalls = 0;
 
   @override
@@ -56,9 +62,39 @@ class _CountingRecoverManager extends DownloadManager {
     DownloadSubmissionContext? currentContext,
   }) {
     recoverCalls++;
+    final report = cannedReport;
+    if (report != null) return Future.value(report);
     return super.recover(currentContext: currentContext);
   }
 }
+
+class _ScanSinkFactory extends MemorySinkFactory
+    implements RecoverableDownloadSinkFactory {
+  _ScanSinkFactory({required this.fail});
+
+  final bool fail;
+
+  @override
+  Future<List<PendingMediaStoreItem>> listPending() async {
+    if (fail) throw StateError('scan failed');
+    return const [];
+  }
+
+  @override
+  Future<bool> cleanupPending(int id, {required DownloadOutputOwner owner}) =>
+      Future.value(true);
+}
+
+class _DestBox extends Notifier<DownloadDestination> {
+  @override
+  DownloadDestination build() => DownloadDestination.builtin;
+
+  void set(DownloadDestination value) => state = value;
+}
+
+final _testDestProvider = NotifierProvider<_DestBox, DownloadDestination>(
+  _DestBox.new,
+);
 
 void main() {
   AppRootTestBinding();
@@ -209,6 +245,12 @@ void main() {
     expect(calls, 2);
     expect(warmup.pendingCount, 0);
     window.setActive(true);
+    final hold2 = AppRootPipelineOwner.holdSemantics();
+    await t.pump();
+    expect(calls, 2);
+    expect(warmup.pendingCount, 0);
+    hold2();
+    await t.pump(kSemanticsPushInterval + const Duration(milliseconds: 10));
     await t.pump();
     expect(calls, 4);
     expect(warmup.pendingCount, 2);
@@ -216,24 +258,131 @@ void main() {
     expect(warmup.pendingCount, 0);
   });
 
-  testWidgets('DownloadTasksPage skips recover after initial completion', (
+  testWidgets('DownloadTasksPage gates and records recovery by identity', (
     t,
   ) async {
-    final manager = _CountingRecoverManager();
-    addTearDown(() => unawaited(manager.dispose()));
-    final status = DownloadRecoveryStatus()..markCompleted('100');
-    final container = ProviderContainer.test(
+    final dest = downloadRecoveryDestinationIdentity(
+      DownloadDestination.builtin,
+      DownloadDestination.builtin,
+    );
+    final skipManager = _CountingRecoverManager();
+    final skipStatus = DownloadRecoveryStatus()..markCompleted('100', dest);
+    addTearDown(() => unawaited(skipManager.dispose()));
+    final skipContainer = ProviderContainer.test(
       overrides: [
-        downloadManagerProvider.overrideWithValue(manager),
-        downloadRecoveryStatusProvider.overrideWithValue(status),
+        accountStoreProvider.overrideWith(() => StubAccountStore()),
+        downloadManagerProvider.overrideWithValue(skipManager),
+        downloadRecoveryStatusProvider.overrideWithValue(skipStatus),
       ],
     );
+    await skipContainer.read(accountStoreProvider.future);
     await t.pumpWidget(
-      localizedApp(container: container, home: const DownloadTasksPage()),
+      localizedApp(container: skipContainer, home: const DownloadTasksPage()),
     );
     await t.pump();
-    expect(manager.recoverCalls, 0);
+    expect(skipManager.recoverCalls, 0);
+
+    final failManager = _CountingRecoverManager(
+      cannedReport: DownloadRecoveryReport(error: StateError('scan failed')),
+    );
+    final failStatus = DownloadRecoveryStatus();
+    addTearDown(() => unawaited(failManager.dispose()));
+    final failContainer = ProviderContainer.test(
+      overrides: [
+        accountStoreProvider.overrideWith(() => StubAccountStore()),
+        downloadManagerProvider.overrideWithValue(failManager),
+        downloadRecoveryStatusProvider.overrideWithValue(failStatus),
+      ],
+    );
+    await failContainer.read(accountStoreProvider.future);
+    await t.pumpWidget(
+      localizedApp(
+        container: failContainer,
+        home: const DownloadTasksPage(key: ValueKey('fail-page')),
+      ),
+    );
+    await t.pump();
+    expect(failManager.recoverCalls, 1);
+    expect(failStatus.isCompleted, isFalse);
+
+    final okManager = _CountingRecoverManager();
+    final okStatus = DownloadRecoveryStatus()
+      ..markCompleted('100', 'album:other|album:other');
+    addTearDown(() => unawaited(okManager.dispose()));
+    final okContainer = ProviderContainer.test(
+      overrides: [
+        accountStoreProvider.overrideWith(() => StubAccountStore()),
+        downloadManagerProvider.overrideWithValue(okManager),
+        downloadRecoveryStatusProvider.overrideWithValue(okStatus),
+      ],
+    );
+    await okContainer.read(accountStoreProvider.future);
+    await t.pumpWidget(
+      localizedApp(
+        container: okContainer,
+        home: const DownloadTasksPage(key: ValueKey('ok-page')),
+      ),
+    );
+    await t.pump();
+    expect(okManager.recoverCalls, 1);
+    expect(okStatus.isCompletedFor('100', dest), isTrue);
   });
+
+  test(
+    'downloadManagerProvider skips markCompleted on error and resets on dest change',
+    () async {
+      final errContainer = ProviderContainer.test(
+        overrides: [
+          accountStoreProvider.overrideWith(() => StubAccountStore()),
+          downloadSinkFactoryProvider.overrideWithValue(
+            _ScanSinkFactory(fail: true),
+          ),
+        ],
+      );
+      await errContainer.read(accountStoreProvider.future);
+      errContainer.read(downloadManagerProvider);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        errContainer.read(downloadRecoveryStatusProvider).isCompleted,
+        isFalse,
+      );
+
+      final okContainer = ProviderContainer.test(
+        overrides: [
+          accountStoreProvider.overrideWith(() => StubAccountStore()),
+          downloadSinkFactoryProvider.overrideWithValue(
+            _ScanSinkFactory(fail: false),
+          ),
+          downloadDestinationProvider.overrideWith(
+            (ref) => ref.watch(_testDestProvider),
+          ),
+        ],
+      );
+      await okContainer.read(accountStoreProvider.future);
+      okContainer.read(downloadManagerProvider);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      final dest = downloadRecoveryDestinationIdentity(
+        DownloadDestination.builtin,
+        DownloadDestination.builtin,
+      );
+      expect(
+        okContainer
+            .read(downloadRecoveryStatusProvider)
+            .isCompletedFor('100', dest),
+        isTrue,
+      );
+      okContainer
+          .read(_testDestProvider.notifier)
+          .set(const DownloadDestination.customAlbum('Custom'));
+      okContainer.read(downloadDestinationProvider);
+      expect(
+        okContainer.read(downloadRecoveryStatusProvider).isCompleted,
+        isFalse,
+      );
+    },
+  );
 
   test(
     'SecureTranslationCredentialStore caches and invalidates presence',

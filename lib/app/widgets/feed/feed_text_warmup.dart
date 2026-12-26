@@ -364,10 +364,7 @@ class FeedTextWindow {
     scheduler.addPostFrameCallback((_) {
       _fillPending = false;
       final ctx = _hostContext;
-      if (_active &&
-          !AppRootPipelineOwner.isMotionActive &&
-          ctx != null &&
-          ctx.mounted) {
+      if (_active && ctx != null && ctx.mounted) {
         _fill(ctx);
       }
     });
