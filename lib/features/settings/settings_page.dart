@@ -10,6 +10,7 @@ import '../../app/layout/content_widths.dart';
 import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/navigation/forward_history.dart';
 import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/parfait_large_title_header.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/master_detail_workspace.dart';
 import '../../app/widgets/settings/settings_anchor.dart';
@@ -487,6 +488,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final settings = ref.watch(settingsProvider);
     final query = _query.text;
     final masterDetail = MasterDetailWorkspace.canDisplay(context);
+    final showLargeTitle =
+        !masterDetail && settings.hasValue && query.trim().isEmpty;
     if (masterDetail && _pendingRevealSelected && query.trim().isEmpty) {
       _scheduleRevealSelected();
     }
@@ -524,7 +527,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           appBar: AppTopBar(
             backgroundColor: paperSurface,
             contentWidth: ContentWidths.settings,
-            largeTitle: true,
+            largeTitle: showLargeTitle,
+            scrollableLargeTitle: true,
             title: Text(context.l10n.settingsTitle),
           ),
           floatingSearchBar: _buildSearchField(
@@ -614,15 +618,19 @@ Widget _buildSettingsIndexList(
   final trimmedQuery = query.trim();
   final List<Widget> items;
   if (trimmedQuery.isEmpty) {
-    items = _indexGroups(
-      context,
-      ref,
-      settings,
-      selectedPage: selectedPage,
-      selectedTileKey: selectedTileKey,
-      showChevron: showChevron,
-      openLocation: openLocation,
-    );
+    items = [
+      if (selectedPage == null)
+        ParfaitLargeTitleHeader(title: Text(context.l10n.settingsTitle)),
+      ..._indexGroups(
+        context,
+        ref,
+        settings,
+        selectedPage: selectedPage,
+        selectedTileKey: selectedTileKey,
+        showChevron: showChevron,
+        openLocation: openLocation,
+      ),
+    ];
   } else {
     final results = searchSettings(context.l10n, query);
     items = results.isEmpty

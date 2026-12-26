@@ -88,7 +88,11 @@ class ParfaitPageSearchBar extends StatefulWidget {
             },
           ),
         },
-        child: Focus(autofocus: true, canRequestFocus: true, child: child),
+        child: Focus(
+          autofocus: FormFactor.of(context) == FormFactor.pc,
+          canRequestFocus: true,
+          child: child,
+        ),
       ),
     );
   }

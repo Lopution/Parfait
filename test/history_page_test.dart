@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/motion/removal.dart';
 import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/app_top_bar.dart';
+import 'package:parfait/app/widgets/parfait_large_title_header.dart';
 import 'package:parfait/app/widgets/entity_row.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
 import 'package:parfait/app/widgets/selectable_tile.dart';
@@ -194,7 +196,17 @@ void main() {
     await tester.pump();
     expect(popped, isTrue);
     expect(_selectionTitle('已选 1 项'), findsNothing);
-    expect(find.text('历史记录'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ParfaitLargeTitleHeader),
+        matching: find.text('历史记录'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byType(AppTopBar), matching: find.text('历史记录')),
+      findsOneWidget,
+    );
     expect(find.text('work 1'), findsOneWidget);
   });
 

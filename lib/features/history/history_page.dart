@@ -13,6 +13,7 @@ import '../../app/ui/controls/parfait_button.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/app_snack_bar.dart';
 import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/parfait_large_title_header.dart';
 import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/feed/desktop_gallery_controls.dart';
@@ -231,6 +232,9 @@ class _HistoryPageState extends ConsumerState<HistoryPage>
     final canDeleteAll =
         activeQuery != null &&
         (hasVisibleRecords || (activeQuery.hasFilter && _hadAnyContent));
+    final isError =
+        (feedAsync?.hasError ?? false) ||
+        (feedValue?.showInitialError ?? false);
     final isInitialEmptyUnfiltered =
         activeQuery != null &&
         !activeQuery.hasFilter &&
@@ -239,11 +243,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage>
         !feedValue.showInitialError &&
         feedValue.ids.isEmpty;
     final isInitialErrorUnfiltered =
-        activeQuery != null &&
-        !activeQuery.hasFilter &&
-        !_searching &&
-        ((feedAsync?.hasError ?? false) ||
-            (feedValue?.showInitialError ?? false));
+        activeQuery != null && !activeQuery.hasFilter && !_searching && isError;
     final showFilterBar =
         accountId != null &&
         !managing &&
@@ -253,6 +253,8 @@ class _HistoryPageState extends ConsumerState<HistoryPage>
             _contentType != null ||
             _hasActiveSearch ||
             ((feedAsync?.isLoading ?? false) && _hadAnyContent));
+    final useScrollableHeader =
+        activeQuery != null && !isError && (hasVisibleRecords || showFilterBar);
 
     return PopScope(
       // System back exits selection mode, then search mode, before popping.
@@ -308,7 +310,8 @@ class _HistoryPageState extends ConsumerState<HistoryPage>
                   )
                 : AppTopBar(
                     title: Text(context.l10n.historySettings),
-                    largeTitle: true,
+                    largeTitle: useScrollableHeader,
+                    scrollableLargeTitle: true,
                     actions: [
                       DesktopGalleryControls(
                         visible: accountId != null && !managing,
@@ -363,44 +366,62 @@ class _HistoryPageState extends ConsumerState<HistoryPage>
                       actionLabel: context.l10n.login,
                       onAction: () => unawaited(openLogin(context)),
                     )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (showFilterBar)
-                          HistoryFilterBar(
-                            isWide: isWide,
-                            contentType: _contentType,
-                            onContentTypeChanged: _setContentType,
-                            searchController: _searchController,
-                            searchFocusNode: _searchFocusNode,
-                            narrowSearching: narrowSearching,
-                            onOpenNarrowSearch: _openNarrowSearch,
-                            onFocusWideSearch: _focusWideSearch,
-                            onQueryChanged: _onQueryChanged,
-                            onQuerySubmitted: _onQuerySubmitted,
-                            onClearQuery: _clearQuery,
+                  : () {
+                      final filterBar = showFilterBar
+                          ? HistoryFilterBar(
+                              isWide: isWide,
+                              contentType: _contentType,
+                              onContentTypeChanged: _setContentType,
+                              searchController: _searchController,
+                              searchFocusNode: _searchFocusNode,
+                              narrowSearching: narrowSearching,
+                              onOpenNarrowSearch: _openNarrowSearch,
+                              onFocusWideSearch: _focusWideSearch,
+                              onQueryChanged: _onQueryChanged,
+                              onQuerySubmitted: _onQuerySubmitted,
+                              onClearQuery: _clearQuery,
+                            )
+                          : null;
+                      final body = RemovalScope(
+                        controller: removals,
+                        child: HistoryBody(
+                          key: ValueKey(
+                            '${activeQuery.accountId}-'
+                            '${activeQuery.contentType?.storageValue ?? 'all'}-'
+                            '${activeQuery.query}-$_bodyGeneration',
                           ),
-                        Expanded(
-                          child: RemovalScope(
-                            controller: removals,
-                            child: HistoryBody(
-                              key: ValueKey(
-                                '${activeQuery.accountId}-'
-                                '${activeQuery.contentType?.storageValue ?? 'all'}-'
-                                '${activeQuery.query}-$_bodyGeneration',
-                              ),
-                              generation: _bodyGeneration,
-                              feedQuery: activeQuery,
-                              managing: managing,
-                              selectedKeys: selectedKeys,
-                              onToggle: handleItemToggle,
-                              onEnterManaging: _enterManaging,
-                              onClearFilter: _clearAllFilters,
-                            ),
-                          ),
+                          generation: _bodyGeneration,
+                          feedQuery: activeQuery,
+                          managing: managing,
+                          selectedKeys: selectedKeys,
+                          headerSliver: useScrollableHeader
+                              ? SliverParfaitLargeTitleHeader(
+                                  title: Text(context.l10n.historySettings),
+                                  preserveSpaceOnly:
+                                      managing || narrowSearching,
+                                )
+                              : null,
+                          filterSliver: useScrollableHeader && filterBar != null
+                              ? SliverToBoxAdapter(child: filterBar)
+                              : null,
+                          onToggle: handleItemToggle,
+                          onEnterManaging: _enterManaging,
+                          onClearFilter: _clearAllFilters,
                         ),
-                      ],
-                    ),
+                      );
+                      // Keep the filter strip above non-scrollable error views
+                      // while AppTopBar shows the compact title (largeTitle: false).
+                      if (!useScrollableHeader && filterBar != null) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            filterBar,
+                            Expanded(child: body),
+                          ],
+                        );
+                      }
+                      return body;
+                    }(),
             ),
           );
         },

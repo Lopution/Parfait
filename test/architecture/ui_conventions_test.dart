@@ -191,7 +191,7 @@ const _sizedBoxAllowList = <String, int>{
 
 /// Structural `fontSize:` literal allowlist outside token definitions.
 const _fontSizeAllowList = <String, int>{
-  'lib/app/ui/chrome/parfait_top_bar.dart': 3, // collapsing large-title stops
+  'lib/app/ui/chrome/parfait_top_bar.dart': 2, // compact & inline large-title
 };
 
 /// Terminal `lib/app/ui/` host/input allowlist for raw Material widgets

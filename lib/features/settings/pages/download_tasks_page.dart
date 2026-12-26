@@ -16,6 +16,7 @@ import '../../../app/navigation/route_facade.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/app_top_bar.dart';
+import '../../../app/widgets/parfait_large_title_header.dart';
 import '../../../app/widgets/confirm_dialog.dart';
 import '../../../app/widgets/display_actions.dart';
 import '../../../app/widgets/errors/error_details.dart';
@@ -369,7 +370,8 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
             )
           : AppTopBar(
               contentWidth: ContentWidths.management,
-              largeTitle: true,
+              largeTitle: _tasks.isNotEmpty,
+              scrollableLargeTitle: true,
               title: Text(context.l10n.downloaderSettings),
               actions: [
                 if (_tasks.isNotEmpty) ...[
@@ -393,38 +395,52 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
         alignStart: EmbeddedHeaderScope.isActiveOf(context),
         child: _tasks.isEmpty
             ? FeedEmpty(title: context.l10n.downloadTasksEmpty)
-            : DownloadTasksFilterFrame(
-                filter: _filter,
-                counts: _counts,
-                onFilterChanged: (value) => setState(() {
-                  _filter = value;
-                  _refreshViewData();
-                }),
-                onRetryAllFailed: () => retryAllFailedDownloads(_manager),
-                isEmpty: _entries.isEmpty,
-                child: RemovalScope(
-                  controller: removals,
-                  child: CustomScrollView(
-                    restorationId: 'download-tasks',
-                    slivers: [
-                      if (_entries.isNotEmpty)
-                        SliverPadding(
-                          padding: listPadding,
-                          sliver: SliverSurfaceList.builder(
-                            groups: _entryGroups,
-                            color: cardSurface,
-                            borderRadius: ParfaitShape.group,
-                            leadingGap: _groupGap,
-                            findChildIndexCallback: (key) =>
-                                _indexOfKey(_entries, key),
-                            itemBuilder: (context, index) => _row(
-                              _entries[index],
-                              orderedTaskIds: _orderedTaskIds,
-                            ),
+            : RemovalScope(
+                controller: removals,
+                child: CustomScrollView(
+                  restorationId: 'download-tasks',
+                  slivers: [
+                    SliverParfaitLargeTitleHeader(
+                      title: Text(context.l10n.downloaderSettings),
+                      preserveSpaceOnly: managing,
+                    ),
+                    SliverToBoxAdapter(
+                      child: DownloadTasksFilterHeader(
+                        filter: _filter,
+                        counts: _counts,
+                        onFilterChanged: (value) => setState(() {
+                          _filter = value;
+                          _refreshViewData();
+                        }),
+                        onRetryAllFailed: () =>
+                            retryAllFailedDownloads(_manager),
+                        isEmpty: _entries.isEmpty,
+                      ),
+                    ),
+                    if (_entries.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: FeedEmpty(
+                          title: context.l10n.downloadFilterEmpty,
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: listPadding,
+                        sliver: SliverSurfaceList.builder(
+                          groups: _entryGroups,
+                          color: cardSurface,
+                          borderRadius: ParfaitShape.group,
+                          leadingGap: _groupGap,
+                          findChildIndexCallback: (key) =>
+                              _indexOfKey(_entries, key),
+                          itemBuilder: (context, index) => _row(
+                            _entries[index],
+                            orderedTaskIds: _orderedTaskIds,
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
       ),

@@ -8,6 +8,7 @@ import '../../app/motion/removal.dart';
 import '../../app/pull_to_refresh.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/parfait_large_title_header.dart';
 import '../../app/widgets/errors/error_details.dart';
 import '../../app/widgets/feed/desktop_gallery_controls.dart';
 import '../../app/widgets/feed/desktop_inspectable_gallery.dart';
@@ -111,6 +112,8 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage>
     final l10n = context.l10n;
     final entries = ref.watch(watchLaterStoreProvider);
     final list = entries.value ?? const <WatchLaterEntry>[];
+    final hasScrollableList =
+        entries.hasValue && !entries.hasError && list.isNotEmpty;
     // Entries removed elsewhere (a card's own action) leave the selection;
     // when the last item disappears, leave managing mode too.
     ref.listen(watchLaterStoreProvider, (_, next) {
@@ -152,7 +155,8 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage>
               )
             : AppTopBar(
                 title: Text(l10n.watchLaterTitle),
-                largeTitle: true,
+                largeTitle: hasScrollableList,
+                scrollableLargeTitle: true,
                 actions: [
                   DesktopGalleryControls(visible: list.isNotEmpty && !managing),
                   // Spelled out like every list's manage entry.
@@ -190,6 +194,10 @@ class _WatchLaterPageState extends ConsumerState<WatchLaterPage>
                               scrollCacheExtent: kFeedCacheExtent,
                               restorationId: 'watchlater',
                               slivers: [
+                                SliverParfaitLargeTitleHeader(
+                                  title: Text(l10n.watchLaterTitle),
+                                  preserveSpaceOnly: managing,
+                                ),
                                 IllustFeedGrid(
                                   padding: EdgeInsets.fromLTRB(
                                     ParfaitSpacing.lg - ParfaitSpacing.xxs,

@@ -27,6 +27,8 @@ class HistoryBody extends ConsumerWidget {
     required this.feedQuery,
     required this.managing,
     required this.selectedKeys,
+    this.headerSliver,
+    this.filterSliver,
     required this.onToggle,
     required this.onEnterManaging,
     required this.onClearFilter,
@@ -40,9 +42,22 @@ class HistoryBody extends ConsumerWidget {
   final int generation;
   final bool managing;
   final Set<int> selectedKeys;
+  final Widget? headerSliver;
+  final Widget? filterSliver;
   final void Function(int recordKey, List<int> orderedKeys) onToggle;
   final ValueChanged<int> onEnterManaging;
   final VoidCallback onClearFilter;
+
+  Widget _withHeaderSlivers(Widget child) {
+    if (headerSliver == null && filterSliver == null) return child;
+    return CustomScrollView(
+      slivers: [
+        ?headerSliver,
+        ?filterSliver,
+        SliverFillRemaining(hasScrollBody: false, child: child),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -56,18 +71,20 @@ class HistoryBody extends ConsumerWidget {
       retryLabel: l10n.retry,
       useBodySnapshot: false,
       listenRefreshError: false,
-      loadingBuilder: (_) => const FeedLoading(),
+      loadingBuilder: (_) => _withHeaderSlivers(const FeedLoading()),
       dataBuilder: (context, ref, state) {
         if (state.ids.isEmpty) {
           if (feedQuery.hasFilter) {
-            return FeedEmpty(
-              icon: feedQuery.query.isNotEmpty
-                  ? AppIcons.searchOff
-                  : AppIcons.history,
-              title: l10n.historyFilterEmpty,
-              actionLabel: l10n.historyClearFilter,
-              actionIcon: UiIcons.reset,
-              onAction: onClearFilter,
+            return _withHeaderSlivers(
+              FeedEmpty(
+                icon: feedQuery.query.isNotEmpty
+                    ? AppIcons.searchOff
+                    : AppIcons.history,
+                title: l10n.historyFilterEmpty,
+                actionLabel: l10n.historyClearFilter,
+                actionIcon: UiIcons.reset,
+                onAction: onClearFilter,
+              ),
             );
           }
           // With local recording off nothing will show up here: say so and
@@ -77,24 +94,26 @@ class HistoryBody extends ConsumerWidget {
               (async) => async.value?.enableHistory ?? true,
             ),
           );
-          return FeedEmpty(
-            icon: AppIcons.history,
-            title: l10n.historyEmpty,
-            detail: recording
-                ? null
-                : l10n.historyEmptyRecordingOff(l10n.historyRecordLocal),
-            actionLabel: recording ? null : l10n.historyTurnOnRecording,
-            actionIcon: AppIcons.history,
-            onAction: recording
-                ? null
-                : () => unawaited(
-                    persistSettings(
-                      context,
-                      () => ref
-                          .read(settingsProvider.notifier)
-                          .patch((s) => s.copyWith(enableHistory: true)),
+          return _withHeaderSlivers(
+            FeedEmpty(
+              icon: AppIcons.history,
+              title: l10n.historyEmpty,
+              detail: recording
+                  ? null
+                  : l10n.historyEmptyRecordingOff(l10n.historyRecordLocal),
+              actionLabel: recording ? null : l10n.historyTurnOnRecording,
+              actionIcon: AppIcons.history,
+              onAction: recording
+                  ? null
+                  : () => unawaited(
+                      persistSettings(
+                        context,
+                        () => ref
+                            .read(settingsProvider.notifier)
+                            .patch((s) => s.copyWith(enableHistory: true)),
+                      ),
                     ),
-                  ),
+            ),
           );
         }
         final entries = [
@@ -118,6 +137,8 @@ class HistoryBody extends ConsumerWidget {
           onRefresh: () => controller().refresh(),
           onLoadMore: () => controller().loadMore(),
           slivers: [
+            ?headerSliver,
+            ?filterSliver,
             IllustFeedGrid(
               padding: const EdgeInsets.symmetric(
                 horizontal: ParfaitSpacing.lg - ParfaitSpacing.xxs,
