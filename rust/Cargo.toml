@@ -23,10 +23,10 @@ parfait-core = { path = "crates/parfait-core" }
 parfait-net = { path = "crates/parfait-net" }
 parfait-storage = { path = "crates/parfait-storage" }
 png = { version = "0.18.1", default-features = false }
-rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-sha2 = "0.10"
+sha2 = "0.11"
 zune-jpeg = "0.4.21"
 
 [workspace.lints.clippy]
