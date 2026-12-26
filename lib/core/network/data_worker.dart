@@ -98,7 +98,12 @@ class IsolateDataWorker implements DataWorker {
     final id = _nextId++;
     final completer = Completer<Object?>();
     _pending[id] = completer;
-    port.send((id, job));
+    try {
+      port.send((id, job));
+    } on Object {
+      _pending.remove(id);
+      rethrow;
+    }
     return await completer.future as R;
   }
 

@@ -1,6 +1,7 @@
 //! Tag normalization, boilerplate Pixiv stop-tag dampening, IDF specificity,
 //! translated-tag folding, and co-occurrence synonym alias discovery.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::models::WorkSubtype;
@@ -73,9 +74,27 @@ const GENERIC_STOP_TAGS: &[&str] = &[
 
 const USERS_BOOKMARK_SUFFIX: &str = "users入り";
 
-/// Normalizes a Pixiv tag for case-insensitive matching.
-pub fn normalize_tag_key(raw: &str) -> String {
-    raw.trim().to_lowercase()
+/// Normalizes a Pixiv tag for case-insensitive matching without allocating when
+/// the trimmed input is already lowercase.
+pub fn normalize_tag_key(raw: &str) -> Cow<'_, str> {
+    let trimmed = raw.trim();
+    let needs_lower = if trimmed.is_ascii() {
+        trimmed.bytes().any(|b| b.is_ascii_uppercase())
+    } else {
+        trimmed.chars().any(|c| {
+            if c.is_ascii() {
+                c.is_ascii_uppercase()
+            } else {
+                let mut lower = c.to_lowercase();
+                lower.next() != Some(c) || lower.next().is_some()
+            }
+        })
+    };
+    if needs_lower {
+        Cow::Owned(trimmed.to_lowercase())
+    } else {
+        Cow::Borrowed(trimmed)
+    }
 }
 
 /// Whether `normalized_key` is a boilerplate Pixiv tag (`_genericStopTags` or
@@ -153,27 +172,28 @@ impl TagFoldTable {
                 continue;
             }
             let canonical = normalize_tag_key(raw);
-            if !self.canonical_display.contains_key(&canonical) {
-                self.insert_display(canonical.clone(), raw.to_owned());
+            if !self.canonical_display.contains_key(canonical.as_ref()) {
+                self.insert_display(canonical.as_ref().to_owned(), raw.to_owned());
             }
             if let Some(translated_raw) = raw_translated {
                 let translated = translated_raw.trim();
                 if !translated.is_empty() {
                     let translated_key = normalize_tag_key(translated);
                     if translated_key != canonical {
-                        self.insert_translated(translated_key, canonical);
+                        self.insert_translated(translated_key.into_owned(), canonical.into_owned());
                     }
                 }
             }
         }
     }
 
-    pub fn fold_key(&self, raw_tag: &str) -> String {
+    pub fn fold_key<'a>(&'a self, raw_tag: &'a str) -> Cow<'a, str> {
         let normalized = normalize_tag_key(raw_tag);
-        self.translated_to_canonical
-            .get(&normalized)
-            .cloned()
-            .unwrap_or(normalized)
+        if let Some(canonical) = self.translated_to_canonical.get(normalized.as_ref()) {
+            Cow::Borrowed(canonical.as_str())
+        } else {
+            normalized
+        }
     }
 
     pub fn display_for(&self, canonical_key: &str, fallback: &str) -> String {
@@ -238,14 +258,16 @@ pub fn extract_rare_work_tags(
             Some(fold) => fold.fold_key(raw),
             None => normalize_tag_key(raw),
         };
-        if is_generic_stop_tag(&key) || !seen.insert(key.clone()) {
+        if is_generic_stop_tag(&key) || seen.contains(key.as_ref()) {
             continue;
         }
+        let owned_key = key.into_owned();
         let display = match tag_fold {
-            Some(fold) => fold.display_for(&key, raw),
+            Some(fold) => fold.display_for(&owned_key, raw),
             None => raw.to_owned(),
         };
-        result.push((key, display));
+        seen.insert(owned_key.clone());
+        result.push((owned_key, display));
         if result.len() >= max_count {
             break;
         }
@@ -256,7 +278,7 @@ pub fn extract_rare_work_tags(
 /// Deduplicates and joins tags with `\n` for SQLite `tags_text` storage.
 pub fn encode_recommendation_tags(tags: &[String]) -> Option<String> {
     let mut cleaned = Vec::new();
-    let mut seen = HashSet::new();
+    let mut seen: HashSet<Cow<'_, str>> = HashSet::new();
     for raw in tags {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
@@ -292,7 +314,7 @@ pub fn split_recommendation_tags(raw: Option<&str>) -> Vec<String> {
 pub fn infer_subtype_from_tags(tags: &[String]) -> WorkSubtype {
     for tag in tags {
         let norm = normalize_tag_key(tag);
-        if matches!(norm.as_str(), "漫画" | "漫畫" | "manga" | "4コマ") {
+        if matches!(norm.as_ref(), "漫画" | "漫畫" | "manga" | "4コマ") {
             return WorkSubtype::Manga;
         }
     }
@@ -380,6 +402,87 @@ pub fn build_tag_alias_map(
             let reverse_overlap = cooccur as f64 / root_works.len() as f64;
             if containment >= 0.75 && reverse_overlap >= 0.45 {
                 alias_to_root.insert(other.to_owned(), root.to_owned());
+            }
+        }
+    }
+    alias_to_root
+}
+
+/// Indexed variant of [`build_tag_alias_map`] avoiding per-work `String` clones
+/// during taste-profile synthesis.
+pub(crate) fn build_tag_alias_map_indexed(
+    work_tags: &HashMap<i64, HashSet<usize>>,
+    id_to_tag: &[String],
+    df_by_id: &[usize],
+    raw_tag_scores: &[f64],
+) -> HashMap<String, String> {
+    if work_tags.len() < 2 {
+        return HashMap::new();
+    }
+
+    let mut candidates: Vec<usize> = (0..id_to_tag.len())
+        .filter(|&id| df_by_id[id] >= 2 && !is_generic_stop_tag(&id_to_tag[id]))
+        .collect();
+    candidates.sort_by(|&a, &b| {
+        df_by_id[b]
+            .cmp(&df_by_id[a])
+            .then_with(|| raw_tag_scores[b].total_cmp(&raw_tag_scores[a]))
+            .then_with(|| id_to_tag[a].cmp(&id_to_tag[b]))
+    });
+
+    candidates.truncate(100);
+    if candidates.len() < 2 {
+        return HashMap::new();
+    }
+    let mut is_top = vec![false; id_to_tag.len()];
+    for &id in &candidates {
+        is_top[id] = true;
+    }
+
+    let mut tag_works: HashMap<usize, HashSet<i64>> = HashMap::with_capacity(candidates.len());
+    for (&work_id, tags) in work_tags {
+        for &tag_id in tags {
+            if is_top[tag_id] {
+                tag_works.entry(tag_id).or_default().insert(work_id);
+            }
+        }
+    }
+
+    let mut aliased = vec![false; id_to_tag.len()];
+    let mut alias_to_root: HashMap<String, String> = HashMap::new();
+    for i in 0..candidates.len() {
+        let root = candidates[i];
+        if aliased[root] {
+            continue;
+        }
+        let Some(root_works) = tag_works.get(&root) else {
+            continue;
+        };
+        if root_works.len() < 2 {
+            continue;
+        }
+        for &other in &candidates[(i + 1)..] {
+            if aliased[other] {
+                continue;
+            }
+            let Some(other_works) = tag_works.get(&other) else {
+                continue;
+            };
+            if other_works.len() < 2 {
+                continue;
+            }
+            let cooccur = other_works
+                .iter()
+                .filter(|w| root_works.contains(w))
+                .count();
+            if cooccur < 2 {
+                continue;
+            }
+            let containment = cooccur as f64 / other_works.len() as f64;
+            let reverse_overlap = cooccur as f64 / root_works.len() as f64;
+            if containment >= 0.75 && reverse_overlap >= 0.45 {
+                aliased[other] = true;
+                alias_to_root.insert(id_to_tag[other].clone(), id_to_tag[root].clone());
             }
         }
     }

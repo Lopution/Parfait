@@ -19,6 +19,7 @@ import 'package:parfait/core/history/history_models.dart';
 import 'package:parfait/core/history/history_repository.dart';
 import 'package:parfait/core/mute/mute_models.dart';
 import 'package:parfait/core/mute/mute_store.dart';
+import 'package:parfait/core/network/data_worker.dart';
 import 'package:parfait/core/platform/desktop_file_sink.dart';
 import 'package:parfait/core/platform/saf_tree.dart';
 import 'package:parfait/core/settings/app_settings.dart';
@@ -362,6 +363,32 @@ void main() {
       expect(
         BackupEnvelope.fileName(DateTime.utc(2026, 9, 20, 10, 5)),
         'parfait-backup-20260920-1005.json',
+      );
+    });
+
+    test('encodeOn and parseOn round-trip across IsolateDataWorker', () async {
+      final worker = IsolateDataWorker();
+      addTearDown(worker.close);
+      final envelope = _envelope(
+        accountId: '999',
+        muteTags: {'t1'},
+        muteWorks: _works([10]),
+        history: [_record(7)],
+      );
+      final encoded = await envelope.encodeOn(worker);
+      final parsed = await BackupEnvelope.parseOn(worker, encoded);
+      expect(parsed.accountId, '999');
+      expect(parsed.muteTags, {'t1'});
+      expect(parsed.history.single.contentId, 7);
+      await expectLater(
+        BackupEnvelope.parseOn(worker, utf8.encode('not json {')),
+        throwsA(
+          isA<BackupImportException>().having(
+            (e) => e.code,
+            'code',
+            BackupImportErrorCode.notJson,
+          ),
+        ),
       );
     });
   });
@@ -758,6 +785,7 @@ void main() {
       await tester.pumpWidget(
         localizedApp(
           overrides: [
+            dataWorkerProvider.overrideWithValue(const InlineDataWorker()),
             backupServiceProvider.overrideWithValue(service),
             backupFilePickerProvider.overrideWithValue(
               picker ?? () async => fileBytes,

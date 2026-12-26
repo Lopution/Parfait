@@ -20,7 +20,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use aws_lc_rs::digest::{digest, SHA1_FOR_LEGACY_USE_ONLY};
 use bytes::Bytes;
 use futures_util::{Stream, StreamExt};
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 
 /// Injectable wall clock for deterministic cache tests.
 pub type CacheClock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
@@ -594,11 +594,6 @@ impl DiskImageCache {
         let final_path = self.file_path(&key);
 
         let cancelled = Arc::new(AtomicBool::new(false));
-        let mut cancel_guard = CancelFlagGuard {
-            cancelled: Arc::clone(&cancelled),
-            armed: true,
-        };
-
         let tmp = ManagedTmpFile {
             file: None,
             inner: Arc::clone(&self.inner),
@@ -607,182 +602,114 @@ impl DiskImageCache {
             committed: false,
         };
 
-        // Open temp file (recreating the cache directory on demand if the OS
-        // cleared it while running). Drop `body` immediately on failure so any
-        // upstream stream/socket cancels right away.
-        let dir_for_open = self.inner.dir.clone();
-        let cancel_for_open = Arc::clone(&cancelled);
-        let open_res = tokio::task::spawn_blocking(move || {
+        enum WriterMsg<B> {
+            Chunk(B),
+            Commit { written: u64 },
+        }
+
+        // Single `spawn_blocking` writer task fed by a bounded channel:
+        // collapses per-chunk open/write/commit hops down to 1 and pipelines
+        // socket reads with coalesced 256 KiB disk writes.
+        // Drop order on outer Future cancellation: `body` -> `cancel_guard` -> `tx`,
+        // so the writer always observes `cancelled = true` before channel EOF.
+        let (tx, mut rx) = mpsc::channel::<WriterMsg<B>>(4);
+        let mut tx = Some(tx);
+        let mut cancel_guard = CancelFlagGuard {
+            cancelled: Arc::clone(&cancelled),
+            armed: true,
+        };
+
+        let dir_for_writer = self.inner.dir.clone();
+        let final_for_commit = final_path.clone();
+        let cancel_for_writer = Arc::clone(&cancelled);
+        let writer_handle = tokio::task::spawn_blocking(move || -> Result<(), ImageCacheError> {
             let mut tmp = tmp;
-            if cancel_for_open.load(Ordering::Acquire) {
+            if cancel_for_writer.load(Ordering::Acquire) {
                 tmp.cleanup_sync();
-                return Err(std::io::Error::new(
+                return Err(ImageCacheError::Io(std::io::Error::new(
                     std::io::ErrorKind::Interrupted,
                     "store cancelled",
-                ));
+                )));
             }
             let created = match File::create(&tmp.tmp_path) {
                 Ok(file) => Ok(file),
-                Err(_) => {
-                    fs::create_dir_all(&dir_for_open)?;
-                    File::create(&tmp.tmp_path)
-                }
+                Err(_) => fs::create_dir_all(&dir_for_writer)
+                    .and_then(|()| File::create(&tmp.tmp_path)),
             };
             match created {
                 Ok(file) => {
                     tmp.file = Some(file);
-                    if cancel_for_open.load(Ordering::Acquire) {
+                    if cancel_for_writer.load(Ordering::Acquire) {
                         tmp.cleanup_sync();
-                        return Err(std::io::Error::new(
+                        return Err(ImageCacheError::Io(std::io::Error::new(
                             std::io::ErrorKind::Interrupted,
                             "store cancelled",
-                        ));
+                        )));
                     }
-                    Ok(tmp)
                 }
                 Err(err) => {
                     tmp.cleanup_sync();
-                    Err(err)
+                    return Err(ImageCacheError::Io(err));
                 }
             }
-        })
-        .await
-        .map_err(|err| ImageStoreError::Store(ImageCacheError::Io(std::io::Error::other(err))))?;
 
-        let mut tmp = match open_res {
-            Ok(tmp) => tmp,
-            Err(err) => {
-                drop(body);
-                cancel_guard.disarm();
-                return Err(ImageStoreError::Store(ImageCacheError::Io(err)));
-            }
-        };
-
-        let mut buffer = Vec::new();
-        let mut written: u64 = 0;
-        let body = Some(body);
-        tokio::pin!(body);
-
-        loop {
-            let next_item = match body.as_mut().as_pin_mut() {
-                Some(mut stream) => stream.next().await,
-                None => None,
-            };
-            match next_item {
-                Some(Ok(chunk)) => {
-                    let len = chunk.as_ref().len();
-                    if len == 0 {
-                        continue;
-                    }
-                    written = written.saturating_add(len as u64);
-                    if buffer.is_empty() && len >= Self::WRITE_BUFFER_BYTES {
-                        let cancel_for_write = Arc::clone(&cancelled);
-                        let write_res = tokio::task::spawn_blocking(move || {
-                            let mut tmp = tmp;
-                            let res = tmp
-                                .file
-                                .as_mut()
-                                .expect("open temp file")
-                                .write_all(chunk.as_ref());
-                            if res.is_err() || cancel_for_write.load(Ordering::Acquire) {
-                                tmp.cleanup_sync();
-                                return Err(res.err().unwrap_or_else(|| {
-                                    std::io::Error::new(
-                                        std::io::ErrorKind::Interrupted,
-                                        "store cancelled",
-                                    )
-                                }));
-                            }
-                            Ok(tmp)
-                        })
-                        .await;
-                        match write_res {
-                            Ok(Ok(returned_tmp)) => tmp = returned_tmp,
-                            Ok(Err(err)) => {
-                                cancel_guard.disarm();
-                                return Err(ImageStoreError::Store(ImageCacheError::Io(err)));
-                            }
-                            Err(err) => {
-                                cancel_guard.disarm();
-                                return Err(ImageStoreError::Store(ImageCacheError::Io(
-                                    std::io::Error::other(err),
-                                )));
-                            }
+            let mut buffer = Vec::new();
+            let written = loop {
+                match rx.blocking_recv() {
+                    Some(WriterMsg::Chunk(chunk)) => {
+                        if cancel_for_writer.load(Ordering::Acquire) {
+                            tmp.cleanup_sync();
+                            return Err(ImageCacheError::Io(std::io::Error::new(
+                                std::io::ErrorKind::Interrupted,
+                                "store cancelled",
+                            )));
                         }
-                    } else {
-                        if buffer.is_empty() {
-                            let target = expected_length.map_or(Self::WRITE_BUFFER_BYTES, |exp| {
-                                usize::try_from(exp)
-                                    .unwrap_or(usize::MAX)
-                                    .min(Self::WRITE_BUFFER_BYTES)
-                            });
-                            buffer.reserve(target.max(len).min(Self::WRITE_BUFFER_BYTES));
+                        let bytes = chunk.as_ref();
+                        if bytes.is_empty() {
+                            continue;
                         }
-                        buffer.extend_from_slice(chunk.as_ref());
-                        if buffer.len() >= Self::WRITE_BUFFER_BYTES {
-                            let to_write = std::mem::take(&mut buffer);
-                            let cancel_for_write = Arc::clone(&cancelled);
-                            let write_res = tokio::task::spawn_blocking(move || {
-                                let mut tmp = tmp;
-                                let res = tmp
-                                    .file
-                                    .as_mut()
-                                    .expect("open temp file")
-                                    .write_all(&to_write);
-                                if res.is_err() || cancel_for_write.load(Ordering::Acquire) {
-                                    tmp.cleanup_sync();
-                                    return Err(res.err().unwrap_or_else(|| {
-                                        std::io::Error::new(
-                                            std::io::ErrorKind::Interrupted,
-                                            "store cancelled",
-                                        )
-                                    }));
+                        let file = tmp.file.as_mut().expect("open temp file");
+                        let write_res =
+                            if buffer.is_empty() && bytes.len() >= Self::WRITE_BUFFER_BYTES {
+                                file.write_all(bytes)
+                            } else {
+                                if buffer.is_empty() {
+                                    let target =
+                                        expected_length.map_or(Self::WRITE_BUFFER_BYTES, |exp| {
+                                            usize::try_from(exp)
+                                                .unwrap_or(usize::MAX)
+                                                .min(Self::WRITE_BUFFER_BYTES)
+                                        });
+                                    buffer.reserve(
+                                        target.max(bytes.len()).min(Self::WRITE_BUFFER_BYTES),
+                                    );
                                 }
-                                Ok((tmp, to_write))
-                            })
-                            .await;
-                            match write_res {
-                                Ok(Ok((returned_tmp, mut returned_buf))) => {
-                                    tmp = returned_tmp;
-                                    returned_buf.clear();
-                                    buffer = returned_buf;
+                                buffer.extend_from_slice(bytes);
+                                if buffer.len() >= Self::WRITE_BUFFER_BYTES {
+                                    let res = file.write_all(&buffer);
+                                    buffer.clear();
+                                    res
+                                } else {
+                                    Ok(())
                                 }
-                                Ok(Err(err)) => {
-                                    cancel_guard.disarm();
-                                    return Err(ImageStoreError::Store(ImageCacheError::Io(err)));
-                                }
-                                Err(err) => {
-                                    cancel_guard.disarm();
-                                    return Err(ImageStoreError::Store(ImageCacheError::Io(
-                                        std::io::Error::other(err),
-                                    )));
-                                }
-                            }
+                            };
+                        if let Err(err) = write_res {
+                            tmp.cleanup_sync();
+                            return Err(ImageCacheError::Io(err));
                         }
                     }
-                }
-                Some(Err(stream_err)) => {
-                    body.set(None);
-                    let _ = tokio::task::spawn_blocking(move || {
+                    Some(WriterMsg::Commit { written }) => break written,
+                    None => {
                         tmp.cleanup_sync();
-                    })
-                    .await;
-                    cancel_guard.disarm();
-                    return Err(ImageStoreError::Stream(stream_err));
+                        return Err(ImageCacheError::Io(std::io::Error::new(
+                            std::io::ErrorKind::Interrupted,
+                            "store cancelled",
+                        )));
+                    }
                 }
-                None => break,
-            }
-        }
+            };
 
-        // Flush tail buffer, close handle, validate expected length, atomically
-        // rename AND commit `state.entries`/`total_bytes` + evictions inside the
-        // same `spawn_blocking` closure so outer Future cancellation can NEVER
-        // leave an untracked committed file or an orphaned `.tmp-*` file.
-        let final_for_commit = final_path.clone();
-        let cancel_for_commit = Arc::clone(&cancelled);
-        let commit_res = tokio::task::spawn_blocking(move || -> Result<(), ImageCacheError> {
-            let mut tmp = tmp;
-            if cancel_for_commit.load(Ordering::Acquire) {
+            if cancel_for_writer.load(Ordering::Acquire) {
                 tmp.cleanup_sync();
                 return Err(ImageCacheError::Io(std::io::Error::new(
                     std::io::ErrorKind::Interrupted,
@@ -818,7 +745,7 @@ impl DiskImageCache {
                 }
             }
 
-            if cancel_for_commit.load(Ordering::Acquire) {
+            if cancel_for_writer.load(Ordering::Acquire) {
                 tmp.cleanup_sync();
                 return Err(ImageCacheError::Io(std::io::Error::new(
                     std::io::ErrorKind::Interrupted,
@@ -880,9 +807,64 @@ impl DiskImageCache {
                 let _ = fs::remove_file(evicted_path);
             }
             Ok(())
-        })
-        .await;
+        });
 
+        let mut written: u64 = 0;
+        let mut stream_finished = false;
+        let body = Some(body);
+        tokio::pin!(body);
+
+        loop {
+            let sender = tx.as_ref().expect("writer channel open during stream");
+            let next_item = tokio::select! {
+                biased;
+                _ = sender.closed() => {
+                    body.set(None);
+                    break;
+                }
+                item = async {
+                    match body.as_mut().as_pin_mut() {
+                        Some(mut stream) => stream.next().await,
+                        None => None,
+                    }
+                } => item,
+            };
+            match next_item {
+                Some(Ok(chunk)) => {
+                    let len = chunk.as_ref().len();
+                    if len == 0 {
+                        continue;
+                    }
+                    written = written.saturating_add(len as u64);
+                    if sender.send(WriterMsg::Chunk(chunk)).await.is_err() {
+                        body.set(None);
+                        break;
+                    }
+                }
+                Some(Err(stream_err)) => {
+                    body.set(None);
+                    cancelled.store(true, Ordering::Release);
+                    tx.take();
+                    let _ = writer_handle.await;
+                    cancel_guard.disarm();
+                    return Err(ImageStoreError::Stream(stream_err));
+                }
+                None => {
+                    stream_finished = true;
+                    break;
+                }
+            }
+        }
+
+        if stream_finished {
+            if let Some(sender) = tx.take() {
+                let _ = sender.send(WriterMsg::Commit { written }).await;
+            }
+        } else {
+            tx.take();
+        }
+
+        let commit_res = writer_handle.await;
         cancel_guard.disarm();
         match commit_res {
             Ok(Ok(())) => Ok((final_path, written)),

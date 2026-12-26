@@ -1685,3 +1685,212 @@ fn recommendation_recent_index_and_legacy_v2_upgrade_avoid_temp_btree_and_enforc
     assert_eq!(loaded_after[0].work_id, 2006);
     assert_eq!(loaded_after[1999].work_id, 7);
 }
+
+#[test]
+fn actions_ensure_indexes_upgrades_legacy_v1_without_version_bump_and_removes_temp_btrees() {
+    let dir = TempDirGuard::new("actions-ensure-indexes");
+    let actions_path = dir.join("actions.db");
+
+    // Seed an existing v1 database with only the legacy `aq_ready` index.
+    {
+        let conn = Connection::open(&actions_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE action_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner TEXT NOT NULL,
+                type TEXT NOT NULL,
+                dedupe_key TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                status TEXT NOT NULL CHECK (status IN ('pending','running','failed')),
+                attempt INTEGER NOT NULL DEFAULT 0,
+                next_attempt_at INTEGER,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX aq_ready
+            ON action_queue(owner, status, next_attempt_at);
+            PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    }
+
+    let store = ActionStore::open_file(&actions_path, None);
+    store.database().ensure_open().unwrap();
+    let ver: i32 = store
+        .database()
+        .with_conn(|c| Ok(c.query_row("PRAGMA user_version", [], |r| r.get(0))?))
+        .unwrap();
+    assert_eq!(ver, 1);
+
+    let next_ready_plan = store
+        .database()
+        .explain_query_plan(
+            "SELECT id, owner, type, dedupe_key, payload, status, attempt, next_attempt_at, created_at
+             FROM action_queue
+             WHERE owner = ?1 AND status = ?2 AND (next_attempt_at IS NULL OR next_attempt_at <= ?3)
+             ORDER BY id ASC
+             LIMIT 1",
+            &[&"u1", &"pending", &1_000i64],
+        )
+        .unwrap();
+    assert!(
+        next_ready_plan.iter().any(|s| s.contains("aq_ready_id"))
+            && !next_ready_plan.iter().any(|s| s.contains("TEMP B-TREE")),
+        "expected aq_ready_id without TEMP B-TREE for next_ready: {next_ready_plan:?}"
+    );
+
+    let list_for_plan = store
+        .database()
+        .explain_query_plan(
+            "SELECT id, owner, type, dedupe_key, payload, status, attempt, next_attempt_at, created_at
+             FROM action_queue
+             WHERE owner = ?1
+             ORDER BY id ASC",
+            &[&"u1"],
+        )
+        .unwrap();
+    assert!(
+        list_for_plan.iter().any(|s| s.contains("aq_owner_id"))
+            && !list_for_plan.iter().any(|s| s.contains("TEMP B-TREE")),
+        "expected aq_owner_id without TEMP B-TREE for list_for: {list_for_plan:?}"
+    );
+
+    let dedupe_plan = store
+        .database()
+        .explain_query_plan(
+            "DELETE FROM action_queue
+             WHERE owner = ?1 AND dedupe_key = ?2 AND status = ?3",
+            &[&"u1", &"k1", &"pending"],
+        )
+        .unwrap();
+    assert!(
+        dedupe_plan.iter().any(|s| s.contains("aq_dedupe")),
+        "expected aq_dedupe for delete_pending: {dedupe_plan:?}"
+    );
+
+    let recover_update_plan = store
+        .database()
+        .explain_query_plan(
+            "UPDATE action_queue SET status = ?1 WHERE status = 'running'",
+            &[&"pending"],
+        )
+        .unwrap();
+    assert!(
+        recover_update_plan.iter().any(|s| s.contains("aq_running")),
+        "expected partial index aq_running for recover_interrupted: {recover_update_plan:?}"
+    );
+
+    let next_pending_plan = store
+        .database()
+        .explain_query_plan(
+            "SELECT MIN(COALESCE(next_attempt_at, 0)) AS due
+             FROM action_queue
+             WHERE owner = ?1 AND status = ?2",
+            &[&"u1", &"pending"],
+        )
+        .unwrap();
+    assert!(
+        next_pending_plan
+            .iter()
+            .any(|s| s.contains("COVERING INDEX")),
+        "expected covering index for next_pending_at: {next_pending_plan:?}"
+    );
+}
+
+#[test]
+fn history_ensure_indexes_upgrades_outbox_order_without_version_bump_or_temp_btree() {
+    let dir = TempDirGuard::new("history-outbox-index");
+    let history_path = dir.join("history.db");
+
+    // Seed an existing v4 history.db with the old `(account_id, next_attempt_at, last_viewed_at)`
+    // index column order.
+    {
+        let conn = Connection::open(&history_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE history_records (
+                id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                account_id TEXT NOT NULL,
+                content_type TEXT NOT NULL CHECK (content_type IN ('illust', 'novel')),
+                content_id INTEGER NOT NULL,
+                last_viewed_at INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                author_name TEXT NOT NULL,
+                author_id INTEGER,
+                cover_url TEXT,
+                content_version TEXT,
+                anchor_paragraph_id TEXT,
+                anchor_offset INTEGER,
+                visible_duration_ms INTEGER NOT NULL DEFAULT 0,
+                snapshot_version INTEGER NOT NULL DEFAULT 1,
+                tags_text TEXT
+            );
+            CREATE UNIQUE INDEX history_records_identity
+            ON history_records (account_id, content_type, content_id);
+            CREATE INDEX history_records_order
+            ON history_records (account_id, last_viewed_at DESC, id DESC);
+            CREATE INDEX history_records_type_order
+            ON history_records (account_id, content_type, last_viewed_at DESC, id DESC);
+            CREATE INDEX history_records_author
+            ON history_records (account_id, author_id, last_viewed_at DESC, id DESC);
+            CREATE TABLE pixiv_history_outbox (
+                account_id TEXT NOT NULL,
+                content_type TEXT NOT NULL CHECK (content_type = 'illust'),
+                content_id INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL DEFAULT 0,
+                last_viewed_at INTEGER NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                next_attempt_at INTEGER,
+                PRIMARY KEY (account_id, content_type, content_id)
+            );
+            CREATE INDEX pixiv_history_outbox_ready
+            ON pixiv_history_outbox (account_id, next_attempt_at, last_viewed_at);
+            PRAGMA user_version = 4;",
+        )
+        .unwrap();
+    }
+
+    let store = HistoryStore::open_file(&history_path);
+    store.database().ensure_open().unwrap();
+    let ver: i32 = store
+        .database()
+        .with_conn(|c| Ok(c.query_row("PRAGMA user_version", [], |r| r.get(0))?))
+        .unwrap();
+    assert_eq!(ver, 4);
+
+    let pending_plan = store
+        .database()
+        .explain_query_plan(
+            "SELECT account_id, content_type, content_id, duration_ms,
+                    last_viewed_at, attempts, next_attempt_at
+             FROM pixiv_history_outbox
+             WHERE account_id = ?1 AND (next_attempt_at IS NULL OR next_attempt_at <= ?2)
+             ORDER BY last_viewed_at ASC
+             LIMIT ?3",
+            &[&"u1", &1_000i64, &50i64],
+        )
+        .unwrap();
+    assert!(
+        pending_plan
+            .iter()
+            .any(|s| s.contains("pixiv_history_outbox_ready"))
+            && !pending_plan.iter().any(|s| s.contains("TEMP B-TREE")),
+        "expected pixiv_history_outbox_ready without TEMP B-TREE: {pending_plan:?}"
+    );
+
+    let hint_plan = store
+        .database()
+        .explain_query_plan(
+            "SELECT COUNT(*) AS cnt,
+                    COALESCE(SUM(CASE WHEN next_attempt_at IS NULL THEN 1 ELSE 0 END), 0) AS ready_cnt,
+                    MIN(next_attempt_at) AS next_at
+             FROM pixiv_history_outbox
+             WHERE account_id = ?1",
+            &[&"u1"],
+        )
+        .unwrap();
+    assert!(
+        hint_plan
+            .iter()
+            .any(|s| s.contains("COVERING INDEX pixiv_history_outbox_ready")),
+        "expected covering pixiv_history_outbox_ready for outbox_hint: {hint_plan:?}"
+    );
+}

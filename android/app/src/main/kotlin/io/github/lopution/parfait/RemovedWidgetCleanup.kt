@@ -18,11 +18,14 @@ import java.io.File
  * and into the default one before; both are checked, and in the default
  * one only jobs that point at WorkManager's service are cancelled. Its
  * database lives in the no-backup directory (older versions kept it in
- * the default database directory). Runs off the main thread on every cold
- * start; once nothing is left it costs two binder calls and a few stats.
+ * the default database directory). Gated behind a one-time SharedPreferences
+ * sentinel written once cleanup finishes cleanly so subsequent cold starts
+ * return immediately without spawning a thread or hitting binder/disk IO.
  */
 object RemovedWidgetCleanup {
     private const val TAG = "RemovedWidgetCleanup"
+    private const val CLEANUP_PREFS = "parfait_removed_widget_cleanup"
+    private const val KEY_CLEANUP_DONE = "removed_widget_cleanup_v1_done"
     private const val WORK_MANAGER_SERVICE =
         "androidx.work.impl.background.systemjob.SystemJobService"
     private const val WORK_MANAGER_NAMESPACE = "androidx.work.systemjobscheduler"
@@ -32,11 +35,16 @@ object RemovedWidgetCleanup {
 
     fun runInBackground(context: Context) {
         val app = context.applicationContext
+        val prefs = app.getSharedPreferences(CLEANUP_PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_CLEANUP_DONE, false)) {
+            return
+        }
         Thread(
             {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                 try {
                     run(app)
+                    prefs.edit().putBoolean(KEY_CLEANUP_DONE, true).apply()
                 } catch (error: RuntimeException) {
                     Log.w(TAG, "cleanup failed", error)
                 }

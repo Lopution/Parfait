@@ -21,7 +21,6 @@
 -keep class com.baseflow.** { *; }
 -keep class be.tramckrijte.** { *; }
 -keep class dev.fluttercommunity.** { *; }
--keep class io.sentry.** { *; }
 
 # Flutter embedding references Play Core deferred-component classes
 # optionally; they are absent outside Play Store builds.

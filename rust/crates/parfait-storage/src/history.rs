@@ -66,7 +66,7 @@ fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {
             PRIMARY KEY (account_id, content_type, content_id)
         );
         CREATE INDEX pixiv_history_outbox_ready
-        ON pixiv_history_outbox (account_id, next_attempt_at, last_viewed_at);",
+        ON pixiv_history_outbox (account_id, last_viewed_at ASC, next_attempt_at);",
     )?;
     Ok(())
 }
@@ -98,22 +98,59 @@ fn upgrade_schema(tx: &Transaction<'_>, old_version: i32, _new_version: i32) -> 
     Ok(())
 }
 
-fn ensure_indexes(conn: &mut Connection) -> StorageResult<()> {
-    let has_index: Option<i64> = conn
+fn has_account_content_index(conn: &Connection) -> StorageResult<bool> {
+    let has: Option<i64> = conn
         .query_row(
             "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'history_records_account_content'",
             [],
             |r| r.get(0),
         )
         .optional()?;
-    if has_index.is_some() {
+    Ok(has.is_some())
+}
+
+fn has_outbox_table(conn: &Connection) -> StorageResult<bool> {
+    let has: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pixiv_history_outbox'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(has.is_some())
+}
+
+fn has_outbox_ready_order_index(conn: &Connection) -> StorageResult<bool> {
+    if !has_outbox_table(conn)? {
+        return Ok(true);
+    }
+    let mut stmt = conn.prepare("PRAGMA index_info('pixiv_history_outbox_ready')")?;
+    let cols: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(2))?
+        .collect::<Result<_, _>>()?;
+    Ok(cols.as_slice() == ["account_id", "last_viewed_at", "next_attempt_at"])
+}
+
+fn ensure_indexes(conn: &mut Connection) -> StorageResult<()> {
+    let has_content = has_account_content_index(conn)?;
+    let has_outbox = has_outbox_ready_order_index(conn)?;
+    if has_content && has_outbox {
         return Ok(());
     }
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    tx.execute_batch(
-        "CREATE INDEX IF NOT EXISTS history_records_account_content
-         ON history_records (account_id, content_id);",
-    )?;
+    if !has_account_content_index(&tx)? {
+        tx.execute_batch(
+            "CREATE INDEX IF NOT EXISTS history_records_account_content
+             ON history_records (account_id, content_id);",
+        )?;
+    }
+    if !has_outbox_ready_order_index(&tx)? {
+        tx.execute_batch(
+            "DROP INDEX IF EXISTS pixiv_history_outbox_ready;
+             CREATE INDEX pixiv_history_outbox_ready
+             ON pixiv_history_outbox (account_id, last_viewed_at ASC, next_attempt_at);",
+        )?;
+    }
     tx.commit()?;
     Ok(())
 }

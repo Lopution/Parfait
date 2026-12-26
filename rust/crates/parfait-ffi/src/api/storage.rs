@@ -14,8 +14,8 @@ use flutter_rust_bridge::frb;
 use parfait_core::recommend::{MuteFilter, TagFoldTable};
 use parfait_storage::{
     migrate_legacy_db_file, ActionStore, DatabaseTarget, FeedStore, HistoryStore, LocalNovelStore,
-    ReadRawOutcome, RecommendationStore, StorageDatabase, StorageError, WatchLaterStore,
-    RAW_SCHEMA,
+    ReadRawOutcome, RecommendationStore, StorageDatabase, StorageError, WatchLaterRow,
+    WatchLaterStore, RAW_SCHEMA,
 };
 
 use crate::api::recommend::{
@@ -114,6 +114,15 @@ pub struct FeedRawSnapshotDto {
 pub struct FeedReadRawOutcomeDto {
     pub kind: FeedReadRawOutcomeKindDto,
     pub snapshot: Option<FeedRawSnapshotDto>,
+}
+
+/// One `watch_later_entries` row transferred directly across FRB without an
+/// outer JSON envelope (`payload_json` stays raw JSON for `DataWorker` decode).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WatchLaterRowDto {
+    pub illust_id: i64,
+    pub added_at_ms: i64,
+    pub payload_json: String,
 }
 
 fn open_handle(
@@ -712,5 +721,141 @@ pub async fn storage_rec_write_seed_cache_json_async(
     .map_err(|e| StorageFfiError {
         kind: StorageFfiErrorKind::Io,
         message: format!("recommendation seed cache write worker failed: {e}"),
+    })?
+}
+
+fn watch_later_list_inner(
+    handle: &StorageHandle,
+    account_id: &str,
+) -> Result<Vec<WatchLaterRowDto>, StorageFfiError> {
+    let StorageHandle::WatchLater(store) = handle else {
+        return Err(StorageFfiError {
+            kind: StorageFfiErrorKind::InvalidArgument,
+            message: "expected watch-later database handle".to_owned(),
+        });
+    };
+    let rows = store.list(account_id)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| WatchLaterRowDto {
+            illust_id: row.illust_id,
+            added_at_ms: row.added_at_ms,
+            payload_json: row.payload_json,
+        })
+        .collect())
+}
+
+#[frb(sync)]
+pub fn storage_watch_later_list_sync(
+    db: &NativeStorageDb,
+    account_id: String,
+) -> Result<Vec<WatchLaterRowDto>, StorageFfiError> {
+    watch_later_list_inner(&db.inner, &account_id)
+}
+
+pub async fn storage_watch_later_list_async(
+    db: &NativeStorageDb,
+    account_id: String,
+) -> Result<Vec<WatchLaterRowDto>, StorageFfiError> {
+    let handle = Arc::clone(&db.inner);
+    tokio::task::spawn_blocking(move || watch_later_list_inner(&handle, &account_id))
+        .await
+        .map_err(|e| StorageFfiError {
+            kind: StorageFfiErrorKind::Io,
+            message: format!("watch-later list worker failed: {e}"),
+        })?
+}
+
+fn watch_later_add_inner(
+    handle: &StorageHandle,
+    account_id: &str,
+    illust_id: i64,
+    added_at_ms: i64,
+    payload_json: &str,
+) -> Result<(), StorageFfiError> {
+    let StorageHandle::WatchLater(store) = handle else {
+        return Err(StorageFfiError {
+            kind: StorageFfiErrorKind::InvalidArgument,
+            message: "expected watch-later database handle".to_owned(),
+        });
+    };
+    store
+        .add(account_id, illust_id, added_at_ms, payload_json)
+        .map_err(Into::into)
+}
+
+#[frb(sync)]
+pub fn storage_watch_later_add_sync(
+    db: &NativeStorageDb,
+    account_id: String,
+    illust_id: i64,
+    added_at_ms: i64,
+    payload_json: String,
+) -> Result<(), StorageFfiError> {
+    watch_later_add_inner(&db.inner, &account_id, illust_id, added_at_ms, &payload_json)
+}
+
+pub async fn storage_watch_later_add_async(
+    db: &NativeStorageDb,
+    account_id: String,
+    illust_id: i64,
+    added_at_ms: i64,
+    payload_json: String,
+) -> Result<(), StorageFfiError> {
+    let handle = Arc::clone(&db.inner);
+    tokio::task::spawn_blocking(move || {
+        watch_later_add_inner(&handle, &account_id, illust_id, added_at_ms, &payload_json)
+    })
+    .await
+    .map_err(|e| StorageFfiError {
+        kind: StorageFfiErrorKind::Io,
+        message: format!("watch-later add worker failed: {e}"),
+    })?
+}
+
+fn watch_later_restore_all_inner(
+    handle: &StorageHandle,
+    account_id: &str,
+    entries: Vec<WatchLaterRowDto>,
+) -> Result<(), StorageFfiError> {
+    let StorageHandle::WatchLater(store) = handle else {
+        return Err(StorageFfiError {
+            kind: StorageFfiErrorKind::InvalidArgument,
+            message: "expected watch-later database handle".to_owned(),
+        });
+    };
+    let rows: Vec<WatchLaterRow> = entries
+        .into_iter()
+        .map(|entry| WatchLaterRow {
+            illust_id: entry.illust_id,
+            added_at_ms: entry.added_at_ms,
+            payload_json: entry.payload_json,
+        })
+        .collect();
+    store.restore_all(account_id, &rows).map_err(Into::into)
+}
+
+#[frb(sync)]
+pub fn storage_watch_later_restore_all_sync(
+    db: &NativeStorageDb,
+    account_id: String,
+    entries: Vec<WatchLaterRowDto>,
+) -> Result<(), StorageFfiError> {
+    watch_later_restore_all_inner(&db.inner, &account_id, entries)
+}
+
+pub async fn storage_watch_later_restore_all_async(
+    db: &NativeStorageDb,
+    account_id: String,
+    entries: Vec<WatchLaterRowDto>,
+) -> Result<(), StorageFfiError> {
+    let handle = Arc::clone(&db.inner);
+    tokio::task::spawn_blocking(move || {
+        watch_later_restore_all_inner(&handle, &account_id, entries)
+    })
+    .await
+    .map_err(|e| StorageFfiError {
+        kind: StorageFfiErrorKind::Io,
+        message: format!("watch-later restore worker failed: {e}"),
     })?
 }

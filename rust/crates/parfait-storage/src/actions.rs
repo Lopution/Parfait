@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use rusqlite::{params, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
 use crate::connection::{DatabaseTarget, DowngradePolicy, SchemaSpec, StorageDatabase};
 use crate::error::{StorageError, StorageResult};
@@ -22,8 +22,18 @@ pub const ACTION_SCHEMA: SchemaSpec = SchemaSpec {
     downgrade_policy: DowngradePolicy::Refuse,
     on_create: create_schema,
     on_upgrade: upgrade_schema,
-    ensure_indexes: None,
+    ensure_indexes: Some(ensure_indexes),
 };
+
+const ACTION_SECONDARY_INDEXES_SQL: &str = "
+CREATE INDEX IF NOT EXISTS aq_dedupe
+ON action_queue(owner, status, dedupe_key, id);
+CREATE INDEX IF NOT EXISTS aq_ready_id
+ON action_queue(owner, status, id, next_attempt_at);
+CREATE INDEX IF NOT EXISTS aq_owner_id
+ON action_queue(owner, id);
+CREATE INDEX IF NOT EXISTS aq_running
+ON action_queue(id) WHERE status = 'running';";
 
 fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {
     tx.execute_batch(
@@ -41,6 +51,7 @@ fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {
         CREATE INDEX aq_ready
         ON action_queue(owner, status, next_attempt_at);",
     )?;
+    tx.execute_batch(ACTION_SECONDARY_INDEXES_SQL)?;
     Ok(())
 }
 
@@ -48,6 +59,29 @@ fn upgrade_schema(tx: &Transaction<'_>, old_version: i32, _new_version: i32) -> 
     if old_version < 1 {
         create_schema(tx)?;
     }
+    Ok(())
+}
+
+fn has_action_indexes(conn: &Connection) -> StorageResult<bool> {
+    let count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master
+         WHERE type = 'index'
+           AND name IN ('aq_dedupe', 'aq_ready_id', 'aq_owner_id', 'aq_running')",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(count == 4)
+}
+
+fn ensure_indexes(conn: &mut Connection) -> StorageResult<()> {
+    if has_action_indexes(conn)? {
+        return Ok(());
+    }
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if !has_action_indexes(&tx)? {
+        tx.execute_batch(ACTION_SECONDARY_INDEXES_SQL)?;
+    }
+    tx.commit()?;
     Ok(())
 }
 
@@ -402,26 +436,22 @@ impl ActionStore {
     pub fn recover_interrupted(&self) -> StorageResult<RecoverResult> {
         self.ensure_ready()?;
         self.db.with_tx(|tx| {
+            // Literal `'running'` allows SQLite to satisfy the `aq_running`
+            // partial index predicate (`WHERE status = 'running'`).
             let dropped = tx.execute(
                 "DELETE FROM action_queue
-                 WHERE status = ?1 AND EXISTS (
+                 WHERE status = 'running' AND EXISTS (
                    SELECT 1 FROM action_queue AS newer
                    WHERE newer.owner = action_queue.owner
                      AND newer.dedupe_key = action_queue.dedupe_key
-                     AND newer.status = ?2
+                     AND newer.status = ?1
                      AND newer.id > action_queue.id
                  )",
-                params![
-                    ActionStatus::Running.as_str(),
-                    ActionStatus::Pending.as_str(),
-                ],
+                params![ActionStatus::Pending.as_str()],
             )?;
             let reset = tx.execute(
-                "UPDATE action_queue SET status = ?1 WHERE status = ?2",
-                params![
-                    ActionStatus::Pending.as_str(),
-                    ActionStatus::Running.as_str(),
-                ],
+                "UPDATE action_queue SET status = ?1 WHERE status = 'running'",
+                params![ActionStatus::Pending.as_str()],
             )?;
             Ok(RecoverResult { reset, dropped })
         })

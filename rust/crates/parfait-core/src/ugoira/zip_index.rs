@@ -4,6 +4,7 @@
 //! directory, local headers, non-overlapping layout, path safety, size/ratio
 //! caps, capped raw DEFLATE inflation, and CRC32 before returning any frame.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::Read;
@@ -137,7 +138,7 @@ impl UgoiraArchiveHandle {
                 .ok_or(UgoiraArchiveError::ReadRangeInvalid)?;
             bytes
                 .get(start..end)
-                .map(|slice| slice.to_vec())
+                .map(Cow::Borrowed)
                 .ok_or(UgoiraArchiveError::ReadTruncated)
         })?;
         Ok(Self {
@@ -159,7 +160,7 @@ impl UgoiraArchiveHandle {
             .map_err(|e| UgoiraArchiveError::ReadFailed(e.to_string()))?
             .len();
         let index = build_index(archive_length, expected_frames, limits, |offset, len| {
-            read_file_slice(&mut file, offset, len)
+            read_file_slice(&mut file, offset, len).map(Cow::Owned)
         })?;
         Ok(Self {
             index,
@@ -203,8 +204,7 @@ impl UgoiraArchiveHandle {
         }
     }
 
-    /// Reads, bounds-inflates, and CRC32-verifies the frame at `index`.
-    pub fn read_frame_bytes(&self, index: usize) -> Result<Vec<u8>, UgoiraArchiveError> {
+    fn load_verified_frame(&self, index: usize) -> Result<Cow<'_, [u8]>, UgoiraArchiveError> {
         if self.is_disposed() {
             return Err(UgoiraArchiveError::Disposed);
         }
@@ -221,7 +221,7 @@ impl UgoiraArchiveHandle {
         let uncompressed_len = usize::try_from(entry.uncompressed_size)
             .map_err(|_| UgoiraArchiveError::EntrySizeMismatch)?;
 
-        let decoded = match &self.source {
+        let decoded: Cow<'_, [u8]> = match &self.source {
             ArchiveSource::Memory(bytes) => {
                 let start = usize::try_from(entry.data_offset)
                     .map_err(|_| UgoiraArchiveError::ReadRangeInvalid)?;
@@ -231,7 +231,11 @@ impl UgoiraArchiveHandle {
                 let compressed = bytes
                     .get(start..end)
                     .ok_or(UgoiraArchiveError::ReadRangeInvalid)?;
-                decompress_entry(compressed, entry.compression_method, uncompressed_len)?
+                match entry.compression_method {
+                    0 => Cow::Borrowed(compressed),
+                    8 => Cow::Owned(inflate_capped(compressed, uncompressed_len)?),
+                    _ => return Err(UgoiraArchiveError::CompressionMethodRejected),
+                }
             }
             ArchiveSource::File(lock) => {
                 let compressed = {
@@ -254,7 +258,11 @@ impl UgoiraArchiveHandle {
                 };
                 // DEFLATE and CRC32 run outside the file lock so concurrent frame
                 // reads execute in parallel across worker threads.
-                decompress_entry(&compressed, entry.compression_method, uncompressed_len)?
+                match entry.compression_method {
+                    0 => Cow::Owned(compressed),
+                    8 => Cow::Owned(inflate_capped(&compressed, uncompressed_len)?),
+                    _ => return Err(UgoiraArchiveError::CompressionMethodRejected),
+                }
             }
         };
 
@@ -267,12 +275,33 @@ impl UgoiraArchiveHandle {
         Ok(decoded)
     }
 
+    /// Reads, bounds-inflates, and CRC32-verifies the frame at `index`,
+    /// passing a borrowed byte slice to `f` without cloning stored (method 0)
+    /// frames in memory archives.
+    pub fn with_frame_bytes<T, E>(
+        &self,
+        index: usize,
+        f: impl FnOnce(&[u8]) -> Result<T, E>,
+    ) -> Result<T, E>
+    where
+        E: From<UgoiraArchiveError>,
+    {
+        let decoded = self.load_verified_frame(index)?;
+        f(&decoded)
+    }
+
+    /// Reads, bounds-inflates, and CRC32-verifies the frame at `index`.
+    pub fn read_frame_bytes(&self, index: usize) -> Result<Vec<u8>, UgoiraArchiveError> {
+        self.load_verified_frame(index).map(Cow::into_owned)
+    }
+
     /// Reads a frame, parses its image header, and enforces dimension/pixel limits.
     pub fn inspect_frame(&self, index: usize) -> Result<UgoiraFrameHeader, UgoiraArchiveError> {
-        let bytes = self.read_frame_bytes(index)?;
-        let header = UgoiraFrameHeader::parse(&bytes)?;
-        header.validate(&self.index.limits)?;
-        Ok(header)
+        self.with_frame_bytes(index, |bytes| {
+            let header = UgoiraFrameHeader::parse(bytes)?;
+            header.validate(&self.index.limits)?;
+            Ok(header)
+        })
     }
 
     /// Verifies decompression, CRC32, and image-header caps for every entry in order.
@@ -323,14 +352,14 @@ pub fn is_safe_entry_name(name: &str) -> bool {
     !name.bytes().any(|b| b == 0 || b < 0x20 || b == 0x7f)
 }
 
-fn build_index<F>(
+fn build_index<'a, F>(
     archive_length: u64,
     expected_frames: Option<&[&str]>,
     limits: UgoiraLimits,
     mut read_slice: F,
 ) -> Result<SafeZipIndex, UgoiraArchiveError>
 where
-    F: FnMut(u64, usize) -> Result<Vec<u8>, UgoiraArchiveError>,
+    F: FnMut(u64, usize) -> Result<Cow<'a, [u8]>, UgoiraArchiveError>,
 {
     limits.validate()?;
     if let Some(frames) = expected_frames {
@@ -400,18 +429,6 @@ where
         total_compressed_bytes: parsed.compressed_total,
         total_uncompressed_bytes: parsed.uncompressed_total,
     })
-}
-
-fn decompress_entry(
-    compressed: &[u8],
-    compression_method: u16,
-    declared_size: usize,
-) -> Result<Vec<u8>, UgoiraArchiveError> {
-    match compression_method {
-        0 => Ok(compressed.to_vec()),
-        8 => inflate_capped(compressed, declared_size),
-        _ => Err(UgoiraArchiveError::CompressionMethodRejected),
-    }
 }
 
 fn validate_expected_frames(
@@ -914,7 +931,7 @@ mod tests {
                     return Err(UgoiraArchiveError::ReadFailed("EIO".to_owned()));
                 }
                 let start = off as usize;
-                Ok(zip[start..start + len].to_vec())
+                Ok(Cow::Borrowed(&zip[start..start + len]))
             },
         );
         assert_eq!(res, Err(UgoiraArchiveError::ReadFailed("EIO".to_owned())));
@@ -979,7 +996,7 @@ mod tests {
             |off, len| {
                 small_reads += 1;
                 let s = off as usize;
-                Ok(small[s..s + len].to_vec())
+                Ok(Cow::Borrowed(&small[s..s + len]))
             },
         )
         .unwrap();
@@ -994,7 +1011,7 @@ mod tests {
             |off, len| {
                 large_reads += 1;
                 let s = off as usize;
-                Ok(large[s..s + len].to_vec())
+                Ok(Cow::Borrowed(&large[s..s + len]))
             },
         )
         .unwrap();

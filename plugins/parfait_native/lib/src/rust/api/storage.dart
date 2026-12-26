@@ -9,8 +9,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'recommend.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build_profile_and_skip_from_db_inner`, `build_profile_from_db_inner`, `feeds_read_raw_inner`, `feeds_write_encoded_inner`, `migrate_legacy_actions_inner`, `open_handle`, `rec_read_seed_cache_json_inner`, `rec_write_seed_cache_json_inner`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `build_profile_and_skip_from_db_inner`, `build_profile_from_db_inner`, `feeds_read_raw_inner`, `feeds_write_encoded_inner`, `migrate_legacy_actions_inner`, `open_handle`, `rec_read_seed_cache_json_inner`, `rec_write_seed_cache_json_inner`, `watch_later_add_inner`, `watch_later_list_inner`, `watch_later_restore_all_inner`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 NativeStorageDb storageOpenSync({
   required StorageDbKindDto kind,
@@ -279,6 +279,70 @@ Future<void> storageRecWriteSeedCacheJsonAsync({
   nowMicros: nowMicros,
 );
 
+List<WatchLaterRowDto> storageWatchLaterListSync({
+  required NativeStorageDb db,
+  required String accountId,
+}) => RustLib.instance.api.crateApiStorageStorageWatchLaterListSync(
+  db: db,
+  accountId: accountId,
+);
+
+Future<List<WatchLaterRowDto>> storageWatchLaterListAsync({
+  required NativeStorageDb db,
+  required String accountId,
+}) => RustLib.instance.api.crateApiStorageStorageWatchLaterListAsync(
+  db: db,
+  accountId: accountId,
+);
+
+void storageWatchLaterAddSync({
+  required NativeStorageDb db,
+  required String accountId,
+  required PlatformInt64 illustId,
+  required PlatformInt64 addedAtMs,
+  required String payloadJson,
+}) => RustLib.instance.api.crateApiStorageStorageWatchLaterAddSync(
+  db: db,
+  accountId: accountId,
+  illustId: illustId,
+  addedAtMs: addedAtMs,
+  payloadJson: payloadJson,
+);
+
+Future<void> storageWatchLaterAddAsync({
+  required NativeStorageDb db,
+  required String accountId,
+  required PlatformInt64 illustId,
+  required PlatformInt64 addedAtMs,
+  required String payloadJson,
+}) => RustLib.instance.api.crateApiStorageStorageWatchLaterAddAsync(
+  db: db,
+  accountId: accountId,
+  illustId: illustId,
+  addedAtMs: addedAtMs,
+  payloadJson: payloadJson,
+);
+
+void storageWatchLaterRestoreAllSync({
+  required NativeStorageDb db,
+  required String accountId,
+  required List<WatchLaterRowDto> entries,
+}) => RustLib.instance.api.crateApiStorageStorageWatchLaterRestoreAllSync(
+  db: db,
+  accountId: accountId,
+  entries: entries,
+);
+
+Future<void> storageWatchLaterRestoreAllAsync({
+  required NativeStorageDb db,
+  required String accountId,
+  required List<WatchLaterRowDto> entries,
+}) => RustLib.instance.api.crateApiStorageStorageWatchLaterRestoreAllAsync(
+  db: db,
+  accountId: accountId,
+  entries: entries,
+);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>>
 abstract class NativeStorageDb implements RustOpaqueInterface {}
 
@@ -402,4 +466,31 @@ enum StorageFfiErrorKind {
   corruptData,
   sqlite,
   io,
+}
+
+/// One `watch_later_entries` row transferred directly across FRB without an
+/// outer JSON envelope (`payload_json` stays raw JSON for `DataWorker` decode).
+class WatchLaterRowDto {
+  final PlatformInt64 illustId;
+  final PlatformInt64 addedAtMs;
+  final String payloadJson;
+
+  const WatchLaterRowDto({
+    required this.illustId,
+    required this.addedAtMs,
+    required this.payloadJson,
+  });
+
+  @override
+  int get hashCode =>
+      illustId.hashCode ^ addedAtMs.hashCode ^ payloadJson.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WatchLaterRowDto &&
+          runtimeType == other.runtimeType &&
+          illustId == other.illustId &&
+          addedAtMs == other.addedAtMs &&
+          payloadJson == other.payloadJson;
 }

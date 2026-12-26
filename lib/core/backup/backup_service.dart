@@ -10,6 +10,7 @@ import '../history/history_models.dart';
 import '../history/history_repository.dart';
 import '../mute/mute_models.dart';
 import '../mute/mute_store.dart';
+import '../network/data_worker.dart';
 import '../platform/app_storage_paths.dart';
 import '../platform/platform_caps.dart';
 import '../platform/saf_tree.dart';
@@ -97,6 +98,7 @@ class BackupService {
     RecommendationRepository? recommendationRepository,
     BackupShareExporter? shareExporter,
     Future<Directory> Function()? tempDirResolver,
+    DataWorker worker = const InlineDataWorker(),
     DateTime Function()? now,
   }) : _readSettings = settingsReader,
        _writeSettings = settingsWriter,
@@ -110,6 +112,7 @@ class BackupService {
        _shareExporter = shareExporter,
        _resolveTempDir =
            tempDirResolver ?? AppStoragePaths.active.resolveTempDir,
+       _worker = worker,
        _now = now ?? DateTime.now;
 
   final Future<AppSettings> Function() _readSettings;
@@ -123,6 +126,7 @@ class BackupService {
   final String? Function() _currentAccountId;
   final BackupShareExporter? _shareExporter;
   final Future<Directory> Function() _resolveTempDir;
+  final DataWorker _worker;
   final DateTime Function() _now;
 
   /// Builds the document for the current state and writes it either through
@@ -148,7 +152,7 @@ class BackupService {
       mimeType: BackupEnvelope.mimeType,
     );
     try {
-      await sink.write(envelope.encode());
+      await sink.write(await envelope.encodeOn(_worker));
       await sink.close();
     } on Object {
       // Best-effort: a cleanup failure must not mask the write error.
@@ -175,7 +179,7 @@ class BackupService {
     final target = File(p.join(exportDir.path, fileName));
     final bool shared;
     try {
-      await target.writeAsBytes(envelope.encode(), flush: true);
+      await target.writeAsBytes(await envelope.encodeOn(_worker), flush: true);
       shared = await exporter.shareFile(
         path: target.path,
         fileName: fileName,
@@ -378,5 +382,6 @@ final backupServiceProvider = Provider<BackupService>((ref) {
         ref.read(accountStoreProvider).value?.usableCurrent?.id,
     shareExporter: ref.watch(backupShareExporterProvider),
     tempDirResolver: ref.watch(appStoragePathsProvider).resolveTempDir,
+    worker: ref.watch(dataWorkerProvider),
   );
 });

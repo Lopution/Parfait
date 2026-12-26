@@ -526,6 +526,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UgoiraZipEntryDto> dco_decode_list_ugoira_zip_entry_dto(dynamic raw);
 
   @protected
+  List<WatchLaterRowDto> dco_decode_list_watch_later_row_dto(dynamic raw);
+
+  @protected
   MediaFfiError dco_decode_media_ffi_error(dynamic raw);
 
   @protected
@@ -831,6 +834,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  WatchLaterRowDto dco_decode_watch_later_row_dto(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -1362,6 +1368,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<WatchLaterRowDto> sse_decode_list_watch_later_row_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   MediaFfiError sse_decode_media_ffi_error(SseDeserializer deserializer);
 
   @protected
@@ -1769,6 +1780,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  WatchLaterRowDto sse_decode_watch_later_row_dto(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -2410,6 +2424,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_watch_later_row_dto(
+    List<WatchLaterRowDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_media_ffi_error(MediaFfiError self, SseSerializer serializer);
 
   @protected
@@ -2933,6 +2953,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_watch_later_row_dto(
+    WatchLaterRowDto self,
+    SseSerializer serializer,
+  );
 }
 
 // Section: wire_class

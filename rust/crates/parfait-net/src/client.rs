@@ -521,7 +521,7 @@ impl ParfaitTransportClient {
             let collected =
                 collect_body_bounded(response.into_body(), max_response_bytes, content_length)
                     .await?;
-            let body = decode_buffered(encoding, &collected, max_response_bytes)?;
+            let body = decode_buffered(encoding, collected, max_response_bytes)?;
             Ok(BufferedResponse {
                 status_code: status,
                 version,

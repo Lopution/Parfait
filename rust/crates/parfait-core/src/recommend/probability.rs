@@ -58,10 +58,13 @@ pub fn build_negative_skip_evidence(
             if is_generic_stop_tag(canonical) {
                 continue;
             }
-            skipped_tag_works
-                .entry(canonical.to_owned())
-                .or_default()
-                .insert(record.work_id);
+            if let Some(works) = skipped_tag_works.get_mut(canonical) {
+                works.insert(record.work_id);
+            } else {
+                let mut works = HashSet::new();
+                works.insert(record.work_id);
+                skipped_tag_works.insert(canonical.to_owned(), works);
+            }
         }
     }
 

@@ -11,6 +11,7 @@ import '../../../app/widgets/settings/settings_choice_tile.dart';
 import '../../../app/widgets/settings/settings_group.dart';
 import '../../../core/backup/backup_envelope.dart';
 import '../../../core/backup/backup_service.dart';
+import '../../../core/network/data_worker.dart';
 import '../../../core/platform/saf_tree.dart';
 import '../../../core/share/share_service.dart';
 import '../../../l10n/context.dart';
@@ -108,14 +109,20 @@ class _BackupSettingsPageState extends ConsumerState<BackupSettingsPage> {
       if (!mounted || bytes == null) return;
       final BackupEnvelope envelope;
       try {
-        envelope = BackupEnvelope.parse(bytes);
-      } on BackupImportException catch (error) {
-        showAppSnackBar(
-          context,
-          l10n.errorWithReason(l10n.backupImportInvalid, error.publicMessage),
+        envelope = await BackupEnvelope.parseOn(
+          ref.read(dataWorkerProvider),
+          bytes,
         );
+      } on BackupImportException catch (error) {
+        if (mounted) {
+          showAppSnackBar(
+            context,
+            l10n.errorWithReason(l10n.backupImportInvalid, error.publicMessage),
+          );
+        }
         return;
       }
+      if (!mounted) return;
       setState(() => _runningIo = false);
       final strategy = await _pickStrategy(envelope);
       if (strategy == null || !mounted) return;

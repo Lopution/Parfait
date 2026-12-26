@@ -190,6 +190,7 @@ export 'src/rust/api/storage.dart'
         StorageDbKindDto,
         StorageFfiError,
         StorageFfiErrorKind,
+        WatchLaterRowDto,
         storageActionsMigrateLegacyAsync,
         storageActionsMigrateLegacySync,
         storageCallAsync,
@@ -212,7 +213,13 @@ export 'src/rust/api/storage.dart'
         storageRecReadSeedCacheJsonAsync,
         storageRecReadSeedCacheJsonSync,
         storageRecWriteSeedCacheJsonAsync,
-        storageRecWriteSeedCacheJsonSync;
+        storageRecWriteSeedCacheJsonSync,
+        storageWatchLaterAddAsync,
+        storageWatchLaterAddSync,
+        storageWatchLaterListAsync,
+        storageWatchLaterListSync,
+        storageWatchLaterRestoreAllAsync,
+        storageWatchLaterRestoreAllSync;
 export 'src/rust/api/ugoira.dart'
     show
         NativeUgoiraArchive,
