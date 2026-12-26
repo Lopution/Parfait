@@ -32,6 +32,8 @@ DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[2] / ".dart_tool" / "parfa
 DEFAULT_SCREEN_W = 1440
 DEFAULT_SCREEN_H = 3136
 MAX_BATTERY_TEMP_C = 40.0
+DEFAULT_MAX_PAUSE_MS = 2000
+CATCH_DRAG_PX = 120
 
 # Strictly read-only viewport guardrails:
 # - Never tap y < 0.16H (top bar / search / menu) or y > 0.78H (bottom dock / bars).
@@ -358,6 +360,285 @@ def _emit_detail_scroll_and_pager(lines: list[str], width: int, height: int) -> 
     lines.append("sleep 0.40")
 
 
+def _emit_user_scroll_and_pager(lines: list[str], width: int, height: int) -> None:
+    x_mid = int(round(width * 0.50))
+    y_lo = int(round(height * 0.71))
+    y_hi = int(round(height * 0.26))
+    pager_y = int(round(height * 0.39))
+    px_r = int(round(width * 0.75))
+    px_l = int(round(width * 0.25))
+    _assert_safe_swipe(px_r, pager_y, px_l, pager_y, width, height, pager=True)
+    _emit_motion_drag(lines, x_mid, y_lo, x_mid - 16, y_hi, width, height, steps=6, step_sleep_s=0.06, arc_px=18)
+    lines.append("sleep 0.35")
+    lines.append(f"input swipe {px_r} {pager_y} {px_l} {pager_y} 210")
+    lines.append("sleep 0.50")
+    lines.append(f"input swipe {px_l} {pager_y} {px_r} {pager_y} 210")
+    lines.append("sleep 0.40")
+
+
+def _emit_checkpoint_transition(
+    lines: list[str],
+    kind: str,
+    target_id: int | None,
+    *,
+    width: int,
+    height: int,
+    pkg: str = PKG,
+) -> float:
+    if kind == "feed_tap":
+        tx = int(round(width * FEED_TAP_X_R))
+        ty = int(round(height * 0.40))
+        _assert_safe_point(tx, ty, width, height, allow_feed_tap=True)
+        lines.append("phase feed_left_card_tap")
+        lines.append(f"input tap {tx} {ty}")
+        lines.append("sleep 0.90")
+        _emit_detail_scroll_and_pager(lines, width, height)
+        lines.append("input keyevent 4")
+        lines.append("sleep 0.55")
+        return 5.5
+    if kind == "illust":
+        lines.append(f"phase deeplink_illust_{target_id}")
+        lines.append(
+            f'am start -W -a android.intent.action.VIEW -d "parfait://illusts/{target_id}" {pkg} >/dev/null 2>&1 || true'
+        )
+        lines.append("sleep 0.95")
+        _emit_detail_scroll_and_pager(lines, width, height)
+        lines.append("input keyevent 4")
+        lines.append("sleep 0.50")
+        return 5.6
+    if kind == "user":
+        lines.append(f"phase deeplink_user_{target_id}")
+        lines.append(
+            f'am start -W -a android.intent.action.VIEW -d "parfait://users/{target_id}" {pkg} >/dev/null 2>&1 || true'
+        )
+        lines.append("sleep 0.95")
+        _emit_user_scroll_and_pager(lines, width, height)
+        lines.append("input keyevent 4")
+        lines.append("sleep 0.50")
+        return 4.5
+    raise ValueError(f"Unknown checkpoint kind: {kind!r}")
+
+
+def _fit_points_in_safe_box(
+    raw_points: list[tuple[float, float]],
+    width: int,
+    height: int,
+) -> tuple[list[tuple[int, int]], float]:
+    """Shift (and uniformly scale only if oversized) points strictly inside the safe viewport box."""
+    x_min = int(width * SAFE_X_MIN_R)
+    x_max = int(width * SAFE_X_MAX_R)
+    y_min = int(height * SAFE_Y_MIN_R)
+    y_max = int(height * SAFE_Y_MAX_R)
+    box_w = max(1, x_max - x_min)
+    box_h = max(1, y_max - y_min)
+
+    xs = [p[0] for p in raw_points]
+    ys = [p[1] for p in raw_points]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    span_x = max_x - min_x
+    span_y = max_y - min_y
+
+    scale_x = (box_w / span_x) if span_x > box_w else 1.0
+    scale_y = (box_h / span_y) if span_y > box_h else 1.0
+    scale = min(scale_x, scale_y)
+
+    scaled = [(min_x + (x - min_x) * scale, min_y + (y - min_y) * scale) for x, y in raw_points]
+    s_min_x = min(p[0] for p in scaled)
+    s_max_x = max(p[0] for p in scaled)
+    s_min_y = min(p[1] for p in scaled)
+    s_max_y = max(p[1] for p in scaled)
+
+    shift_x = 0.0
+    if s_min_x < x_min:
+        shift_x = x_min - s_min_x
+    elif s_max_x > x_max:
+        shift_x = x_max - s_max_x
+
+    shift_y = 0.0
+    if s_min_y < y_min:
+        shift_y = y_min - s_min_y
+    elif s_max_y > y_max:
+        shift_y = y_max - s_max_y
+
+    fitted: list[tuple[int, int]] = []
+    for sx, sy in scaled:
+        fx = max(x_min, min(x_max, int(round(sx + shift_x))))
+        fy = max(y_min, min(y_max, int(round(sy + shift_y))))
+        _assert_safe_point(fx, fy, width, height)
+        fitted.append((fx, fy))
+    return fitted, scale
+
+
+def build_profile_gesture_script(
+    profile: dict[str, Any],
+    *,
+    width: int = DEFAULT_SCREEN_W,
+    height: int = DEFAULT_SCREEN_H,
+    illust_ids: list[int] | None = None,
+    user_ids: list[int] | None = None,
+    allow_feed_tap: bool = False,
+    max_pause_ms: int = DEFAULT_MAX_PAUSE_MS,
+    pkg: str = PKG,
+) -> tuple[str, int, dict[str, Any]]:
+    """Compile a recorded touch profile into a safe on-device shell script.
+
+    Raw `tap_stripped` coordinates and multi-finger `pinch` gestures are never
+    emitted. Content `tap_stripped` boundaries optionally host deterministic
+    deep-link or safe left-edge feed transitions with balanced `keyevent 4`.
+    """
+    if max_pause_ms < 0:
+        raise ValueError(f"--max-pause-ms must be >= 0, got {max_pause_ms}")
+    gestures = profile.get("gestures")
+    if not isinstance(gestures, list):
+        raise ValueError("Touch profile must contain a 'gestures' list")
+
+    x_min = int(width * SAFE_X_MIN_R)
+    x_max = int(width * SAFE_X_MAX_R)
+    y_min = int(height * SAFE_Y_MIN_R)
+    y_max = int(height * SAFE_Y_MAX_R)
+
+    checkpoints: collections.deque[tuple[str, int | None]] = collections.deque()
+    if allow_feed_tap:
+        checkpoints.append(("feed_tap", None))
+    for iid in illust_ids or []:
+        checkpoints.append(("illust", iid))
+    for uid in user_ids or []:
+        checkpoints.append(("user", uid))
+
+    lines: list[str] = [
+        "#!/system/bin/sh",
+        "set -u",
+        f'LOG="{DEVICE_PHASE_LOG}"',
+        ': > "$LOG"',
+        'phase() { echo "$(date +%s%3N) $1" >> "$LOG"; }',
+        "phase replay_start",
+        "sleep 0.50",
+    ]
+    est_s = 1.0
+    recorded_counts: collections.Counter[str] = collections.Counter()
+    replayed = {
+        "flings": 0,
+        "drags": 0,
+        "catches": 0,
+        "checkpoints": 0,
+        "skippedTaps": 0,
+        "skippedPinches": 0,
+        "skippedInvalid": 0,
+    }
+
+    def _emit_pause(raw_pause_ms: Any) -> None:
+        nonlocal est_s
+        pause_ms = min(max(0, int(round(float(raw_pause_ms or 0)))), max_pause_ms)
+        if pause_ms >= 10:
+            lines.append(f"sleep {pause_ms / 1000.0:.3f}")
+            est_s += pause_ms / 1000.0
+
+    for idx, g in enumerate(gestures):
+        if not isinstance(g, dict):
+            replayed["skippedInvalid"] += 1
+            continue
+        kind = str(g.get("kind") or "")
+        recorded_counts[kind] += 1
+
+        if kind == "pinch":
+            replayed["skippedPinches"] += 1
+            continue
+
+        if kind == "tap_stripped":
+            replayed["skippedTaps"] += 1
+            if g.get("region_hint") == "content" and checkpoints:
+                _emit_pause(g.get("pause_before_ms", 0))
+                ck_kind, ck_id = checkpoints.popleft()
+                est_s += _emit_checkpoint_transition(
+                    lines, ck_kind, ck_id, width=width, height=height, pkg=pkg
+                )
+                replayed["checkpoints"] += 1
+            continue
+
+        if kind == "fling":
+            start = g.get("start")
+            end = g.get("end")
+            if not (isinstance(start, list) and len(start) == 2 and isinstance(end, list) and len(end) == 2):
+                replayed["skippedInvalid"] += 1
+                continue
+            pts, scale = _fit_points_in_safe_box(
+                [(float(start[0]) * width, float(start[1]) * height), (float(end[0]) * width, float(end[1]) * height)],
+                width,
+                height,
+            )
+            dur_ms = max(20, int(round(max(1.0, float(g.get("duration_ms") or 180)) * scale)))
+            _emit_pause(g.get("pause_before_ms", 0))
+            lines.append(f"phase profile_{idx + 1}_fling_{g.get('direction', 'move')}")
+            lines.append(f"input swipe {pts[0][0]} {pts[0][1]} {pts[1][0]} {pts[1][1]} {dur_ms}")
+            est_s += dur_ms / 1000.0 + 0.05
+            replayed["flings"] += 1
+            continue
+
+        if kind == "drag":
+            raw_pts = g.get("points")
+            if not isinstance(raw_pts, list) or len(raw_pts) < 2:
+                replayed["skippedInvalid"] += 1
+                continue
+            coords = [(float(p[1]) * width, float(p[2]) * height) for p in raw_pts if isinstance(p, list) and len(p) == 3]
+            times_ms = [float(p[0]) for p in raw_pts if isinstance(p, list) and len(p) == 3]
+            if len(coords) < 2:
+                replayed["skippedInvalid"] += 1
+                continue
+            pts, _ = _fit_points_in_safe_box(coords, width, height)
+            _emit_pause(g.get("pause_before_ms", 0))
+            lines.append(f"phase profile_{idx + 1}_drag")
+            lines.append(f"input motionevent DOWN {pts[0][0]} {pts[0][1]}")
+            for i in range(1, len(pts)):
+                dt_ms = min(max(0, int(round(times_ms[i] - times_ms[i - 1]))), max_pause_ms)
+                if dt_ms >= 10:
+                    lines.append(f"sleep {dt_ms / 1000.0:.3f}")
+                    est_s += dt_ms / 1000.0
+                lines.append(f"input motionevent MOVE {pts[i][0]} {pts[i][1]}")
+            lines.append(f"input motionevent UP {pts[-1][0]} {pts[-1][1]}")
+            est_s += 0.1
+            replayed["drags"] += 1
+            continue
+
+        if kind == "catch":
+            raw_x = float(g.get("norm_x", 0.5)) * width
+            raw_y = float(g.get("norm_y", 0.5)) * height
+            cx = max(x_min, min(x_max, int(round(raw_x))))
+            min_catch_start_y = min(y_max, y_min + CATCH_DRAG_PX)
+            cy = max(min_catch_start_y, min(y_max, int(round(raw_y))))
+            cy_end = cy - CATCH_DRAG_PX
+            _assert_safe_point(cx, cy, width, height)
+            _assert_safe_point(cx, cy_end, width, height)
+            _emit_pause(g.get("pause_before_ms", 0))
+            lines.append(f"phase profile_{idx + 1}_catch")
+            lines.append(f"input motionevent DOWN {cx} {cy}")
+            lines.append("sleep 0.05")
+            lines.append(f"input motionevent MOVE {cx} {cy_end}")
+            lines.append("sleep 0.02")
+            lines.append(f"input motionevent UP {cx} {cy_end}")
+            est_s += 0.15
+            replayed["catches"] += 1
+            continue
+
+        replayed["skippedInvalid"] += 1
+
+    # Flush any explicitly requested checkpoints not yet placed on a content tap boundary.
+    while checkpoints:
+        ck_kind, ck_id = checkpoints.popleft()
+        est_s += _emit_checkpoint_transition(lines, ck_kind, ck_id, width=width, height=height, pkg=pkg)
+        replayed["checkpoints"] += 1
+
+    _emit_back_recovery(lines, pkg=pkg)
+    lines.append("phase replay_done")
+    est_s += 2.5
+    stats = {
+        "maxPauseMs": max_pause_ms,
+        "recordedCounts": dict(sorted(recorded_counts.items())),
+        "replayed": replayed,
+    }
+    return "\n".join(lines) + "\n", int(math.ceil(est_s)), stats
+
+
 def _emit_back_recovery(lines: list[str], pkg: str = PKG) -> None:
     activity = ACTIVITY if pkg == PKG else f"{pkg}/.MainActivity"
     lines.append("phase home_recovery")
@@ -445,47 +726,13 @@ def build_gesture_script(
         est_s += 1.2
 
     if allow_feed_tap:
-        tx = int(round(width * FEED_TAP_X_R))
-        ty = int(round(height * 0.40))
-        _assert_safe_point(tx, ty, width, height, allow_feed_tap=True)
-        lines.append("phase feed_left_card_tap")
-        lines.append(f"input tap {tx} {ty}")
-        lines.append("sleep 0.90")
-        _emit_detail_scroll_and_pager(lines, width, height)
-        lines.append("input keyevent 4")
-        lines.append("sleep 0.55")
-        est_s += 5.5
+        est_s += _emit_checkpoint_transition(lines, "feed_tap", None, width=width, height=height, pkg=pkg)
 
     for iid in illusts:
-        lines.append(f"phase deeplink_illust_{iid}")
-        lines.append(
-            f'am start -W -a android.intent.action.VIEW -d "parfait://illusts/{iid}" {pkg} >/dev/null 2>&1 || true'
-        )
-        lines.append("sleep 0.95")
-        _emit_detail_scroll_and_pager(lines, width, height)
-        lines.append("input keyevent 4")
-        lines.append("sleep 0.50")
-        est_s += 5.6
+        est_s += _emit_checkpoint_transition(lines, "illust", iid, width=width, height=height, pkg=pkg)
 
     for uid in users:
-        pager_y = int(round(height * 0.39))
-        px_r = int(round(width * 0.75))
-        px_l = int(round(width * 0.25))
-        _assert_safe_swipe(px_r, pager_y, px_l, pager_y, width, height, pager=True)
-        lines.append(f"phase deeplink_user_{uid}")
-        lines.append(
-            f'am start -W -a android.intent.action.VIEW -d "parfait://users/{uid}" {pkg} >/dev/null 2>&1 || true'
-        )
-        lines.append("sleep 0.95")
-        _emit_motion_drag(lines, x_mid, y_lo, x_mid - 16, y_hi, width, height, steps=6, step_sleep_s=0.06, arc_px=18)
-        lines.append("sleep 0.35")
-        lines.append(f"input swipe {px_r} {pager_y} {px_l} {pager_y} 210")
-        lines.append("sleep 0.50")
-        lines.append(f"input swipe {px_l} {pager_y} {px_r} {pager_y} 210")
-        lines.append("sleep 0.40")
-        lines.append("input keyevent 4")
-        lines.append("sleep 0.50")
-        est_s += 4.5
+        est_s += _emit_checkpoint_transition(lines, "user", uid, width=width, height=height, pkg=pkg)
 
     _emit_back_recovery(lines, pkg=pkg)
     lines.append("phase replay_done")
@@ -1100,6 +1347,21 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- **Timestamp:** {report.get('timestamp', '')} | **Package:** `{report.get('pkg', PKG)}` | **Screen:** `{report.get('screen', '')}`",
         f"- **Battery:** `{((report.get('battery') or {}).get('before') or {}).get('temperatureC')}°C` → `{((report.get('battery') or {}).get('after') or {}).get('temperatureC')}°C`",
     ]
+    if tp_meta := report.get("touchProfile"):
+        rp = tp_meta.get("replayed") or {}
+        rec = tp_meta.get("recordedCounts") or {}
+        lines.extend([
+            "",
+            "## Touch Profile Replay",
+            "",
+            f"- Source: `{tp_meta.get('sourceFile', '')}` | Max pause cap: `{tp_meta.get('maxPauseMs', DEFAULT_MAX_PAUSE_MS)} ms`",
+            f"- Recorded: `{rec}`",
+            (
+                f"- Replayed: `flings={rp.get('flings', 0)}`, `drags={rp.get('drags', 0)}`, "
+                f"`catches={rp.get('catches', 0)}`, `checkpoints={rp.get('checkpoints', 0)}` | "
+                f"Skipped: `taps={rp.get('skippedTaps', 0)}`, `pinches={rp.get('skippedPinches', 0)}`"
+            ),
+        ])
     if ft.get("totalFrames", 0) > 0:
         d = ft["durationMs"]
         lines.extend([
@@ -1245,21 +1507,44 @@ def _parse_screen_size(raw: str) -> tuple[int, int]:
     return int(m.group(1)), int(m.group(2))
 
 
+def _load_touch_profile(path_str: str | None) -> tuple[dict[str, Any] | None, str | None]:
+    if not path_str:
+        return None, None
+    p = Path(path_str)
+    if not p.is_file():
+        raise FileNotFoundError(f"Touch profile not found: {p}")
+    return json.loads(p.read_text(encoding="utf-8")), str(p)
+
+
 def run_replay(args: argparse.Namespace) -> dict[str, Any]:
     illust_ids = _parse_int_ids(args.illust_ids, "--illust-ids")
     user_ids = _parse_int_ids(args.user_ids, "--user-ids")
     width, height = _parse_screen_size(args.screen_size)
     out_dir = Path(args.output_dir)
+    touch_profile, touch_profile_path = _load_touch_profile(args.touch_profile)
+    touch_profile_meta: dict[str, Any] | None = None
 
     if args.dry_run:
-        script, est_s = build_gesture_script(
-            width=width,
-            height=height,
-            rounds=args.rounds,
-            illust_ids=illust_ids,
-            user_ids=user_ids,
-            allow_feed_tap=args.allow_feed_tap,
-        )
+        if touch_profile is not None:
+            script, est_s, stats = build_profile_gesture_script(
+                touch_profile,
+                width=width,
+                height=height,
+                illust_ids=illust_ids,
+                user_ids=user_ids,
+                allow_feed_tap=args.allow_feed_tap,
+                max_pause_ms=args.max_pause_ms,
+            )
+            touch_profile_meta = {"sourceFile": touch_profile_path, **stats}
+        else:
+            script, est_s = build_gesture_script(
+                width=width,
+                height=height,
+                rounds=args.rounds,
+                illust_ids=illust_ids,
+                user_ids=user_ids,
+                allow_feed_tap=args.allow_feed_tap,
+            )
         pbtxt = build_perfetto_pbtxt(
             duration_ms=(est_s + 45) * 1000,
             profile_dart=args.profile_dart,
@@ -1268,6 +1553,8 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
         print("=== DRY RUN (ZERO DEVICE COMMANDS EXECUTED) ===")
         print(f"Target pkg: {PKG} | Activity: {ACTIVITY} | Screen: {width}x{height} | Est duration: {est_s}s")
         print(f"Safe mode: strict read-only | allow_feed_tap={args.allow_feed_tap} | simpleperf={args.simpleperf}")
+        if touch_profile_meta is not None:
+            print(f"Touch profile: {json.dumps(touch_profile_meta, ensure_ascii=False)}")
         print(f"trace_processor_shell: {tp or 'NOT FOUND'}")
         print("\n--- Precondition & Boundary Commands ---")
         for c in (
@@ -1321,14 +1608,26 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     serial = args.serial
     width, height, batt_before, app_pid = _check_preconditions(serial)
-    script, est_s = build_gesture_script(
-        width=width,
-        height=height,
-        rounds=args.rounds,
-        illust_ids=illust_ids,
-        user_ids=user_ids,
-        allow_feed_tap=args.allow_feed_tap,
-    )
+    if touch_profile is not None:
+        script, est_s, stats = build_profile_gesture_script(
+            touch_profile,
+            width=width,
+            height=height,
+            illust_ids=illust_ids,
+            user_ids=user_ids,
+            allow_feed_tap=args.allow_feed_tap,
+            max_pause_ms=args.max_pause_ms,
+        )
+        touch_profile_meta = {"sourceFile": touch_profile_path, **stats}
+    else:
+        script, est_s = build_gesture_script(
+            width=width,
+            height=height,
+            rounds=args.rounds,
+            illust_ids=illust_ids,
+            user_ids=user_ids,
+            allow_feed_tap=args.allow_feed_tap,
+        )
     pbtxt = build_perfetto_pbtxt(duration_ms=(est_s + 45) * 1000, profile_dart=args.profile_dart)
 
     with tempfile.TemporaryDirectory(prefix="parfait_replay_") as td:
@@ -1404,6 +1703,8 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
         "perfetto": perfetto_summary,
         "phases": [ln for ln in phase_log.splitlines() if ln.strip()],
     }
+    if touch_profile_meta is not None:
+        report["touchProfile"] = touch_profile_meta
     j_path = out_dir / f"{args.label}.json"
     m_path = out_dir / f"{args.label}.md"
     j_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -1422,6 +1723,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--illust-ids", default="", help="Comma-separated public SFW illust IDs for parfait://illusts/<id>")
     parser.add_argument("--user-ids", default="", help="Comma-separated public user IDs for parfait://users/<id>")
     parser.add_argument("--allow-feed-tap", action="store_true", help="Opt-in safe left-edge tap (x=0.20W, y in [0.35H,0.45H])")
+    parser.add_argument("--touch-profile", default=None, help="Compiled touch profile JSON from record_touch_profile.py")
+    parser.add_argument(
+        "--max-pause-ms",
+        type=int,
+        default=DEFAULT_MAX_PAUSE_MS,
+        help="Cap pauses between replayed touch-profile gestures in ms (default: 2000)",
+    )
     parser.add_argument("--simpleperf", action="store_true", help="Also capture simpleperf call-graph on <profileable>")
     parser.add_argument("--profile-dart", action="store_true", help="Note that target is --profile APK emitting Dart Timeline slices")
     parser.add_argument("--no-perfetto", action="store_true", help="Skip Perfetto recording (SF timestats + meminfo only)")
