@@ -9,7 +9,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use bytes::Bytes;
 use futures_util::stream;
 use parfait_core::net::destination::{
     is_public_network_ip, NetworkFailureKind, NetworkMode, NetworkRouteKind,
@@ -1373,7 +1372,7 @@ impl super::ImagePipelineTransport for LoopbackImageTransport {
                             let body: ImageBodyStream<super::ImagePipelineError> =
                                 Box::pin(stream::unfold(cf, |mut s| async move {
                                     match s.next_chunk().await {
-                                        Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), s)),
+                                        Ok(Some(chunk)) => Some((Ok(chunk), s)),
                                         Ok(None) => None,
                                         Err(ContinuedFetchError::Cancelled) => {
                                             Some((Err(super::ImagePipelineError::Dropped), s))

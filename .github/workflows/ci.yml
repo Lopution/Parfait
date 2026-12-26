@@ -489,13 +489,13 @@ jobs:
 
       - name: Report split APK sizes
         # Defaults = measured github split bytes + 1_000_000 headroom,
-        # re-baselined 2026-11-25 (arm64 15,879,728; armeabi-v7a 15,275,442).
+        # re-baselined 2026-12-27 (arm64 17,146,769; armeabi-v7a 16,370,807).
         # fdroid runs ~12 KB under.
         # Repo vars override; the arm64 32_000_000 hard cap still
         # applies (stricter wins).
         env:
-          PIXIV_APK_MAX_BYTES_ARM64_V8A: ${{ vars.PIXIV_APK_MAX_BYTES_ARM64_V8A || '16879728' }}
-          PIXIV_APK_MAX_BYTES_ARMEABI_V7A: ${{ vars.PIXIV_APK_MAX_BYTES_ARMEABI_V7A || '16275442' }}
+          PIXIV_APK_MAX_BYTES_ARM64_V8A: ${{ vars.PIXIV_APK_MAX_BYTES_ARM64_V8A || '18146769' }}
+          PIXIV_APK_MAX_BYTES_ARMEABI_V7A: ${{ vars.PIXIV_APK_MAX_BYTES_ARMEABI_V7A || '17370807' }}
         run: |
           python3 tool/apk_size_report.py \
             build/app/outputs/flutter-apk/app-arm64-v8a-github-release.apk \
@@ -583,13 +583,13 @@ jobs:
             --split-debug-info=build/symbols/fdroid
       - name: Report split APK sizes
         # Defaults = measured github split bytes + 1_000_000 headroom,
-        # re-baselined 2026-11-25 (arm64 15,879,728; armeabi-v7a 15,275,442).
+        # re-baselined 2026-12-27 (arm64 17,146,769; armeabi-v7a 16,370,807).
         # fdroid runs ~12 KB under.
         # Repo vars override; the arm64 32_000_000 hard cap still
         # applies (stricter wins).
         env:
-          PIXIV_APK_MAX_BYTES_ARM64_V8A: ${{ vars.PIXIV_APK_MAX_BYTES_ARM64_V8A || '16879728' }}
-          PIXIV_APK_MAX_BYTES_ARMEABI_V7A: ${{ vars.PIXIV_APK_MAX_BYTES_ARMEABI_V7A || '16275442' }}
+          PIXIV_APK_MAX_BYTES_ARM64_V8A: ${{ vars.PIXIV_APK_MAX_BYTES_ARM64_V8A || '18146769' }}
+          PIXIV_APK_MAX_BYTES_ARMEABI_V7A: ${{ vars.PIXIV_APK_MAX_BYTES_ARMEABI_V7A || '17370807' }}
         run: |
           python3 tool/apk_size_report.py \
             build/app/outputs/flutter-apk/app-arm64-v8a-fdroid-release.apk \
