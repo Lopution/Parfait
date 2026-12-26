@@ -157,24 +157,58 @@ class PerformanceHintChannelTest {
 
     @Test
     fun `swallows OEM failures without crashing or spamming createSession`() {
+        val logs = mutableListOf<String>()
         val backend = FakeHintBackend(sdkInt = 34, rasterToFind = 401)
         backend.throwOnCreate = true
-        val controller = PerformanceHintController(backend)
+        val controller = PerformanceHintController(backend) { logs += it }
         controller.startInitialDiscovery()
         controller.onResume()
         controller.reportActualWorkDuration(4_000_000L)
         controller.reportActualWorkDuration(5_000_000L)
         assertEquals(1, backend.createdTids.size)
+        assertEquals(1, logs.size)
+        assertTrue(logs[0].contains("createSession threw IllegalArgumentException"))
+        assertTrue(logs[0].contains("tids=[1001, 401]"))
+        assertTrue(logs[0].contains("targetNs=16666667"))
 
         // After pause/resume, creation is retried once and runtime errors close cleanly.
+        controller.onPause()
+        controller.onResume()
+        controller.reportActualWorkDuration(4_000_000L)
+        assertEquals(1, logs.size) // duplicate throw outcome is not re-logged
+
         backend.throwOnCreate = false
         controller.onPause()
         controller.onResume()
         controller.reportActualWorkDuration(4_000_000L)
+        assertEquals(2, logs.size)
+        assertTrue(logs[1].contains("createSession ok tids=[1001, 401] targetNs=16666667"))
         val active = backend.sessions.last()
         active.throwOnReport = true
         controller.reportActualWorkDuration(4_000_000L)
         assertEquals(1, active.closed)
+
+        backend.returnNullSession = true
+        controller.onPause()
+        controller.onResume()
+        controller.reportActualWorkDuration(4_000_000L)
+        assertEquals(3, logs.size)
+        assertTrue(logs[2].contains("createSession returned null tids=[1001, 401] targetNs=16666667"))
+    }
+
+    @Test
+    fun `picks minimum 1 raster TID when driver helper threads share comm`() {
+        val tempRoot = Files.createTempDirectory("proc-task-multi-raster").toFile()
+        try {
+            File(tempRoot, "29890").apply { mkdirs(); File(this, "comm").writeText("opution.parfait\n") }
+            File(tempRoot, "30849").apply { mkdirs(); File(this, "comm").writeText("1.raster\n") }
+            File(tempRoot, "29954").apply { mkdirs(); File(this, "comm").writeText("1.raster\n") }
+            File(tempRoot, "29901").apply { mkdirs(); File(this, "comm").writeText("1.raster\n") }
+            File(tempRoot, "not-a-tid").apply { mkdirs(); File(this, "comm").writeText("1.raster\n") }
+            assertEquals(29901, PerformanceHintController.findRasterTidIn(tempRoot))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
     }
 
     @Test

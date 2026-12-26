@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.PerformanceHintManager
 import android.os.Process
+import android.util.Log
 import androidx.annotation.RequiresApi
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -35,8 +36,10 @@ internal interface PerformanceHintBackend {
 
 internal class PerformanceHintController(
     private val backend: PerformanceHintBackend,
+    private val log: (String) -> Unit = ::logInfo,
 ) {
     private val discoveryInFlight = AtomicBoolean(false)
+    private val loggedSessionEvents = mutableSetOf<String>()
     private var discoveryAttempts = 0
     private var resumed = false
     private var targetDurationNanos = DEFAULT_TARGET_DURATION_NS
@@ -147,12 +150,25 @@ internal class PerformanceHintController(
             closeSession()
         }
         attemptedTids = tids
-        val created =
+        val tidsLabel = tids.contentToString()
+        val (created, outcomeKey, detail) =
             try {
-                backend.createSession(tids, targetDurationNanos)
-            } catch (_: Throwable) {
-                null
+                val hintSession = backend.createSession(tids, targetDurationNanos)
+                if (hintSession != null) {
+                    Triple(hintSession, "ok:$tidsLabel", "createSession ok")
+                } else {
+                    Triple(null, "null:$tidsLabel", "createSession returned null")
+                }
+            } catch (t: Throwable) {
+                Triple(
+                    null,
+                    "err:$tidsLabel:${t.javaClass.simpleName}",
+                    "createSession threw ${t.javaClass.simpleName}: ${t.message}",
+                )
             }
+        if (loggedSessionEvents.add(outcomeKey)) {
+            log("$detail tids=$tidsLabel targetNs=$targetDurationNanos")
+        }
         session = created
         sessionHasRasterTid = created != null && raster != null
         return created
@@ -191,7 +207,16 @@ internal class PerformanceHintController(
         const val PREFIX = "perf_hint_"
         const val DEFAULT_TARGET_DURATION_NS = 16_666_667L
         const val MAX_WORK_DURATION_NS = 100_000_000L
+        private const val LOG_TAG = "ParfaitADPF"
         private const val MAX_DISCOVERY_ATTEMPTS = 2
+
+        private fun logInfo(message: String) {
+            try {
+                Log.i(LOG_TAG, message)
+            } catch (_: Throwable) {
+                // android.util.Log is unmocked in pure JVM unit tests.
+            }
+        }
 
         internal fun targetDurationNanosForRate(rateHz: Float): Long =
             if (rateHz.isFinite() && rateHz > 0f) {
@@ -207,18 +232,20 @@ internal class PerformanceHintController(
                 } catch (_: Throwable) {
                     return null
                 }
+            var minTid: Int? = null
             for (entry in entries) {
+                val tid = entry.name.toIntOrNull() ?: continue
                 val comm =
                     try {
                         File(entry, "comm").readText().trim()
                     } catch (_: Throwable) {
                         continue
                     }
-                if (comm == "1.raster") {
-                    return entry.name.toIntOrNull()
+                if (comm == "1.raster" && (minTid == null || tid < minTid)) {
+                    minTid = tid
                 }
             }
-            return null
+            return minTid
         }
     }
 }
