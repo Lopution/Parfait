@@ -244,7 +244,8 @@ class IllustFeedGrid extends ConsumerStatefulWidget {
   ConsumerState<IllustFeedGrid> createState() => _IllustFeedGridState();
 }
 
-class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
+class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
+    with TickerModeWatch {
   /// Work ids + next-page hook for the detail pager. Never disposed by the
   /// grid: a pushed detail route still holds it — its lifetime is the
   /// route's, not the widget's.
@@ -278,6 +279,17 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid> {
     _pagerSource
       ..onNearEnd = widget.pagerLoadMore
       ..update(widget.itemIds ?? const []);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _warmup.setActive(tickersEnabled);
+  }
+
+  @override
+  void didChangeTickerMode(bool enabled) {
+    _warmup.setActive(enabled);
   }
 
   @override

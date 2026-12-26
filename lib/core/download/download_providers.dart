@@ -86,6 +86,34 @@ final ugoiraRecoveryStoreProvider = Provider<DownloadRecoveryStore>((ref) {
   );
 });
 
+/// Tracks whether initial recovery has completed for the active account inside
+/// [downloadManagerProvider], so reopening [DownloadTasksPage] skips redundant
+/// MediaStore scans.
+final class DownloadRecoveryStatus {
+  bool _hasCompleted = false;
+  String? _completedAccountId;
+
+  bool get isCompleted => _hasCompleted;
+  String? get completedAccountId => _completedAccountId;
+
+  bool isCompletedFor(String? accountId) =>
+      _hasCompleted && _completedAccountId == accountId;
+
+  void reset() {
+    _hasCompleted = false;
+    _completedAccountId = null;
+  }
+
+  void markCompleted(String? accountId) {
+    _hasCompleted = true;
+    _completedAccountId = accountId;
+  }
+}
+
+final downloadRecoveryStatusProvider = Provider<DownloadRecoveryStatus>(
+  (ref) => DownloadRecoveryStatus(),
+);
+
 /// App-scoped manager: shared pooled transport + MediaStore pending sinks.
 final downloadManagerProvider = Provider<DownloadManager>((ref) {
   final ugoiraExecutor = UgoiraGifDownloadExecutor(
@@ -181,20 +209,32 @@ final downloadManagerProvider = Provider<DownloadManager>((ref) {
   ref.listen<int>(maxDownloadCountProvider, (_, next) {
     manager.maxConcurrent = next;
   });
-  Future<void> recoverMedia() async {
+  var disposed = false;
+  var recoveryRun = 0;
+  final recoveryStatus = ref.read(downloadRecoveryStatusProvider);
+  Future<void> recoverMedia(String? accountId) async {
+    final run = ++recoveryRun;
+    recoveryStatus.reset();
     await recoverUgoiraExports(
       store: ref.read(ugoiraRecoveryStoreProvider),
       sinkFactory: ref.read(downloadSinkFactoryProvider),
     );
     await manager.recover();
+    if (!disposed && run == recoveryRun) {
+      recoveryStatus.markCompleted(accountId);
+    }
   }
 
   ref.listen<AsyncValue<AccountState>>(accountStoreProvider, (_, next) {
     if (!next.hasValue) return;
     manager.invalidateStaleSubmissions();
-    unawaited(recoverMedia());
+    unawaited(recoverMedia(next.value?.usableCurrent?.id));
   }, fireImmediately: true);
-  ref.onDispose(manager.dispose);
+  ref.onDispose(() {
+    disposed = true;
+    recoveryStatus.reset();
+    unawaited(manager.dispose());
+  });
   return manager;
 });
 

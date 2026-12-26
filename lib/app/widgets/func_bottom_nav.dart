@@ -14,8 +14,7 @@ import '../icons/app_icons.dart';
 import '../layout/app_breakpoints.dart';
 import '../navigation/frozen_while_hidden.dart';
 import '../navigation/home_shell_metrics.dart';
-import '../ui/glass/liquid_glass_surface.dart'
-    show ElasticPress, LiquidGlassSuppressionScope;
+import '../ui/glass/liquid_glass_surface.dart' show ElasticPress;
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_elevation.dart';
 import '../ui/tokens/parfait_shape.dart';
@@ -800,17 +799,14 @@ class _BranchRootScaffoldState extends ConsumerState<BranchRootScaffold>
                 child: ExcludeSemantics(
                   child: ScrollHiddenChrome(
                     visibility: bar.bottomBarVisibility,
-                    child: LiquidGlassSuppressionScope(
-                      suppressed: true,
-                      child: FuncBottomNav(
-                        destinations: homeDestinations(context, destinations),
-                        selectedIndex: homeBarIndexOf(
-                          destinations,
-                          widget.branchIndex,
-                        ),
-                        onSelected: _ignoreSelection,
-                        inert: true,
+                    child: FuncBottomNav(
+                      destinations: homeDestinations(context, destinations),
+                      selectedIndex: homeBarIndexOf(
+                        destinations,
+                        widget.branchIndex,
                       ),
+                      onSelected: _ignoreSelection,
+                      inert: true,
                     ),
                   ),
                 ),

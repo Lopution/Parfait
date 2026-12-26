@@ -214,7 +214,16 @@ class _HistoryPageState extends ConsumerState<HistoryPage>
       _hadAnyContent = false;
     }
     final repository = ref.watch(historyRepositoryProvider);
-    final settings = ref.watch(settingsProvider).value;
+    final historySettings = ref.watch(
+      settingsProvider.select((async) {
+        final s = async.value;
+        if (s == null) return null;
+        return (
+          enableHistory: s.enableHistory,
+          enablePixivHistory: s.enablePixivHistory,
+        );
+      }),
+    );
     final activeQuery = accountId == null ? null : _feedQueryFor(accountId);
     final feedAsync = activeQuery == null
         ? null
@@ -338,14 +347,15 @@ class _HistoryPageState extends ConsumerState<HistoryPage>
                           AppMenuEntry(
                             value: _HistoryMenuAction.recordLocal,
                             label: context.l10n.historyRecordLocal,
-                            checked: settings?.enableHistory ?? false,
-                            enabled: settings != null,
+                            checked: historySettings?.enableHistory ?? false,
+                            enabled: historySettings != null,
                           ),
                           AppMenuEntry(
                             value: _HistoryMenuAction.recordPixiv,
                             label: context.l10n.historyRecordPixiv,
-                            checked: settings?.enablePixivHistory ?? false,
-                            enabled: settings != null,
+                            checked:
+                                historySettings?.enablePixivHistory ?? false,
+                            enabled: historySettings != null,
                           ),
                           AppMenuEntry(
                             value: _HistoryMenuAction.deleteAll,

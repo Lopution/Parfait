@@ -84,6 +84,7 @@ class FeedTextWarmup {
   final Duration Function() _now;
   final _pending = Queue<_Pending>();
   int? _frameCallback;
+  int _pauseEpoch = 0;
   Timer? _gap;
   bool _waiting = false;
   bool _waitingMotion = false;
@@ -128,14 +129,25 @@ class FeedTextWarmup {
         : AppRootPipelineOwner.removeMotionListener(_onMotionSettledCallback);
   }
 
-  void dispose() {
-    _disposed = true;
+  /// Stops pending timers, frame callbacks, and motion listeners while the
+  /// host feed is inactive, dropping queued lines so offstage feeds never run
+  /// layout work when motion settles.
+  void pause() {
+    _pauseEpoch++;
     _setMotionWait(false);
     if (_frameCallback case final id?) {
       SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+      _frameCallback = null;
     }
     _gap?.cancel();
+    _gap = null;
+    _waiting = false;
     _pending.clear();
+  }
+
+  void dispose() {
+    _disposed = true;
+    pause();
   }
 
   void _onMotionSettled() {
@@ -151,11 +163,12 @@ class FeedTextWarmup {
       return;
     }
     _waiting = true;
+    final epoch = _pauseEpoch;
     final scheduler = SchedulerBinding.instance;
     if (scheduler.schedulerPhase != SchedulerPhase.idle) {
       // Mid-frame, its start unknown: look again once it is over.
       scheduler.addPostFrameCallback((_) {
-        if (!_disposed) _runInGap(null);
+        if (!_disposed && epoch == _pauseEpoch) _runInGap(null);
       }, debugLabel: 'FeedTextWarmup');
     } else if (scheduler.hasScheduledFrame) {
       // Note when the coming frame starts, and run right after it ends.
@@ -163,7 +176,7 @@ class FeedTextWarmup {
         _frameCallback = null;
         final frameStart = _now();
         scheduler.addPostFrameCallback((_) {
-          if (!_disposed) _runInGap(frameStart);
+          if (!_disposed && epoch == _pauseEpoch) _runInGap(frameStart);
         }, debugLabel: 'FeedTextWarmup');
       }, scheduleNewFrame: false);
     } else {
@@ -175,6 +188,7 @@ class FeedTextWarmup {
       _gap = Timer(Duration.zero, () => _runOne(frameStart));
 
   void _runOne(Duration? frameStart) {
+    _gap = null;
     _waiting = false;
     if (_disposed || _pending.isEmpty) return;
     if (_fits(frameStart)) _layout(_pending.removeFirst());
@@ -261,9 +275,33 @@ class FeedTextWindow {
   final _ahead = Queue<int>();
   int _aheadTexts = 0;
   BuildContext? _hostContext;
+  bool _active = true;
   bool _waitingMotion = false;
   bool _fillPending = false;
   late final VoidCallback _onMotionSettledCallback = _onMotionSettled;
+
+  /// Whether the host feed is currently visible/active (`TickerMode` enabled).
+  bool get isActive => _active;
+
+  /// Suspends queuing and cancels pending warmup work while the host feed is
+  /// offstage or hidden; resumes cleanly after motion settles when reactivated.
+  void setActive(bool active) {
+    if (_active == active) return;
+    _active = active;
+    if (!active) {
+      _setMotionWait(false);
+      _warmup.pause();
+      _ahead.clear();
+      _aheadTexts = 0;
+      _next = _built + 1;
+      return;
+    }
+    if (AppRootPipelineOwner.isMotionActive) {
+      _setMotionWait(true);
+      return;
+    }
+    _scheduleFill();
+  }
 
   /// Follows a feed of [count] items whose first is [head]. A different
   /// head or fewer items is a replaced feed (a refresh), which starts over.
@@ -308,22 +346,44 @@ class FeedTextWindow {
   }
 
   void _onMotionSettled() {
+    if (!_active) {
+      _setMotionWait(false);
+      return;
+    }
     if (AppRootPipelineOwner.isMotionActive) return;
     _setMotionWait(false);
-    if (_fillPending) return;
+    _scheduleFill();
+  }
+
+  void _scheduleFill() {
+    if (_fillPending || !_active) return;
     _fillPending = true;
     // Defer to post-frame so finalizeTree has unmounted any deactivated host
     // before reading InheritedWidgets on [_hostContext].
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    final scheduler = SchedulerBinding.instance;
+    scheduler.addPostFrameCallback((_) {
       _fillPending = false;
       final ctx = _hostContext;
-      if (ctx != null && ctx.mounted) _fill(ctx);
+      if (_active &&
+          !AppRootPipelineOwner.isMotionActive &&
+          ctx != null &&
+          ctx.mounted) {
+        _fill(ctx);
+      }
     });
+    if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      scheduler.ensureVisualUpdate();
+    }
   }
 
   void _fill(BuildContext context) {
     final texts = _texts;
-    if (texts == null || _next >= _count || _aheadTexts >= maxTexts) return;
+    if (!_active ||
+        texts == null ||
+        _next >= _count ||
+        _aheadTexts >= maxTexts) {
+      return;
+    }
     // Skip synchronous WarmText/TextStyle.merge construction inside
     // SliverMasonryGrid.performLayout during active flings — FeedTextWarmup
     // pauses while motion is active anyway, so queuing mid-fling only burns
@@ -349,6 +409,7 @@ class FeedTextWindow {
   }
 
   void dispose() {
+    _active = false;
     _setMotionWait(false);
     _hostContext = null;
     _warmup.dispose();

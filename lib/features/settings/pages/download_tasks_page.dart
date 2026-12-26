@@ -136,11 +136,13 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
         if (mounted) setState(_refreshViewData);
       });
     });
-    unawaited(
-      _manager.recover().whenComplete(() {
-        if (mounted) setState(_refreshViewData);
-      }),
-    );
+    if (!ref.read(downloadRecoveryStatusProvider).isCompleted) {
+      unawaited(
+        _manager.recover().whenComplete(() {
+          if (mounted) setState(_refreshViewData);
+        }),
+      );
+    }
   }
 
   @override

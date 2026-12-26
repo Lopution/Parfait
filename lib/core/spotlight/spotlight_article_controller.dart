@@ -34,7 +34,9 @@ final spotlightArticleBodyProvider = FutureProvider.autoDispose
       if (ref.read(spotlightWebSessionProvider)) {
         throw const ApiChallengeRequired();
       }
-      final languageTag = ref.watch(settingsProvider).value?.languageTag;
+      final languageTag = ref.watch(
+        settingsProvider.select((async) => async.value?.languageTag),
+      );
       final html = await ref
           .read(spotlightRepositoryProvider)
           .fetchArticleHtml(key.url, languageTag: languageTag);

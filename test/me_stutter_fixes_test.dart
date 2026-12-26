@@ -10,17 +10,25 @@ import 'package:parfait/app/navigation/home_shell_metrics.dart';
 import 'package:parfait/app/ui/glass/liquid_glass_surface.dart';
 import 'package:parfait/app/ui/theme/glass_scope.dart';
 import 'package:parfait/app/widgets/ambient_wash.dart';
+import 'package:parfait/app/widgets/feed/feed_text_warmup.dart';
 import 'package:parfait/app/widgets/func_bottom_nav.dart';
 import 'package:parfait/app/widgets/pixiv_image_surface.dart';
+import 'package:parfait/core/download/download_manager.dart';
+import 'package:parfait/core/download/download_providers.dart';
+import 'package:parfait/core/download/download_recovery.dart';
+import 'package:parfait/core/download/download_sink.dart';
 import 'package:parfait/core/history/history_models.dart';
 import 'package:parfait/core/platform/app_root_pipeline_owner.dart';
 import 'package:parfait/core/settings/theme_appearance_settings.dart';
 import 'package:parfait/core/translation/translation_credentials.dart';
 import 'package:parfait/features/settings/me_dashboard_page.dart';
 import 'package:parfait/features/settings/me_recent_history.dart';
+import 'package:parfait/features/settings/pages/download_tasks_page.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'helpers/app_root_binding.dart';
 import 'helpers/connectivity_channels.dart';
+import 'helpers/download_world.dart';
 import 'helpers/history_world.dart';
 import 'helpers/localized_app.dart';
 
@@ -37,23 +45,51 @@ class _Img extends ImageProvider<Object> {
       );
 }
 
+class _CountingRecoverManager extends DownloadManager {
+  _CountingRecoverManager()
+    : super(transport: FakeTransport(), sinkFactory: MemorySinkFactory());
+
+  var recoverCalls = 0;
+
+  @override
+  Future<DownloadRecoveryReport> recover({
+    DownloadSubmissionContext? currentContext,
+  }) {
+    recoverCalls++;
+    return super.recover(currentContext: currentContext);
+  }
+}
+
 void main() {
   AppRootTestBinding();
   late ui.Image base;
+  late ui.Image largeBase;
   setUpAll(() async {
-    final r = ui.PictureRecorder();
-    Canvas(r).drawRect(const Rect.fromLTWH(0, 0, 4, 4), Paint());
-    final p = r.endRecording();
-    base = await p.toImage(4, 4);
-    p.dispose();
+    Future<ui.Image> make(int size) async {
+      final r = ui.PictureRecorder();
+      Canvas(r).drawRect(
+        Rect.fromLTWH(0, 0, size.toDouble(), size.toDouble()),
+        Paint(),
+      );
+      final p = r.endRecording();
+      final img = await p.toImage(size, size);
+      p.dispose();
+      return img;
+    }
+
+    base = await make(4);
+    largeBase = await make(600);
   });
-  tearDownAll(() => base.dispose());
+  tearDownAll(() {
+    base.dispose();
+    largeBase.dispose();
+  });
   tearDown(() {
     OffscreenImageReleaseQueue.debugReset();
     PaintingBinding.instance.imageCache.clear();
   });
 
-  testWidgets('OffscreenImageReleaseQueue staggers, pauses, and cancels', (
+  testWidgets('OffscreenImageReleaseQueue cools down, staggers, and cancels', (
     t,
   ) async {
     final on = ValueNotifier(true);
@@ -61,7 +97,7 @@ void main() {
     Widget tile(int i) => SizedBox.square(
       dimension: 12,
       child: PixivImageSurface(
-        image: _Img(i, base),
+        image: _Img(i, largeBase),
         placeholderColor: const Color(0xFFEEEEEE),
         errorBuilder: (_, _) => const SizedBox.shrink(),
       ),
@@ -84,17 +120,119 @@ void main() {
     expect(OffscreenImageReleaseQueue.debugIsListeningMotion, isTrue);
     hold();
     await t.pump(kSemanticsPushInterval + const Duration(milliseconds: 1));
-    expect(OffscreenImageReleaseQueue.debugPendingCount, 5);
+    expect(OffscreenImageReleaseQueue.debugPendingCount, 9);
+    await t.pump(
+      OffscreenImageReleaseQueue.idleCooldown - const Duration(milliseconds: 2),
+    );
+    expect(OffscreenImageReleaseQueue.debugPendingCount, 9);
     final h2 = AppRootPipelineOwner.holdSemantics();
+    await t.pump(const Duration(milliseconds: 2));
+    expect(OffscreenImageReleaseQueue.debugPendingCount, 9);
+    h2();
+    await t.pump(kSemanticsPushInterval + const Duration(milliseconds: 1));
+    expect(OffscreenImageReleaseQueue.debugPendingCount, 9);
+    await t.pump(OffscreenImageReleaseQueue.idleCooldown);
+    expect(OffscreenImageReleaseQueue.debugPendingCount, 7);
+    final h3 = AppRootPipelineOwner.holdSemantics();
     await t.pump();
-    expect(OffscreenImageReleaseQueue.debugPendingCount, 5);
+    expect(OffscreenImageReleaseQueue.debugPendingCount, 7);
     on.value = true;
     await t.pump();
     expect(OffscreenImageReleaseQueue.debugPendingCount, 0);
     expect(OffscreenImageReleaseQueue.debugIsListeningMotion, isFalse);
-    h2();
+    h3();
     await t.pump(kSemanticsPushInterval + const Duration(milliseconds: 1));
     await t.pump();
+  });
+
+  testWidgets('OffscreenImageReleaseQueue exempts small <= 512x512 images', (
+    t,
+  ) async {
+    final on = ValueNotifier(true);
+    addTearDown(on.dispose);
+    await t.pumpWidget(
+      localizedApp(
+        body: ValueListenableBuilder<bool>(
+          valueListenable: on,
+          builder: (_, v, c) => TickerMode(enabled: v, child: c!),
+          child: SizedBox.square(
+            dimension: 12,
+            child: PixivImageSurface(
+              image: _Img(50, base),
+              placeholderColor: const Color(0xFFEEEEEE),
+              errorBuilder: (_, _) => const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    on.value = false;
+    await t.pump();
+    expect(OffscreenImageReleaseQueue.debugPendingCount, 0);
+    expect(OffscreenImageReleaseQueue.debugIsListeningMotion, isFalse);
+  });
+
+  testWidgets('Offstage FeedTextWindow cancels warmup before motion settles', (
+    t,
+  ) async {
+    final warmup = FeedTextWarmup();
+    final window = FeedTextWindow(warmup: warmup);
+    addTearDown(window.dispose);
+    var calls = 0;
+    await t.pumpWidget(
+      localizedApp(
+        body: Builder(
+          builder: (context) {
+            window.update(
+              context,
+              count: 2,
+              head: 'feed-a',
+              texts: (ctx, i) {
+                calls++;
+                return [warmLine(ctx, 'item-$i', null)];
+              },
+            );
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    expect(calls, 2);
+    expect(warmup.pendingCount, 2);
+    final hold = AppRootPipelineOwner.holdSemantics();
+    window.setActive(false);
+    expect(window.isActive, isFalse);
+    expect(warmup.pendingCount, 0);
+    hold();
+    await t.pump(kSemanticsPushInterval + const Duration(milliseconds: 10));
+    expect(calls, 2);
+    expect(warmup.pendingCount, 0);
+    window.setActive(true);
+    await t.pump();
+    expect(calls, 4);
+    expect(warmup.pendingCount, 2);
+    window.dispose();
+    expect(warmup.pendingCount, 0);
+  });
+
+  testWidgets('DownloadTasksPage skips recover after initial completion', (
+    t,
+  ) async {
+    final manager = _CountingRecoverManager();
+    addTearDown(() => unawaited(manager.dispose()));
+    final status = DownloadRecoveryStatus()..markCompleted('100');
+    final container = ProviderContainer.test(
+      overrides: [
+        downloadManagerProvider.overrideWithValue(manager),
+        downloadRecoveryStatusProvider.overrideWithValue(status),
+      ],
+    );
+    await t.pumpWidget(
+      localizedApp(container: container, home: const DownloadTasksPage()),
+    );
+    await t.pump();
+    expect(manager.recoverCalls, 0);
   });
 
   test(
@@ -162,7 +300,7 @@ void main() {
     expect(cache.pendingImageCount > 0 || wash.evaluate().isNotEmpty, isTrue);
   });
 
-  testWidgets('Me push skips rebuilds, suppresses inert glass, and reorders', (
+  testWidgets('Me push skips rebuilds, keeps inert glass live, and reorders', (
     t,
   ) async {
     answerConnectivityChannels();
@@ -241,14 +379,15 @@ void main() {
     expect(rebuilt.whereType<MeRecentHistory>(), isEmpty);
     await t.pumpAndSettle();
     final bar = t.element(find.byType(FuncBottomNav, skipOffstage: false));
-    expect(LiquidGlassSuppressionScope.isSuppressedOf(bar), isTrue);
+    expect(LiquidGlassSuppressionScope.isSuppressedOf(bar), isFalse);
     expect(
       LiquidGlassSurface.resolveEffectiveMode(bar),
-      GlassMaterialMode.none,
+      GlassMaterialMode.standard,
     );
     await t.runAsync(() => repo.upsert(rec(2, 0)));
     navKey.currentState!.pop();
     await t.pumpAndSettle();
+    await t.pump(kSemanticsPushInterval + const Duration(milliseconds: 1));
     await settleHistory(t, repo);
     await t.pumpAndSettle();
     expect(order(), [2, 1]);
