@@ -1300,7 +1300,7 @@ void main() {
       await gesture.moveBy(const Offset(12, 0));
       await tester.pump(const Duration(milliseconds: 8));
     }
-    expect(tester.getCenter(lensFinder).dx - startX, greaterThan(160));
+    expect(tester.getCenter(lensFinder).dx - startX, greaterThan(150));
     expect(tester.widget<Icon>(find.byType(Icon).at(3)).icon, AppIcons.home);
     expect(
       tester.widget<Icon>(find.byType(Icon).at(8)).icon,

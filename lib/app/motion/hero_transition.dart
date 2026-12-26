@@ -6,11 +6,15 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 
+import '../../core/settings/theme_appearance_settings.dart'
+    show GlassMaterialMode;
 import '../layout/app_breakpoints.dart';
 import '../navigation/func_page.dart' show FuncPage;
 import '../navigation/home_shell_metrics.dart';
 import '../navigation/route_animation.dart';
 import '../ui/chrome/parfait_scaffold.dart';
+import '../ui/glass/liquid_glass_layers.dart' show LiquidGlassSuppressionScope;
+import '../ui/theme/glass_scope.dart';
 import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_shape.dart';
 import '../widgets/app_top_bar.dart';
@@ -281,6 +285,7 @@ Widget illustHeroFlightShuttleBuilder(
       cardFrame == null || size.isEmpty || toBoundedOverlay || fromDraggedCanvas
       ? null
       : () => _LiftedBars.capture(
+          flightContext: flightContext,
           card: cardContext,
           push: direction == HeroFlightDirection.push,
           viewport: cardIsFrom ? from : to,
@@ -352,7 +357,16 @@ Widget illustHeroFlightShuttleBuilder(
       },
       children: [
         shaped,
-        if (bars != null) _LiftedBarsPaint(bars: bars, shown: 1),
+        if (bars != null && bars.bars.isNotEmpty)
+          _LiftedBarsPaint(bars: bars, shown: 1),
+        if (bars?.floatingGlass case final fg?)
+          LiftedFloatingGlass(
+            key: const ValueKey('hero-lifted-floating-glass'),
+            rect: fg.rect,
+            slideDistance: fg.slideDistance,
+            shown: 1,
+            child: LiftableBar.bypass(child: Builder(builder: fg.builder)),
+          ),
       ],
     );
   }
@@ -438,7 +452,7 @@ class _LiftedEndpointsState extends State<_LiftedEndpoints> {
       _releases.add(() => HeroBarsCover.uncover(route));
     }
     if (_bars case final bars?) {
-      if (_unclipCard(widget.card, bars.bars) case final restore?) {
+      if (_unclipCard(widget.card, bars) case final restore?) {
         _releases.add(restore);
       }
     }
@@ -1119,9 +1133,15 @@ class _RenderHeroShuttle extends RenderBox
         oldLayer: _outer.layer,
       );
     }
-    if (childAfter(art) case final _RenderLiftedBars bars) {
-      bars._shown = 1 - s.detail;
-      context.paintChild(bars, offset);
+    final shown = 1 - s.detail;
+    for (var c = childAfter(art); c != null; c = childAfter(c)) {
+      if (c is _RenderLiftedBars) {
+        c._shown = shown;
+        context.paintChild(c, offset);
+      } else if (c is RenderLiftedFloatingGlass) {
+        c.setShownForPaint(shown);
+        context.paintChild(c, offset);
+      }
     }
   }
 }
