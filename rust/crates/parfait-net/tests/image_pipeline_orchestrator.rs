@@ -401,7 +401,7 @@ impl ImagePipelineTransport for LoopbackTlsTransport {
             let body: ImageBodyStream<ImagePipelineError> =
                 Box::pin(stream::unfold(stream, |mut s| async move {
                     match s.next_chunk().await {
-                        Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), s)),
+                        Ok(Some(chunk)) => Some((Ok(chunk), s)),
                         Ok(None) => None,
                         Err(err) => Some((Err(ImagePipelineError::Transport(err.to_string())), s)),
                     }
@@ -486,7 +486,7 @@ impl ImagePipelineTransport for LoopbackTlsTransport {
                             let body: ImageBodyStream<ImagePipelineError> =
                                 Box::pin(stream::unfold(cf, |mut s| async move {
                                     match s.next_chunk().await {
-                                        Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), s)),
+                                        Ok(Some(chunk)) => Some((Ok(chunk), s)),
                                         Ok(None) => None,
                                         Err(ContinuedFetchError::Cancelled) => {
                                             Some((Err(ImagePipelineError::Dropped), s))
@@ -517,7 +517,7 @@ impl ImagePipelineTransport for LoopbackTlsTransport {
             let body: ImageBodyStream<ImagePipelineError> =
                 Box::pin(stream::unfold(first, |mut s| async move {
                     match s.next_chunk().await {
-                        Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), s)),
+                        Ok(Some(chunk)) => Some((Ok(chunk), s)),
                         Ok(None) => None,
                         Err(err) => Some((Err(ImagePipelineError::Transport(err.to_string())), s)),
                     }
