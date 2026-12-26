@@ -30,6 +30,15 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from perf_server import PerfBrokerServer
+from run_real_replay import (
+    DEVICE_PBTXT_PATH,
+    DEVICE_TRACE_PATH,
+    build_perfetto_pbtxt,
+    parse_oplusscreenmode,
+    parse_perfetto_trace,
+    parse_sf_timestats,
+    render_perfetto_start_cmd,
+)
 
 def _resolve_sdk_bin(name: str, rel_subpath: str) -> str:
     found = shutil.which(name)
@@ -65,9 +74,36 @@ DEFAULT_AVD = "parfait_api35"
 DEFAULT_PORT = 5556
 ANDROID_PKG = "io.github.lopution.parfait.dev"
 ANDROID_ACTIVITY = f"{ANDROID_PKG}/io.github.lopution.parfait.MainActivity"
-PROFILE_APK = REPO_ROOT / "build" / "app" / "outputs" / "flutter-apk" / "app-github-profile.apk"
+APK_DIR = REPO_ROOT / "build" / "app" / "outputs" / "flutter-apk"
+PROFILE_APK = APK_DIR / "app-github-profile.apk"
 FIXED_BROKER_PORT = 18499
 FIXED_BROKER_TOKEN = "parfait-perf-lab-local-loopback-token-0123456789"
+
+_ENGINE_METRIC_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("saveLayer", ("saveLayer",)),
+    ("glyphAtlas", ("CreateGlyphAtlas", "UpdateAtlasBitmap", "BulkUpdateAtlasBitmap")),
+    ("sceneDisplayLag", ("SceneDisplayLag",)),
+    ("semantics", ("SEMANTICS", "UpdateSemantics")),
+    ("decompressTexture", ("DecompressTexture",)),
+    ("uploadTextureToPrivate", ("UploadTextureToPrivate",)),
+)
+
+
+def _resolve_profile_apk(target_platform: str = "android-x64") -> Path:
+    abi_name = {
+        "android-arm64": "arm64-v8a",
+        "android-arm": "armeabi-v7a",
+        "android-x64": "x86_64",
+    }.get(target_platform, "")
+    candidates = []
+    if abi_name:
+        candidates.append(APK_DIR / f"app-{abi_name}-github-profile.apk")
+    candidates.append(PROFILE_APK)
+    existing = [p for p in candidates if p.is_file()]
+    if existing:
+        existing.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        return existing[0]
+    return candidates[0]
 
 
 def _adb(args: list[str], *, serial: str, timeout: float = 30.0, check: bool = False) -> subprocess.CompletedProcess[str]:
@@ -186,8 +222,9 @@ def build_profile_apk(
     res = subprocess.run(cmd, cwd=str(REPO_ROOT), env=env, capture_output=True, text=True, timeout=600.0)
     if res.returncode != 0:
         raise RuntimeError(f"Profile APK build failed:\n{res.stdout[-2000:]}\n{res.stderr[-2000:]}")
-    print(f"[build] Profile APK built in {time.monotonic() - t0:.1f}s -> {PROFILE_APK}", flush=True)
-    return PROFILE_APK
+    apk_path = _resolve_profile_apk(target_platform)
+    print(f"[build] Profile APK built in {time.monotonic() - t0:.1f}s -> {apk_path}", flush=True)
+    return apk_path
 
 
 class VmServiceClient:
@@ -299,6 +336,21 @@ class VmServiceClient:
             out["timelineTop"] = rows[:35]
             out["gcCount"] = len(gc_durations)
             out["gcTotalMs"] = round(sum(gc_durations), 2)
+            # Capture explicit engine/raster/a11y metrics BEFORE the totalMs/top-35 filter.
+            engine_metrics: dict[str, dict[str, Any]] = {}
+            for metric_key, tokens in _ENGINE_METRIC_PATTERNS:
+                matched: list[float] = []
+                for ev_key, vals in durations.items():
+                    if any(tok in ev_key for tok in tokens):
+                        matched.extend(vals)
+                matched.sort()
+                engine_metrics[metric_key] = {
+                    "count": len(matched),
+                    "totalMs": round(sum(matched), 2),
+                    "p95Ms": round(_percentile(matched, 95), 2),
+                    "maxMs": round(matched[-1], 2) if matched else 0.0,
+                }
+            out["engineMetrics"] = engine_metrics
         except Exception as exc:
             out["timelineError"] = str(exc)
 
@@ -634,6 +686,7 @@ def run_cuj(
     summary["androidGfxinfo"] = _gfxinfo_summary(serial)
     if vm:
         summary["vmProfile"] = vm.summarize_timeline_and_cpu()
+        summary["engineMetrics"] = (summary["vmProfile"] or {}).get("engineMetrics") or {}
     est = summary["estMainstreamPhoneUiMs"]
     ly = summary["layers"]["peak"]
     print(
@@ -648,8 +701,18 @@ def run_cuj(
     return summary
 
 
+def _matrix_settings(matrix: str) -> dict[str, Any]:
+    if matrix == "realistic":
+        return {"glassMode": "standard", "accessibilitySemantics": True}
+    return {"glassMode": "none", "accessibilitySemantics": False}
+
+
 def run_suite(args: argparse.Namespace) -> dict[str, Any]:
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+    active_matrix = getattr(args, "active_matrix", args.matrix)
+    if active_matrix == "both":
+        active_matrix = "realistic"
+    base_cfg = _matrix_settings(active_matrix)
     real_device = False
     device_model = args.avd
     device_soc = "avd"
@@ -671,16 +734,21 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
     loopback_host = "127.0.0.1" if real_device else "10.0.2.2"
     vm_fwd_port: int | None = None
     reverse_active = False
+    perfetto_pid = ""
+    sf_timestats_summary: dict[str, Any] = {}
+    oplus_screenmode_summary: dict[str, Any] = {}
+    perfetto_summary: dict[str, Any] = {}
     try:
-        if not args.no_build or not PROFILE_APK.is_file():
-            build_profile_apk(
+        apk_path = _resolve_profile_apk(target_platform)
+        if not args.no_build or not apk_path.is_file():
+            apk_path = build_profile_apk(
                 broker_port=FIXED_BROKER_PORT,
                 token=FIXED_BROKER_TOKEN,
                 target_platform=target_platform,
                 loopback_host=loopback_host,
             )
 
-        inst = _adb(["install", "-r", "-d", str(PROFILE_APK)], serial=serial, timeout=120.0)
+        inst = _adb(["install", "-r", "-d", str(apk_path)], serial=serial, timeout=120.0)
         if inst.returncode != 0:
             raise RuntimeError(f"adb install failed: {inst.stdout}\n{inst.stderr}")
 
@@ -748,14 +816,34 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
             if args.diagnose:
                 return _run_diagnose_suite(args, srv, cid, vm, serial, k_cpu, cmd)
 
+            # Apply matrix defaults (realistic keeps glassMode=standard + a11y ON across ALL CUJs!)
+            print(f"[matrix] Applying matrix={active_matrix}: {base_cfg}", flush=True)
+            cmd("configurePerf", base_cfg)
+
+            if real_device:
+                _adb(["shell", "dumpsys", "SurfaceFlinger", "--timestats", "-clear", "-enable"], serial=serial)
+                sm_before = parse_oplusscreenmode(_adb(["shell", "dumpsys", "oplusscreenmode"], serial=serial).stdout)
+                oplus_screenmode_summary["before"] = sm_before
+                if args.perfetto:
+                    pbtxt = build_perfetto_pbtxt(pkg=ANDROID_PKG, duration_ms=300_000, profile_dart=True)
+                    with tempfile.TemporaryDirectory(prefix="parfait_lab_pf_") as td:
+                        local_cfg = Path(td) / "config.pbtxt"
+                        local_cfg.write_text(pbtxt, encoding="utf-8")
+                        _adb(["push", str(local_cfg), DEVICE_PBTXT_PATH], serial=serial, check=True)
+                    pf_res = _adb(["shell", render_perfetto_start_cmd()], serial=serial, timeout=30.0)
+                    perfetto_pid = pf_res.stdout.strip().splitlines()[-1].strip() if pf_res.stdout.strip() else ""
+
             cujs: list[dict[str, Any]] = []
             run_core = args.only in ("all", "core")
             run_blind = args.only in ("all", "blindspots")
+            run_cuj17 = args.only in ("all", "blindspots", "cuj17")
             blindspot_layer_owners: dict[str, Any] = {}
+            cache_warmed = False
 
             if run_core:
-                # CUJ 1: Cold-cache feed arrival & first scroll (evict memory image cache first)
-                cmd("clearImageCache")
+                # CUJ 1: Cold-cache feed arrival & first scroll (baseline only clears cache; realistic keeps warm cache)
+                if active_matrix == "baseline":
+                    cmd("clearImageCache")
                 cmd("navigate", {"path": "/recommended"})
                 time.sleep(0.3)
                 cujs.append(run_cuj(srv, cid, vm, serial, "cuj_01_feed_cold_arrival", k_cpu, lambda: (
@@ -763,6 +851,7 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
                     cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 950, "seed": 1}),
                     time.sleep(0.3),
                 )))
+                cache_warmed = True
 
                 # CUJ 2: Feed slow thumb tracking + diagonal arc flings across 6+ pages (LoadMore + concurrent decodes)
                 def _cuj_feed_scroll() -> None:
@@ -961,13 +1050,13 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
 
                 cujs.append(run_cuj(srv, cid, vm, serial, "cuj_11_stress_glass_a11y_combo", k_cpu, _cuj_stress_glass_a11y))
 
-                # Reset stress flags
-                cmd("configurePerf", {"glassMode": "none", "accessibilitySemantics": False, "darkMode": False})
+                # Restore active matrix flags (realistic keeps glassMode=standard + a11y ON!)
+                cmd("configurePerf", {**base_cfg, "darkMode": False})
                 time.sleep(0.35)
 
             if run_blind:
-                # Ensure clean light non-glass baseline before blind-spot reconnaissance
-                cmd("configurePerf", {"glassMode": "none", "accessibilitySemantics": False, "darkMode": False})
+                # Preserve active matrix flags (realistic keeps glassMode=standard + a11y ON!)
+                cmd("configurePerf", {**base_cfg, "darkMode": False})
                 cmd("navigate", {"path": "/recommended"})
                 time.sleep(0.6)
 
@@ -1209,7 +1298,7 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
                     cmd("configurePerf", {"darkMode": True, "glassMode": "standard"})
                     time.sleep(0.45)
                     cmd("injectGesture", {"kind": "slow_thumb_drag", "durationMs": 700, "seed": 158})
-                    cmd("configurePerf", {"darkMode": False, "glassMode": "none"})
+                    cmd("configurePerf", {"darkMode": False, **base_cfg})
                     time.sleep(0.45)
                     cmd("pop")
                     time.sleep(0.25)
@@ -1313,9 +1402,74 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
 
                 cujs.append(run_cuj(srv, cid, vm, serial, "cuj_16_ugoira_playback_and_novel_reflow", k_cpu, _cuj_ugoira_and_novel_reflow))
 
+            if run_cuj17:
+                # CUJ 17: Fresh unique CJK cards + overlays/transitions + live text-scale reflow
+                # with glassMode=standard + a11y ON (in realistic matrix) and a WARM image cache.
+                cmd("configurePerf", {**base_cfg, "darkMode": False})
+                cmd("navigate", {"path": "/recommended"})
+                time.sleep(0.6)
+                if not cache_warmed:
+                    # Non-recorded cache warm-up when running --only blindspots/cuj17
+                    for i in range(3):
+                        cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 150, "seed": 200 + i})
+                        time.sleep(0.45)
+                    cmd("navigate", {"path": "/recommended"})
+                    time.sleep(0.5)
+
+                def _cuj_cjk_atlas_savelayer_burst() -> None:
+                    # 1. Scroll deep into unseen high-entropy CJK titles/authors/tags (warm cache, cold glyphs)
+                    for i in range(4):
+                        cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 145, "arcPx": 22, "seed": 210 + i})
+                        time.sleep(0.4)
+                    # 2. Rapid card detail & comment sheet overlay transitions
+                    card = cmd("findCard", {"index": 0})
+                    if card.get("found"):
+                        cmd("injectGesture", {"kind": "tap", "x": card["x"], "y": card["y"]})
+                        time.sleep(0.65)
+                        cmd("pop")
+                        time.sleep(0.35)
+                    cmd("navigate", {"path": "/recommended/illust/900001/comments", "push": True})
+                    time.sleep(0.65)
+                    cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 150, "seed": 215})
+                    time.sleep(0.35)
+                    cmd("pop")
+                    time.sleep(0.35)
+                    # 3. Live font-scale transitions to thrash GlyphAtlas + saveLayer under glass/a11y
+                    cmd("setTextScale", {"scale": 1.18})
+                    time.sleep(0.35)
+                    cmd("injectGesture", {"kind": "diagonal_fling", "up": True, "durationMs": 150, "seed": 216})
+                    time.sleep(0.35)
+                    cmd("setTextScale", {"scale": 0.94})
+                    time.sleep(0.35)
+                    cmd("injectGesture", {"kind": "diagonal_fling", "up": False, "durationMs": 160, "seed": 217})
+                    time.sleep(0.35)
+                    cmd("setTextScale", {"scale": None})
+                    time.sleep(0.3)
+
+                cujs.append(run_cuj(srv, cid, vm, serial, "cuj_17_cjk_atlas_and_savelayer_burst", k_cpu, _cuj_cjk_atlas_savelayer_burst))
+
+            if real_device:
+                if perfetto_pid.isdigit():
+                    _adb(["shell", f"kill -TERM {perfetto_pid} 2>/dev/null || true"], serial=serial)
+                    time.sleep(0.8)
+                    local_trace = ARTIFACTS_DIR / f"{args.label}.perfetto-trace"
+                    pull = _adb(["pull", DEVICE_TRACE_PATH, str(local_trace)], serial=serial, timeout=120.0)
+                    if pull.returncode == 0 and local_trace.is_file():
+                        perfetto_summary = parse_perfetto_trace(local_trace, pkg=ANDROID_PKG)
+                    else:
+                        perfetto_summary = {"error": f"trace pull failed: {pull.stderr.strip()}"}
+                sf_raw = _adb(["shell", "dumpsys", "SurfaceFlinger", "--timestats", "-dump"], serial=serial, timeout=20.0).stdout
+                _adb(["shell", "dumpsys", "SurfaceFlinger", "--timestats", "-disable"], serial=serial)
+                sf_timestats_summary = parse_sf_timestats(sf_raw, pkg=ANDROID_PKG)
+                oplus_screenmode_summary["after"] = parse_oplusscreenmode(
+                    _adb(["shell", "dumpsys", "oplusscreenmode"], serial=serial).stdout
+                )
+
             report = {
                 "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 "label": args.label,
+                "matrix": active_matrix,
+                "matrixSettings": base_cfg,
                 "networkProfile": args.network_profile,
                 "avd": {
                     "name": device_model,
@@ -1333,6 +1487,9 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
                     "kCpu": round(k_cpu, 2),
                 },
                 "gatewayStats": dict(srv.broker.gateway_stats),
+                "surfaceFlingerTimestats": sf_timestats_summary,
+                "oplusScreenmode": oplus_screenmode_summary,
+                "perfetto": perfetto_summary,
                 "blindspotLayerOwners": blindspot_layer_owners,
                 "cujs": cujs,
             }
@@ -1354,17 +1511,25 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
                 avd_proc.terminate()
 
 
+def _fmt_engine_cell(em: dict[str, Any], key: str) -> str:
+    row = em.get(key) or {}
+    cnt = int(row.get("count") or 0)
+    if cnt <= 0:
+        return "-"
+    return f"{cnt}/{row.get('p95Ms', 0)}"
+
+
 def render_markdown(report: dict[str, Any]) -> str:
     cal = report["calibration"]
     lines = [
         f"# Parfait `--profile` Performance Report ({report['label']})",
         "",
-        f"- **Timestamp:** {report['timestamp']} | **Network:** `{report['networkProfile']}` | **AVD:** `{report['avd']['serial']}`",
+        f"- **Timestamp:** {report['timestamp']} | **Matrix:** `{report.get('matrix', 'baseline')}` | **Network:** `{report['networkProfile']}` | **Device:** `{report['avd']['serial']}`",
         f"- **CPU Calibration:** median `{cal['medianTotalMs']} ms` (json `{cal['medianJsonMs']}`, layout `{cal['medianLayoutMs']}`, img `{cal['medianImgMs']}`) → `K_cpu = {cal['kCpu']}x` (mainstream 120Hz phone target: UI ≤ 8.33ms, Hitch ≤ 10 ms/s)",
         f"- **Gateway Traffic:** {report['gatewayStats']}",
         "",
-        "| CUJ | Frames | Raw UI P95 / Max (ms) | Est. 120Hz UI P95 / Max (ms) | Est. 120Hz Hitch (ms/s) | Raster P95 (ms) | Input Lat P95 (ms) | Layers Peak (op/bf/sm/cp, dyn) | RSS End (MB) |",
-        "|---|---:|---:|---:|---:|---:|---:|---|---:|",
+        "| CUJ | Frames | Raw UI P95 / Max (ms) | Est. 120Hz UI P95 / Max (ms) | Est. 120Hz Hitch (ms/s) | Raster P95 (ms) | Input Lat P95 (ms) | Layers Peak (op/bf/sm/cp, dyn) | saveLayer | glyphAtlas | SceneDisplayLag | SEMANTICS | DecompressTex | UploadTex | RSS End (MB) |",
+        "|---|---:|---:|---:|---:|---:|---:|---|---|---|---|---|---|---|---:|",
     ]
     for c in report["cujs"]:
         ui = c["uiBuildMs"]
@@ -1373,11 +1538,23 @@ def render_markdown(report: dict[str, Any]) -> str:
         ly = c["layers"]["peak"]
         dyn = c["layers"]["dynamicOffscreenFrames"]
         ly_s = f"{ly.get('opacity',0)}/{ly.get('backdrop',0)}/{ly.get('shaderMask',0)}/{ly.get('clipPath',0)}, d={dyn}"
+        em = c.get("engineMetrics") or (c.get("vmProfile") or {}).get("engineMetrics") or {}
         lines.append(
             f"| `{c['cuj']}` | {c['frameCount']} | {ui['p95']} / {ui['max']} | "
             f"{est['p95']} / {est['max']} | **{hitch}** | {c['rasterMs']['p95']} | "
-            f"{c['inputToFirstFrameMs']['p95']} | {ly_s} | {c['memory']['rssEndMb']} |"
+            f"{c['inputToFirstFrameMs']['p95']} | {ly_s} | "
+            f"{_fmt_engine_cell(em, 'saveLayer')} | {_fmt_engine_cell(em, 'glyphAtlas')} | "
+            f"{_fmt_engine_cell(em, 'sceneDisplayLag')} | {_fmt_engine_cell(em, 'semantics')} | "
+            f"{_fmt_engine_cell(em, 'decompressTexture')} | {_fmt_engine_cell(em, 'uploadTextureToPrivate')} | "
+            f"{c['memory']['rssEndMb']} |"
         )
+    sf_sv = (report.get("surfaceFlingerTimestats") or {}).get("surfaceView") or {}
+    if sf_sv.get("totalFrames", 0) > 0:
+        lines.extend([
+            "",
+            "## SurfaceFlinger `--timestats` (Multi-Hz Aggregate)",
+            f"- Total Frames: **{sf_sv['totalFrames']}** | Weighted Avg FPS: **{sf_sv['weightedAverageFPS']}** | Share: `{sf_sv.get('shareByRefreshRatePct', {})}`",
+        ])
     lines.append("")
     lines.append("## Top VM Timeline & CPU Hotspots")
     for c in report["cujs"]:
@@ -1405,8 +1582,8 @@ def compare_reports(before_path: Path, after_path: Path) -> str:
     lines = [
         f"# A/B Performance Diff: `{b['label']}` → `{a['label']}`",
         "",
-        "| CUJ | Raw UI P95 (ms) | Raw UI Max (ms) | Est. 120Hz Hitch (ms/s) | Raster P95 (ms) | Layers Peak (op/bf/sm/cp) |",
-        "|---|---:|---:|---:|---:|---|",
+        "| CUJ | Raw UI P95 (ms) | Raw UI Max (ms) | Est. 120Hz Hitch (ms/s) | Raster P95 (ms) | Layers Peak (op/bf/sm/cp) | saveLayer | glyphAtlas | SceneDisplayLag | SEMANTICS | DecompressTex | UploadTex |",
+        "|---|---:|---:|---:|---:|---|---|---|---|---|---|---|",
     ]
     for c in a["cujs"]:
         cid = c["cuj"]
@@ -1420,13 +1597,21 @@ def compare_reports(before_path: Path, after_path: Path) -> str:
             return f"{ov} → **{nv}** ({sign}{pct:.1f}%)"
         oly = old["layers"]["peak"]
         nly = c["layers"]["peak"]
+        oem = old.get("engineMetrics") or (old.get("vmProfile") or {}).get("engineMetrics") or {}
+        nem = c.get("engineMetrics") or (c.get("vmProfile") or {}).get("engineMetrics") or {}
         lines.append(
             f"| `{cid}` | {fmt_delta(old['uiBuildMs']['p95'], c['uiBuildMs']['p95'])} | "
             f"{fmt_delta(old['uiBuildMs']['max'], c['uiBuildMs']['max'])} | "
             f"{fmt_delta(old['estMainstreamPhoneUiMs']['hitch120Hz']['hitchMsPerSec'], c['estMainstreamPhoneUiMs']['hitch120Hz']['hitchMsPerSec'])} | "
             f"{fmt_delta(old['rasterMs']['p95'], c['rasterMs']['p95'])} | "
             f"{oly.get('opacity',0)}/{oly.get('backdrop',0)}/{oly.get('shaderMask',0)}/{oly.get('clipPath',0)} → "
-            f"{nly.get('opacity',0)}/{nly.get('backdrop',0)}/{nly.get('shaderMask',0)}/{nly.get('clipPath',0)} |"
+            f"{nly.get('opacity',0)}/{nly.get('backdrop',0)}/{nly.get('shaderMask',0)}/{nly.get('clipPath',0)} | "
+            f"{_fmt_engine_cell(oem, 'saveLayer')}→{_fmt_engine_cell(nem, 'saveLayer')} | "
+            f"{_fmt_engine_cell(oem, 'glyphAtlas')}→{_fmt_engine_cell(nem, 'glyphAtlas')} | "
+            f"{_fmt_engine_cell(oem, 'sceneDisplayLag')}→{_fmt_engine_cell(nem, 'sceneDisplayLag')} | "
+            f"{_fmt_engine_cell(oem, 'semantics')}→{_fmt_engine_cell(nem, 'semantics')} | "
+            f"{_fmt_engine_cell(oem, 'decompressTexture')}→{_fmt_engine_cell(nem, 'decompressTexture')} | "
+            f"{_fmt_engine_cell(oem, 'uploadTextureToPrivate')}→{_fmt_engine_cell(nem, 'uploadTextureToPrivate')} |"
         )
     return "\n".join(lines) + "\n"
 
@@ -1441,12 +1626,32 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-build", action="store_true", help="Reuse existing profile APK")
     parser.add_argument("--keep-avd", action="store_true", help="Leave isolated AVD running for rapid A/B iterations")
     parser.add_argument("--diagnose", action="store_true", help="Run deep per-Widget/RenderObject/CPU/Layer diagnostic pass on top hotspots")
-    parser.add_argument("--only", choices=("all", "core", "blindspots"), default="all", help="Select CUJ subset to run")
+    parser.add_argument("--only", choices=("all", "core", "blindspots", "cuj17"), default="all", help="Select CUJ subset to run")
+    parser.add_argument("--matrix", choices=("realistic", "baseline", "both"), default="realistic", help="realistic keeps glassMode=standard + a11y ON across all CUJs")
+    parser.add_argument("--perfetto", action="store_true", help="Record Perfetto frametimeline + ftrace alongside real-device suite")
     parser.add_argument("--compare", nargs=2, metavar=("BEFORE_JSON", "AFTER_JSON"), help="Diff two JSON reports")
     args = parser.parse_args(argv)
     if args.compare:
         print(compare_reports(Path(args.compare[0]), Path(args.compare[1])))
         return 0
+    if args.matrix == "both":
+        base_label = args.label
+        args.active_matrix = "baseline"
+        args.label = f"{base_label}_baseline"
+        run_suite(args)
+        args.active_matrix = "realistic"
+        args.label = f"{base_label}_realistic"
+        args.no_build = True
+        run_suite(args)
+        diff_md = compare_reports(
+            ARTIFACTS_DIR / f"{base_label}_baseline.json",
+            ARTIFACTS_DIR / f"{base_label}_realistic.json",
+        )
+        diff_path = ARTIFACTS_DIR / f"{base_label}_matrix_diff.md"
+        diff_path.write_text(diff_md, encoding="utf-8")
+        print(f"[done] Matrix diff saved: {diff_path}", flush=True)
+        return 0
+    args.active_matrix = args.matrix
     run_suite(args)
     return 0
 

@@ -143,6 +143,7 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
   int _lastOffscreenSig = -1;
   Map<String, Object?> _startEnv = const <String, Object?>{};
   bool _persistentHookInstalled = false;
+  double? _textScaleOverride;
 
   @override
   void initState() {
@@ -430,6 +431,15 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
         PaintingBinding.instance.imageCache.clear();
         PaintingBinding.instance.imageCache.clearLiveImages();
         return <String, Object?>{'ok': true};
+      case 'setTextScale':
+        final rawScale = args['scale'];
+        final nextScale = rawScale is num
+            ? rawScale.toDouble().clamp(0.5, 3.0)
+            : null;
+        if (mounted && _textScaleOverride != nextScale) {
+          setState(() => _textScaleOverride = nextScale);
+        }
+        return <String, Object?>{'ok': true, 'textScale': nextScale, 'env': _envStats()};
       case 'setProfileFlags':
         debugProfileBuildsEnabled = args['builds'] == true;
         debugProfileLayoutsEnabled = args['layouts'] == true;
@@ -1262,5 +1272,15 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.maybeOf(context);
+    if (mq == null) return widget.child;
+    final override = _textScaleOverride;
+    return MediaQuery(
+      data: override == null
+          ? mq
+          : mq.copyWith(textScaler: TextScaler.linear(override)),
+      child: widget.child,
+    );
+  }
 }
