@@ -3,6 +3,7 @@
 use std::io::Cursor;
 
 use png::{ColorType as PngColorType, Decoder as PngDecoder, Limits as PngLimits, Transformations};
+use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
 use zune_jpeg::JpegDecoder;
@@ -92,20 +93,16 @@ fn decode_jpeg_into_rgba(
     decode_scratch: &mut Vec<u8>,
 ) -> Result<(u32, u32), MediaError> {
     let max_dim = (limits.max_frame_dimension as usize).min(usize::from(u16::MAX));
-    // Always request `ColorSpace::RGB` before `decode_headers()`:
-    // 1. zune-jpeg 0.4.21 locks `color_convert_16` during `decode_headers()` and
-    //    `set_options()` afterwards does not update it, so switching RGBA -> RGB
-    //    post-header panics in YCCK's SIMD YCbCr pass ("Slice to small").
-    // 2. `(RGB, RGBA)` is unimplemented (Adobe APP14 transform=0 3-ch RGB) and
-    //    `(CMYK | YCCK, RGBA)` hardcode 3-byte strides, corrupting pixels/alpha.
-    // Requesting `ColorSpace::RGB` up front converts YCbCr, RGB, CMYK, and YCCK
-    // cleanly (while 1-ch grayscale still auto-selects `Luma`), then we expand
-    // to opaque RGBA8 below.
+    // Always request `ColorSpace::RGB` up front before `decode_headers()`:
+    // zune-jpeg handles YCbCr, Adobe APP14 RGB, CMYK, and YCCK cleanly into
+    // `ColorSpace::RGB` (while 1-ch grayscale still auto-selects `Luma`), then
+    // we expand to opaque RGBA8 below without relying on post-header options
+    // swaps or 4-channel RGBA stride paths.
     let options = DecoderOptions::default()
         .jpeg_set_out_colorspace(ColorSpace::RGB)
         .set_max_width(max_dim)
         .set_max_height(max_dim);
-    let mut decoder = JpegDecoder::new_with_options(bytes, options);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
     decoder
         .decode_headers()
         .map_err(|e| MediaError::DecodeFailed(e.to_string()))?;
@@ -129,7 +126,7 @@ fn decode_jpeg_into_rgba(
     decoder
         .decode_into(&mut decode_scratch[..out_size])
         .map_err(|e| MediaError::DecodeFailed(e.to_string()))?;
-    let colorspace = decoder.get_output_colorspace().unwrap_or(ColorSpace::RGB);
+    let colorspace = decoder.output_colorspace().unwrap_or(ColorSpace::RGB);
     normalize_jpeg_colorspace_into(
         &decode_scratch[..out_size],
         width as usize,
@@ -400,10 +397,10 @@ mod tests {
         let cmyk_buf = two_stripe_cmyk_buffer(16, 16, top_cmyk, bottom_cmyk);
         let jpg = encode_4ch_jpeg(16, 16, &cmyk_buf, ColorType::Cmyk);
 
-        let mut probe = JpegDecoder::new(jpg.as_slice());
+        let mut probe = JpegDecoder::new(ZCursor::new(jpg.as_slice()));
         probe.decode_headers().unwrap();
         assert_eq!(probe.info().unwrap().components, 4);
-        assert_eq!(probe.get_input_colorspace(), Some(ColorSpace::CMYK));
+        assert_eq!(probe.input_colorspace(), Some(ColorSpace::CMYK));
 
         let decoded = decode_frame_to_rgba(&jpg, &UgoiraLimits::default()).unwrap();
         assert_eq!((decoded.width, decoded.height), (16, 16));
@@ -434,10 +431,10 @@ mod tests {
         let cmyk_buf = two_stripe_cmyk_buffer(16, 16, top_cmyk, bottom_cmyk);
         let jpg = encode_4ch_jpeg(16, 16, &cmyk_buf, ColorType::CmykAsYcck);
 
-        let mut probe = JpegDecoder::new(jpg.as_slice());
+        let mut probe = JpegDecoder::new(ZCursor::new(jpg.as_slice()));
         probe.decode_headers().unwrap();
         assert_eq!(probe.info().unwrap().components, 4);
-        assert_eq!(probe.get_input_colorspace(), Some(ColorSpace::YCCK));
+        assert_eq!(probe.input_colorspace(), Some(ColorSpace::YCCK));
 
         let decoded = decode_frame_to_rgba(&jpg, &UgoiraLimits::default()).unwrap();
         assert_eq!((decoded.width, decoded.height), (16, 16));
