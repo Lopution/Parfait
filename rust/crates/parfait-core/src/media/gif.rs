@@ -126,8 +126,9 @@ impl GifExportSession {
         }
         let mut scratch_rgba = std::mem::take(&mut self.scratch_rgba);
         let mut scratch_decode = std::mem::take(&mut self.scratch_decode);
-        let res = decode_frame_into_rgba(bytes, &self.limits, &mut scratch_rgba, &mut scratch_decode)
-            .and_then(|(w, h)| self.add_rgba_slice(w, h, &mut scratch_rgba, delay_cs));
+        let res =
+            decode_frame_into_rgba(bytes, &self.limits, &mut scratch_rgba, &mut scratch_decode)
+                .and_then(|(w, h)| self.add_rgba_slice(w, h, &mut scratch_rgba, delay_cs));
         if !self.disposed {
             self.scratch_rgba = scratch_rgba;
             self.scratch_decode = scratch_decode;

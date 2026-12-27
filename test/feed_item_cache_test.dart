@@ -130,8 +130,9 @@ void main() {
     expect(controller.offset, 0);
     expect(find.text('item 0'), findsOneWidget);
 
-    // Deep-scroll cross-column resize keeps the user's anchor visible instead
-    // of snapping back to index 0 or throwing during in-place relayout.
+    // Deep-scroll cross-column resize: 0.9.0 trades O(1) snap-to-top for
+    // anchor-preserving in-place relayout (re-measuring 0..anchor once on
+    // column-count changes while keeping the first visible item on screen).
     for (var i = 0; i < 12; i++) {
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -1400));
       await tester.pump();

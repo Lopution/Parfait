@@ -633,8 +633,9 @@ impl DiskImageCache {
             }
             let created = match File::create(&tmp.tmp_path) {
                 Ok(file) => Ok(file),
-                Err(_) => fs::create_dir_all(&dir_for_writer)
-                    .and_then(|()| File::create(&tmp.tmp_path)),
+                Err(_) => {
+                    fs::create_dir_all(&dir_for_writer).and_then(|()| File::create(&tmp.tmp_path))
+                }
             };
             match created {
                 Ok(file) => {
@@ -669,30 +670,30 @@ impl DiskImageCache {
                             continue;
                         }
                         let file = tmp.file.as_mut().expect("open temp file");
-                        let write_res =
-                            if buffer.is_empty() && bytes.len() >= Self::WRITE_BUFFER_BYTES {
-                                file.write_all(bytes)
+                        let write_res = if buffer.is_empty()
+                            && bytes.len() >= Self::WRITE_BUFFER_BYTES
+                        {
+                            file.write_all(bytes)
+                        } else {
+                            if buffer.is_empty() {
+                                let target =
+                                    expected_length.map_or(Self::WRITE_BUFFER_BYTES, |exp| {
+                                        usize::try_from(exp)
+                                            .unwrap_or(usize::MAX)
+                                            .min(Self::WRITE_BUFFER_BYTES)
+                                    });
+                                buffer
+                                    .reserve(target.max(bytes.len()).min(Self::WRITE_BUFFER_BYTES));
+                            }
+                            buffer.extend_from_slice(bytes);
+                            if buffer.len() >= Self::WRITE_BUFFER_BYTES {
+                                let res = file.write_all(&buffer);
+                                buffer.clear();
+                                res
                             } else {
-                                if buffer.is_empty() {
-                                    let target =
-                                        expected_length.map_or(Self::WRITE_BUFFER_BYTES, |exp| {
-                                            usize::try_from(exp)
-                                                .unwrap_or(usize::MAX)
-                                                .min(Self::WRITE_BUFFER_BYTES)
-                                        });
-                                    buffer.reserve(
-                                        target.max(bytes.len()).min(Self::WRITE_BUFFER_BYTES),
-                                    );
-                                }
-                                buffer.extend_from_slice(bytes);
-                                if buffer.len() >= Self::WRITE_BUFFER_BYTES {
-                                    let res = file.write_all(&buffer);
-                                    buffer.clear();
-                                    res
-                                } else {
-                                    Ok(())
-                                }
-                            };
+                                Ok(())
+                            }
+                        };
                         if let Err(err) = write_res {
                             tmp.cleanup_sync();
                             return Err(ImageCacheError::Io(err));

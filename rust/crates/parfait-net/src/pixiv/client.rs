@@ -149,7 +149,11 @@ impl Drop for FlightWaiterGuard {
         let mut guard = self.flights.lock().unwrap_or_else(|e| e.into_inner());
         let should_cancel = match guard.get_mut(&self.key) {
             Some(entry) if entry.flight_id == self.flight_id => {
-                if let Some(pos) = entry.waiters.iter().position(|(id, _)| *id == self.waiter_id) {
+                if let Some(pos) = entry
+                    .waiters
+                    .iter()
+                    .position(|(id, _)| *id == self.waiter_id)
+                {
                     entry.waiters.swap_remove(pos);
                 }
                 entry.waiters.is_empty()
@@ -443,7 +447,10 @@ impl PixivClientCore {
                             .get(&key_owned)
                             .is_some_and(|e| e.flight_id == flight_id)
                         {
-                            guard.remove(&key_owned).map(|e| e.waiters).unwrap_or_default()
+                            guard
+                                .remove(&key_owned)
+                                .map(|e| e.waiters)
+                                .unwrap_or_default()
                         } else {
                             Vec::new()
                         }
@@ -692,7 +699,8 @@ mod tests {
                     release.await;
                 }
                 let body = vec![42u8; 4096];
-                self.body_ptr.store(body.as_ptr() as usize, Ordering::Release);
+                self.body_ptr
+                    .store(body.as_ptr() as usize, Ordering::Release);
                 Ok(PixivRawResponse {
                     status_code: 200,
                     headers: Vec::new(),
@@ -737,7 +745,10 @@ mod tests {
         tokio::task::yield_now().await;
         r1.notify_waiters();
         let resp = task.await.unwrap();
-        assert_eq!(resp.body.as_ptr() as usize, body_ptr.load(Ordering::Acquire));
+        assert_eq!(
+            resp.body.as_ptr() as usize,
+            body_ptr.load(Ordering::Acquire)
+        );
         assert_eq!(calls.load(Ordering::Acquire), 1);
 
         // 2. Multi-waiter coalesces to 1 transport call; cancelling one waiter keeps the other alive.

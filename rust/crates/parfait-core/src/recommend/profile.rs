@@ -397,10 +397,7 @@ pub fn build_taste_profile(
         }
     }
 
-    let df_map: HashMap<String, usize> = id_to_tag
-        .into_iter()
-        .zip(df_by_id)
-        .collect();
+    let df_map: HashMap<String, usize> = id_to_tag.into_iter().zip(df_by_id).collect();
 
     // Normalize top authors to (0, 1].
     let mut sorted_authors: Vec<(i64, f64)> = raw_author_scores.into_iter().collect();

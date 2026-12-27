@@ -11,3 +11,5 @@ da9f196391de279f20b10bcb7e4d3bd18bbd3197:test/next_page_parser_test.dart:generic
 b59dd32a8abfae3ab69d1d584f9163f957ca446c:rust/crates/parfait-core/src/net/destination.rs:generic-api-key:367
 # SHA-1 cache key filename in disk image cache unit test, read as a key.
 559573ca72e4a760c98179b4be2d3f7ef8440ef7:rust/crates/parfait-net/tests/image_pipeline.rs:generic-api-key:152
+# Synthetic storage key name in unit test, read as a key.
+e664cc5806bc72d90a6825ad2d7345b41a791485:test/me_stutter_fixes_test.dart:generic-api-key:132

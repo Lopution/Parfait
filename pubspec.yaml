@@ -95,3 +95,4 @@ hooks:
   user_defines:
     cnativeapi:
       skip_platforms: [android, ios]
+      include_modules: [application, window, window_manager, display, display_manager]
