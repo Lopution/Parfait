@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:parfait/app/layout/form_factor.dart';
 import 'package:parfait/app/navigation/forward_history.dart';
 import 'package:parfait/app/navigation/home_shell_metrics.dart';
 import 'package:parfait/app/navigation/keyboard_back.dart';
+import 'package:parfait/app/navigation/route_animation.dart';
 import 'package:parfait/app/touch_exploration_scope.dart';
 import 'package:parfait/app/widgets/app_snack_bar.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
@@ -1214,5 +1216,64 @@ void main() {
       expect(railWidget().settingsSelected, isTrue);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'TabTransitionStyle.fade switches via opaque veil with zero OpacityLayer, preserves rapid switch holds, and honors reduced motion',
+    (tester) async {
+      final router = await _pumpHome(tester, width: 390, height: 844);
+      await tester.pumpAndSettle();
+      int opacityLayers() {
+        var count = 0;
+        void visit(Layer l) {
+          if (l is OpacityLayer) count++;
+          if (l is ContainerLayer) {
+            for (var c = l.firstChild; c != null; c = c.nextSibling) {
+              visit(c);
+            }
+          }
+        }
+
+        visit(tester.binding.renderViews.first.debugLayer!);
+        return count;
+      }
+
+      var switchEndedCount = 0;
+      void onSwitchEnd() => switchEndedCount++;
+      RouteAnimationScope.addBranchSwitchListener(onSwitchEnd);
+      addTearDown(
+        () => RouteAnimationScope.removeBranchSwitchListener(onSwitchEnd),
+      );
+
+      expect(RouteAnimationScope.isBranchSwitching, isFalse);
+      router.go('/ranking');
+      await tester.pump();
+      expect(RouteAnimationScope.isBranchSwitching, isTrue);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(opacityLayers(), 0);
+      // Rapid second switch mid-veil must not drop hold refcount to 0.
+      router.go('/search');
+      await tester.pump();
+      expect(RouteAnimationScope.isBranchSwitching, isTrue);
+      expect(switchEndedCount, 0);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(opacityLayers(), 0);
+      await tester.pumpAndSettle();
+      expect(RouteAnimationScope.isBranchSwitching, isFalse);
+      expect(switchEndedCount, 1);
+      expect(find.byType(SearchHomePage), findsOneWidget);
+
+      // Reduced motion jumps straight to destination without holding switch (`MOTION-02`).
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pump();
+      router.go('/ranking');
+      await tester.pump();
+      expect(RouteAnimationScope.isBranchSwitching, isFalse);
+      expect(find.byType(RankingPage), findsOneWidget);
+    },
   );
 }

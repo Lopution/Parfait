@@ -4,11 +4,14 @@ import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:parfait/app/layout/window_layout_spec.dart';
+import 'package:parfait/app/navigation/route_animation.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
 import 'package:parfait/app/widgets/settings/settings_action_tile.dart';
 import 'package:parfait/app/widgets/settings/settings_anchor.dart';
@@ -378,6 +381,57 @@ void main() {
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
+    },
+  );
+
+  testWidgets(
+    'ParfaitPageSearchBar Ctrl+F during route transition opens a live text input connection',
+    (tester) async {
+      final anim = AnimationController(
+        vsync: const TestVSync(),
+        duration: const Duration(milliseconds: 200),
+      );
+      final controller = TextEditingController();
+      final focus = FocusNode();
+      addTearDown(anim.dispose);
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      unawaited(anim.forward());
+      await tester.pumpWidget(
+        WindowEnvironmentOverride(
+          targetPlatform: TargetPlatform.linux,
+          child: localizedApp(
+            home: RouteAnimationScope(
+              animation: anim,
+              child: Builder(
+                builder: (context) => ParfaitPageSearchBar.shortcutHost(
+                  context: context,
+                  focusNode: focus,
+                  controller: controller,
+                  child: ParfaitScaffold(
+                    body: const SizedBox.shrink(),
+                    floatingSearchBar: ParfaitPageSearchBar(
+                      controller: controller,
+                      focusNode: focus,
+                      hintText: 'Search settings',
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      await tester.pump();
+      expect(focus.hasFocus, isTrue);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      tester.testTextInput.enterText('theme');
+      await tester.pump();
+      expect(controller.text, 'theme');
     },
   );
 }

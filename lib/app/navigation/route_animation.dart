@@ -69,6 +69,34 @@ class RouteAnimationScope extends InheritedWidget {
     return status != null && status != AnimationStatus.completed;
   }
 
+  static int _branchSwitches = 0;
+  static final _branchSwitchListeners = <VoidCallback>[];
+
+  /// Whether any `HomeBranchStack` is currently animating a branch switch.
+  static bool get isBranchSwitching => _branchSwitches > 0;
+
+  static void addBranchSwitchListener(VoidCallback cb) {
+    if (!_branchSwitchListeners.contains(cb)) _branchSwitchListeners.add(cb);
+  }
+
+  static void removeBranchSwitchListener(VoidCallback cb) =>
+      _branchSwitchListeners.remove(cb);
+
+  /// Marks a branch switch active until the returned callback runs (idempotent).
+  static VoidCallback holdBranchSwitch() {
+    _branchSwitches++;
+    var released = false;
+    return () {
+      if (released) return;
+      released = true;
+      if (_branchSwitches > 0 && --_branchSwitches == 0) {
+        for (final cb in List<VoidCallback>.of(_branchSwitchListeners)) {
+          if (_branchSwitchListeners.contains(cb)) cb();
+        }
+      }
+    };
+  }
+
   /// The animation of the route [context] is in. A route that is not a
   /// [FuncPage] (a dialog, a test's `MaterialPageRoute`) provides no scope
   /// of its own, so the nearest one would belong to a route further out;

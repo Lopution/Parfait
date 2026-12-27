@@ -298,6 +298,26 @@ void main() {
 
       await tester.pumpAndSettle();
       expect(swell.value, closeTo(0.0, 1e-3));
+
+      // Guard against zero-size snapshot rasterization crashes on collapsed frames.
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            child: SizedBox.shrink(
+              child: DockLensComposite(
+                showLens: true,
+                lensRect: Rect.fromLTWH(0, 0, 80, 40),
+                magnify: 1.12,
+                activeChild: Text('A'),
+                child: Text('A'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
     },
   );
 }

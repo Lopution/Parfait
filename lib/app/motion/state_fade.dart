@@ -114,6 +114,7 @@ class _StateFadeState extends State<StateFade>
     if (duration == Duration.zero ||
         !tickersEnabled ||
         RouteAnimationScope.isTransitioningOf(context) ||
+        RouteAnimationScope.isBranchSwitching ||
         SwipePaging.isPaging) {
       return null;
     }

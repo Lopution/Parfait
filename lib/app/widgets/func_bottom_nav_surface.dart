@@ -334,6 +334,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
   bool _dragging = false;
   bool _dropping = false;
   bool _droppingSwell = false;
+  bool _pressScaling = false;
   double _dockWidth = 0;
   VelocityTracker? _velocityTracker;
 
@@ -376,7 +377,10 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       ..addListener(_driveJelly)
       ..addListener(_maybeDropLift);
     _lift.addListener(_maybeDropLift);
-    _swell.addListener(_maybeDropSwell);
+    _swell
+      ..addListener(_maybeDropSwell)
+      ..addListener(_syncPressScaling);
+    _stretch.addListener(_syncPressScaling);
     _glow.addListener(_updateTouchGlow);
     _glowSpread.addListener(_updateTouchGlow);
   }
@@ -421,7 +425,9 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       ..dispose();
     _swell
       ..removeListener(_maybeDropSwell)
+      ..removeListener(_syncPressScaling)
       ..dispose();
+    _stretch.removeListener(_syncPressScaling);
     _glow
       ..removeListener(_updateTouchGlow)
       ..dispose();
@@ -491,6 +497,15 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
       return;
     }
     _clearStaleCommit();
+  }
+
+  void _syncPressScaling() {
+    final active =
+        widget.floating &&
+        (_swell.value.abs() > 1e-4 || _stretch.value.abs() > 1e-4);
+    if (active == _pressScaling) return;
+    _pressScaling = active;
+    _touchSignal.value++;
   }
 
   void _maybeDropSwell() {
@@ -785,6 +800,7 @@ class _FuncBottomNavDockState extends State<FuncBottomNavDock>
                           final lensSettled =
                               showLens &&
                               _pointer == null &&
+                              !_pressScaling &&
                               lift <= 0.001 &&
                               jelly.abs() <= 0.001 &&
                               widget.selectedIndex != null &&

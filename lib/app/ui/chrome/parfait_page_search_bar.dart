@@ -6,6 +6,7 @@ import '../../../l10n/context.dart';
 import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
 import '../../layout/form_factor.dart';
+import '../../navigation/route_animation.dart' show RouteAnimationScope;
 import '../controls/parfait_button.dart';
 import '../controls/parfait_text_field.dart';
 import '../glass/liquid_glass_surface.dart';
@@ -104,6 +105,8 @@ class ParfaitPageSearchBar extends StatefulWidget {
 
 class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
   FocusNode? _ownedFocus;
+  Animation<double>? _routeAnimation;
+  bool _fieldActivated = false;
 
   FocusNode get _focusNode => widget.focusNode ?? (_ownedFocus ??= FocusNode());
 
@@ -112,6 +115,38 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
     super.initState();
     widget.controller.addListener(_onStateChanged);
     _focusNode.addListener(_onStateChanged);
+  }
+
+  void _detachRouteAnimation() {
+    _routeAnimation?.removeStatusListener(_onRouteStatus);
+    _routeAnimation = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_fieldActivated ||
+        widget.autofocus ||
+        widget.controller.text.isNotEmpty) {
+      _fieldActivated = true;
+      _detachRouteAnimation();
+      return;
+    }
+    final next = RouteAnimationScope.maybeAnimationOf(context);
+    if (next == null || next.isCompleted) {
+      _fieldActivated = true;
+      _detachRouteAnimation();
+      return;
+    }
+    if (identical(next, _routeAnimation)) return;
+    _detachRouteAnimation();
+    _routeAnimation = next..addStatusListener(_onRouteStatus);
+  }
+
+  void _onRouteStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    _detachRouteAnimation();
+    if (mounted && !_fieldActivated) setState(() => _fieldActivated = true);
   }
 
   @override
@@ -129,6 +164,7 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
 
   @override
   void dispose() {
+    _detachRouteAnimation();
     widget.controller.removeListener(_onStateChanged);
     _focusNode.removeListener(_onStateChanged);
     _ownedFocus?.dispose();
@@ -136,7 +172,29 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
   }
 
   void _onStateChanged() {
+    if (!_fieldActivated && _focusNode.hasFocus) {
+      // Handoff from placeholder Focus to EditableText: unfocus first so the
+      // mounted EditableText receives a false -> true focus transition and
+      // opens its TextInputConnection cleanly (e.g. Ctrl/Cmd+F mid-push).
+      _activateAndFocus(reacquireFocus: true);
+      return;
+    }
+    if (widget.controller.text.isNotEmpty && !_fieldActivated) {
+      _fieldActivated = true;
+      _detachRouteAnimation();
+    }
     if (mounted) setState(() {});
+  }
+
+  void _activateAndFocus({bool reacquireFocus = false}) {
+    _detachRouteAnimation();
+    final changed = !_fieldActivated;
+    _fieldActivated = true;
+    if (reacquireFocus && _focusNode.hasFocus) _focusNode.unfocus();
+    if (changed && mounted) setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_focusNode.hasFocus) _focusNode.requestFocus();
+    });
   }
 
   void _handleClear({bool keepFocus = false}) {
@@ -152,8 +210,15 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
     required bool hasText,
     required bool focused,
   }) {
-    final colors = ParfaitTheme.colorsOf(context);
+    final theme = ParfaitTheme.of(context);
+    final colors = theme.colors;
     final l10n = context.maybeL10n;
+    final hint = widget.hintText ?? l10n?.pageSearchHint ?? 'Search';
+    final pad = EdgeInsets.symmetric(
+      vertical: compact ? ParfaitSpacing.sm : ParfaitSpacing.md,
+    );
+    final mountField =
+        _fieldActivated || widget.autofocus || hasText || focused;
     return Row(
       children: [
         Icon(
@@ -163,20 +228,37 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
         ),
         const SizedBox(width: ParfaitSpacing.sm),
         Expanded(
-          child: ParfaitTextField(
-            controller: widget.controller,
-            focusNode: _focusNode,
-            hintText: widget.hintText ?? l10n?.pageSearchHint ?? 'Search',
-            borderless: true,
-            dense: true,
-            contentPadding: EdgeInsets.symmetric(
-              vertical: compact ? ParfaitSpacing.sm : ParfaitSpacing.md,
-            ),
-            autofocus: widget.autofocus,
-            textInputAction: TextInputAction.search,
-            onChanged: widget.onChanged,
-            onSubmitted: widget.onSubmitted,
-          ),
+          child: mountField
+              ? ParfaitTextField(
+                  controller: widget.controller,
+                  focusNode: _focusNode,
+                  hintText: hint,
+                  borderless: true,
+                  dense: true,
+                  contentPadding: pad,
+                  autofocus: widget.autofocus,
+                  textInputAction: TextInputAction.search,
+                  onChanged: widget.onChanged,
+                  onSubmitted: widget.onSubmitted,
+                )
+              : Focus(
+                  focusNode: _focusNode,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _activateAndFocus,
+                    child: Padding(
+                      padding: pad,
+                      child: Text(
+                        hint,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.typography.bodyLarge.copyWith(
+                          color: colors.textTertiary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
         ),
         BarItemPresence(
           visible: hasText,
