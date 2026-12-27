@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
@@ -92,4 +94,76 @@ class RouteAnimationScope extends InheritedWidget {
       !identical(animation, oldWidget.animation) ||
       !identical(route, oldWidget.route) ||
       !identical(popGesture, oldWidget.popGesture);
+}
+
+/// Switches between the curved route animation and linear 1:1 tracking while
+/// an interactive iOS edge swipe-back is active.
+class GestureLinearAnimation extends Animation<double>
+    with AnimationWithParentMixin<double> {
+  GestureLinearAnimation({
+    required this.parent,
+    required this.curved,
+    required this.isDragging,
+  });
+
+  @override
+  final Animation<double> parent;
+  final Animation<double> curved;
+  final ValueGetter<bool> isDragging;
+
+  @override
+  double get value => isDragging() ? parent.value : curved.value;
+}
+
+/// Combines two listenables into a derived double [Animation].
+class CombinedRouteAnimation extends Animation<double>
+    with
+        AnimationLazyListenerMixin,
+        AnimationLocalListenersMixin,
+        AnimationLocalStatusListenersMixin {
+  CombinedRouteAnimation(
+    this._first,
+    this._second,
+    this._statusListenable,
+    this._evaluate, [
+    this._statusOf,
+  ]);
+
+  final Listenable _first, _second;
+  final Animation<double> _statusListenable;
+  final double Function() _evaluate;
+  final AnimationStatus Function()? _statusOf;
+
+  @override
+  void didStartListening() {
+    _first.addListener(notifyListeners);
+    _second.addListener(notifyListeners);
+    _statusListenable.addStatusListener(notifyStatusListeners);
+  }
+
+  @override
+  void didStopListening() {
+    _first.removeListener(notifyListeners);
+    _second.removeListener(notifyListeners);
+    _statusListenable.removeStatusListener(notifyStatusListeners);
+  }
+
+  @override
+  AnimationStatus get status => _statusOf?.call() ?? _statusListenable.status;
+
+  @override
+  double get value => _evaluate();
+}
+
+/// [curve], floored at `1/255` so translucent shared-element routes (viewer
+/// stage, wide bounded overlay) paint on frame 0 instead of deferring their
+/// first raster pass into the Hero flight.
+class PrimedCurve extends Curve {
+  const PrimedCurve(this.curve);
+
+  final Curve curve;
+  static const faintest = 1 / 255;
+
+  @override
+  double transformInternal(double t) => math.max(curve.transform(t), faintest);
 }
