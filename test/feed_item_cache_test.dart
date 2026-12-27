@@ -3,11 +3,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/layout/card_columns.dart';
+import 'package:parfait/app/pixiv_image.dart';
+import 'package:parfait/app/ui/theme/parfait_theme_data.dart';
 import 'package:parfait/app/widgets/feed/feed_grid.dart';
+import 'package:parfait/app/widgets/feed/illust_card.dart';
+import 'package:parfait/app/widgets/feed/illust_card_layout.dart';
 import 'package:parfait/app/widgets/re_tap_scroll.dart';
+import 'package:parfait/core/entity/illust_entity.dart';
 import 'package:parfait/core/entity/stored_entities.dart';
+import 'package:parfait/core/mute/mute_models.dart';
+import 'package:parfait/core/mute/mute_store.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
+
+import 'helpers/card_world.dart';
+import 'helpers/illust_fixtures.dart';
+import 'helpers/localized_app.dart';
 
 /// An entity: equal only to itself (never const, which would share one).
 class _Entity {
@@ -165,5 +176,156 @@ void main() {
       StoredEntities(store, ids),
       isNot(StoredEntities({...store, 1: _Entity(1)}, ids)),
     );
+  });
+
+  testWidgets('exactIllustExtent matches unconstrained IllustCard height '
+      'across scales/scripts/ranks and skips offscreen builds on deep jump', (
+    tester,
+  ) async {
+    final samples = <IllustEntity>[
+      parseIllust(
+        illustJson(1, width: 800, height: 1200, title: 'English Title'),
+      ),
+      parseIllust(illustJson(2, width: 1600, height: 900, title: '日本語タイトル🎨✨')),
+      parseIllust(
+        illustJson(3, width: 1000, height: 2500, title: 'Русский заголовок'),
+      ),
+      parseIllust(illustJson(4, width: 1000, height: 8000, title: '')),
+    ];
+
+    for (final textScale in [1.0, 1.6]) {
+      for (final (width, rank) in [
+        (180.0, null),
+        (140.0, 1), // stacked podium rank
+        (140.0, 12), // stacked regular rank
+        (260.0, 12), // inline regular rank
+      ]) {
+        for (final entity in samples) {
+          late double predicted;
+          await tester.pumpWidget(
+            localizedApp(
+              overrides: [
+                muteStoreProvider.overrideWith(
+                  () => SeededMuteStore(const MuteState()),
+                ),
+              ],
+              body: MediaQuery(
+                data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+                child: Builder(
+                  builder: (context) {
+                    final theme = ParfaitTheme.of(context);
+                    final decodeW = PixivImage.feedDecodeWidthFor(
+                      width,
+                      devicePixelRatio: 1.0,
+                    );
+                    final metrics = IllustCardExtentMetrics.measure(
+                      context,
+                      titleStyle: theme.typography.labelLarge.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                      authorStyle: theme.typography.bodySmall,
+                      rankStyle: theme.typography.rank,
+                      rankPodiumStyle: theme.typography.rankPodium,
+                      includeRank: rank != null,
+                    );
+                    predicted = metrics.extentFor(
+                      entity,
+                      width: width,
+                      decodeWidth: decodeW,
+                      quality: PreviewQuality.medium,
+                      rank: rank,
+                    );
+                    return Align(
+                      alignment: Alignment.topLeft,
+                      child: SizedBox(
+                        width: width,
+                        child: FeedItemExtent(
+                          width: width,
+                          decodeWidth: decodeW,
+                          child: IllustCard(entity: entity, rank: rank),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          );
+          final actual = tester.getSize(find.byType(IllustCard)).height;
+          expect(
+            predicted,
+            moreOrLessEquals(actual, epsilon: 1e-4),
+            reason: 'id=${entity.id} width=$width rank=$rank scale=$textScale',
+          );
+          expect(tester.takeException(), isNull);
+        }
+      }
+    }
+
+    // Unmount the single-card scope before mounting the grid with extra
+    // Riverpod overrides.
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    // Deep jump + cross-column density resize with exactIllustExtent builds
+    // only the visible window instead of laying out skipped cards 0..anchor.
+    final entities = [
+      for (var i = 0; i < 200; i++)
+        parseIllust(
+          illustJson(
+            1000 + i,
+            width: 800,
+            height: 600 + (i % 5) * 300,
+            title: 'Work #$i 🎨',
+          ),
+        ),
+    ];
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final built = <int>{};
+
+    Widget buildGrid(FeedDensity density) => localizedApp(
+      overrides: [
+        feedDensityProvider.overrideWithValue(density),
+        muteStoreProvider.overrideWith(
+          () => SeededMuteStore(const MuteState()),
+        ),
+      ],
+      body: CustomScrollView(
+        controller: controller,
+        scrollCacheExtent: kFeedCacheExtent,
+        slivers: [
+          IllustFeedGrid(
+            itemIds: [for (final e in entities) e.id],
+            itemCount: entities.length,
+            items: entities,
+            exactIllustExtent: true,
+            illustRank: (i) => i + 1,
+            itemBuilder: (context, index) {
+              built.add(index);
+              return IllustCard(entity: entities[index], rank: index + 1);
+            },
+          ),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(buildGrid(FeedDensity.standard));
+    expect(tester.takeException(), isNull);
+    final initialMax = controller.position.maxScrollExtent;
+    expect(initialMax, greaterThan(10000));
+
+    built.clear();
+    controller.jumpTo(initialMax * 0.75);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(built, isNotEmpty);
+    expect(built.length, lessThan(25));
+    expect(built, isNot(contains(50)));
+
+    built.clear();
+    await tester.pumpWidget(buildGrid(FeedDensity.compact));
+    expect(tester.takeException(), isNull);
+    expect(built.length, lessThan(35));
+    expect(built, isNot(contains(20)));
   });
 }

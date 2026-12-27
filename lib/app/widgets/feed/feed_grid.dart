@@ -26,6 +26,7 @@ import 'desktop_inspector_scope.dart';
 import 'feed_item_cache.dart';
 import 'feed_selection.dart';
 import 'feed_text_warmup.dart';
+import 'illust_card_layout.dart';
 import 'illust_pager_source.dart';
 
 /// How far beyond the viewport feed children are built and start resolving
@@ -194,7 +195,13 @@ class IllustFeedGrid extends ConsumerStatefulWidget {
     this.itemDeps,
     this.leadingSliverItemCount = 0,
     this.leadingSliverBuilder,
-  }) : assert(items == null || items.length == itemCount);
+    this.exactIllustExtent = false,
+    this.illustRank,
+  }) : assert(items == null || items.length == itemCount),
+       assert(
+         !exactIllustExtent || items is List<IllustEntity>,
+         'exactIllustExtent requires items to be a List<IllustEntity>',
+       );
 
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
@@ -239,6 +246,16 @@ class IllustFeedGrid extends ConsumerStatefulWidget {
   /// Everything else [itemBuilder] reads, for [items].
   final Object? itemDeps;
 
+  /// When true, [items] is a `List<IllustEntity>` rendered as bare
+  /// `IllustCard`s (no `meta`, no height-animating wrapper such as
+  /// `Removable`), so [SliverMasonryGrid.mainAxisExtentBuilder] places every
+  /// card in O(1) arithmetic without building offscreen widgets.
+  final bool exactIllustExtent;
+
+  /// Optional 1-based rank for `sourceIndex` when [exactIllustExtent] is true
+  /// (e.g., ranking feeds).
+  final int? Function(int index)? illustRank;
+
   @override
   ConsumerState<IllustFeedGrid> createState() => _IllustFeedGridState();
 }
@@ -254,6 +271,8 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
   final _cards = FeedItemCache();
   List<Object>? _lastSyncedItems;
   FeedSelectionController? _lastSyncedSelection;
+  Object? _extentMetricsKey;
+  IllustCardExtentMetrics? _extentMetrics;
 
   static bool _sameObjectList(List<Object>? a, List<Object> b) {
     if (identical(a, b)) return true;
@@ -344,6 +363,36 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
       worker: ref.watch(imageWorkerProvider),
     );
     final direction = Directionality.of(context);
+    final illustEntities = widget.exactIllustExtent
+        ? widget.items as List<IllustEntity>?
+        : null;
+    IllustCardExtentMetrics? extentMetrics;
+    if (illustEntities != null) {
+      final textScaler = MediaQuery.textScalerOf(context);
+      final heightBehavior = DefaultTextHeightBehavior.maybeOf(context);
+      final includeRank = widget.illustRank != null;
+      final metricsKey = (
+        cardEnv.titleStyle,
+        cardEnv.authorStyle,
+        includeRank ? theme.typography.rank : null,
+        includeRank ? theme.typography.rankPodium : null,
+        textScaler,
+        direction,
+        heightBehavior,
+      );
+      if (_extentMetricsKey != metricsKey || _extentMetrics == null) {
+        _extentMetricsKey = metricsKey;
+        _extentMetrics = IllustCardExtentMetrics.measure(
+          context,
+          titleStyle: cardEnv.titleStyle,
+          authorStyle: cardEnv.authorStyle,
+          rankStyle: theme.typography.rank,
+          rankPodiumStyle: theme.typography.rankPodium,
+          includeRank: includeRank,
+        );
+      }
+      extentMetrics = _extentMetrics;
+    }
     final pad = widget.padding.resolve(direction);
     final horizontal = pad.horizontal;
     final rail = HomeShellChrome.maybeOf(context)?.railExtent ?? 0.0;
@@ -394,30 +443,54 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
       EdgeInsets resolvedPadding,
       int count,
       int Function(int) sourceIndex,
-    ) => SliverPadding(
-      padding: resolvedPadding,
-      sliver: SliverCacheRamp(
-        // Publish column width & shared card dependencies once above the grid.
-        // Keep the sliver mounted across cross-column resizes: 0.9.0 preserves
-        // the first visible item anchor via MasonryCache (same-column resizes
-        // stay O(visible); cross-column changes re-measure 0..anchor once).
-        sliver: wrapExtent(
-          columnWidth,
-          _FeedSliverMasonryGrid(
-            gridDelegate: SliverSimpleGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-            ),
-            mainAxisSpacing: widget.mainAxisSpacing,
-            crossAxisSpacing: widget.crossAxisSpacing,
-            delegate: SliverChildBuilderDelegate(
-              (context, i) => buildItem(context, sourceIndex(i), columnWidth),
-              childCount: count,
-              addAutomaticKeepAlives: false,
+    ) {
+      final decodeW = PixivImage.feedDecodeWidthFor(
+        columnWidth,
+        devicePixelRatio: dpr,
+      );
+      final metrics = extentMetrics;
+      final rankOf = widget.illustRank;
+      final double? Function(int, double)? extentBuilder =
+          illustEntities != null && metrics != null
+          ? (i, _) {
+              if (i < 0 || i >= count) return null;
+              final srcIdx = sourceIndex(i);
+              return metrics.extentFor(
+                illustEntities[srcIdx],
+                width: columnWidth,
+                decodeWidth: decodeW,
+                quality: cardEnv.quality,
+                rank: rankOf?.call(srcIdx),
+              );
+            }
+          : null;
+      return SliverPadding(
+        padding: resolvedPadding,
+        sliver: SliverCacheRamp(
+          // Publish column width & shared card dependencies once above the grid.
+          // Keep the sliver mounted across cross-column resizes: 0.9.0 preserves
+          // the first visible item anchor via MasonryCache (with
+          // mainAxisExtentBuilder, both same-column and cross-column resizes
+          // place every card in O(1) math without building offscreen widgets).
+          sliver: wrapExtent(
+            columnWidth,
+            _FeedSliverMasonryGrid(
+              gridDelegate: SliverSimpleGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+              ),
+              mainAxisSpacing: widget.mainAxisSpacing,
+              crossAxisSpacing: widget.crossAxisSpacing,
+              mainAxisExtentBuilder: extentBuilder,
+              delegate: SliverChildBuilderDelegate(
+                (context, i) => buildItem(context, sourceIndex(i), columnWidth),
+                childCount: count,
+                addAutomaticKeepAlives: false,
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
+    }
 
     return SliverWidthBuilder(
       builder: (context, crossAxisExtent) {
@@ -543,6 +616,7 @@ class _FeedSliverMasonryGrid extends SliverMasonryGrid {
     required super.gridDelegate,
     super.mainAxisSpacing,
     super.crossAxisSpacing,
+    super.mainAxisExtentBuilder,
   });
 
   @override
@@ -554,6 +628,7 @@ class _FeedSliverMasonryGrid extends SliverMasonryGrid {
       mainAxisSpacing: mainAxisSpacing,
       crossAxisSpacing: crossAxisSpacing,
       itemCount: d is SliverChildBuilderDelegate ? d.childCount : null,
+      mainAxisExtentBuilder: mainAxisExtentBuilder,
     );
   }
 }
@@ -570,6 +645,7 @@ class _RenderFeedSliverMasonryGrid extends RenderSliverMasonryGrid {
     required super.mainAxisSpacing,
     required super.crossAxisSpacing,
     super.itemCount,
+    super.mainAxisExtentBuilder,
   });
 
   @override

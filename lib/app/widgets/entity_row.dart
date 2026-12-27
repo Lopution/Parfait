@@ -400,17 +400,20 @@ class EntityRankLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
-    if (rank <= 3) {
-      return Text(
-        '#0$rank',
-        style: rank == 1
-            ? theme.typography.rankPodium.copyWith(
-                color: theme.colors.accentText,
-              )
-            : theme.typography.rankPodium,
-      );
-    }
-    return Text('$rank', style: theme.typography.rank);
+    final style = rank <= 3
+        ? (rank == 1
+              ? theme.typography.rankPodium.copyWith(
+                  color: theme.colors.accentText,
+                )
+              : theme.typography.rankPodium)
+        : theme.typography.rank;
+    return Text(
+      rank <= 3 ? '#0$rank' : '$rank',
+      maxLines: 1,
+      softWrap: false,
+      style: style,
+      strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
+    );
   }
 }
 
