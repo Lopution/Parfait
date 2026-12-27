@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter/widgets.dart';
+
 import '../../../core/entity/illust_entity.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../image_tier_cache.dart';
+import '../../ui/tokens/parfait_spacing.dart';
 
 /// How a feed card shows a work taller than [kFeedCardMaxHeightRatio].
 enum IllustCardCrop {
@@ -135,4 +138,131 @@ List<String>? _pixivSquarePath(Uri uri) {
       path.first == 'img-master' &&
       path.last.contains('_square1200.');
   return ownSquare ? path : null;
+}
+
+/// Whether a ranked [IllustCard] stacks its rank label above the title/author
+/// lines at [width] and [textScale]. Shared between `IllustCard` and
+/// [IllustCardExtentMetrics.extentFor] so pre-computed masonry extents match
+/// rendered heights pixel-for-pixel.
+bool illustCardRankStacks(int rank, double width, double textScale) =>
+    width < (rank <= 3 ? 164 + 44 * textScale : 140 + 28 * textScale);
+
+/// Pre-measured single-line text metrics shared across one masonry grid so
+/// `SliverMasonryGrid.mainAxisExtentBuilder` resolves each bare `IllustCard`'s
+/// exact height in O(1) arithmetic without building offscreen widgets.
+@immutable
+class IllustCardExtentMetrics {
+  const IllustCardExtentMetrics({
+    required this.titleHeight,
+    required this.authorHeight,
+    required this.rankHeight,
+    required this.rankPodiumHeight,
+    required this.textScale,
+  });
+
+  factory IllustCardExtentMetrics.measure(
+    BuildContext context, {
+    required TextStyle titleStyle,
+    required TextStyle authorStyle,
+    required TextStyle rankStyle,
+    required TextStyle rankPodiumStyle,
+    bool includeRank = false,
+  }) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final heightBehavior = DefaultTextHeightBehavior.maybeOf(context);
+    final defaultStyle = DefaultTextStyle.of(context).style;
+    final locales = <Locale?>{
+      Localizations.maybeLocaleOf(context),
+      const Locale('zh', 'CN'),
+      const Locale('ja'),
+      const Locale('en'),
+    };
+
+    double lineHeight(TextStyle style) {
+      final resolved = defaultStyle.merge(style);
+      final strut = StrutStyle.fromTextStyle(resolved, forceStrutHeight: true);
+      var maxH =
+          (textScaler.scale(resolved.fontSize ?? 14.0) *
+                  (resolved.height ?? 1.0))
+              .ceilToDouble();
+      for (final locale in locales) {
+        final painter = TextPainter(
+          text: TextSpan(text: 'A', style: resolved),
+          maxLines: 1,
+          textDirection: textDirection,
+          textScaler: textScaler,
+          textHeightBehavior: heightBehavior,
+          locale: locale,
+          strutStyle: strut,
+        )..layout();
+        if (painter.height > maxH) maxH = painter.height;
+        painter.dispose();
+      }
+      return maxH;
+    }
+
+    return IllustCardExtentMetrics(
+      titleHeight: lineHeight(titleStyle),
+      authorHeight: lineHeight(authorStyle),
+      rankHeight: includeRank ? lineHeight(rankStyle) : 0.0,
+      rankPodiumHeight: includeRank ? lineHeight(rankPodiumStyle) : 0.0,
+      textScale: textScaler.scale(1),
+    );
+  }
+
+  final double titleHeight;
+  final double authorHeight;
+  final double rankHeight;
+  final double rankPodiumHeight;
+  final double textScale;
+
+  /// Exact rendered height of a bare `IllustCard` (no `meta`, no height
+  /// override) at [width] and [decodeWidth].
+  double extentFor(
+    IllustEntity entity, {
+    required double width,
+    required int decodeWidth,
+    required PreviewQuality quality,
+    int? rank,
+  }) {
+    final preview = illustCardPreview(
+      entity,
+      quality: quality,
+      cardPhysicalWidth: decodeWidth,
+    );
+    final linesHeight = titleHeight + authorHeight;
+    final double footerHeight;
+    if (rank == null) {
+      footerHeight = math.max(ParfaitSpacing.touchMin, linesHeight);
+    } else {
+      final labelHeight = rank <= 3 ? rankPodiumHeight : rankHeight;
+      footerHeight = illustCardRankStacks(rank, width, textScale)
+          ? math.max(ParfaitSpacing.touchMin, labelHeight) + linesHeight
+          : math.max(
+              ParfaitSpacing.touchMin,
+              math.max(labelHeight, linesHeight),
+            );
+    }
+    return width * preview.heightRatio + ParfaitSpacing.xs + footerHeight;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is IllustCardExtentMetrics &&
+          titleHeight == other.titleHeight &&
+          authorHeight == other.authorHeight &&
+          rankHeight == other.rankHeight &&
+          rankPodiumHeight == other.rankPodiumHeight &&
+          textScale == other.textScale;
+
+  @override
+  int get hashCode => Object.hash(
+    titleHeight,
+    authorHeight,
+    rankHeight,
+    rankPodiumHeight,
+    textScale,
+  );
 }

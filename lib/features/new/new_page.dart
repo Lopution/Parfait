@@ -216,6 +216,7 @@ class _NewFeedBody extends ConsumerWidget {
         warmTexts: (context, index) =>
             IllustCard.warmTexts(context, entities[index]),
         items: entities,
+        exactIllustExtent: true,
         itemDeps: heroScope,
         itemBuilder: (context, index) =>
             IllustCard(entity: entities[index], heroScope: heroScope),

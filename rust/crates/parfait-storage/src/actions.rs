@@ -197,6 +197,7 @@ impl ActionStore {
     /// Idempotently copies any legacy `action_queue` rows out of `feeds.db` into
     /// `actions.db` in one transaction with 8-column multiset deduplication, then
     /// drops the legacy table from `feeds.db` (`SQLITE-02`).
+    #[optimize(size)]
     pub fn migrate_legacy_actions(&self, legacy: &FeedStore) -> StorageResult<()> {
         let legacy_rows: Option<Vec<LegacyActionRow>> = legacy.database().with_conn(|conn| {
             let exists: Option<String> = conn

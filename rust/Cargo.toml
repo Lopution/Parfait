@@ -27,7 +27,7 @@ rusqlite = { version = "0.44", default-features = false, features = ["bundled"] 
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.11"
-zune-jpeg = "0.5"
+zune-jpeg = { version = "0.5", default-features = false, features = ["x86", "neon", "std"] }
 
 [workspace.lints.clippy]
 significant_drop_in_scrutinee = "warn"
@@ -41,8 +41,17 @@ panic = "abort"
 lto = true
 codegen-units = 1
 
-# Compile the bundled SQLite C amalgamation for size (`-Os`, matching Android's
-# system `libsqlite.so`) while keeping all Rust crates, TLS, HTTP, and media
-# codecs at workspace `opt-level = 3` (`RHTTP-06`).
+# Compile the bundled SQLite C amalgamation (`-Os`, matching Android's system
+# `libsqlite.so`) and the FRB FFI boundary glue (`parfait_native` +
+# `flutter_rust_bridge`, which contain wire serialization and JSON control
+# dispatch with no tight compute loops) for size while keeping all core crates,
+# TLS, HTTP, storage queries, and media codecs at workspace `opt-level = 3`
+# (`RHTTP-06`).
 [profile.release.package.libsqlite3-sys]
+opt-level = "s"
+
+[profile.release.package.parfait_native]
+opt-level = "s"
+
+[profile.release.package.flutter_rust_bridge]
 opt-level = "s"

@@ -436,6 +436,7 @@ impl ParfaitTransportClient {
         Self::from_tls_config(config, tls_config)
     }
 
+    #[optimize(size)]
     fn from_tls_config(
         config: ParfaitClientConfig,
         tls_config: Arc<rustls::ClientConfig>,

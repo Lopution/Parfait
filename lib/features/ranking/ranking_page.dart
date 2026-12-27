@@ -63,6 +63,8 @@ class RankingPage extends StatelessWidget {
               warmTexts: (context, index) =>
                   IllustCard.warmTexts(context, entities[index]),
               items: entities,
+              exactIllustExtent: true,
+              illustRank: (i) => i + 1,
               itemDeps: listId,
               leadingSliverItemCount: 3,
               leadingSliverBuilder:
