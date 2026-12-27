@@ -22,10 +22,9 @@ import 'profile_edit_models.dart';
 class PixivAppApiProfileEditRepository
     extends DraftCachingProfileEditRepository {
   PixivAppApiProfileEditRepository({
-    required PixivHttpClient client,
-    required UserRepository userRepository,
-  }) : _client = client,
-       _userRepository = userRepository;
+    required this._client,
+    required this._userRepository,
+  });
 
   static const editableFields = <ProfileField>{
     ProfileField.displayName,

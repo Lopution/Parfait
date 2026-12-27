@@ -12,20 +12,21 @@ import 'pixiv_download_transport.dart';
 
 /// Progress callback invoked by a [DownloadTargetExecutor] while synthesizing
 /// or writing custom non-HTTP targets inside [DownloadManager].
-typedef DownloadTargetProgressCallback =
-    void Function({int? receivedBytes, int? totalBytes});
+typedef DownloadTargetProgressCallback = void Function({
+  int? receivedBytes,
+  int? totalBytes,
+});
 
 /// Custom execution hook for targets that do not stream directly from a single
 /// HTTP GET response (`DownloadTarget.ugoiraGif`, `DownloadTarget.novelTxt`).
-typedef DownloadTargetExecutor =
-    Future<void> Function({
-      required DownloadRequest request,
-      required DownloadSubmissionSnapshot snapshot,
-      required DownloadSink sink,
-      required DownloadCancelToken cancelToken,
-      required void Function() checkOwner,
-      required DownloadTargetProgressCallback onProgress,
-    });
+typedef DownloadTargetExecutor = Future<void> Function({
+  required DownloadRequest request,
+  required DownloadSubmissionSnapshot snapshot,
+  required DownloadSink sink,
+  required DownloadCancelToken cancelToken,
+  required void Function() checkOwner,
+  required DownloadTargetProgressCallback onProgress,
+});
 
 /// Targets executed through [DownloadTargetExecutor] instead of HTTP Range
 /// streaming; interrupted attempts always become `orphaned` on recovery.

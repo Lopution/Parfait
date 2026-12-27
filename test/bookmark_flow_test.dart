@@ -399,45 +399,40 @@ void main() {
       },
     );
 
-    test(
-      'fresh toggle applies defaultBookmarkRestrict and bookmarkAttachWorkTags without overriding undo restore',
-      () async {
-        final repository = BookmarkApi();
-        final container = await bookmarkWorld(repository);
-        addTearDown(container.dispose);
-        await container.read(settingsProvider.future);
-        await container
-            .read(settingsProvider.notifier)
-            .patch(
-              (s) => s.copyWith(
-                defaultBookmarkRestrict: BookmarkRestrict.private,
-                bookmarkAttachWorkTags: true,
-              ),
-            );
-        final entity = parseIllust({
-          ...illustJson(1),
-          'tags': [
-            for (var i = 1; i <= 12; i++) {'name': 'tag$i'},
-          ],
-        });
-        container.read(illustStoreProvider).mergeAll([entity]);
-        final actions = container.read(bookmarkActionsProvider);
+    test('fresh toggle applies defaultBookmarkRestrict and bookmarkAttachWorkTags without overriding undo restore', () async {
+      final repository = BookmarkApi();
+      final container = await bookmarkWorld(repository);
+      addTearDown(container.dispose);
+      await container.read(settingsProvider.future);
+      await container
+          .read(settingsProvider.notifier)
+          .patch(
+            (s) => s.copyWith(
+              defaultBookmarkRestrict: BookmarkRestrict.private,
+              bookmarkAttachWorkTags: true,
+            ),
+          );
+      final entity = parseIllust({
+        ...illustJson(1),
+        'tags': [
+          for (var i = 1; i <= 12; i++) {'name': 'tag$i'},
+        ],
+      });
+      container.read(illustStoreProvider).mergeAll([entity]);
+      final actions = container.read(bookmarkActionsProvider);
 
-        await actions.toggle(key);
-        expect(repository.adds.single.$2, 'private');
-        expect(repository.adds.single.$3, [
-          for (var i = 1; i <= 10; i++) 'tag$i',
-        ]);
+      await actions.toggle(key);
+      expect(repository.adds.single.$2, 'private');
+      expect(repository.adds.single.$3, [
+        for (var i = 1; i <= 10; i++) 'tag$i',
+      ]);
 
-        // Unbookmark then re-add restores removed state rather than duplicating defaults.
-        await actions.toggle(key);
-        await actions.toggle(key);
-        expect(repository.adds.last.$2, 'private');
-        expect(repository.adds.last.$3, [
-          for (var i = 1; i <= 10; i++) 'tag$i',
-        ]);
-      },
-    );
+      // Unbookmark then re-add restores removed state rather than duplicating defaults.
+      await actions.toggle(key);
+      await actions.toggle(key);
+      expect(repository.adds.last.$2, 'private');
+      expect(repository.adds.last.$3, [for (var i = 1; i <= 10; i++) 'tag$i']);
+    });
   });
 }
 

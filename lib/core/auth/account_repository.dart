@@ -37,9 +37,7 @@ abstract class AccountMetadataRepository {
 /// Only [Account] metadata (never credentials) passes through here.
 class PreferencesAccountMetadataRepository
     implements AccountMetadataRepository {
-  PreferencesAccountMetadataRepository({
-    required SharedPreferencesAsync preferences,
-  }) : _preferences = preferences;
+  PreferencesAccountMetadataRepository({required this._preferences});
 
   static const int schemaVersion = 1;
   static const String _accountsKey = PreferenceKeys.accounts;

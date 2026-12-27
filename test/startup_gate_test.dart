@@ -19,6 +19,7 @@ import 'package:parfait/features/login/login_page.dart';
 import 'package:parfait/app/startup_gate.dart';
 import 'package:parfait/features/onboarding/user_agreement_page.dart';
 import 'package:parfait/features/onboarding/welcome_page.dart';
+
 import 'dart:async';
 
 import 'helpers/fake_account.dart';
@@ -27,6 +28,7 @@ import 'helpers/fake_webview.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/pixiv_router.dart';
 import 'helpers/test_preferences.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 
 const _guided = AppSettings(

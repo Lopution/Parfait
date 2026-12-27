@@ -67,8 +67,8 @@ class ParfaitMenuRoute<T> extends PopupRoute<T> {
     required this.exitDuration,
     required this.enterCurve,
     required this.reduceMotion,
-    required String barrierLabel,
-  }) : _barrierLabel = barrierLabel;
+    required this._barrierLabel,
+  });
 
   final Rect anchorRect;
   final List<ParfaitMenuItem<T>> items;

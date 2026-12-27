@@ -79,13 +79,11 @@ class UgoiraAsset {
 /// shared policy rather than creating a second Ugoira-specific route.
 class UgoiraRepository {
   UgoiraRepository({
-    required PixivHttpClient client,
-    required DownloadTransport transport,
+    required this._client,
+    required this._transport,
     Future<Directory> Function()? temporaryDirectory,
     this.limits = const UgoiraLimits(),
-  }) : _client = client,
-       _transport = transport,
-       _temporaryDirectory =
+  }) : _temporaryDirectory =
            temporaryDirectory ?? AppStoragePaths.active.resolveTempDir;
 
   static int _tempFileSeq = 0;

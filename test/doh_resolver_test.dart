@@ -587,160 +587,148 @@ void main() {
   });
 
   group('native parfait-net FFI seam', () {
-    test(
-      'native DohResolver seeds, rebinds, validates names, cancels, and disposes',
-      () async {
-        final resolver = DohResolver(
-          endpointUrls: const ['https://1.1.1.1/dns-query'],
-          blockedHosts: const {'192.168.1.2'},
-        );
-        expect(resolver.nativeHandle, isNotNull);
+    test('native DohResolver seeds, rebinds, validates names, cancels, and disposes', () async {
+      final resolver = DohResolver(
+        endpointUrls: const ['https://1.1.1.1/dns-query'],
+        blockedHosts: const {'192.168.1.2'},
+      );
+      expect(resolver.nativeHandle, isNotNull);
 
-        resolver.seedEchConfig(
-          'cloudflare-ech.com',
-          _revision,
-          EchConfigResult(
-            echConfig: const [0xfe, 0x0d, 1, 2],
-            ttl: const Duration(minutes: 5),
-            frontAddresses: [InternetAddress('104.16.248.249')],
+      resolver.seedEchConfig(
+        'cloudflare-ech.com',
+        _revision,
+        EchConfigResult(
+          echConfig: const [0xfe, 0x0d, 1, 2],
+          ttl: const Duration(minutes: 5),
+          frontAddresses: [InternetAddress('104.16.248.249')],
+        ),
+      );
+      final cached = resolver.cachedEchConfig('cloudflare-ech.com', _revision);
+      expect(cached?.echConfig, const [0xfe, 0x0d, 1, 2]);
+      expect(cached?.frontAddresses.single.address, '104.16.248.249');
+
+      resolver.rebindInitialIdentity('wifi');
+      final rebound = resolver.cachedEchConfig(
+        'cloudflare-ech.com',
+        const NetworkRevision(0, networkIdentity: 'wifi'),
+      );
+      expect(rebound?.echConfig, const [0xfe, 0x0d, 1, 2]);
+
+      await expectLater(
+        resolver.resolve('127.0.0.1', revision: _revision),
+        throwsA(isA<SecureResolutionException>()),
+      );
+
+      final cancelled = _TestCancelSignal()..cancel();
+      await expectLater(
+        resolver.resolve(
+          'app-api.pixiv.net',
+          revision: _revision,
+          cancelSignal: cancelled,
+        ),
+        throwsA(
+          isA<NetworkFailureException>().having(
+            (e) => e.kind,
+            'kind',
+            NetworkFailureKind.cancelled,
           ),
-        );
-        final cached = resolver.cachedEchConfig(
-          'cloudflare-ech.com',
-          _revision,
-        );
-        expect(cached?.echConfig, const [0xfe, 0x0d, 1, 2]);
-        expect(cached?.frontAddresses.single.address, '104.16.248.249');
+        ),
+      );
 
-        resolver.rebindInitialIdentity('wifi');
-        final rebound = resolver.cachedEchConfig(
-          'cloudflare-ech.com',
-          const NetworkRevision(0, networkIdentity: 'wifi'),
-        );
-        expect(rebound?.echConfig, const [0xfe, 0x0d, 1, 2]);
+      await expectLater(
+        resolver.resolve('app-api.pixiv.net', revision: _revision),
+        throwsA(isA<StateError>()),
+      );
 
-        await expectLater(
-          resolver.resolve('127.0.0.1', revision: _revision),
-          throwsA(isA<SecureResolutionException>()),
-        );
+      await resolver.dispose();
+      expect(resolver.nativeHandle, isNull);
+      await expectLater(
+        resolver.resolve('app-api.pixiv.net', revision: _revision),
+        throwsA(isA<StateError>()),
+      );
+    });
 
-        final cancelled = _TestCancelSignal()..cancel();
-        await expectLater(
-          resolver.resolve(
-            'app-api.pixiv.net',
-            revision: _revision,
-            cancelSignal: cancelled,
+    test('native SystemSecureResolver validates DNS names and honours cancellation', () async {
+      const resolver = SystemSecureResolver();
+      await expectLater(
+        resolver.resolve('127.0.0.1', revision: _revision),
+        throwsA(isA<SecureResolutionException>()),
+      );
+      final cancelled = _TestCancelSignal()..cancel();
+      await expectLater(
+        resolver.resolve(
+          'app-api.pixiv.net',
+          revision: _revision,
+          cancelSignal: cancelled,
+        ),
+        throwsA(
+          isA<NetworkFailureException>().having(
+            (e) => e.kind,
+            'kind',
+            NetworkFailureKind.cancelled,
           ),
-          throwsA(
-            isA<NetworkFailureException>().having(
-              (e) => e.kind,
-              'kind',
-              NetworkFailureKind.cancelled,
-            ),
-          ),
-        );
+        ),
+      );
+      await expectLater(
+        resolver.resolve('app-api.pixiv.net', revision: _revision),
+        throwsA(isA<StateError>()),
+      );
+    });
 
-        await expectLater(
-          resolver.resolve('app-api.pixiv.net', revision: _revision),
-          throwsA(isA<StateError>()),
-        );
+    test('native NetworkAccessPolicy enforces blocked hosts, diagnostics, and dispose', () async {
+      final policy = NetworkAccessPolicy(
+        registry: PixivDestinationRegistry(
+          extraImageHosts: const {'proxy.local'},
+        ),
+        localNetworkBlockedHosts: const {'proxy.local'},
+      );
+      final dest = policy.registry.require(
+        Uri.parse('https://proxy.local/img.jpg'),
+        PixivDestinationPurpose.image,
+      );
+      await expectLater(
+        policy.executeRequest(
+          destination: dest,
+          request: http.Request('GET', dest.uri),
+          cancelSignal: null,
+        ),
+        throwsA(isA<LocalNetworkBlocked>()),
+      );
 
-        await resolver.dispose();
-        expect(resolver.nativeHandle, isNull);
-        await expectLater(
-          resolver.resolve('app-api.pixiv.net', revision: _revision),
-          throwsA(isA<StateError>()),
-        );
-      },
-    );
+      policy.recordFailure(
+        host: 'app-api.pixiv.net',
+        purpose: PixivDestinationPurpose.appApi,
+        route: NetworkRoute.direct(policy.revision),
+        error: const NetworkFailureException(NetworkFailureKind.connect),
+        latency: const Duration(milliseconds: 25),
+      );
+      expect(policy.diagnostics.events, hasLength(1));
+      expect(policy.diagnostics.events.single.host, 'app-api.pixiv.net');
+      expect(
+        policy.diagnostics.events.single.failure,
+        NetworkFailureKind.connect,
+      );
 
-    test(
-      'native SystemSecureResolver validates DNS names and honours cancellation',
-      () async {
-        const resolver = SystemSecureResolver();
-        await expectLater(
-          resolver.resolve('127.0.0.1', revision: _revision),
-          throwsA(isA<SecureResolutionException>()),
-        );
-        final cancelled = _TestCancelSignal()..cancel();
-        await expectLater(
-          resolver.resolve(
-            'app-api.pixiv.net',
-            revision: _revision,
-            cancelSignal: cancelled,
-          ),
-          throwsA(
-            isA<NetworkFailureException>().having(
-              (e) => e.kind,
-              'kind',
-              NetworkFailureKind.cancelled,
-            ),
-          ),
-        );
-        await expectLater(
-          resolver.resolve('app-api.pixiv.net', revision: _revision),
-          throwsA(isA<StateError>()),
-        );
-      },
-    );
+      policy.diagnostics.clear();
+      expect(policy.diagnostics.events, isEmpty);
 
-    test(
-      'native NetworkAccessPolicy enforces blocked hosts, diagnostics, and dispose',
-      () async {
-        final policy = NetworkAccessPolicy(
-          registry: PixivDestinationRegistry(
-            extraImageHosts: const {'proxy.local'},
-          ),
-          localNetworkBlockedHosts: const {'proxy.local'},
-        );
-        final dest = policy.registry.require(
-          Uri.parse('https://proxy.local/img.jpg'),
-          PixivDestinationPurpose.image,
-        );
-        await expectLater(
-          policy.executeRequest(
-            destination: dest,
-            request: http.Request('GET', dest.uri),
-            cancelSignal: null,
-          ),
-          throwsA(isA<LocalNetworkBlocked>()),
-        );
+      // Late cancel after token release must not touch a disposed opaque.
+      final lateSignal = _TestCancelSignal();
+      final bound = bindNativeCancel(lateSignal);
+      bound.release();
+      lateSignal.cancel();
+      await Future<void>.delayed(Duration.zero);
 
-        policy.recordFailure(
-          host: 'app-api.pixiv.net',
-          purpose: PixivDestinationPurpose.appApi,
-          route: NetworkRoute.direct(policy.revision),
-          error: const NetworkFailureException(NetworkFailureKind.connect),
-          latency: const Duration(milliseconds: 25),
-        );
-        expect(policy.diagnostics.events, hasLength(1));
-        expect(policy.diagnostics.events.single.host, 'app-api.pixiv.net');
-        expect(
-          policy.diagnostics.events.single.failure,
-          NetworkFailureKind.connect,
-        );
-
-        policy.diagnostics.clear();
-        expect(policy.diagnostics.events, isEmpty);
-
-        // Late cancel after token release must not touch a disposed opaque.
-        final lateSignal = _TestCancelSignal();
-        final bound = bindNativeCancel(lateSignal);
-        bound.release();
-        lateSignal.cancel();
-        await Future<void>.delayed(Duration.zero);
-
-        await policy.dispose();
-        await expectLater(
-          policy.executeRequest(
-            destination: dest,
-            request: http.Request('GET', dest.uri),
-            cancelSignal: null,
-          ),
-          throwsA(isA<StateError>()),
-        );
-      },
-    );
+      await policy.dispose();
+      await expectLater(
+        policy.executeRequest(
+          destination: dest,
+          request: http.Request('GET', dest.uri),
+          cancelSignal: null,
+        ),
+        throwsA(isA<StateError>()),
+      );
+    });
   });
 }
 

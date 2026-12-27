@@ -27,12 +27,10 @@ class IllustWorkSaveState {
 
 class _IllustDownloadController {
   _IllustDownloadController({
-    required Ref ref,
-    required DownloadManager manager,
-    required IllustDownloadCoordinator coordinator,
-  }) : _ref = ref,
-       _manager = manager,
-       _coordinator = coordinator;
+    required this._ref,
+    required this._manager,
+    required this._coordinator,
+  });
 
   final Ref _ref;
   final DownloadManager _manager;

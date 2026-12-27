@@ -835,9 +835,8 @@ class _CollapsedProfile extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: ParfaitTheme.of(
-              context,
-            ).typography.titleMedium.copyWith(fontWeight: FontWeight.w600),
+            style: ParfaitTheme.of(context).typography.titleMedium
+                .copyWith(fontWeight: FontWeight.w600),
           ),
         ),
         const SizedBox.square(dimension: ParfaitSpacing.touchMin),

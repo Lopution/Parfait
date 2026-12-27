@@ -308,9 +308,8 @@ class _CustomAccentColorSheetState extends State<_CustomAccentColorSheet> {
                     key: const ValueKey('custom-accent-confirm'),
                     onPressed: _hexInvalid
                         ? null
-                        : () => Navigator.of(
-                            context,
-                          ).pop(CustomAccentPicked(_draft.value.toARGB32())),
+                        : () => Navigator.of(context)
+                              .pop(CustomAccentPicked(_draft.value.toARGB32())),
                     child: Text(l10n.searchApply),
                   ),
                 ],

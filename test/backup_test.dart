@@ -459,9 +459,8 @@ void main() {
         await export;
         expect(viewedDuring, greaterThan(0), reason: 'views landed mid-export');
 
-        final ids = BackupEnvelope.parse(
-          world.sinks.last!.bytes,
-        ).history.map((r) => r.contentId);
+        final ids = BackupEnvelope.parse(world.sinks.last!.bytes).history
+            .map((r) => r.contentId);
         expect(ids, hasLength(250));
         expect(ids.toSet(), hasLength(250));
       },
@@ -481,31 +480,26 @@ void main() {
       expect(world.sinks.last!.deleted, isTrue);
     });
 
-    test(
-      'iOS share exporter writes temp JSON, handles cancel and keeps shared file',
-      () async {
-        final exporter = _FakeBackupShareExporter();
-        final world = await _world(shareExporter: exporter);
-        const origin = Rect.fromLTWH(10, 20, 100, 40);
+    test('iOS share exporter writes temp JSON, handles cancel and keeps shared file', () async {
+      final exporter = _FakeBackupShareExporter();
+      final world = await _world(shareExporter: exporter);
+      const origin = Rect.fromLTWH(10, 20, 100, 40);
 
-        // Dismissed share sheet returns null and removes the staged file.
-        exporter.nextResult = false;
-        expect(await world.service.export(sharePositionOrigin: origin), isNull);
-        expect(world.picker.picks, 0);
-        expect(exporter.lastOrigin, origin);
-        expect(File(exporter.lastPath!).existsSync(), isFalse);
+      // Dismissed share sheet returns null and removes the staged file.
+      exporter.nextResult = false;
+      expect(await world.service.export(sharePositionOrigin: origin), isNull);
+      expect(world.picker.picks, 0);
+      expect(exporter.lastOrigin, origin);
+      expect(File(exporter.lastPath!).existsSync(), isFalse);
 
-        // Completed share sheet keeps the temp file and returns its filename.
-        exporter.nextResult = true;
-        final exported = await world.service.export(
-          sharePositionOrigin: origin,
-        );
-        expect(exported?.fileName, 'parfait-backup-20260920-1030.json');
-        final file = File(exporter.lastPath!);
-        expect(file.existsSync(), isTrue);
-        expect(BackupEnvelope.parse(file.readAsBytesSync()).accountId, '100');
-      },
-    );
+      // Completed share sheet keeps the temp file and returns its filename.
+      exporter.nextResult = true;
+      final exported = await world.service.export(sharePositionOrigin: origin);
+      expect(exported?.fileName, 'parfait-backup-20260920-1030.json');
+      final file = File(exporter.lastPath!);
+      expect(file.existsSync(), isTrue);
+      expect(BackupEnvelope.parse(file.readAsBytesSync()).accountId, '100');
+    });
 
     test(
       'DesktopDocumentPicker supplies non-empty Apple UTIs for iOS',

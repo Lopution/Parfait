@@ -13,13 +13,11 @@ import 'update_service.dart';
 /// [UpdateCheckStatus.available]; every other outcome is swallowed.
 class UpdateAutoCheck {
   UpdateAutoCheck({
-    required SharedPreferencesAsync preferences,
-    required Future<UpdateService> Function() service,
+    required this._preferences,
+    required this._service,
     Duration? minInterval,
     DateTime Function()? clock,
-  }) : _preferences = preferences,
-       _service = service,
-       _minInterval = minInterval ?? const Duration(hours: 24),
+  }) : _minInterval = minInterval ?? const Duration(hours: 24),
        _clock = clock ?? DateTime.now;
 
   final SharedPreferencesAsync _preferences;

@@ -159,23 +159,18 @@ void main() {
       expect(IllustEntity.fromJson(store.get(1)!.toJson()).outsideSeries, true);
     });
 
-    test(
-      'detail merge may overwrite empty caption/tags, visible=false, smaller pageCount',
-      () {
-        // C3: EntityMergeSource.detail is authoritative — empty caption/tags,
-        // visible=false and a reduced page count are real server state.
-        final store = IllustStore();
-        store.mergeAll([_richSparseTarget()]);
-        store.mergeAll([
-          _emptyAuthoritative(),
-        ], source: EntityMergeSource.detail);
-        final merged = store.get(1)!;
-        expect(merged.caption, isEmpty);
-        expect(merged.tags, isEmpty);
-        expect(merged.visible, isFalse);
-        expect(merged.pageCount, 1);
-      },
-    );
+    test('detail merge may overwrite empty caption/tags, visible=false, smaller pageCount', () {
+      // C3: EntityMergeSource.detail is authoritative — empty caption/tags,
+      // visible=false and a reduced page count are real server state.
+      final store = IllustStore();
+      store.mergeAll([_richSparseTarget()]);
+      store.mergeAll([_emptyAuthoritative()], source: EntityMergeSource.detail);
+      final merged = store.get(1)!;
+      expect(merged.caption, isEmpty);
+      expect(merged.tags, isEmpty);
+      expect(merged.visible, isFalse);
+      expect(merged.pageCount, 1);
+    });
 
     test('feed merge does not regress caption/tags/pageCount', () {
       final store = IllustStore();

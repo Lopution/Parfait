@@ -28,12 +28,10 @@ List<WatchLaterEntry> _decodeWatchLaterRows(List<(int, String)> rawRows) => [
 /// CRUD over [WatchLaterDatabase] backed by `parfait-storage::watch_later`.
 class WatchLaterRepository {
   WatchLaterRepository({
-    required WatchLaterDatabase database,
-    DataWorker worker = const InlineDataWorker(),
+    required this._database,
+    this._worker = const InlineDataWorker(),
     DateTime Function()? now,
-  }) : _database = database,
-       _worker = worker,
-       _now = now ?? DateTime.now;
+  }) : _now = now ?? DateTime.now;
 
   final WatchLaterDatabase _database;
   final DataWorker _worker;

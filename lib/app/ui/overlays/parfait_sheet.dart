@@ -558,9 +558,8 @@ class ParfaitSheetState extends State<ParfaitSheet>
     final Widget builtChild = NotificationListener<ScrollNotification>(
       onNotification: _handleScrollNotification,
       child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(
-          context,
-        ).copyWith(physics: const ClampingScrollPhysics()),
+        behavior: ScrollConfiguration.of(context)
+            .copyWith(physics: const ClampingScrollPhysics()),
         child: PrimaryScrollController(
           controller: _scrollController,
           child: Builder(builder: widget.builder),

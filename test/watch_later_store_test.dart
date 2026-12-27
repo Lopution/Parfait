@@ -12,6 +12,7 @@ import 'package:parfait/core/history/history_repository.dart';
 import 'package:parfait/core/watchlater/watch_later_database.dart';
 import 'package:parfait/core/watchlater/watch_later_repository.dart';
 import 'package:parfait/core/watchlater/watch_later_store.dart';
+
 import 'helpers/fake_account.dart';
 
 IllustEntity _illust(int id, {String title = 'work'}) => IllustEntity(

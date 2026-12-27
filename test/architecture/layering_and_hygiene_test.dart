@@ -313,122 +313,116 @@ void main() {
       if (path != _self) path: src,
   };
 
-  test(
-    'lib import graph respects layering rules (allow-list must shrink to empty)',
-    () {
-      final edges = <String>{};
-      final exportEdges = <String>{};
-      final dataLayerFiles = <String>{};
-      final widgetFiles = <String>{};
+  test('lib import graph respects layering rules (allow-list must shrink to empty)', () {
+    final edges = <String>{};
+    final exportEdges = <String>{};
+    final dataLayerFiles = <String>{};
+    final widgetFiles = <String>{};
 
-      final sharedWidgetPattern = RegExp(
-        r'^\s*class\s+_(?:\w*)(?:Tail|Error|Empty|Card|Status|Placeholder)\b',
-        multiLine: true,
-      );
+    final sharedWidgetPattern = RegExp(
+      r'^\s*class\s+_(?:\w*)(?:Tail|Error|Empty|Card|Status|Placeholder)\b',
+      multiLine: true,
+    );
 
-      for (final MapEntry(key: f, value: src) in libSources.entries) {
-        for (final m in _importOrExportRegExp.allMatches(src)) {
-          final to = _resolveUri(f, m.group(1)!);
-          if (to != null && to.startsWith('lib/')) edges.add('$f -> $to');
-        }
-        for (final m in _exportRegExp.allMatches(src)) {
-          final to = _resolveUri(f, m.group(1)!);
-          if (to != null && to.startsWith('lib/')) {
-            exportEdges.add('$f -> $to');
-          }
-        }
-        for (final m in _partRegExp.allMatches(src)) {
-          final to = _resolveUri(f, m.group(1)!);
-          if (to != null && to.startsWith('lib/')) edges.add('$f -> $to');
-        }
-        if (f.startsWith('lib/features/')) {
-          if (RegExp(
-            r'(?:repository|_controller|_models)\.dart$',
-          ).hasMatch(f)) {
-            dataLayerFiles.add(f);
-          }
-          if (sharedWidgetPattern.hasMatch(src)) {
-            widgetFiles.add(f);
-          }
+    for (final MapEntry(key: f, value: src) in libSources.entries) {
+      for (final m in _importOrExportRegExp.allMatches(src)) {
+        final to = _resolveUri(f, m.group(1)!);
+        if (to != null && to.startsWith('lib/')) edges.add('$f -> $to');
+      }
+      for (final m in _exportRegExp.allMatches(src)) {
+        final to = _resolveUri(f, m.group(1)!);
+        if (to != null && to.startsWith('lib/')) {
+          exportEdges.add('$f -> $to');
         }
       }
-
-      final violations = <String>{};
-      final compileCouplingViolations = <String>{};
-      for (final e in edges) {
-        final parts = e.split(' -> ');
-        final from = parts[0];
-        final to = parts[1];
-        final fromLayer = _layerOf(from);
-        final toLayer = _layerOf(to);
-        if (fromLayer == 'core' &&
-            (toLayer == 'features' || toLayer == 'app')) {
-          violations.add(e);
-        } else if (fromLayer == 'features' && toLayer == 'features') {
-          if (_featureOf(from) != _featureOf(to)) violations.add(e);
-        } else if (fromLayer == 'app' && toLayer == 'features') {
-          if (!_appFeatureFacades.contains(from)) violations.add(e);
+      for (final m in _partRegExp.allMatches(src)) {
+        final to = _resolveUri(f, m.group(1)!);
+        if (to != null && to.startsWith('lib/')) edges.add('$f -> $to');
+      }
+      if (f.startsWith('lib/features/')) {
+        if (RegExp(r'(?:repository|_controller|_models)\.dart$').hasMatch(f)) {
+          dataLayerFiles.add(f);
         }
-
-        if (to == 'lib/app/navigation/routes.dart' &&
-            !_routesAllowedImporters.contains(from)) {
-          compileCouplingViolations.add('R6 $e');
-        }
-        if (to == 'lib/app/navigation/me_workspace_facade.dart' &&
-            !_meWorkspaceAllowedImporters.contains(from)) {
-          compileCouplingViolations.add('R3-scope $e');
-        }
-        if (to == 'lib/app/window/desktop_command_bar.dart' &&
-            !_commandBarAllowedImporters.contains(from)) {
-          compileCouplingViolations.add('R8 $e');
+        if (sharedWidgetPattern.hasMatch(src)) {
+          widgetFiles.add(f);
         }
       }
+    }
 
-      for (final e in exportEdges) {
-        final parts = e.split(' -> ');
-        if (parts[0] == 'lib/app/navigation/routes.dart' &&
-            _layerOf(parts[1]) == 'features') {
-          compileCouplingViolations.add('R7 $e');
-        }
+    final violations = <String>{};
+    final compileCouplingViolations = <String>{};
+    for (final e in edges) {
+      final parts = e.split(' -> ');
+      final from = parts[0];
+      final to = parts[1];
+      final fromLayer = _layerOf(from);
+      final toLayer = _layerOf(to);
+      if (fromLayer == 'core' && (toLayer == 'features' || toLayer == 'app')) {
+        violations.add(e);
+      } else if (fromLayer == 'features' && toLayer == 'features') {
+        if (_featureOf(from) != _featureOf(to)) violations.add(e);
+      } else if (fromLayer == 'app' && toLayer == 'features') {
+        if (!_appFeatureFacades.contains(from)) violations.add(e);
       }
 
-      final unlisted = violations.difference(_allowListedEdges);
-      final unlistedData = dataLayerFiles.difference(_allowListedDataFiles);
-      final unlistedWidgets = widgetFiles.difference(_allowListedWidgetFiles);
+      if (to == 'lib/app/navigation/routes.dart' &&
+          !_routesAllowedImporters.contains(from)) {
+        compileCouplingViolations.add('R6 $e');
+      }
+      if (to == 'lib/app/navigation/me_workspace_facade.dart' &&
+          !_meWorkspaceAllowedImporters.contains(from)) {
+        compileCouplingViolations.add('R3-scope $e');
+      }
+      if (to == 'lib/app/window/desktop_command_bar.dart' &&
+          !_commandBarAllowedImporters.contains(from)) {
+        compileCouplingViolations.add('R8 $e');
+      }
+    }
 
-      expect(
-        unlisted,
-        isEmpty,
-        reason:
-            'ARCH-01 layering violations — navigate through '
-            'lib/app/navigation/route_facade.dart, keep core free of '
-            'app/features:\n${unlisted.join('\n')}',
-      );
-      expect(
-        compileCouplingViolations,
-        isEmpty,
-        reason:
-            'ARCH-01 compile-graph decoupling violations (R6/R7/R8) — import '
-            'narrow facade/scope libraries instead of routes.dart or '
-            'desktop_command_bar.dart:\n'
-            '${compileCouplingViolations.join('\n')}',
-      );
-      expect(
-        unlistedData,
-        isEmpty,
-        reason:
-            'ARCH-02 data-layer files under features/ — move them to '
-            'lib/core/<domain>/:\n${unlistedData.join('\n')}',
-      );
-      expect(
-        unlistedWidgets,
-        isEmpty,
-        reason:
-            'ARCH-02 shared-component widgets in features/ — use or extend '
-            'the lib/app/widgets/ component:\n${unlistedWidgets.join('\n')}',
-      );
-    },
-  );
+    for (final e in exportEdges) {
+      final parts = e.split(' -> ');
+      if (parts[0] == 'lib/app/navigation/routes.dart' &&
+          _layerOf(parts[1]) == 'features') {
+        compileCouplingViolations.add('R7 $e');
+      }
+    }
+
+    final unlisted = violations.difference(_allowListedEdges);
+    final unlistedData = dataLayerFiles.difference(_allowListedDataFiles);
+    final unlistedWidgets = widgetFiles.difference(_allowListedWidgetFiles);
+
+    expect(
+      unlisted,
+      isEmpty,
+      reason:
+          'ARCH-01 layering violations — navigate through '
+          'lib/app/navigation/route_facade.dart, keep core free of '
+          'app/features:\n${unlisted.join('\n')}',
+    );
+    expect(
+      compileCouplingViolations,
+      isEmpty,
+      reason:
+          'ARCH-01 compile-graph decoupling violations (R6/R7/R8) — import '
+          'narrow facade/scope libraries instead of routes.dart or '
+          'desktop_command_bar.dart:\n'
+          '${compileCouplingViolations.join('\n')}',
+    );
+    expect(
+      unlistedData,
+      isEmpty,
+      reason:
+          'ARCH-02 data-layer files under features/ — move them to '
+          'lib/core/<domain>/:\n${unlistedData.join('\n')}',
+    );
+    expect(
+      unlistedWidgets,
+      isEmpty,
+      reason:
+          'ARCH-02 shared-component widgets in features/ — use or extend '
+          'the lib/app/widgets/ component:\n${unlistedWidgets.join('\n')}',
+    );
+  });
 
   test('test files stay under $_maxFileLines lines', () {
     final long = [

@@ -210,9 +210,8 @@ class _PreviewBody extends ConsumerWidget {
           ),
           _PreviewKind.error => _NoteRow(
             text: l10n.commentLoadFailed,
-            style: ParfaitTheme.of(context).typography.bodyMedium.copyWith(
-              color: ParfaitTheme.colorsOf(context).textSecondary,
-            ),
+            style: ParfaitTheme.of(context).typography.bodyMedium
+                .copyWith(color: ParfaitTheme.colorsOf(context).textSecondary),
             actionLabel: l10n.retry,
             onAction: () =>
                 ref.read(commentFeedProvider(query).notifier).retryInitial(),

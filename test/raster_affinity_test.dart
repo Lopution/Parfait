@@ -33,9 +33,8 @@ void main() {
     final taskRoot = '${root.path}/task';
     for (var cpu = 0; cpu < 8; cpu++) {
       final dir = await Directory('$cpuRoot/cpu$cpu').create(recursive: true);
-      await File(
-        '${dir.path}/cpu_capacity',
-      ).writeAsString(cpu < 6 ? '762\n' : '1024\n');
+      await File('${dir.path}/cpu_capacity')
+          .writeAsString(cpu < 6 ? '762\n' : '1024\n');
     }
     // Siblings the kernel lists next to the cores.
     await Directory('$cpuRoot/cpufreq').create();

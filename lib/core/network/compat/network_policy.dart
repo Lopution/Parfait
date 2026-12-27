@@ -499,13 +499,11 @@ class NetworkAccessPolicy {
     String host, {
     DateTime? now,
   }) {
-    final name =
-        _ctl('remembered_group_kind', {
-              'purpose': purpose.name,
-              'host': host,
-              'nowMs': _ms(now),
-            })
-            as String?;
+    final name = _ctl('remembered_group_kind', {
+      'purpose': purpose.name,
+      'host': host,
+      'nowMs': _ms(now),
+    }) as String?;
     return name == null ? null : NetworkRouteKind.values.byName(name);
   }
 

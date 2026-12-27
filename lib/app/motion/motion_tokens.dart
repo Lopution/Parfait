@@ -182,9 +182,10 @@ abstract final class MotionTokens {
     // accessibleNavigation flag).
     final disabled = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final platformReduce =
-        View.maybeOf(
-          context,
-        )?.platformDispatcher.accessibilityFeatures.reduceMotion ??
+        View.maybeOf(context)
+            ?.platformDispatcher
+            .accessibilityFeatures
+            .reduceMotion ??
         false;
     return !disabled && !reduce && !platformReduce;
   }

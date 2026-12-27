@@ -51,9 +51,8 @@ bool usePointerOverlay(BuildContext context) {
 
 Widget _clampingScroll(BuildContext context, Widget child) =>
     ScrollConfiguration(
-      behavior: ScrollConfiguration.of(
-        context,
-      ).copyWith(physics: const ClampingScrollPhysics()),
+      behavior: ScrollConfiguration.of(context)
+          .copyWith(physics: const ClampingScrollPhysics()),
       child: child,
     );
 

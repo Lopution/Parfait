@@ -185,9 +185,10 @@ void main() {
       );
       await pumpUntil(
         tester,
-        () => ProviderScope.containerOf(
-          tester.element(find.text('export')),
-        ).read(settingsProvider).hasValue,
+        () =>
+            ProviderScope.containerOf(tester.element(find.text('export')))
+                .read(settingsProvider)
+                .hasValue,
       );
 
       await tester.tap(find.text('export'));

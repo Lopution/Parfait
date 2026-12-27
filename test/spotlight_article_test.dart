@@ -362,9 +362,10 @@ void main() {
     );
     expect(
       bodyTitle.style?.fontSize,
-      ParfaitTheme.of(
-        tester.element(find.byType(ListView)),
-      ).typography.workTitle.fontSize,
+      ParfaitTheme.of(tester.element(find.byType(ListView)))
+          .typography
+          .workTitle
+          .fontSize,
     );
     expect(find.text('小节标题'), findsOneWidget);
     // Images hold a square until decoded; the work sits below them.

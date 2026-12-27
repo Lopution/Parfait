@@ -229,19 +229,16 @@ void main() {
     expect(resolver.calls, 1);
   });
 
-  test(
-    'bindInitialNetworkIdentity rebinds revision 0 in place and advances on switch',
-    () async {
-      final policy = NetworkAccessPolicy();
-      addTearDown(policy.dispose);
+  test('bindInitialNetworkIdentity rebinds revision 0 in place and advances on switch', () async {
+    final policy = NetworkAccessPolicy();
+    addTearDown(policy.dispose);
 
-      final bound = policy.bindInitialNetworkIdentity('wifi');
-      expect(bound.value, 0);
-      expect(bound.networkIdentity, 'wifi');
+    final bound = policy.bindInitialNetworkIdentity('wifi');
+    expect(bound.value, 0);
+    expect(bound.networkIdentity, 'wifi');
 
-      final handover = policy.bindInitialNetworkIdentity('cellular');
-      expect(handover.value, 1);
-      expect(handover.networkIdentity, 'cellular');
-    },
-  );
+    final handover = policy.bindInitialNetworkIdentity('cellular');
+    expect(handover.value, 1);
+    expect(handover.networkIdentity, 'cellular');
+  });
 }

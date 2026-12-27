@@ -248,9 +248,8 @@ class IllustDetailTwoPaneShell extends StatelessWidget {
                       child: ParfaitScrollbar(
                         controller: metaScrollController,
                         child: ScrollConfiguration(
-                          behavior: ScrollConfiguration.of(
-                            context,
-                          ).copyWith(scrollbars: false),
+                          behavior: ScrollConfiguration.of(context)
+                              .copyWith(scrollbars: false),
                           child: DetailSelectionScope(child: metaScroll),
                         ),
                       ),

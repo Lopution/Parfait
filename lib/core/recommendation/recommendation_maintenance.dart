@@ -81,14 +81,12 @@ Future<int> rebuildRecommendationSignals({
     );
   }
 
-  final count =
-      await db.call({
-            'op': 'rec_rebuild_signals_from_sources',
-            'account_id': accountId,
-            'rebuilt': [for (final s in rebuilt) recSignalToWire(s)],
-            'now_micros': nowMicros,
-          })
-          as num;
+  final count = await db.call({
+    'op': 'rec_rebuild_signals_from_sources',
+    'account_id': accountId,
+    'rebuilt': [for (final s in rebuilt) recSignalToWire(s)],
+    'now_micros': nowMicros,
+  }) as num;
   return count.toInt();
 }
 

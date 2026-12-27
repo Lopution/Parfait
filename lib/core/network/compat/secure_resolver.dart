@@ -177,13 +177,11 @@ class DohResolver implements SecureResolver, EchConfigResolver {
   EchConfigResult? cachedEchConfig(String frontHost, NetworkRevision revision) {
     if (_disposed) return null;
     if (_native case final handle?) {
-      final raw =
-          native.ParfaitPolicyHttp.dohControl(handle, 'cached_ech', {
-                'frontHost': frontHost,
-                'revisionValue': revision.value,
-                'networkIdentity': revision.networkIdentity,
-              })
-              as Map<String, Object?>?;
+      final raw = native.ParfaitPolicyHttp.dohControl(handle, 'cached_ech', {
+        'frontHost': frontHost,
+        'revisionValue': revision.value,
+        'networkIdentity': revision.networkIdentity,
+      }) as Map<String, Object?>?;
       if (raw == null) return null;
       return EchConfigResult(
         echConfig: (raw['echConfig']! as List).cast<int>(),

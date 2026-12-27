@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/core/updater/update_manifest.dart';
 import 'package:parfait/core/updater/update_service.dart';
+
 import 'helpers/updater_fakes.dart';
 
 /// Checks for an update over [transport] on [platform] (GitHub builds by
@@ -217,9 +218,7 @@ void main() {
         'an asset signer that is not the installed one',
         _FakeManifestTransport(
           body: body(
-            _manifestValue()
-              ..['signingCertificateSha256'] =
-                  '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff',
+            _manifestValue()..['signingCertificateSha256'] = '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff',
           ),
           signature: signature,
         ),
@@ -317,8 +316,7 @@ void main() {
               'packageName': updatePackageName,
               'version': '0.1.0',
               'versionCode': 1,
-              'signingCertificateSha256':
-                  'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
+              'signingCertificateSha256': 'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
               if (supportedAbis != _missingAbis) 'supportedAbis': supportedAbis,
             };
           });
@@ -372,42 +370,45 @@ void main() {
       expect(fdroidManifest, isNot(contains('REQUEST_INSTALL_PACKAGES')));
     });
 
-    test('each flavor owns the same updater channel with different capability', () {
-      final github = read(
-        'android/app/src/github/kotlin/io/github/lopution/parfait/DistributionUpdaterChannel.kt',
-      );
-      final fdroid = read(
-        'android/app/src/fdroid/kotlin/io/github/lopution/parfait/DistributionUpdaterChannel.kt',
-      );
+    test(
+      'each flavor owns the same updater channel with different capability',
+      () {
+        final github = read(
+          'android/app/src/github/kotlin/io/github/lopution/parfait/DistributionUpdaterChannel.kt',
+        );
+        final fdroid = read(
+          'android/app/src/fdroid/kotlin/io/github/lopution/parfait/DistributionUpdaterChannel.kt',
+        );
 
-      expect(github, contains('object DistributionUpdaterChannel'));
-      expect(github, contains('UPDATE_SELF_UPDATER_ENABLED'));
-      expect(github, contains('parfait/updater'));
-      expect(github, contains('UpdaterPlatformInfo.platformInfo'));
-      expect(github, contains('"SHA256withECDSA"'));
-      for (final code in const [
-        'public_key_missing',
-        'algorithm_unavailable',
-        'signature_mismatch',
-        'message_missing',
-        'signature_missing',
-      ]) {
-        expect(github, contains('"$code"'), reason: code);
-      }
-      expect(fdroid, contains('object DistributionUpdaterChannel'));
-      expect(fdroid, contains('storeManaged'));
-      expect(fdroid, contains('UpdaterPlatformInfo.platformInfo'));
-      expect(fdroid, isNot(contains('HttpURLConnection')));
-      expect(fdroid, isNot(contains('github.com')));
+        expect(github, contains('object DistributionUpdaterChannel'));
+        expect(github, contains('UPDATE_SELF_UPDATER_ENABLED'));
+        expect(github, contains('parfait/updater'));
+        expect(github, contains('UpdaterPlatformInfo.platformInfo'));
+        expect(github, contains('"SHA256withECDSA"'));
+        for (final code in const [
+          'public_key_missing',
+          'algorithm_unavailable',
+          'signature_mismatch',
+          'message_missing',
+          'signature_missing',
+        ]) {
+          expect(github, contains('"$code"'), reason: code);
+        }
+        expect(fdroid, contains('object DistributionUpdaterChannel'));
+        expect(fdroid, contains('storeManaged'));
+        expect(fdroid, contains('UpdaterPlatformInfo.platformInfo'));
+        expect(fdroid, isNot(contains('HttpURLConnection')));
+        expect(fdroid, isNot(contains('github.com')));
 
-      final shared = read(
-        'android/app/src/main/kotlin/io/github/lopution/parfait/updater/UpdaterPlatformInfo.kt',
-      );
-      expect(
-        shared,
-        contains('"supportedAbis" to Build.SUPPORTED_ABIS.toList()'),
-      );
-    });
+        final shared = read(
+          'android/app/src/main/kotlin/io/github/lopution/parfait/updater/UpdaterPlatformInfo.kt',
+        );
+        expect(
+          shared,
+          contains('"supportedAbis" to Build.SUPPORTED_ABIS.toList()'),
+        );
+      },
+    );
 
     test('the installer is limited to the app-private updates path', () {
       final paths = read(
@@ -447,40 +448,37 @@ void main() {
       }
     });
 
-    test(
-      'auto mode falls over from unreachable direct GitHub and skips hijacked mirrors',
-      () async {
-        final rawManifest = utf8.encode(jsonEncode(_manifestValue()));
-        final validSig = utf8.encode(base64Encode(List.filled(64, 7)));
-        final transport = _RoutingManifestTransport((uri, proxy, _) async {
-          if (proxy == null) throw const SocketException('blocked');
-          if (proxy == UpdateMirror.builtInPrefixes[0]) {
-            return UpdateHttpResponse(
-              statusCode: 200,
-              body: utf8.encode('<html>parked page</html>'),
-            );
-          }
+    test('auto mode falls over from unreachable direct GitHub and skips hijacked mirrors', () async {
+      final rawManifest = utf8.encode(jsonEncode(_manifestValue()));
+      final validSig = utf8.encode(base64Encode(List.filled(64, 7)));
+      final transport = _RoutingManifestTransport((uri, proxy, _) async {
+        if (proxy == null) throw const SocketException('blocked');
+        if (proxy == UpdateMirror.builtInPrefixes[0]) {
           return UpdateHttpResponse(
             statusCode: 200,
-            body: uri.path.endsWith('.sig') ? validSig : rawManifest,
+            body: utf8.encode('<html>parked page</html>'),
           );
-        });
-        String? effectiveProxy;
-        final service = UpdateService(
-          manifestTransport: transport,
-          platform: FakeUpdatePlatform(),
-          signatureVerifier: FakeUpdateSignatureVerifier(valid: true),
-          readUpdateSource: () => UpdateMirror.autoValue,
-          onEffectiveProxyChanged: (prefix) => effectiveProxy = prefix,
+        }
+        return UpdateHttpResponse(
+          statusCode: 200,
+          body: uri.path.endsWith('.sig') ? validSig : rawManifest,
         );
+      });
+      String? effectiveProxy;
+      final service = UpdateService(
+        manifestTransport: transport,
+        platform: FakeUpdatePlatform(),
+        signatureVerifier: FakeUpdateSignatureVerifier(valid: true),
+        readUpdateSource: () => UpdateMirror.autoValue,
+        onEffectiveProxyChanged: (prefix) => effectiveProxy = prefix,
+      );
 
-        final result = await service.check();
+      final result = await service.check();
 
-        expect(result.status, UpdateCheckStatus.available);
-        expect(service.resolvedAutoSource, UpdateMirror.builtInPrefixes[1]);
-        expect(effectiveProxy, UpdateMirror.builtInPrefixes[1]);
-      },
-    );
+      expect(result.status, UpdateCheckStatus.available);
+      expect(service.resolvedAutoSource, UpdateMirror.builtInPrefixes[1]);
+      expect(effectiveProxy, UpdateMirror.builtInPrefixes[1]);
+    });
 
     test(
       'probeSource marks valid signatures reachable and rejects HTML 200 pages',

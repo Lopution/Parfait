@@ -291,9 +291,8 @@ class _SpotlightSection extends ConsumerWidget {
     final l10n = context.l10n;
     final async = ref
         .watch(
-          spotlightFeedProvider(
-            SpotlightCategory.all,
-          ).select(FeedBodySnapshot.new),
+          spotlightFeedProvider(SpotlightCategory.all)
+              .select(FeedBodySnapshot.new),
         )
         .async;
     final feed = async.value;

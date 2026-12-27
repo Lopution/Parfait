@@ -92,36 +92,33 @@ Widget _dockHarness({
 void main() {
   tearDown(LiquidGlassDebug.reset);
 
-  test(
-    'dockRestingPlatterColor uses FlClash HCT clamped chroma, tone 90/4, and 0.85 alpha',
-    () {
-      for (final palette in const [
-        AccentPalette.sakura,
-        AccentPalette.azure,
-        AccentPalette.monochrome,
-      ]) {
-        for (final brightness in Brightness.values) {
-          final colors = ParfaitThemeData.resolve(
-            brightness: brightness,
-            accentPalette: palette,
-          ).colors;
-          final platter = dockRestingPlatterColor(colors);
-          final hct = Hct.fromInt(platter.toARGB32());
-          expect(platter.a, closeTo(0.85, 1e-2));
-          expect(
-            hct.tone,
-            closeTo(brightness == Brightness.dark ? 4.0 : 90.0, 2.5),
-          );
-          expect(
-            hct.chroma,
-            palette == AccentPalette.monochrome
-                ? lessThan(4.0)
-                : inInclusiveRange(0.5, 19.0),
-          );
-        }
+  test('dockRestingPlatterColor uses FlClash HCT clamped chroma, tone 90/4, and 0.85 alpha', () {
+    for (final palette in const [
+      AccentPalette.sakura,
+      AccentPalette.azure,
+      AccentPalette.monochrome,
+    ]) {
+      for (final brightness in Brightness.values) {
+        final colors = ParfaitThemeData.resolve(
+          brightness: brightness,
+          accentPalette: palette,
+        ).colors;
+        final platter = dockRestingPlatterColor(colors);
+        final hct = Hct.fromInt(platter.toARGB32());
+        expect(platter.a, closeTo(0.85, 1e-2));
+        expect(
+          hct.tone,
+          closeTo(brightness == Brightness.dark ? 4.0 : 90.0, 2.5),
+        );
+        expect(
+          hct.chroma,
+          palette == AccentPalette.monochrome
+              ? lessThan(4.0)
+              : inInclusiveRange(0.5, 19.0),
+        );
       }
-    },
-  );
+    }
+  });
 
   testWidgets(
     'standard glass dock renders pill with zero shadow, level-1 LensGlass, shader glow, uniform ElasticPress, overdrag stretch, and 1.33x dark-lit strip',
@@ -136,9 +133,8 @@ void main() {
       );
       await tester.pump();
 
-      final darkColors = ParfaitThemeData.resolve(
-        brightness: Brightness.dark,
-      ).colors;
+      final darkColors = ParfaitThemeData.resolve(brightness: Brightness.dark)
+          .colors;
       final glassSurface = tester.widget<LiquidGlassSurface>(
         find.byType(LiquidGlassSurface),
       );
@@ -178,9 +174,8 @@ void main() {
       expect(iconsMid.last.color, expectedLit);
 
       // Uniform ElasticPress swell holds scaleX == scaleY before overdrag.
-      final pressTransforms = _layersOf<TransformLayer>(
-        tester,
-      ).where((l) => l.transform != null && l.transform!.storage[0] > 1.0);
+      final pressTransforms = _layersOf<TransformLayer>(tester)
+          .where((l) => l.transform != null && l.transform!.storage[0] > 1.0);
       expect(pressTransforms, isNotEmpty);
       final pm = pressTransforms.last.transform!.storage;
       expect(pm[0], closeTo(pm[5], 1e-6));

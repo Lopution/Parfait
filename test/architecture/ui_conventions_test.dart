@@ -804,21 +804,18 @@ void main() {
     );
   });
 
-  test(
-    'lib/core, lib/app/icons, system_colors, and context menu bar stay free of Material',
-    () {
-      expectNoFiles(
-        libNoComments,
-        RegExp(r'''import\s+['"]package:(?:material_ui|flutter/material)'''),
-        'Keep core, icons, system_colors, and parfait_context_menu_bar free of Material imports',
-        where: (f) =>
-            f.startsWith('lib/core/') ||
-            f.startsWith('lib/app/icons/') ||
-            f == 'lib/app/theme/system_colors.dart' ||
-            f == 'lib/app/ui/overlays/parfait_context_menu_bar.dart',
-      );
-    },
-  );
+  test('lib/core, lib/app/icons, system_colors, and context menu bar stay free of Material', () {
+    expectNoFiles(
+      libNoComments,
+      RegExp(r'''import\s+['"]package:(?:material_ui|flutter/material)'''),
+      'Keep core, icons, system_colors, and parfait_context_menu_bar free of Material imports',
+      where: (f) =>
+          f.startsWith('lib/core/') ||
+          f.startsWith('lib/app/icons/') ||
+          f == 'lib/app/theme/system_colors.dart' ||
+          f == 'lib/app/ui/overlays/parfait_context_menu_bar.dart',
+    );
+  });
 
   test(
     'superellipse clipping uses ClipRSuperellipse, not ShapeBorderClipper',
@@ -838,7 +835,11 @@ void main() {
     );
     final actual = {
       for (final MapEntry(key: file, value: src) in libNoComments.entries)
-        if (pattern.hasMatch(src)) file,
+        // Flutter 3.50's gen-l10n emits `package:material_ui` in the generated
+        // AppLocalizations.localizationsDelegates helper; keep the 5-file
+        // ratchet scoped to hand-written lib/ files.
+        if (file != 'lib/l10n/app_localizations.dart' && pattern.hasMatch(src))
+          file,
     };
     expect(
       materialImportAllowList.length,
@@ -1020,15 +1021,12 @@ void main() {
     );
   });
 
-  test(
-    'build() never constructs FutureBuilder(future: PackageInfo.fromPlatform())',
-    () {
-      expectNoFiles(
-        libNoComments,
-        RegExp(r'FutureBuilder[\s\S]{0,200}PackageInfo\.fromPlatform\s*\('),
-        'Use packageInfoProvider in widget builds instead of constructing '
-        'FutureBuilder(future: PackageInfo.fromPlatform())',
-      );
-    },
-  );
+  test('build() never constructs FutureBuilder(future: PackageInfo.fromPlatform())', () {
+    expectNoFiles(
+      libNoComments,
+      RegExp(r'FutureBuilder[\s\S]{0,200}PackageInfo\.fromPlatform\s*\('),
+      'Use packageInfoProvider in widget builds instead of constructing '
+      'FutureBuilder(future: PackageInfo.fromPlatform())',
+    );
+  });
 }

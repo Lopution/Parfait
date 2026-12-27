@@ -563,11 +563,13 @@ class LiquidGlassReplay {
     final drawn = _drawn!;
     final ops = _ops!;
     final saves = _saves.removeLast();
-    if (layer case ShaderMaskLayer(
-      :final shader?,
-      :final maskRect?,
-      :final blendMode?,
-    ) when !root) {
+    if (layer
+        case ShaderMaskLayer(
+          :final shader?,
+          :final maskRect?,
+          :final blendMode?,
+        )
+        when !root) {
       ops.add(_ShaderMaskOp(shader, maskRect, blendMode));
       drawn
         ..add(maskRect)

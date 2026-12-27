@@ -48,9 +48,9 @@ class NovelEntry extends ConsumerWidget {
   NovelEntry._({
     Key? key,
     required this.entity,
-    required double coverWidth,
-    required double coverHeight,
-    required BorderRadius coverBorderRadius,
+    required this._coverWidth,
+    required this._coverHeight,
+    required this._coverBorderRadius,
     this.rank,
     this.overline,
     this.showSeries = true,
@@ -60,12 +60,7 @@ class NovelEntry extends ConsumerWidget {
     this.onLongPress,
     this.selected = false,
     this.semanticLabel,
-  }) : _coverWidth = coverWidth,
-       _coverHeight = coverHeight,
-       _coverBorderRadius = coverBorderRadius,
-       // Work-id default key — same slot-hand-off contract as IllustCard:
-       // the element follows the work across feed refreshes.
-       super(key: key ?? ValueKey('novel-${entity.id}'));
+  }) : super(key: key ?? ValueKey('novel-${entity.id}'));
 
   /// Inline feed density (recommended mixed feed): 56×72, r4.
   NovelEntry.compact({

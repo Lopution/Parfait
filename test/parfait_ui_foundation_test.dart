@@ -42,125 +42,119 @@ Map<String, int> _offscreen(WidgetTester tester) =>
     _countOffscreenLayers(tester.binding.renderViews.first.debugLayer!);
 
 void main() {
-  test(
-    'ParfaitColorEngine enforces WCAG AA & tinted chroma cap across full matrix',
-    () {
-      final modes = [
-        (brightness: Brightness.light, pureBlack: false),
-        (brightness: Brightness.dark, pureBlack: false),
-        (brightness: Brightness.dark, pureBlack: true),
-      ];
-      void expectRatio(Color fg, Color bg, double min, String r) => expect(
-        ParfaitColorEngine.contrastRatio(fg, bg),
-        greaterThanOrEqualTo(min),
-        reason: r,
-      );
-      for (final palette in ParfaitPaletteSeeds.presets) {
-        for (final style in ThemeColorStyle.values) {
-          for (final mode in modes) {
-            final tokens = ParfaitColorEngine.resolve(
-              brightness: mode.brightness,
-              pureBlack: mode.pureBlack,
-              accentPalette: palette,
-              colorStyle: style,
-            );
-            final tag = '$palette/$style/${mode.brightness}/${mode.pureBlack}';
-            expectRatio(tokens.onAccent, tokens.accentFill, 4.6, '$tag fill');
-            for (final s in [tokens.surfaces, tokens.elevatedSurfaces]) {
-              for (final bg in [s.pageGallery, s.pageGrouped, s.group]) {
-                expectRatio(tokens.accentText, bg, 4.6, '$tag text contrast');
-                expectRatio(tokens.accentGraphic, bg, 3.1, '$tag graphic');
-                if (style == ThemeColorStyle.tinted) {
-                  expect(
-                    Hct.fromInt(bg.toARGB32()).chroma,
-                    lessThanOrEqualTo(kParfaitTintedSurfaceMaxChroma),
-                    reason: '$tag tinted surface chroma',
-                  );
-                }
+  test('ParfaitColorEngine enforces WCAG AA & tinted chroma cap across full matrix', () {
+    final modes = [
+      (brightness: Brightness.light, pureBlack: false),
+      (brightness: Brightness.dark, pureBlack: false),
+      (brightness: Brightness.dark, pureBlack: true),
+    ];
+    void expectRatio(Color fg, Color bg, double min, String r) => expect(
+      ParfaitColorEngine.contrastRatio(fg, bg),
+      greaterThanOrEqualTo(min),
+      reason: r,
+    );
+    for (final palette in ParfaitPaletteSeeds.presets) {
+      for (final style in ThemeColorStyle.values) {
+        for (final mode in modes) {
+          final tokens = ParfaitColorEngine.resolve(
+            brightness: mode.brightness,
+            pureBlack: mode.pureBlack,
+            accentPalette: palette,
+            colorStyle: style,
+          );
+          final tag = '$palette/$style/${mode.brightness}/${mode.pureBlack}';
+          expectRatio(tokens.onAccent, tokens.accentFill, 4.6, '$tag fill');
+          for (final s in [tokens.surfaces, tokens.elevatedSurfaces]) {
+            for (final bg in [s.pageGallery, s.pageGrouped, s.group]) {
+              expectRatio(tokens.accentText, bg, 4.6, '$tag text contrast');
+              expectRatio(tokens.accentGraphic, bg, 3.1, '$tag graphic');
+              if (style == ThemeColorStyle.tinted) {
+                expect(
+                  Hct.fromInt(bg.toARGB32()).chroma,
+                  lessThanOrEqualTo(kParfaitTintedSurfaceMaxChroma),
+                  reason: '$tag tinted surface chroma',
+                );
               }
             }
-            if (mode.brightness == Brightness.dark) {
-              expect(
-                tokens.elevatedSurfaces.group.computeLuminance(),
-                greaterThan(tokens.surfaces.group.computeLuminance()),
-                reason: '$tag dark elevated +1 lift',
-              );
-            }
-            for (final p in [
-              tokens.networkProbeSuccess,
-              tokens.networkProbeWarning,
-              tokens.networkProbeError,
-              tokens.networkProbeEch,
-              tokens.networkProbeNoSni,
-              tokens.networkProbeNeutral,
-            ]) {
-              expectRatio(p.foreground, p.background, 4.5, '$tag probe badge');
-            }
+          }
+          if (mode.brightness == Brightness.dark) {
+            expect(
+              tokens.elevatedSurfaces.group.computeLuminance(),
+              greaterThan(tokens.surfaces.group.computeLuminance()),
+              reason: '$tag dark elevated +1 lift',
+            );
+          }
+          for (final p in [
+            tokens.networkProbeSuccess,
+            tokens.networkProbeWarning,
+            tokens.networkProbeError,
+            tokens.networkProbeEch,
+            tokens.networkProbeNoSni,
+            tokens.networkProbeNeutral,
+          ]) {
+            expectRatio(p.foreground, p.background, 4.5, '$tag probe badge');
           }
         }
       }
-      // Scheme A token ladder & ui.dart exports.
-      const r6 = BorderRadius.all(Radius.circular(6));
-      expect((ParfaitShape.badge, ParfaitShape.cover), (r6, r6));
-      expect(
-        ParfaitShape.coverCompact,
-        const BorderRadius.all(Radius.circular(4)),
-      );
-      expect(ParfaitShape.artwork, const BorderRadius.all(Radius.circular(12)));
-      final s = (
-        ParfaitSpacing.lgPlus,
-        ParfaitSpacing.xl,
-        ParfaitSpacing.xxl,
-        ParfaitSpacing.xxxl,
-        ParfaitSpacing.dialogPadding,
-      );
-      expect(s, (20, 24, 32, 48, const EdgeInsets.all(24)));
-      final base = ParfaitThemeData.resolve(brightness: Brightness.light);
-      expect(base.typography.bodyMedium.tabular.fontFeatures, isNotEmpty);
-      expect(
-        parfaitThemeForCustomSurface(
-          base: base,
-          brightness: Brightness.dark,
-          background: const Color(0xFF101010),
-          foreground: const Color(0xFFEEEEEE),
-          secondary: const Color(0xFFAAAAAA),
-        ).brightness,
-        Brightness.dark,
-      );
-    },
-  );
+    }
+    // Scheme A token ladder & ui.dart exports.
+    const r6 = BorderRadius.all(Radius.circular(6));
+    expect((ParfaitShape.badge, ParfaitShape.cover), (r6, r6));
+    expect(
+      ParfaitShape.coverCompact,
+      const BorderRadius.all(Radius.circular(4)),
+    );
+    expect(ParfaitShape.artwork, const BorderRadius.all(Radius.circular(12)));
+    final s = (
+      ParfaitSpacing.lgPlus,
+      ParfaitSpacing.xl,
+      ParfaitSpacing.xxl,
+      ParfaitSpacing.xxxl,
+      ParfaitSpacing.dialogPadding,
+    );
+    expect(s, (20, 24, 32, 48, const EdgeInsets.all(24)));
+    final base = ParfaitThemeData.resolve(brightness: Brightness.light);
+    expect(base.typography.bodyMedium.tabular.fontFeatures, isNotEmpty);
+    expect(
+      parfaitThemeForCustomSurface(
+        base: base,
+        brightness: Brightness.dark,
+        background: const Color(0xFF101010),
+        foreground: const Color(0xFFEEEEEE),
+        secondary: const Color(0xFFAAAAAA),
+      ).brightness,
+      Brightness.dark,
+    );
+  });
 
-  test(
-    'ThemeAppearanceSettings round-trips through JSON and defaults cleanly on legacy payloads',
-    () {
-      const custom = ThemeAppearanceSettings(
-        accentPalette: AccentPalette.custom,
-        customAccentArgb: 0xFF3388FF,
-        colorStyle: ThemeColorStyle.tinted,
-        glassMode: GlassMaterialMode.standard,
-        tabTransition: TabTransitionStyle.fade,
-      );
-      final decoded = ThemeAppearanceSettings.fromJson(custom.toJsonFields());
-      expect(decoded, custom);
-      expect(
-        ThemeAppearanceSettings.fromJson(const <String, dynamic>{}),
-        ThemeAppearanceSettings.defaults,
-      );
+  test('ThemeAppearanceSettings round-trips through JSON and defaults cleanly on legacy payloads', () {
+    const custom = ThemeAppearanceSettings(
+      accentPalette: AccentPalette.custom,
+      customAccentArgb: 0xFF3388FF,
+      colorStyle: ThemeColorStyle.tinted,
+      glassMode: GlassMaterialMode.standard,
+      tabTransition: TabTransitionStyle.fade,
+    );
+    final decoded = ThemeAppearanceSettings.fromJson(custom.toJsonFields());
+    expect(decoded, custom);
+    expect(
+      ThemeAppearanceSettings.fromJson(const <String, dynamic>{}),
+      ThemeAppearanceSettings.defaults,
+    );
 
-      final settings = AppSettings.defaults().copyWith(appearance: custom);
-      final persisted = AppSettings.fromJson(settings.toJson());
-      expect(persisted.appearance, custom);
-      final legacy = AppSettings.fromJson(
-        Map<String, dynamic>.of(settings.toJson())
-          ..remove('accentPalette')
-          ..remove('customAccentArgb')
-          ..remove('themeColorStyle')
-          ..remove('glassMaterialMode')
-          ..remove('tabTransitionStyle'),
-      );
-      expect(legacy.appearance, ThemeAppearanceSettings.defaults);
-    },
-  );
+    final settings = AppSettings.defaults().copyWith(appearance: custom);
+    final persisted = AppSettings.fromJson(settings.toJson());
+    expect(persisted.appearance, custom);
+    final legacy = AppSettings.fromJson(
+      Map<String, dynamic>.of(settings.toJson())
+        ..remove('accentPalette')
+        ..remove('customAccentArgb')
+        ..remove('themeColorStyle')
+        ..remove('glassMaterialMode')
+        ..remove('tabTransitionStyle'),
+    );
+    expect(legacy.appearance, ThemeAppearanceSettings.defaults);
+  });
 
   testWidgets('ParfaitThemeScope synchronizes dark subtree inside light host', (
     tester,

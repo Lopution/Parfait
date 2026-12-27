@@ -68,14 +68,11 @@ class SliverSurfaceList extends SliverList {
 class RenderSliverSurfaceList extends RenderSliverList {
   RenderSliverSurfaceList({
     required super.childManager,
-    required List<Object?> groups,
-    required Color color,
-    required BorderRadius borderRadius,
-    required double leadingGap,
-  }) : _groups = groups,
-       _color = color,
-       _borderRadius = borderRadius,
-       _leadingGap = leadingGap;
+    required this._groups,
+    required this._color,
+    required this._borderRadius,
+    required this._leadingGap,
+  });
 
   List<Object?> get groups => _groups;
   List<Object?> _groups;

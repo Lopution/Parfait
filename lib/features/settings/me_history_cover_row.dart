@@ -78,12 +78,10 @@ class RenderMeHistoryCoverRow extends RenderBox
         ContainerRenderObjectMixin<RenderBox, MeHistoryCoverSlotData>,
         RenderBoxContainerDefaultsMixin<RenderBox, MeHistoryCoverSlotData> {
   RenderMeHistoryCoverRow({
-    required double coverSize,
-    required double gap,
-    required TextDirection textDirection,
-  }) : _coverSize = coverSize,
-       _gap = gap,
-       _textDirection = textDirection;
+    required this._coverSize,
+    required this._gap,
+    required this._textDirection,
+  });
 
   double _coverSize;
   set coverSize(double value) {

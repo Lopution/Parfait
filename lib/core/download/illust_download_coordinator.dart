@@ -21,19 +21,13 @@ typedef _DownloadOptions = ({
 class IllustDownloadCoordinator {
   IllustDownloadCoordinator(
     this._manager, {
-    CaptionExporter? captionExporter,
-    DownloadSubfolderMode Function()? readSubfolderMode,
-    bool Function()? readMultiPageSubfolder,
-    bool Function()? readPadPageNumbers,
-    IllustSeriesEntity? Function(int seriesId)? lookupSeries,
-    Future<IllustSeriesContextResult?> Function(int illustId)?
-    resolveSeriesContext,
-  }) : _captionExporter = captionExporter,
-       _readSubfolderMode = readSubfolderMode,
-       _readMultiPageSubfolder = readMultiPageSubfolder,
-       _readPadPageNumbers = readPadPageNumbers,
-       _lookupSeries = lookupSeries,
-       _resolveSeriesContext = resolveSeriesContext;
+    this._captionExporter,
+    this._readSubfolderMode,
+    this._readMultiPageSubfolder,
+    this._readPadPageNumbers,
+    this._lookupSeries,
+    this._resolveSeriesContext,
+  });
 
   final DownloadManager _manager;
   final CaptionExporter? _captionExporter;

@@ -272,14 +272,11 @@ Future<String> buildPixivNovelSeriesTxt({
 /// UTF-8 `.txt` bytes in chunks to the owned [DownloadSink].
 class NovelTxtDownloadExecutor {
   NovelTxtDownloadExecutor({
-    required NovelTxtPayloadStore payloads,
-    Future<NovelEntity> Function(int novelId)? fetchNovelDetail,
-    Future<String> Function(int seriesId)? fetchSeriesTxt,
-    Future<String?> Function(int localId)? readLocalNovelTxt,
-  }) : _payloads = payloads,
-       _fetchNovelDetail = fetchNovelDetail,
-       _fetchSeriesTxt = fetchSeriesTxt,
-       _readLocalNovelTxt = readLocalNovelTxt;
+    required this._payloads,
+    this._fetchNovelDetail,
+    this._fetchSeriesTxt,
+    this._readLocalNovelTxt,
+  });
 
   static final _seriesUrlPattern = RegExp(r'^/novel/series_(\d+)\.txt$');
   static final _localUrlPattern = RegExp(r'^/novel/local_(\d+)\.txt$');

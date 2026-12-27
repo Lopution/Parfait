@@ -22,15 +22,12 @@ import 'taste_profile_engine.dart';
 /// non-throwing helpers for bookmark, watch-later, and download hooks.
 class RecommendationSignalBridge {
   RecommendationSignalBridge({
-    required Ref ref,
-    required RecommendationRepository repository,
+    required this._ref,
+    required this._repository,
     required HistoryRepository historyRepository,
-    required TagFoldTable tagFold,
+    required this._tagFold,
     DateTime Function()? now,
-  }) : _ref = ref,
-       _repository = repository,
-       _tagFold = tagFold,
-       _now = now ?? _defaultNow {
+  }) : _now = now ?? _defaultNow {
     _viewSub = historyRepository.viewCommits.listen(_onHistoryViewCommitted);
     _clearSub = historyRepository.accountClears.listen(_onHistoryCleared);
   }

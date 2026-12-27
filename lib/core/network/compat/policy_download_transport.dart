@@ -25,8 +25,8 @@ class PolicyDownloadTransport
   PolicyDownloadTransport({
     required this.policy,
     this.imageMirror = ImageMirror.direct,
-    ImageMirror Function()? readImageMirror,
-  }) : _readImageMirror = readImageMirror;
+    this._readImageMirror,
+  });
 
   static final _rangeStart = RegExp(r'^bytes=(\d+)-$');
 

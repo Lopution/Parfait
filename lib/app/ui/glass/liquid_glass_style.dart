@@ -501,9 +501,8 @@ class LiquidGlassRim {
       return;
     }
     final round = _roundOf(rect.size, radius);
-    final shape = BorderRadius.all(
-      Radius.circular(round),
-    ).toRSuperellipse(rect);
+    final shape = BorderRadius.all(Radius.circular(round))
+        .toRSuperellipse(rect);
     final across = math.min(round / rect.width, 0.4);
     Color dark(double alpha) => _black.withValues(alpha: alpha);
     canvas.drawRSuperellipse(
@@ -542,9 +541,8 @@ class LiquidGlassRim {
   /// Skia / fallback multi-band additive shine rings matching shader bands.
   void paintShine(Canvas canvas, Rect rect, double radius) {
     final round = _roundOf(rect.size, radius);
-    final shape = BorderRadius.all(
-      Radius.circular(round),
-    ).toRSuperellipse(rect);
+    final shape = BorderRadius.all(Radius.circular(round))
+        .toRSuperellipse(rect);
     final around = _sweepStops(rect.size, round);
     final stops = [for (final (stop, _) in around) stop];
     for (final band in _shineBands) {

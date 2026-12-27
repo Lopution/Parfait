@@ -497,9 +497,9 @@ List<_IndexedItem>? _cachedSearchItems;
       _cachedSearchItems != null) {
     return (_cachedSearchPages!, _cachedSearchItems!);
   }
-  List<String> pathOf(SettingsPageRef? page) => [
-    for (var p = page; p != null; p = p.parent) p.title(l10n),
-  ].reversed.toList(growable: false);
+  List<String> pathOf(SettingsPageRef? page) =>
+      [for (var p = page; p != null; p = p.parent) p.title(l10n)].reversed
+          .toList(growable: false);
 
   final pages = [
     for (final page in SettingsPageRef.values)

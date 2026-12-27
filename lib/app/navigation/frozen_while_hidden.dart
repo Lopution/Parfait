@@ -92,7 +92,7 @@ class _FreezeConstraints extends SingleChildRenderObjectWidget {
 }
 
 class _RenderFreezeConstraints extends RenderProxyBox {
-  _RenderFreezeConstraints({required bool hidden}) : _hidden = hidden;
+  _RenderFreezeConstraints({required this._hidden});
 
   bool _hidden;
   bool _skippedLayout = false;

@@ -14,6 +14,7 @@ import 'package:parfait/core/mutation/mutation_models.dart';
 import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/user/follow_store.dart';
 import 'package:parfait/core/user/user_entity.dart';
+
 import 'helpers/bookmark_world.dart';
 import 'helpers/fake_account.dart';
 

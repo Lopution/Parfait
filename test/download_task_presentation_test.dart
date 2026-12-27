@@ -7,7 +7,9 @@ import 'package:parfait/core/download/download_request.dart';
 import 'package:parfait/core/download/download_task.dart';
 import 'package:parfait/features/settings/pages/download_task_presentation.dart';
 import 'package:parfait/l10n/app_localizations.dart';
+
 import 'support/contrast.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 

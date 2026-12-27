@@ -10,7 +10,9 @@ import 'package:parfait/app/motion/motion_tokens.dart';
 import 'package:parfait/features/illust/detail/illust_detail_page.dart';
 
 import 'illust_fixtures.dart';
+
 import 'package:parfait/l10n/app_localizations_delegates.dart';
+
 import 'prompt_host.dart';
 import 'parfait_finders.dart';
 import 'view_size.dart';
@@ -117,9 +119,8 @@ Future<void> pumpDetail(
     final base = app;
     app = Builder(
       builder: (context) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
         child: base,
       ),
     );

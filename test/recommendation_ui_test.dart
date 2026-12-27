@@ -441,9 +441,8 @@ void main() {
       expect(find.text('root-page'), findsOneWidget);
       expect(find.text('已移除偏好画师'), findsOneWidget);
       expect(
-        (await repo.loadSuppressions(
-          accountId: testerAccount.id,
-        )).map((s) => s.targetKey),
+        (await repo.loadSuppressions(accountId: testerAccount.id))
+            .map((s) => s.targetKey),
         contains('77'),
       );
     },

@@ -395,10 +395,9 @@ class _OverflowScrollPhysics extends ScrollPhysics {
           position.minScrollExtent != position.maxScrollExtent);
 }
 
-TextStyle _secondaryBodyStyle(BuildContext context) => ParfaitTheme.of(context)
-    .typography
-    .bodySmall
-    .copyWith(color: ParfaitTheme.colorsOf(context).textSecondary);
+TextStyle _secondaryBodyStyle(BuildContext context) =>
+    ParfaitTheme.of(context).typography.bodySmall
+        .copyWith(color: ParfaitTheme.colorsOf(context).textSecondary);
 
 Text _secondaryText(BuildContext context, String text) => Text(
   text,
@@ -431,9 +430,8 @@ Widget _statusView(
       _liveMessage([
         Text(
           title,
-          style: ParfaitTheme.of(context).typography.titleSmall.copyWith(
-            color: ParfaitTheme.colorsOf(context).textPrimary,
-          ),
+          style: ParfaitTheme.of(context).typography.titleSmall
+              .copyWith(color: ParfaitTheme.colorsOf(context).textPrimary),
           textAlign: TextAlign.center,
         ),
         if (error != null) ...[

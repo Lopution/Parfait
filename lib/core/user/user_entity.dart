@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import '../entity/json_read.dart';
 
 /// Non-secret, account-scoped user data shared by profile and relationship

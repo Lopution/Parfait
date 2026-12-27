@@ -902,62 +902,55 @@ void main() {
       expect(manager.taskById(retried.id)!.status, DownloadStatus.succeeded);
     });
 
-    test(
-      'an anchored record keeps its pending row; plain and canceled ones do not',
-      () async {
-        final request = _request();
-        const anchor = ResumeAnchor(
-          kind: ResumeAnchorKind.mediaStore,
-          locator: '17',
-          storedBytes: 10,
-        );
-        final store = MemoryDownloadRecoveryStore();
-        for (final r in [
-          recoveryRecord(
-            'job-1',
-            request: request,
-            submittedAt: DateTime.utc(2026, 9, 20),
-            receivedBytes: 10,
-            pendingMediaStoreId: 17,
-            resumeAnchor: anchor,
-          ),
-          recoveryRecord(
-            'job-2',
-            request: request,
-            dedupeKey: '${request.dedupeKey}|x',
-            submittedAt: DateTime.utc(2026, 9, 20),
-            receivedBytes: 10,
-            pendingMediaStoreId: 18,
-          ),
-          // Canceled while paused: its anchor is no payload to keep.
-          recoveryRecord(
-            'job-3',
-            request: request,
-            dedupeKey: '${request.dedupeKey}|y',
-            submittedAt: DateTime.utc(2026, 9, 20),
-            status: DownloadStatus.canceled,
-            receivedBytes: 10,
-            pendingMediaStoreId: 19,
-            resumeAnchor: anchor,
-          ),
-        ]) {
-          await store.upsert(r);
-        }
+    test('an anchored record keeps its pending row; plain and canceled ones do not', () async {
+      final request = _request();
+      const anchor = ResumeAnchor(
+        kind: ResumeAnchorKind.mediaStore,
+        locator: '17',
+        storedBytes: 10,
+      );
+      final store = MemoryDownloadRecoveryStore();
+      for (final r in [
+        recoveryRecord(
+          'job-1',
+          request: request,
+          submittedAt: DateTime.utc(2026, 9, 20),
+          receivedBytes: 10,
+          pendingMediaStoreId: 17,
+          resumeAnchor: anchor,
+        ),
+        recoveryRecord(
+          'job-2',
+          request: request,
+          dedupeKey: '${request.dedupeKey}|x',
+          submittedAt: DateTime.utc(2026, 9, 20),
+          receivedBytes: 10,
+          pendingMediaStoreId: 18,
+        ),
+        // Canceled while paused: its anchor is no payload to keep.
+        recoveryRecord(
+          'job-3',
+          request: request,
+          dedupeKey: '${request.dedupeKey}|y',
+          submittedAt: DateTime.utc(2026, 9, 20),
+          status: DownloadStatus.canceled,
+          receivedBytes: 10,
+          pendingMediaStoreId: 19,
+          resumeAnchor: anchor,
+        ),
+      ]) {
+        await store.upsert(r);
+      }
 
-        final factory = _CleanupSpyFactory();
-        final manager = _manager(
-          FakeTransport(),
-          factory,
-          recoveryStore: store,
-        );
+      final factory = _CleanupSpyFactory();
+      final manager = _manager(FakeTransport(), factory, recoveryStore: store);
 
-        final report = await manager.recover();
-        expect(report.retryableJobIds, containsAll(['job-1', 'job-2']));
-        // The live anchored row is the resume payload and must survive.
-        expect(factory.cleaned, unorderedEquals([18, 19]));
-        expect(manager.taskById('job-1')!.resumeAnchor, anchor);
-      },
-    );
+      final report = await manager.recover();
+      expect(report.retryableJobIds, containsAll(['job-1', 'job-2']));
+      // The live anchored row is the resume payload and must survive.
+      expect(factory.cleaned, unorderedEquals([18, 19]));
+      expect(manager.taskById('job-1')!.resumeAnchor, anchor);
+    });
 
     test(
       'record JSON round-trips the anchor; corrupt anchor degrades to null',
@@ -983,9 +976,8 @@ void main() {
         final corrupt = record.toJson()
           ..['resumeAnchor'] = {'kind': 'mystery', 'locator': 3};
         expect(
-          DownloadRecoveryRecord.fromJson(
-            corrupt.cast<String, dynamic>(),
-          ).resumeAnchor,
+          DownloadRecoveryRecord.fromJson(corrupt.cast<String, dynamic>())
+              .resumeAnchor,
           isNull,
         );
       },

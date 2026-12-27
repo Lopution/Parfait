@@ -159,9 +159,8 @@ void main() {
           ..[22] = 0x10
           ..[23] = 0x00;
         await expectLater(
-          const UgoiraFrameDecoder(
-            limits: UgoiraLimits(maxFrameDimension: 32),
-          ).decode(oversized),
+          const UgoiraFrameDecoder(limits: UgoiraLimits(maxFrameDimension: 32))
+              .decode(oversized),
           throwsA(isA<UgoiraArchiveException>()),
         );
       },
@@ -188,37 +187,34 @@ void main() {
       expect(cache.residentBytes, 6);
     });
 
-    test(
-      'loopAware prefetch preserves pinned on-screen frame and peek leaves LRU intact',
-      () {
-        final disposed = <String>[];
-        final cache = UgoiraFrameCache<_FakeFrame>(
-          maxBytes: 12,
-          sizeOf: (frame) => frame.bytes,
-          dispose: (frame) => disposed.add(frame.id),
-          loopAware: true,
-        );
-        final f0 = _FakeFrame('f0', 4);
-        final f1 = _FakeFrame('f1', 4);
-        final f2 = _FakeFrame('f2', 4);
-        final f3 = _FakeFrame('f3', 4);
+    test('loopAware prefetch preserves pinned on-screen frame and peek leaves LRU intact', () {
+      final disposed = <String>[];
+      final cache = UgoiraFrameCache<_FakeFrame>(
+        maxBytes: 12,
+        sizeOf: (frame) => frame.bytes,
+        dispose: (frame) => disposed.add(frame.id),
+        loopAware: true,
+      );
+      final f0 = _FakeFrame('f0', 4);
+      final f1 = _FakeFrame('f1', 4);
+      final f2 = _FakeFrame('f2', 4);
+      final f3 = _FakeFrame('f3', 4);
 
-        cache.put(0, f0, pinnedKey: 0);
-        cache.put(1, f1, pinnedKey: 0);
-        cache.put(2, f2, pinnedKey: 1);
-        expect(cache.peek(2), same(f2));
-        // Pin the currently displayed frame (2) and prefetch frame 3:
-        // loopAware must evict the previously played frame (1), NOT frame 2.
-        cache.pinnedKey = 2;
-        cache.put(3, f3);
+      cache.put(0, f0, pinnedKey: 0);
+      cache.put(1, f1, pinnedKey: 0);
+      cache.put(2, f2, pinnedKey: 1);
+      expect(cache.peek(2), same(f2));
+      // Pin the currently displayed frame (2) and prefetch frame 3:
+      // loopAware must evict the previously played frame (1), NOT frame 2.
+      cache.pinnedKey = 2;
+      cache.put(3, f3);
 
-        expect(cache.peek(2), same(f2));
-        expect(cache.peek(3), same(f3));
-        expect(cache.peek(0), same(f0));
-        expect(cache.peek(1), isNull);
-        expect(disposed, ['f1']);
-      },
-    );
+      expect(cache.peek(2), same(f2));
+      expect(cache.peek(3), same(f3));
+      expect(cache.peek(0), same(f0));
+      expect(cache.peek(1), isNull);
+      expect(disposed, ['f1']);
+    });
   });
 
   group('UgoiraScheduler', () {
@@ -294,43 +290,40 @@ void main() {
       expect(frames, [1, 0]);
     });
 
-    test(
-      'startTick driver advances deadlines and initialIndex starts on target frame',
-      () {
-        void Function(Duration delta)? tick;
-        var cancelled = 0;
-        final frames = <int>[];
-        final scheduler = UgoiraScheduler(
-          delays: const [
-            Duration(milliseconds: 50),
-            Duration(milliseconds: 100),
-            Duration(milliseconds: 50),
-          ],
-          onFrame: frames.add,
-          initialIndex: 1,
-          startTick: (onTick) {
-            tick = onTick;
-            return () {
-              cancelled++;
-              tick = null;
-            };
-          },
-        );
-        expect(scheduler.currentIndex, 1);
+    test('startTick driver advances deadlines and initialIndex starts on target frame', () {
+      void Function(Duration delta)? tick;
+      var cancelled = 0;
+      final frames = <int>[];
+      final scheduler = UgoiraScheduler(
+        delays: const [
+          Duration(milliseconds: 50),
+          Duration(milliseconds: 100),
+          Duration(milliseconds: 50),
+        ],
+        onFrame: frames.add,
+        initialIndex: 1,
+        startTick: (onTick) {
+          tick = onTick;
+          return () {
+            cancelled++;
+            tick = null;
+          };
+        },
+      );
+      expect(scheduler.currentIndex, 1);
 
-        scheduler.play();
-        expect(tick, isNotNull);
-        tick!(const Duration(milliseconds: 99));
-        expect(frames, isEmpty);
-        tick!(const Duration(milliseconds: 1));
-        expect(frames, [2]);
+      scheduler.play();
+      expect(tick, isNotNull);
+      tick!(const Duration(milliseconds: 99));
+      expect(frames, isEmpty);
+      tick!(const Duration(milliseconds: 1));
+      expect(frames, [2]);
 
-        scheduler.suspend();
-        expect(cancelled, 1);
-        expect(tick, isNull);
-        scheduler.dispose();
-      },
-    );
+      scheduler.suspend();
+      expect(cancelled, 1);
+      expect(tick, isNull);
+      scheduler.dispose();
+    });
   });
 
   group('Ugoira export', () {
@@ -396,135 +389,129 @@ void main() {
       expect(sinks.sinks.single.finalized, isFalse);
     });
 
-    test(
-      'UgoiraExportController owns its temp ZIP independently, deduplicates, cancels, and cleans up on every terminal state',
-      () async {
-        final tempDir = testTempDir('ugoira-ctrl-');
-        final zipBytes = _zip({'000000.png': onePixelPng});
-        final sinks = MemorySinkFactory();
-        final recovery = MemoryDownloadRecoveryStore();
-        final transport = FakeTransport()
-          ..responses.addAll([
-            ScriptedResponse(chunks: [zipBytes]),
-            ScriptedResponse(chunks: [zipBytes]),
-          ]);
-        var blockNext = true;
-        final encodingStarted = Completer<void>();
-        final container = await signedInApiContainer(
-          PixivApi({
-            '/v1/ugoira/metadata': answer(_metadataJson([('000000.png', 80)])),
-          }).client,
-          overrides: [
-            downloadSinkFactoryProvider.overrideWithValue(sinks),
-            ugoiraRecoveryStoreProvider.overrideWithValue(recovery),
-            ugoiraGifEncoderFactoryProvider.overrideWithValue(
-              (_) => FakeUgoiraGifEncoder(
-                gate: blockNext ? Completer<void>() : null,
-                started: blockNext ? encodingStarted : null,
-              ),
+    test('UgoiraExportController owns its temp ZIP independently, deduplicates, cancels, and cleans up on every terminal state', () async {
+      final tempDir = testTempDir('ugoira-ctrl-');
+      final zipBytes = _zip({'000000.png': onePixelPng});
+      final sinks = MemorySinkFactory();
+      final recovery = MemoryDownloadRecoveryStore();
+      final transport = FakeTransport()
+        ..responses.addAll([
+          ScriptedResponse(chunks: [zipBytes]),
+          ScriptedResponse(chunks: [zipBytes]),
+        ]);
+      var blockNext = true;
+      final encodingStarted = Completer<void>();
+      final container = await signedInApiContainer(
+        PixivApi({
+          '/v1/ugoira/metadata': answer(_metadataJson([('000000.png', 80)])),
+        }).client,
+        overrides: [
+          downloadSinkFactoryProvider.overrideWithValue(sinks),
+          ugoiraRecoveryStoreProvider.overrideWithValue(recovery),
+          ugoiraGifEncoderFactoryProvider.overrideWithValue(
+            (_) => FakeUgoiraGifEncoder(
+              gate: blockNext ? Completer<void>() : null,
+              started: blockNext ? encodingStarted : null,
             ),
-            ugoiraRepositoryProvider.overrideWith(
-              (ref) => UgoiraRepository(
-                client: ref.watch(pixivHttpClientProvider),
-                transport: transport,
-                temporaryDirectory: () async => tempDir,
-              ),
+          ),
+          ugoiraRepositoryProvider.overrideWith(
+            (ref) => UgoiraRepository(
+              client: ref.watch(pixivHttpClientProvider),
+              transport: transport,
+              temporaryDirectory: () async => tempDir,
             ),
-          ],
-        );
+          ),
+        ],
+      );
 
-        final ctrl = container.read(ugoiraExportControllerProvider.notifier);
-        final first = ctrl.export(42);
-        // Concurrent request joins the running export instead of duplicating.
-        expect(identical(ctrl.export(42), first), isTrue);
-        await encodingStarted.future;
-        expect(
-          container.read(ugoiraExportControllerProvider)[42]?.isActive,
-          isTrue,
-        );
-        expect(tempDir.listSync(), hasLength(1));
+      final ctrl = container.read(ugoiraExportControllerProvider.notifier);
+      final first = ctrl.export(42);
+      // Concurrent request joins the running export instead of duplicating.
+      expect(identical(ctrl.export(42), first), isTrue);
+      await encodingStarted.future;
+      expect(
+        container.read(ugoiraExportControllerProvider)[42]?.isActive,
+        isTrue,
+      );
+      expect(tempDir.listSync(), hasLength(1));
 
-        ctrl.cancel(42);
-        final canceled = await first;
-        expect(canceled.phase, UgoiraExportPhase.canceled);
-        expect(tempDir.listSync(), isEmpty);
+      ctrl.cancel(42);
+      final canceled = await first;
+      expect(canceled.phase, UgoiraExportPhase.canceled);
+      expect(tempDir.listSync(), isEmpty);
 
-        blockNext = false;
-        final done = await ctrl.export(42);
-        expect(done.phase, UgoiraExportPhase.succeeded);
-        expect(sinks.sinks.last.finalized, isTrue);
-        expect(tempDir.listSync(), isEmpty);
-      },
-    );
+      blockNext = false;
+      final done = await ctrl.export(42);
+      expect(done.phase, UgoiraExportPhase.succeeded);
+      expect(sinks.sinks.last.finalized, isTrue);
+      expect(tempDir.listSync(), isEmpty);
+    });
 
-    test(
-      'loopAware cache retains prefix frames, worker reads ZIP, and octree encodes encoded frames',
-      () async {
-        final disposed = <String>[];
-        final cache = UgoiraFrameCache<_FakeFrame>(
-          maxBytes: 40,
-          sizeOf: (f) => f.bytes,
-          dispose: (f) => disposed.add(f.id),
-          loopAware: true,
-        );
-        for (var i = 0; i < 6; i++) {
-          cache.put(i, _FakeFrame('f$i', 10));
-        }
-        // Prefix frames 0..2 survive cyclic overflow instead of 0% hit rate.
-        expect(cache.get(0)?.id, 'f0');
-        expect(cache.get(1)?.id, 'f1');
-        expect(cache.get(2)?.id, 'f2');
-        expect(disposed, isNotEmpty);
-        cache.clear();
+    test('loopAware cache retains prefix frames, worker reads ZIP, and octree encodes encoded frames', () async {
+      final disposed = <String>[];
+      final cache = UgoiraFrameCache<_FakeFrame>(
+        maxBytes: 40,
+        sizeOf: (f) => f.bytes,
+        dispose: (f) => disposed.add(f.id),
+        loopAware: true,
+      );
+      for (var i = 0; i < 6; i++) {
+        cache.put(i, _FakeFrame('f$i', 10));
+      }
+      // Prefix frames 0..2 survive cyclic overflow instead of 0% hit rate.
+      expect(cache.get(0)?.id, 'f0');
+      expect(cache.get(1)?.id, 'f1');
+      expect(cache.get(2)?.id, 'f2');
+      expect(disposed, isNotEmpty);
+      cache.clear();
 
-        final dir = testTempDir('parfait_ugoira_iso_');
-        final png = solidPng(16, 16);
-        final zipFile = File('${dir.path}/sample.zip')
-          ..writeAsBytesSync(_zip({'000000.png': png, '000001.png': png}));
-        final metadata = _meta([('000000.png', 80), ('000001.png', 80)]);
-        final index = await SafeZipIndex.open(
-          zipFile,
-          metadata: metadata,
-          limits: const UgoiraLimitsForTest(),
-        );
-        final asset = UgoiraAsset(
-          illustId: 42,
-          metadata: metadata,
-          index: index,
-          file: zipFile,
-        );
-        addTearDown(asset.dispose);
+      final dir = testTempDir('parfait_ugoira_iso_');
+      final png = solidPng(16, 16);
+      final zipFile = File('${dir.path}/sample.zip')
+        ..writeAsBytesSync(_zip({'000000.png': png, '000001.png': png}));
+      final metadata = _meta([('000000.png', 80), ('000001.png', 80)]);
+      final index = await SafeZipIndex.open(
+        zipFile,
+        metadata: metadata,
+        limits: const UgoiraLimitsForTest(),
+      );
+      final asset = UgoiraAsset(
+        illustId: 42,
+        metadata: metadata,
+        index: index,
+        file: zipFile,
+      );
+      addTearDown(asset.dispose);
 
-        final frame0 = await index.readFrameBytes(0);
-        expect(frame0, orderedEquals(png));
-        final scaled = await const UgoiraFrameDecoder().decode(
-          frame0,
-          targetWidth: 8,
-        );
-        expect(scaled.width, 8);
-        scaled.dispose();
+      final frame0 = await index.readFrameBytes(0);
+      expect(frame0, orderedEquals(png));
+      final scaled = await const UgoiraFrameDecoder().decode(
+        frame0,
+        targetWidth: 8,
+      );
+      expect(scaled.width, 8);
+      scaled.dispose();
 
-        final encoder = NativeUgoiraGifEncoder(
-          limits: const UgoiraLimitsForTest(),
+      final encoder = NativeUgoiraGifEncoder(
+        limits: const UgoiraLimitsForTest(),
+      );
+      try {
+        await encoder.addEncodedFrame(
+          Uint8List.fromList(frame0),
+          delay: const Duration(milliseconds: 80),
         );
-        try {
-          await encoder.addEncodedFrame(
-            Uint8List.fromList(frame0),
-            delay: const Duration(milliseconds: 80),
-          );
-          await encoder.addArchiveFrame(
-            asset,
-            1,
-            delay: const Duration(milliseconds: 80),
-          );
-          final gif = await encoder.finish();
-          expect(gif.sublist(0, 6), 'GIF89a'.codeUnits);
-          expect(await _decodeGifFrameCount(gif), 2);
-        } finally {
-          await encoder.dispose();
-        }
-      },
-    );
+        await encoder.addArchiveFrame(
+          asset,
+          1,
+          delay: const Duration(milliseconds: 80),
+        );
+        final gif = await encoder.finish();
+        expect(gif.sublist(0, 6), 'GIF89a'.codeUnits);
+        expect(await _decodeGifFrameCount(gif), 2);
+      } finally {
+        await encoder.dispose();
+      }
+    });
   });
 }
 

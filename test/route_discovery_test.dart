@@ -485,9 +485,11 @@ void main() {
       routeDiscovery: loadedDiscovery,
     ).toNativeConfigJson('/tmp/cache');
     expect(
-      ImageRouteDiscovery.fromJson(
-        configJson['initialDiscovery'],
-      ).fronts.single.address.address,
+      ImageRouteDiscovery.fromJson(configJson['initialDiscovery'])
+          .fronts
+          .single
+          .address
+          .address,
       kept.address,
     );
     expect(await restarted.discoveryFor('cafe'), isNull);
@@ -595,9 +597,8 @@ void main() {
       ]);
       expect(snaps[0]['probed'], [served.address]);
       expect(
-        ProvenOrigins.fromJson(
-          snaps[0]['saved'],
-        )!.addresses.map((a) => a.address),
+        ProvenOrigins.fromJson(snaps[0]['saved'])!.addresses
+            .map((a) => a.address),
         [served.address],
       );
       expect(snaps[1]['probed'], [served.address, second.address]);

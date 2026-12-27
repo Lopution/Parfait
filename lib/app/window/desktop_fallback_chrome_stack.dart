@@ -47,12 +47,12 @@ class DesktopFallbackChromeStack extends Stack {
 
 class RenderDesktopFallbackChromeStack extends RenderStack {
   RenderDesktopFallbackChromeStack({
-    required bool hasDragZone,
+    required this._hasDragZone,
     super.alignment,
     super.textDirection,
     super.fit,
     super.clipBehavior,
-  }) : _hasDragZone = hasDragZone;
+  });
 
   bool _hasDragZone;
   bool get hasDragZone => _hasDragZone;

@@ -93,12 +93,8 @@ Future<ProviderContainer> searchWorld(
   Account account = testerAccount,
   List<Override> overrides = const [],
 }) => signedInApiContainer(
-  PixivApi({
-    ...backgroundRoutes,
-    ...shellRoutes,
-    ...search.routes,
-    ...routes,
-  }).client,
+  PixivApi({...backgroundRoutes, ...shellRoutes, ...search.routes, ...routes})
+      .client,
   account: account,
   overrides: overrides,
 );

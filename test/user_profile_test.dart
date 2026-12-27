@@ -94,9 +94,9 @@ Future<void> _pumpPushButton(
       builder: (context) => Scaffold(
         body: Center(
           child: TextButton(
-            onPressed: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute<void>(builder: target)),
+            onPressed: () =>
+                Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: target)),
             child: const Text('open'),
           ),
         ),
@@ -361,9 +361,8 @@ void main() {
     tester,
   ) async {
     final repository = UserApi(
-      detail: sampleUser(
-        42,
-      ).copyWith(totalIllusts: 2, totalManga: 2, hasDetail: true),
+      detail: sampleUser(42)
+          .copyWith(totalIllusts: 2, totalManga: 2, hasDetail: true),
     );
     final container = await makeProfileWorld(users: repository);
     await _pumpProfile(tester, container);
@@ -486,9 +485,8 @@ void main() {
           localizedApp(
             container: container,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(2.0)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
               child: promptHostBuilder(context, child),
             ),
             home: const UserPage(userId: 42),

@@ -344,9 +344,8 @@ class _KeyboardBackState extends State<KeyboardBack>
       ),
     };
 
-    final envPlatform = WindowEnvironmentOverride.maybeOf(
-      context,
-    )?.targetPlatform;
+    final envPlatform = WindowEnvironmentOverride.maybeOf(context)
+        ?.targetPlatform;
     final inheritedModality =
         InputModalityScope.maybeOf(context) ??
         (envPlatform != null ? defaultInputModalityFor(envPlatform) : null);
@@ -617,9 +616,8 @@ class _GoHomeDestinationAction extends Action<_GoHomeDestinationIntent> {
   @override
   Object? invoke(_GoHomeDestinationIntent intent) {
     DesktopWorkspaceTabsController.active?.selectTab(0);
-    ForwardHistoryStack.ofRouter(
-      router,
-    ).selectHomeDestination(intent.destination);
+    ForwardHistoryStack.ofRouter(router)
+        .selectHomeDestination(intent.destination);
     return null;
   }
 }

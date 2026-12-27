@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter/widgets.dart';
 
 import '../ui/primitives/parfait_tooltip.dart';
+
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 

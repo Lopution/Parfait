@@ -20,12 +20,10 @@ import 'pixiv_http_client.dart';
 /// [AccountStore], [CredentialStore], and [OAuthService].
 class AccountStoreAuthSession implements PixivAuthSession {
   const AccountStoreAuthSession({
-    required AccountStore accountStore,
-    required CredentialStore credentialStore,
-    required OAuthService oauthService,
-  }) : _accountStore = accountStore,
-       _credentialStore = credentialStore,
-       _oauthService = oauthService;
+    required this._accountStore,
+    required this._credentialStore,
+    required this._oauthService,
+  });
 
   final AccountStore _accountStore;
   final CredentialStore _credentialStore;

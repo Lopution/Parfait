@@ -210,12 +210,11 @@ DownloadRecoveryRecord recoveryRecord(
 class ScriptedHop implements RawHop {
   ScriptedHop({
     required this.statusCode,
-    String? location,
+    this._location,
     this.contentLength,
-    List<List<int>> bodyChunks = const [],
+    this._bodyChunks = const [],
     this.gates,
-  }) : _location = location,
-       _bodyChunks = bodyChunks;
+  });
 
   @override
   final int statusCode;

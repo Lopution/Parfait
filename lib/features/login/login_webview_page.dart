@@ -609,38 +609,38 @@ class _LoginWebViewPageState extends ConsumerState<LoginWebViewPage>
   void _openManualCallbackDialog() =>
       unawaited(_showManualCallbackDialog(context));
 
-  Widget _webView2Prompt(BuildContext context) =>
-      _centeredScroll(440, ParfaitSpacing.sm, [
-        const Icon(AppIcons.globeOff, size: 56),
-        Text(context.l10n.loginWebView2Missing, textAlign: TextAlign.center),
-        const SizedBox(height: ParfaitSpacing.sm),
-        ParfaitButton.primary(
-          icon: AppIcons.externalLink,
-          onPressed: () => unawaited(
-            launchUrl(
-              _webView2InstallUri,
-              mode: LaunchMode.externalApplication,
-            ),
-          ),
-          child: Text(context.l10n.loginInstallWebView2),
+  Widget _webView2Prompt(BuildContext context) => _centeredScroll(
+    440,
+    ParfaitSpacing.sm,
+    [
+      const Icon(AppIcons.globeOff, size: 56),
+      Text(context.l10n.loginWebView2Missing, textAlign: TextAlign.center),
+      const SizedBox(height: ParfaitSpacing.sm),
+      ParfaitButton.primary(
+        icon: AppIcons.externalLink,
+        onPressed: () => unawaited(
+          launchUrl(_webView2InstallUri, mode: LaunchMode.externalApplication),
         ),
+        child: Text(context.l10n.loginInstallWebView2),
+      ),
+      ParfaitButton.tonal(
+        icon: AppIcons.externalLink,
+        onPressed: _openExternalBrowser,
+        child: Text(context.l10n.openInBrowser),
+      ),
+      if (!widget.create)
         ParfaitButton.tonal(
-          icon: AppIcons.externalLink,
-          onPressed: _openExternalBrowser,
-          child: Text(context.l10n.openInBrowser),
+          icon: AppIcons.paste,
+          onPressed: _exchanging ? null : _openManualCallbackDialog,
+          child: Text(context.l10n.loginPasteCallback),
         ),
-        if (!widget.create)
-          ParfaitButton.tonal(
-            icon: AppIcons.paste,
-            onPressed: _exchanging ? null : _openManualCallbackDialog,
-            child: Text(context.l10n.loginPasteCallback),
-          ),
-        ParfaitButton.quiet(
-          icon: UiIcons.refresh,
-          onPressed: () => unawaited(_probeWebView2()),
-          child: Text(context.l10n.retry),
-        ),
-      ]);
+      ParfaitButton.quiet(
+        icon: UiIcons.refresh,
+        onPressed: () => unawaited(_probeWebView2()),
+        child: Text(context.l10n.retry),
+      ),
+    ],
+  );
 
   Widget _externalBrowserView(BuildContext context) {
     final l10n = context.l10n;

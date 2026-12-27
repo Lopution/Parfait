@@ -246,16 +246,13 @@ class RecommendationRepository {
     final kinds = [for (final k in signalKinds) k.storageValue];
     if (kinds.isEmpty) return;
     final db = await _database.database;
-    final deleted =
-        (await db.call({
-                  'op': 'rec_remove_signals_for_work',
-                  'account_id': accountId,
-                  'content_type': contentType.storageValue,
-                  'work_id': workId,
-                  'signal_kinds': kinds,
-                })
-                as num)
-            .toInt();
+    final deleted = (await db.call({
+      'op': 'rec_remove_signals_for_work',
+      'account_id': accountId,
+      'content_type': contentType.storageValue,
+      'work_id': workId,
+      'signal_kinds': kinds,
+    }) as num).toInt();
     if (deleted > 0) _emitChange(accountId);
   }
 
@@ -272,16 +269,13 @@ class RecommendationRepository {
     ];
     if (ids.isEmpty) return;
     final db = await _database.database;
-    final deleted =
-        (await db.call({
-                  'op': 'rec_remove_signals_for_works',
-                  'account_id': accountId,
-                  'content_type': contentType.storageValue,
-                  'work_ids': ids,
-                  'signal_kind': signalKind.storageValue,
-                })
-                as num)
-            .toInt();
+    final deleted = (await db.call({
+      'op': 'rec_remove_signals_for_works',
+      'account_id': accountId,
+      'content_type': contentType.storageValue,
+      'work_ids': ids,
+      'signal_kind': signalKind.storageValue,
+    }) as num).toInt();
     if (deleted > 0) _emitChange(accountId);
   }
 
@@ -292,15 +286,12 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final deleted =
-        (await db.call({
-                  'op': 'rec_remove_signals_by_kind',
-                  'account_id': accountId,
-                  'content_type': contentType.storageValue,
-                  'signal_kind': signalKind.storageValue,
-                })
-                as num)
-            .toInt();
+    final deleted = (await db.call({
+      'op': 'rec_remove_signals_by_kind',
+      'account_id': accountId,
+      'content_type': contentType.storageValue,
+      'signal_kind': signalKind.storageValue,
+    }) as num).toInt();
     if (deleted > 0) _emitChange(accountId);
   }
 
@@ -311,14 +302,12 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final rows =
-        await db.call({
-              'op': 'rec_load_recent_signals',
-              'account_id': accountId,
-              'content_type': contentType.storageValue,
-              'limit': limit,
-            })
-            as List<Object?>;
+    final rows = await db.call({
+      'op': 'rec_load_recent_signals',
+      'account_id': accountId,
+      'content_type': contentType.storageValue,
+      'limit': limit,
+    }) as List<Object?>;
     return [
       for (final raw in rows) _signalFromWire(raw! as Map<String, Object?>),
     ];
@@ -336,21 +325,19 @@ class RecommendationRepository {
     _validateAccount(accountId);
     final db = await _database.database;
     final foldDto = tagFold?.toNativeDto();
-    final rawToken =
-        await db.call({
-              'op': 'rec_add_soft_dislike_for_work',
-              'account_id': accountId,
-              'work_id': entity.id,
-              'title': entity.title,
-              'author_id': entity.user.id,
-              'author_name': entity.user.name,
-              'tags': [for (final t in entity.tags) t.name],
-              'content_type': contentType.storageValue,
-              'now_micros': _now().toUtc().microsecondsSinceEpoch,
-              'translated_to_canonical': foldDto?.translatedToCanonical,
-              'canonical_display': foldDto?.canonicalDisplay,
-            })
-            as Map<String, Object?>;
+    final rawToken = await db.call({
+      'op': 'rec_add_soft_dislike_for_work',
+      'account_id': accountId,
+      'work_id': entity.id,
+      'title': entity.title,
+      'author_id': entity.user.id,
+      'author_name': entity.user.name,
+      'tags': [for (final t in entity.tags) t.name],
+      'content_type': contentType.storageValue,
+      'now_micros': _now().toUtc().microsecondsSinceEpoch,
+      'translated_to_canonical': foldDto?.translatedToCanonical,
+      'canonical_display': foldDto?.canonicalDisplay,
+    }) as Map<String, Object?>;
     _emitChange(accountId, dislikes: true);
     return _undoTokenFromWire(rawToken);
   }
@@ -374,15 +361,13 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final row =
-        await db.call({
-              'op': 'rec_remove_soft_dislike',
-              'account_id': accountId,
-              'target_kind': targetKind.storageValue,
-              'target_key': targetKey,
-              'content_type': contentType.storageValue,
-            })
-            as Map<String, Object?>?;
+    final row = await db.call({
+      'op': 'rec_remove_soft_dislike',
+      'account_id': accountId,
+      'target_kind': targetKind.storageValue,
+      'target_key': targetKey,
+      'content_type': contentType.storageValue,
+    }) as Map<String, Object?>?;
     if (row == null) return null;
     _emitChange(accountId, dislikes: true);
     return _softDislikeFromWire(row);
@@ -408,13 +393,11 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final rows =
-        await db.call({
-              'op': 'rec_load_soft_dislikes',
-              'account_id': accountId,
-              'content_type': contentType?.storageValue,
-            })
-            as List<Object?>;
+    final rows = await db.call({
+      'op': 'rec_load_soft_dislikes',
+      'account_id': accountId,
+      'content_type': contentType?.storageValue,
+    }) as List<Object?>;
     return [
       for (final raw in rows)
         _softDislikeFromWire(raw! as Map<String, Object?>),
@@ -427,14 +410,12 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final ids =
-        await db.call({
-              'op': 'rec_load_disliked_work_ids',
-              'account_id': accountId,
-              'content_type': contentType.storageValue,
-              'now_micros': _now().toUtc().microsecondsSinceEpoch,
-            })
-            as List<Object?>;
+    final ids = await db.call({
+      'op': 'rec_load_disliked_work_ids',
+      'account_id': accountId,
+      'content_type': contentType.storageValue,
+      'now_micros': _now().toUtc().microsecondsSinceEpoch,
+    }) as List<Object?>;
     return {for (final id in ids) (id! as num).toInt()};
   }
 
@@ -460,16 +441,13 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final deleted =
-        (await db.call({
-                  'op': 'rec_remove_suppression',
-                  'account_id': accountId,
-                  'target_kind': targetKind.storageValue,
-                  'target_key': targetKey,
-                  'content_type': contentType.storageValue,
-                })
-                as num)
-            .toInt();
+    final deleted = (await db.call({
+      'op': 'rec_remove_suppression',
+      'account_id': accountId,
+      'target_kind': targetKind.storageValue,
+      'target_key': targetKey,
+      'content_type': contentType.storageValue,
+    }) as num).toInt();
     if (deleted > 0) _emitChange(accountId);
   }
 
@@ -479,13 +457,11 @@ class RecommendationRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final rows =
-        await db.call({
-              'op': 'rec_load_suppressions',
-              'account_id': accountId,
-              'content_type': contentType?.storageValue,
-            })
-            as List<Object?>;
+    final rows = await db.call({
+      'op': 'rec_load_suppressions',
+      'account_id': accountId,
+      'content_type': contentType?.storageValue,
+    }) as List<Object?>;
     return [
       for (final raw in rows)
         _suppressionFromWire(raw! as Map<String, Object?>),
@@ -561,9 +537,10 @@ class RecommendationRepository {
   Future<RecommendationBackupData> exportBackup(String accountId) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final raw =
-        await db.call({'op': 'rec_export_backup', 'account_id': accountId})
-            as Map<String, Object?>;
+    final raw = await db.call({
+      'op': 'rec_export_backup',
+      'account_id': accountId,
+    }) as Map<String, Object?>;
     return RecommendationBackupData(
       softDislikes: [
         for (final item in raw['soft_dislikes']! as List<Object?>)

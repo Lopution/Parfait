@@ -329,9 +329,7 @@ class _PressTransform extends SingleChildRenderObjectWidget {
 }
 
 class _RenderPressTransform extends RenderProxyBox {
-  _RenderPressTransform({required double lift, required Offset pull})
-    : _lift = lift,
-      _pull = pull;
+  _RenderPressTransform({required this._lift, required this._pull});
 
   double _lift;
   Offset _pull;

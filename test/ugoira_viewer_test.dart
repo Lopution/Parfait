@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/image_network.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/core/download/download_providers.dart';
 import 'package:parfait/core/download/download_recovery.dart';
@@ -22,6 +23,7 @@ import 'package:parfait/features/illust/detail/ugoira_viewer.dart';
 import 'package:parfait/features/illust/detail/widgets/ugoira_overlays.dart'
     show UgoiraProgressPainter;
 import 'package:visibility_detector/visibility_detector.dart';
+
 import 'helpers/api_responses.dart';
 import 'helpers/connectivity_channels.dart';
 import 'helpers/download_world.dart';
@@ -201,9 +203,8 @@ void main() {
       final sinks = MemorySinkFactory();
       var gate = Completer<void>();
       final container = await signedInApiContainer(
-        PixivApi({
-          '/v1/ugoira/metadata': answer(_metadataJson('0.png')),
-        }).client,
+        PixivApi({'/v1/ugoira/metadata': answer(_metadataJson('0.png'))})
+            .client,
         overrides: [
           downloadSinkFactoryProvider.overrideWithValue(sinks),
           ugoiraRecoveryStoreProvider.overrideWithValue(

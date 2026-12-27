@@ -179,37 +179,34 @@ Map<String, dynamic> _authoritativeDetail({int id = 42}) => {
 };
 
 void main() {
-  test(
-    'successful import uses server-authoritative metadata and clears owned clipboard',
-    () async {
-      final w = await _world()
-        ..seedEnvelope();
-      final verifier = _Verifier((payload) async {
-        expect(payload.accountId, '42');
-        return const VerifiedTransferAccount(
-          account: Account(
-            id: '42',
-            userId: 42,
-            name: 'authoritative server name',
-            profileImageUrl: 'https://i.pximg.net/server-avatar.jpg',
-          ),
-          credential: _credential,
-        );
-      });
-
-      final result = await w.service(verifier).importFromClipboard();
-
-      expect(result.account.name, 'authoritative server name');
-      expect(result.clipboardCleared, isTrue);
-      expect(w.clipboard.text, isNull);
-      expect(verifier.calls, 1);
-      expect(
-        (await storedAccounts().load()).accounts.single.name,
-        'authoritative server name',
+  test('successful import uses server-authoritative metadata and clears owned clipboard', () async {
+    final w = await _world()
+      ..seedEnvelope();
+    final verifier = _Verifier((payload) async {
+      expect(payload.accountId, '42');
+      return const VerifiedTransferAccount(
+        account: Account(
+          id: '42',
+          userId: 42,
+          name: 'authoritative server name',
+          profileImageUrl: 'https://i.pximg.net/server-avatar.jpg',
+        ),
+        credential: _credential,
       );
-      expect(await w.credentials.read('42'), same(_credential));
-    },
-  );
+    });
+
+    final result = await w.service(verifier).importFromClipboard();
+
+    expect(result.account.name, 'authoritative server name');
+    expect(result.clipboardCleared, isTrue);
+    expect(w.clipboard.text, isNull);
+    expect(verifier.calls, 1);
+    expect(
+      (await storedAccounts().load()).accounts.single.name,
+      'authoritative server name',
+    );
+    expect(await w.credentials.read('42'), same(_credential));
+  });
 
   test('a failed import leaves no account, credential or half state', () async {
     final verified = _Verifier(
@@ -267,47 +264,41 @@ void main() {
     },
   );
 
-  test(
-    'export reads the current secure credential and schedules bounded clipboard expiry',
-    () async {
-      final w = await _world();
-      await w.accounts.upsertAccount(_sourceAccount, _credential);
-      await w.service().exportCurrentToClipboard();
+  test('export reads the current secure credential and schedules bounded clipboard expiry', () async {
+    final w = await _world();
+    await w.accounts.upsertAccount(_sourceAccount, _credential);
+    await w.service().exportCurrentToClipboard();
 
-      expect(w.clipboard.writeCount, 1);
-      final parsed = TransferEnvelope.parse(w.clipboard.text!);
-      expect(parsed.payload.accountId, '42');
-      expect(parsed.payload.credential, isNotNull);
-    },
-  );
+    expect(w.clipboard.writeCount, 1);
+    final parsed = TransferEnvelope.parse(w.clipboard.text!);
+    expect(parsed.payload.accountId, '42');
+    expect(parsed.payload.credential, isNotNull);
+  });
 
-  test(
-    'exported envelope carries only the account credential, never translation secrets',
-    () async {
-      final w = await _world();
-      await w.accounts.upsertAccount(_sourceAccount, _credential);
-      await w.service().exportCurrentToClipboard();
+  test('exported envelope carries only the account credential, never translation secrets', () async {
+    final w = await _world();
+    await w.accounts.upsertAccount(_sourceAccount, _credential);
+    await w.service().exportCurrentToClipboard();
 
-      final decoded = utf8.decode(base64Decode(w.clipboard.text!));
-      final envelope = jsonDecode(decoded) as Map<String, Object?>;
-      expect(envelope.keys.toSet(), {
-        'version',
-        'payloadType',
-        'payload',
-        'checksum',
-      });
-      final payload = envelope['payload'] as Map<String, Object?>;
-      expect(payload.keys.toSet(), {'accountId', 'userId', 'credential'});
-      final credential = payload['credential'] as Map<String, Object?>;
-      expect(credential.keys.toSet(), {'accessToken', 'refreshToken'});
-      // Translation credentials live in their own secure namespace; the
-      // serialized envelope must not mention them under any spelling.
-      expect(
-        decoded.toLowerCase(),
-        isNot(anyOf(contains('baidu'), contains('llm'), contains('apikey'))),
-      );
-    },
-  );
+    final decoded = utf8.decode(base64Decode(w.clipboard.text!));
+    final envelope = jsonDecode(decoded) as Map<String, Object?>;
+    expect(envelope.keys.toSet(), {
+      'version',
+      'payloadType',
+      'payload',
+      'checksum',
+    });
+    final payload = envelope['payload'] as Map<String, Object?>;
+    expect(payload.keys.toSet(), {'accountId', 'userId', 'credential'});
+    final credential = payload['credential'] as Map<String, Object?>;
+    expect(credential.keys.toSet(), {'accessToken', 'refreshToken'});
+    // Translation credentials live in their own secure namespace; the
+    // serialized envelope must not mention them under any spelling.
+    expect(
+      decoded.toLowerCase(),
+      isNot(anyOf(contains('baidu'), contains('llm'), contains('apikey'))),
+    );
+  });
 
   test(
     'clipboard read is explicit and malformed input is not cleared',
@@ -401,51 +392,48 @@ void main() {
     );
   }
 
-  test(
-    'clipboard and text import accept bare refresh_token and peer JSON while ignoring unrelated text',
-    () async {
-      const rawToken = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
-      final w = await _world()
-        ..clipboard.text = rawToken;
-      final verified = VerifiedTransferAccount(
-        account: const Account(id: '42', userId: 42, name: 'alice'),
-        credential: const Credential(
-          accessToken: 'fresh-access',
-          refreshToken: rawToken,
-        ),
-      );
-      final service = w.service(
-        _Verifier(
-          (_) async => verified,
-          tokenResult: (token) async {
-            expect(token, rawToken);
-            return verified;
-          },
-        ),
-      );
+  test('clipboard and text import accept bare refresh_token and peer JSON while ignoring unrelated text', () async {
+    const rawToken = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
+    final w = await _world()
+      ..clipboard.text = rawToken;
+    final verified = VerifiedTransferAccount(
+      account: const Account(id: '42', userId: 42, name: 'alice'),
+      credential: const Credential(
+        accessToken: 'fresh-access',
+        refreshToken: rawToken,
+      ),
+    );
+    final service = w.service(
+      _Verifier(
+        (_) async => verified,
+        tokenResult: (token) async {
+          expect(token, rawToken);
+          return verified;
+        },
+      ),
+    );
 
-      final bareResult = await service.importFromClipboard();
-      expect(bareResult.account.userId, 42);
-      expect(bareResult.clipboardCleared, isTrue);
-      expect(w.clipboard.text, isNull);
+    final bareResult = await service.importFromClipboard();
+    expect(bareResult.account.userId, 42);
+    expect(bareResult.clipboardCleared, isTrue);
+    expect(w.clipboard.text, isNull);
 
-      // Peer JSON export carrying refresh_token succeeds too.
-      w.clipboard.text = '{"response":{"refresh_token":"$rawToken"}}';
-      final jsonResult = await service.importFromClipboard();
-      expect(jsonResult.account.userId, 42);
-      expect(jsonResult.clipboardCleared, isTrue);
+    // Peer JSON export carrying refresh_token succeeds too.
+    w.clipboard.text = '{"response":{"refresh_token":"$rawToken"}}';
+    final jsonResult = await service.importFromClipboard();
+    expect(jsonResult.account.userId, 42);
+    expect(jsonResult.clipboardCleared, isTrue);
 
-      // Unrelated text fails with corrupt and leaves clipboard untouched.
-      w.clipboard.text = 'hello world not a token';
-      await expectLater(
-        service.importFromClipboard(),
-        _throwsTransferError(AccountTransferErrorCode.corrupt),
-      );
-      expect(w.clipboard.text, 'hello world not a token');
+    // Unrelated text fails with corrupt and leaves clipboard untouched.
+    w.clipboard.text = 'hello world not a token';
+    await expectLater(
+      service.importFromClipboard(),
+      _throwsTransferError(AccountTransferErrorCode.corrupt),
+    );
+    expect(w.clipboard.text, 'hello world not a token');
 
-      // Plain refresh_token export writes the raw token with auto-clear.
-      await service.exportRefreshTokenToClipboard();
-      expect(w.clipboard.text, rawToken);
-    },
-  );
+    // Plain refresh_token export writes the raw token with auto-clear.
+    await service.exportRefreshTokenToClipboard();
+    expect(w.clipboard.text, rawToken);
+  });
 }

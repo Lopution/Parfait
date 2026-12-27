@@ -105,29 +105,26 @@ void main() {
       expect(_preview(_work(2000, 6000), 500).crop, IllustCardCrop.top);
     });
 
-    test(
-      "pixiv's own square thumbnail is the work's top, an author's is not",
-      () {
-        for (final (squareMedium, crop) in [
-          (
-            'https://i.pximg.net/c/360x360_70/$_ownSquare',
-            IllustCardCrop.topSquare,
-          ),
-          (
-            'https://i.pximg.net/c/360x360_70/custom-thumb/img/2024/01/02/03/04/'
-                '05/123_p0_custom1200.jpg',
-            IllustCardCrop.square,
-          ),
-        ]) {
-          final preview = _preview(
-            _work(1000, 8000, squareMedium: squareMedium),
-            500,
-          );
-          expect(preview.crop, crop, reason: squareMedium);
-          expect(preview.url, squarePreviewUrl(squareMedium, 500));
-        }
-      },
-    );
+    test("pixiv's own square thumbnail is the work's top, an author's is not", () {
+      for (final (squareMedium, crop) in [
+        (
+          'https://i.pximg.net/c/360x360_70/$_ownSquare',
+          IllustCardCrop.topSquare,
+        ),
+        (
+          'https://i.pximg.net/c/360x360_70/custom-thumb/img/2024/01/02/03/04/'
+              '05/123_p0_custom1200.jpg',
+          IllustCardCrop.square,
+        ),
+      ]) {
+        final preview = _preview(
+          _work(1000, 8000, squareMedium: squareMedium),
+          500,
+        );
+        expect(preview.crop, crop, reason: squareMedium);
+        expect(preview.url, squarePreviewUrl(squareMedium, 500));
+      }
+    });
 
     test('unknown dimensions read as a square, uncropped card', () {
       final preview = _preview(_work(0, 0), 500);

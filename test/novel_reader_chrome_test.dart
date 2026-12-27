@@ -31,6 +31,7 @@ import 'helpers/localized_app.dart';
 import 'helpers/novel_reader_harness.dart';
 import 'helpers/view_size.dart';
 import 'helpers/waits.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 
@@ -491,8 +492,7 @@ void main() {
       seriesHandler: (attempt) async => attempt == 1
           ? _seriesResponse(
               [_seriesNovel(9, 'prev')],
-              nextUrl:
-                  'https://app-api.pixiv.net/v2/novel/series?series_id=5&last_order=1',
+              nextUrl: 'https://app-api.pixiv.net/v2/novel/series?series_id=5&last_order=1',
             )
           : _seriesResponse([
               _seriesNovel(1, 'current'),

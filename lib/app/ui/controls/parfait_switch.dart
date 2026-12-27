@@ -293,9 +293,8 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
                 lift: s,
                 fill: thumbColor,
                 shadow: BoxShadow(
-                  color: const Color(
-                    0xFF000000,
-                  ).withValues(alpha: dark ? 0.34 : 0.20),
+                  color: const Color(0xFF000000)
+                      .withValues(alpha: dark ? 0.34 : 0.20),
                   blurRadius: 6,
                   offset: const Offset(0, 2),
                 ),
@@ -309,9 +308,8 @@ class _ParfaitSwitchState extends State<ParfaitSwitch>
               shape: const StadiumBorder(),
               shadows: [
                 BoxShadow(
-                  color: const Color(
-                    0xFF000000,
-                  ).withValues(alpha: (dark ? 0.34 : 0.16) + 0.08 * s),
+                  color: const Color(0xFF000000)
+                      .withValues(alpha: (dark ? 0.34 : 0.16) + 0.08 * s),
                   blurRadius: 3.0 + 3.0 * s,
                   offset: Offset(0, 1.0 + 0.8 * s),
                 ),

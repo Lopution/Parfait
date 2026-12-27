@@ -543,32 +543,20 @@ class _LiquidGlassRenderWidget extends SingleChildRenderObjectWidget {
 
 class _RenderLiquidGlass extends RenderProxyBox {
   _RenderLiquidGlass({
-    required bool enabled,
-    required Object? group,
-    required LiquidGlassStyle style,
-    required BorderRadius? borderRadius,
-    required List<BoxShadow> shadows,
-    required LiquidGlassRim? rim,
-    required Animation<double>? pressListenable,
-    required double fallbackPress,
-    required bool fading,
-    required LiquidGlassGlow? glow,
-    required ValueListenable<LiquidGlassGlow?>? glowListenable,
-    required Rect? hold,
-    required bool steadyFrost,
-  }) : _enabled = enabled,
-       _group = group,
-       _style = style,
-       _borderRadius = borderRadius,
-       _shadows = shadows,
-       _rim = rim,
-       _pressListenable = pressListenable,
-       _fallbackPress = fallbackPress,
-       _fading = fading,
-       _glow = glow,
-       _glowListenable = glowListenable,
-       _hold = hold,
-       _steadyFrost = steadyFrost;
+    required this._enabled,
+    required this._group,
+    required this._style,
+    required this._borderRadius,
+    required this._shadows,
+    required this._rim,
+    required this._pressListenable,
+    required this._fallbackPress,
+    required this._fading,
+    required this._glow,
+    required this._glowListenable,
+    required this._hold,
+    required this._steadyFrost,
+  });
 
   late final _pane = LiquidGlassPane(markNeedsPaint);
 
@@ -820,12 +808,10 @@ class _OptionalDecoratedBox extends SingleChildRenderObjectWidget {
 
 class _RenderOptionalDecoratedBox extends RenderProxyBox {
   _RenderOptionalDecoratedBox({
-    required Decoration? decoration,
-    required DecorationPosition position,
-    required ImageConfiguration configuration,
-  }) : _decoration = decoration,
-       _position = position,
-       _configuration = configuration;
+    required this._decoration,
+    required this._position,
+    required this._configuration,
+  });
 
   BoxPainter? _painter;
 

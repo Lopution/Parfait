@@ -161,7 +161,7 @@ jobs:
           PY
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          flutter-version: "3.47.9"
+          flutter-version: "3.50.4"
           channel: "stable"
           cache: true
       - run: flutter pub get --enforce-lockfile
@@ -266,7 +266,7 @@ jobs:
             > "$RUNNER_TEMP/shard-files.txt"
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          flutter-version: "3.47.9"
+          flutter-version: "3.50.4"
           channel: "stable"
           cache: true
       - run: flutter pub get --enforce-lockfile
@@ -349,7 +349,7 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         if: steps.select.outputs.run == 'true'
         with:
-          flutter-version: "3.47.9"
+          flutter-version: "3.50.4"
           channel: "stable"
           cache: true
       - if: steps.select.outputs.run == 'true'
@@ -432,7 +432,7 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          flutter-version: "3.47.9"
+          flutter-version: "3.50.4"
           channel: "stable"
           cache: true
       - run: rustup toolchain install
@@ -564,7 +564,7 @@ jobs:
           cache-read-only: true
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          flutter-version: "3.47.9"
+          flutter-version: "3.50.4"
           channel: "stable"
           cache: true
       - run: rustup toolchain install
@@ -613,7 +613,7 @@ jobs:
           persist-credentials: false
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          flutter-version: "3.47.9"
+          flutter-version: "3.50.4"
           channel: "stable"
           cache: true
       - run: rustup toolchain install
@@ -652,7 +652,7 @@ jobs:
           cache-read-only: true
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          flutter-version: "3.47.9"
+          flutter-version: "3.50.4"
           channel: "stable"
           cache: true
       - run: flutter pub get --enforce-lockfile
@@ -678,7 +678,7 @@ jobs:
           persist-credentials: false
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          flutter-version: "3.47.9"
+          flutter-version: "3.50.4"
           channel: "stable"
           cache: true
       - run: rustup toolchain install

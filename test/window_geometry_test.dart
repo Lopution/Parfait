@@ -134,21 +134,18 @@ void main() {
     },
   );
 
-  test(
-    'resolveWindowGeometry clamps disconnected multi-monitor coordinates onto primary',
-    () {
-      final restored = resolveWindowGeometry(
-        width: 1100,
-        height: 750,
-        x: -3500,
-        y: 120,
-        maximized: false,
-        primaryArea: workArea,
-        workAreas: const [workArea],
-        isWayland: false,
-      );
-      expect(restored.size, const Size(1100, 750));
-      expect(restored.position, const Offset(170, 75));
-    },
-  );
+  test('resolveWindowGeometry clamps disconnected multi-monitor coordinates onto primary', () {
+    final restored = resolveWindowGeometry(
+      width: 1100,
+      height: 750,
+      x: -3500,
+      y: 120,
+      maximized: false,
+      primaryArea: workArea,
+      workAreas: const [workArea],
+      isWayland: false,
+    );
+    expect(restored.size, const Size(1100, 750));
+    expect(restored.position, const Offset(170, 75));
+  });
 }

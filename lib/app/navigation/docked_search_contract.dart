@@ -41,16 +41,15 @@ final class DockedSearchShortcut extends DockedSearchOutcome {
 
 /// Callback that opens the desktop docked search panel without coupling
 /// [route_search_facade] directly to `features/search/`.
-typedef DockedSearchPresenter =
-    Future<DockedSearchOutcome?> Function(
-      BuildContext context, {
-      required Rect anchor,
-      Rect? Function()? anchorOf,
-      String initialKeyword,
-      SearchResultType type,
-      IllustSearchFilters? initialIllustFilters,
-      NovelSearchFilters? initialNovelFilters,
-    });
+typedef DockedSearchPresenter = Future<DockedSearchOutcome?> Function(
+  BuildContext context, {
+  required Rect anchor,
+  Rect? Function()? anchorOf,
+  String initialKeyword,
+  SearchResultType type,
+  IllustSearchFilters? initialIllustFilters,
+  NovelSearchFilters? initialNovelFilters,
+});
 
 DockedSearchPresenter? _presenter;
 

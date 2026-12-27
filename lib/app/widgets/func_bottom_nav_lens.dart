@@ -165,9 +165,8 @@ Color dockRestingPlatterColor(ParfaitColorTokens colors) {
     final accent = Hct.fromInt(accentArgb);
     final tone = colors.brightness == Brightness.dark ? 4.0 : 90.0;
     final chroma = math.min(accent.chroma, 18.0);
-    return Color(
-      Hct.from(accent.hue, chroma, tone).toInt(),
-    ).withValues(alpha: 0.85);
+    return Color(Hct.from(accent.hue, chroma, tone).toInt())
+        .withValues(alpha: 0.85);
   });
 }
 
@@ -569,9 +568,8 @@ ShapeDecoration navLensDecoration(
   final shadows = t > 0.01 && alpha > 0.01
       ? [
           BoxShadow(
-            color: const Color(
-              0xFF000000,
-            ).withValues(alpha: (dark ? 0.32 : 0.12) * t * alpha),
+            color: const Color(0xFF000000)
+                .withValues(alpha: (dark ? 0.32 : 0.12) * t * alpha),
             blurRadius: 12 * t,
             offset: Offset(0, 3 * t),
           ),

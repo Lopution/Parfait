@@ -300,9 +300,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final title = Text(
       text('loginTitle'),
       textAlign: TextAlign.center,
-      style: ParfaitTheme.of(
-        context,
-      ).typography.displayLarge.copyWith(fontWeight: FontWeight.bold),
+      style: ParfaitTheme.of(context).typography.displayLarge
+          .copyWith(fontWeight: FontWeight.bold),
     );
 
     final inlineTitle =

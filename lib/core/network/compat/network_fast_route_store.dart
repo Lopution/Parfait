@@ -46,8 +46,7 @@ class PixivFastRouteStore implements FastRouteMemory {
 
   final SharedPreferencesAsync _preferences;
 
-  PixivFastRouteStore({required SharedPreferencesAsync preferences})
-    : _preferences = preferences;
+  PixivFastRouteStore({required this._preferences});
   Future<Map<String, InternetAddress>>? _loadFuture;
   Future<void> _writeTail = Future<void>.value();
 

@@ -274,9 +274,8 @@ void main() {
       final clipboard = mockClipboard();
       await seedSettings(baseTestSettings());
       await _pumpPage(tester, const DownloadSettingsPage());
-      if (Theme.of(
-            tester.element(find.byType(DownloadSettingsPage)),
-          ).platform ==
+      if (Theme.of(tester.element(find.byType(DownloadSettingsPage)))
+              .platform ==
           TargetPlatform.iOS) {
         expect(find.text('小说保存文件夹'), findsNothing);
         expect(find.text('小说'), findsNothing);

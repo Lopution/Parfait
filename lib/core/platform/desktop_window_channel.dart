@@ -181,12 +181,10 @@ abstract interface class DesktopWindowSnapshotSource {
 class MethodChannelDesktopWindowHost
     implements DesktopWindowHost, DesktopWindowSnapshotSource {
   MethodChannelDesktopWindowHost({
-    MethodChannel channel = const MethodChannel(kDesktopWindowChannelName),
-    bool? isLinuxOverride,
-    Map<String, String>? environmentOverride,
-  }) : _channel = channel,
-       _isLinuxOverride = isLinuxOverride,
-       _environmentOverride = environmentOverride {
+    this._channel = const MethodChannel(kDesktopWindowChannelName),
+    this._isLinuxOverride,
+    this._environmentOverride,
+  }) {
     _lastMetrics = _fallbackMetrics();
     _channel.setMethodCallHandler(_handleIncomingCall);
   }

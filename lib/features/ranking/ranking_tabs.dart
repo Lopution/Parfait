@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import '../../app/ui/chrome/parfait_scaffold.dart';
 
 import 'package:flutter/foundation.dart';
@@ -41,8 +42,11 @@ import '../../app/icons/ui_icons.dart';
 typedef RankingRouteChanged<M> = void Function(M mode, DateTime? date);
 
 /// Builds the feed of one category on one day.
-typedef RankingBodyBuilder<M> =
-    Widget Function(M mode, DateTime? date, ScrollController scrollController);
+typedef RankingBodyBuilder<M> = Widget Function(
+  M mode,
+  DateTime? date,
+  ScrollController scrollController,
+);
 
 /// The frame both ranking pages share: the user's categories as tabs (the
 /// arrangement minus the local block), one cached body per visited

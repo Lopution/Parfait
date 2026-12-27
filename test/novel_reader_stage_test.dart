@@ -271,9 +271,8 @@ void main() {
       expect(find.text('译 paragraph 0'), findsOneWidget);
       expect(
         tester.widget<Icon>(find.byIcon(AppIcons.translate)).color,
-        ParfaitTheme.colorsOf(
-          tester.element(find.byIcon(AppIcons.translate)),
-        ).accentText,
+        ParfaitTheme.colorsOf(tester.element(find.byIcon(AppIcons.translate)))
+            .accentText,
       );
       final translated = engine.sources.length;
 
@@ -479,89 +478,86 @@ void main() {
     },
   );
 
-  testWidgets(
-    'mobile overflow sheet uses textPrimary icons, pops before action, and '
-    'wide search side sheet hides floating bar',
-    (tester) async {
-      final events = <String>[];
-      var sheetStillOpen = false;
-      setViewSize(tester, const Size(390, 844));
-      final container = ProviderContainer();
-      addTearDown(container.dispose);
-      await tester.pumpWidget(
-        localizedApp(
-          container: container,
-          home: Scaffold(
-            body: NovelReaderStage(
-              spec: NovelReaderStageSpec(
-                novel: _novel('reader ' * 120),
-                infoTooltip: 'info',
-                infoSheet: (_) => const Text('info sheet'),
-                progress: _RecordingBinding(),
-                primaryAction: const Icon(AppIcons.heart),
-                searchSheet: (_, _) => const Text('search sheet body'),
-                overflowActions: (_) => [
-                  NovelReaderOverflowAction(
-                    icon: AppIcons.share,
-                    label: 'Share item',
-                    onSelected: () {
-                      sheetStillOpen = find
-                          .byType(ParfaitSheet)
-                          .evaluate()
-                          .isNotEmpty;
-                      events.add('share');
-                    },
-                  ),
-                ],
-              ),
+  testWidgets('mobile overflow sheet uses textPrimary icons, pops before action, and '
+      'wide search side sheet hides floating bar', (tester) async {
+    final events = <String>[];
+    var sheetStillOpen = false;
+    setViewSize(tester, const Size(390, 844));
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      localizedApp(
+        container: container,
+        home: Scaffold(
+          body: NovelReaderStage(
+            spec: NovelReaderStageSpec(
+              novel: _novel('reader ' * 120),
+              infoTooltip: 'info',
+              infoSheet: (_) => const Text('info sheet'),
+              progress: _RecordingBinding(),
+              primaryAction: const Icon(AppIcons.heart),
+              searchSheet: (_, _) => const Text('search sheet body'),
+              overflowActions: (_) => [
+                NovelReaderOverflowAction(
+                  icon: AppIcons.share,
+                  label: 'Share item',
+                  onSelected: () {
+                    sheetStillOpen = find
+                        .byType(ParfaitSheet)
+                        .evaluate()
+                        .isNotEmpty;
+                    events.add('share');
+                  },
+                ),
+              ],
             ),
           ),
         ),
-      );
-      await pumpNovelLayout(tester);
-      await tester.tapAt(const Offset(195, 422));
-      await tester.pumpAndSettle();
+      ),
+    );
+    await pumpNovelLayout(tester);
+    await tester.tapAt(const Offset(195, 422));
+    await tester.pumpAndSettle();
 
-      // Primary action, info, and a single overflow button stay visible.
-      expect(find.byIcon(AppIcons.heart), findsOneWidget);
-      expect(find.byIcon(AppIcons.info), findsOneWidget);
-      expect(find.byIcon(UiIcons.more), findsOneWidget);
+    // Primary action, info, and a single overflow button stay visible.
+    expect(find.byIcon(AppIcons.heart), findsOneWidget);
+    expect(find.byIcon(AppIcons.info), findsOneWidget);
+    expect(find.byIcon(UiIcons.more), findsOneWidget);
 
-      await tester.tap(find.byIcon(UiIcons.more));
-      await tester.pumpAndSettle();
-      // No nested overflow button inside the sheet.
-      expect(
-        find.descendant(
-          of: find.byType(ParfaitSheet),
-          matching: find.byIcon(UiIcons.more),
-        ),
-        findsNothing,
-      );
-      final shareIcon = find.descendant(
+    await tester.tap(find.byIcon(UiIcons.more));
+    await tester.pumpAndSettle();
+    // No nested overflow button inside the sheet.
+    expect(
+      find.descendant(
         of: find.byType(ParfaitSheet),
-        matching: find.byIcon(AppIcons.share),
-      );
-      expect(
-        tester.widget<Icon>(shareIcon).color,
-        ParfaitTheme.colorsOf(tester.element(shareIcon)).textPrimary,
-      );
-      await tester.tap(find.text('Share item'));
-      await tester.pumpAndSettle();
-      expect(events, ['share']);
-      expect(sheetStillOpen, isFalse);
+        matching: find.byIcon(UiIcons.more),
+      ),
+      findsNothing,
+    );
+    final shareIcon = find.descendant(
+      of: find.byType(ParfaitSheet),
+      matching: find.byIcon(AppIcons.share),
+    );
+    expect(
+      tester.widget<Icon>(shareIcon).color,
+      ParfaitTheme.colorsOf(tester.element(shareIcon)).textPrimary,
+    );
+    await tester.tap(find.text('Share item'));
+    await tester.pumpAndSettle();
+    expect(events, ['share']);
+    expect(sheetStillOpen, isFalse);
 
-      // Wide search side sheet routes through _showReaderSideSheet and hides bar.
-      setViewSize(tester, const Size(1360, 840));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(AppIcons.search));
-      await tester.pumpAndSettle();
-      expect(find.text('search sheet body'), findsOneWidget);
-      expect(find.byType(NovelReaderProgressPill), findsNothing);
-      Navigator.of(tester.element(find.text('search sheet body'))).pop();
-      await tester.pumpAndSettle();
-      expect(find.byType(NovelReaderProgressPill), findsOneWidget);
-    },
-  );
+    // Wide search side sheet routes through _showReaderSideSheet and hides bar.
+    setViewSize(tester, const Size(1360, 840));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(AppIcons.search));
+    await tester.pumpAndSettle();
+    expect(find.text('search sheet body'), findsOneWidget);
+    expect(find.byType(NovelReaderProgressPill), findsNothing);
+    Navigator.of(tester.element(find.text('search sheet body'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(NovelReaderProgressPill), findsOneWidget);
+  });
 
   testWidgets(
     'progress scrub skips translation spam and persists anchor on confirm',

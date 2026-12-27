@@ -435,18 +435,15 @@ void main() {
   });
 
   group('multiplatform storage, haptics, and clipboard persistence', () {
-    test(
-      'sanitizeDesktopFileName handles reserved names, trailing dots/spaces, and control chars',
-      () {
-        expect(sanitizeDesktopFileName('CON.png'), '_CON.png');
-        expect(sanitizeDesktopFileName('nul'), '_nul');
-        expect(sanitizeDesktopFileName('com9.txt'), '_com9.txt');
-        expect(sanitizeDesktopFileName('LPT1'), '_LPT1');
-        expect(sanitizeDesktopFileName('photo.jpg. . '), 'photo.jpg');
-        expect(sanitizeDesktopFileName('a<b>c\x07.png'), 'a_b_c_.png');
-        expect(sanitizeDesktopFileName('...  '), 'download');
-      },
-    );
+    test('sanitizeDesktopFileName handles reserved names, trailing dots/spaces, and control chars', () {
+      expect(sanitizeDesktopFileName('CON.png'), '_CON.png');
+      expect(sanitizeDesktopFileName('nul'), '_nul');
+      expect(sanitizeDesktopFileName('com9.txt'), '_com9.txt');
+      expect(sanitizeDesktopFileName('LPT1'), '_LPT1');
+      expect(sanitizeDesktopFileName('photo.jpg. . '), 'photo.jpg');
+      expect(sanitizeDesktopFileName('a<b>c\x07.png'), 'a_b_c_.png');
+      expect(sanitizeDesktopFileName('...  '), 'download');
+    });
 
     test(
       'PlatformCaps routes iOS haptics and macOS bookmark providers',
@@ -483,151 +480,135 @@ void main() {
       },
     );
 
-    test(
-      'IosPhotoLibraryMediaStoreSession stages chunks, commits via channel, and resumes detached .part',
-      () async {
-        final tempRoot = testTempDir('parfait_ios_photo_test_');
-        const channel = MethodChannel('parfait/ios_photos_test');
-        final recordedCalls = <MethodCall>[];
-        mockMethodChannel(channel, (call) async {
-          recordedCalls.add(call);
-          return 'ph:///LOCAL-ID-1';
-        });
+    test('IosPhotoLibraryMediaStoreSession stages chunks, commits via channel, and resumes detached .part', () async {
+      final tempRoot = testTempDir('parfait_ios_photo_test_');
+      const channel = MethodChannel('parfait/ios_photos_test');
+      final recordedCalls = <MethodCall>[];
+      mockMethodChannel(channel, (call) async {
+        recordedCalls.add(call);
+        return 'ph:///LOCAL-ID-1';
+      });
 
-        final session = IosPhotoLibraryMediaStoreSession(
-          channel: channel,
-          stagingDirectory: () async => tempRoot,
-        );
-        final handle =
-            await session.begin(
-                  displayName: 'CON.png',
-                  mimeType: 'image/png',
-                  relativePath: 'Pictures/Custom',
-                )
-                as ResumableMediaStoreHandle;
-        await handle.write([1, 2, 3]);
-        final locator = await handle.detach();
-        expect(File(locator).existsSync(), isTrue);
+      final session = IosPhotoLibraryMediaStoreSession(
+        channel: channel,
+        stagingDirectory: () async => tempRoot,
+      );
+      final handle = await session.begin(
+        displayName: 'CON.png',
+        mimeType: 'image/png',
+        relativePath: 'Pictures/Custom',
+      ) as ResumableMediaStoreHandle;
+      await handle.write([1, 2, 3]);
+      final locator = await handle.detach();
+      expect(File(locator).existsSync(), isTrue);
 
-        final resumed = await session.resumePendingPath(locator);
-        expect(resumed, isNotNull);
-        expect(resumed!.storedBytes, 3);
-        await resumed.handle.write([4, 5]);
-        final uri = await resumed.handle.finalize();
-        expect(uri.toString(), 'ph:///LOCAL-ID-1');
-        expect(recordedCalls.single.method, 'saveImage');
-        final args = Map<Object?, Object?>.from(
-          recordedCalls.single.arguments as Map,
-        );
-        expect(args['album'], 'Custom');
-        expect(args['displayName'], '_CON.png');
-        expect(File(args['path']! as String).existsSync(), isFalse);
-      },
-    );
+      final resumed = await session.resumePendingPath(locator);
+      expect(resumed, isNotNull);
+      expect(resumed!.storedBytes, 3);
+      await resumed.handle.write([4, 5]);
+      final uri = await resumed.handle.finalize();
+      expect(uri.toString(), 'ph:///LOCAL-ID-1');
+      expect(recordedCalls.single.method, 'saveImage');
+      final args = Map<Object?, Object?>.from(
+        recordedCalls.single.arguments as Map,
+      );
+      expect(args['album'], 'Custom');
+      expect(args['displayName'], '_CON.png');
+      expect(File(args['path']! as String).existsSync(), isFalse);
+    });
 
-    test(
-      'MacosBookmarkDirectoryPicker and sink factory require bookmarks and pair startAccess/stopAccess',
-      () async {
-        final tempRoot = testTempDir('parfait_macos_bm_test_');
-        const channel = MethodChannel('parfait/macos_bookmarks_test');
-        final events = <String>[];
-        mockMethodChannel(channel, (call) async {
-          events.add(call.method);
-          return switch (call.method) {
-            'saveBookmark' => 'bm_token_v1',
-            'startAccess' => tempRoot.path,
-            _ => null,
-          };
-        });
+    test('MacosBookmarkDirectoryPicker and sink factory require bookmarks and pair startAccess/stopAccess', () async {
+      final tempRoot = testTempDir('parfait_macos_bm_test_');
+      const channel = MethodChannel('parfait/macos_bookmarks_test');
+      final events = <String>[];
+      mockMethodChannel(channel, (call) async {
+        events.add(call.method);
+        return switch (call.method) {
+          'saveBookmark' => 'bm_token_v1',
+          'startAccess' => tempRoot.path,
+          _ => null,
+        };
+      });
 
-        final picker = MacosBookmarkDirectoryPicker(
-          channel,
-          _FakePicker(tempRoot.path),
-        );
-        final bookmark = await picker.pickTree();
-        expect(bookmark, 'bm_token_v1');
+      final picker = MacosBookmarkDirectoryPicker(
+        channel,
+        _FakePicker(tempRoot.path),
+      );
+      final bookmark = await picker.pickTree();
+      expect(bookmark, 'bm_token_v1');
 
-        final factory = MacosBookmarkSafDocumentSinkFactory(channel);
-        expect(
-          () => factory.create(
-            treeUri: '',
-            displayName: 'a.png',
-            mimeType: 'image/png',
-          ),
-          throwsStateError,
-        );
-        expect(
-          () => factory.resumeSaf(uri: '/raw/path.part'),
-          throwsStateError,
-        );
+      final factory = MacosBookmarkSafDocumentSinkFactory(channel);
+      expect(
+        () => factory.create(
+          treeUri: '',
+          displayName: 'a.png',
+          mimeType: 'image/png',
+        ),
+        throwsStateError,
+      );
+      expect(() => factory.resumeSaf(uri: '/raw/path.part'), throwsStateError);
 
-        final sink =
-            await factory.create(
-                  treeUri: bookmark!,
-                  displayName: 'sample.png',
-                  mimeType: 'image/png',
-                )
-                as ResumableSafDocument;
-        await sink.write([10, 20]);
-        final locator = sink.resumeLocator;
-        await sink.detachSaf();
-        expect(events, ['saveBookmark', 'startAccess', 'stopAccess']);
+      final sink = await factory.create(
+        treeUri: bookmark!,
+        displayName: 'sample.png',
+        mimeType: 'image/png',
+      ) as ResumableSafDocument;
+      await sink.write([10, 20]);
+      final locator = sink.resumeLocator;
+      await sink.detachSaf();
+      expect(events, ['saveBookmark', 'startAccess', 'stopAccess']);
 
-        final resumed = await factory.resumeSaf(uri: locator);
-        expect(resumed, isNotNull);
-        expect(resumed!.storedBytes, 2);
-        await resumed.sink.write([30]);
-        await resumed.sink.close();
-        expect(events, [
-          'saveBookmark',
-          'startAccess',
-          'stopAccess',
-          'startAccess',
-          'stopAccess',
-        ]);
-        expect(await File('${tempRoot.path}/sample.png').readAsBytes(), [
-          10,
-          20,
-          30,
-        ]);
-      },
-    );
+      final resumed = await factory.resumeSaf(uri: locator);
+      expect(resumed, isNotNull);
+      expect(resumed!.storedBytes, 2);
+      await resumed.sink.write([30]);
+      await resumed.sink.close();
+      expect(events, [
+        'saveBookmark',
+        'startAccess',
+        'stopAccess',
+        'startAccess',
+        'stopAccess',
+      ]);
+      expect(await File('${tempRoot.path}/sample.png').readAsBytes(), [
+        10,
+        20,
+        30,
+      ]);
+    });
 
-    test(
-      'FlutterTransferClipboard sweepExpired clears expired persisted payload across restarts',
-      () async {
-        installPreferencesForTest(memoryPreferences());
-        final clip = mockClipboard();
-        var clock = DateTime.utc(2026, 11, 13, 12, 0);
-        final prefs = SharedPreferencesAsync();
-        final writer = FlutterTransferClipboard(
-          preferences: prefs,
-          now: () => clock,
-        );
-        await writer.write(
-          'secret-bundle',
-          clearAfter: const Duration(minutes: 2),
-        );
-        expect(clip.text(), 'secret-bundle');
+    test('FlutterTransferClipboard sweepExpired clears expired persisted payload across restarts', () async {
+      installPreferencesForTest(memoryPreferences());
+      final clip = mockClipboard();
+      var clock = DateTime.utc(2026, 11, 13, 12, 0);
+      final prefs = SharedPreferencesAsync();
+      final writer = FlutterTransferClipboard(
+        preferences: prefs,
+        now: () => clock,
+      );
+      await writer.write(
+        'secret-bundle',
+        clearAfter: const Duration(minutes: 2),
+      );
+      expect(clip.text(), 'secret-bundle');
 
-        clock = clock.add(const Duration(seconds: 30));
-        final earlySweeper = FlutterTransferClipboard(
-          preferences: prefs,
-          now: () => clock,
-        );
-        expect(await earlySweeper.sweepExpired(), isFalse);
-        expect(clip.text(), 'secret-bundle');
-        earlySweeper.dispose();
+      clock = clock.add(const Duration(seconds: 30));
+      final earlySweeper = FlutterTransferClipboard(
+        preferences: prefs,
+        now: () => clock,
+      );
+      expect(await earlySweeper.sweepExpired(), isFalse);
+      expect(clip.text(), 'secret-bundle');
+      earlySweeper.dispose();
 
-        clock = clock.add(const Duration(minutes: 2));
-        final lateSweeper = FlutterTransferClipboard(
-          preferences: prefs,
-          now: () => clock,
-        );
-        expect(await lateSweeper.sweepExpired(), isTrue);
-        expect(clip.text(), '');
-      },
-    );
+      clock = clock.add(const Duration(minutes: 2));
+      final lateSweeper = FlutterTransferClipboard(
+        preferences: prefs,
+        now: () => clock,
+      );
+      expect(await lateSweeper.sweepExpired(), isTrue);
+      expect(clip.text(), '');
+    });
   });
 }
 

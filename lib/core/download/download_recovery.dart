@@ -487,10 +487,9 @@ final class _CachedRecoveryEntry {
 /// queue while active work remains recoverable.
 class PreferencesDownloadRecoveryStore implements DownloadRecoveryStore {
   PreferencesDownloadRecoveryStore({
-    required SharedPreferencesAsync preferences,
+    required this._preferences,
     String storageKey = PreferenceKeys.downloadRecovery,
-  }) : _preferences = preferences,
-       _storageKey = _validateStorageKey(storageKey);
+  }) : _storageKey = _validateStorageKey(storageKey);
 
   static const defaultStorageKey = PreferenceKeys.downloadRecovery;
   static const _maxRecords = 128;
@@ -659,10 +658,7 @@ class PreferencesDownloadRecoveryStore implements DownloadRecoveryStore {
 /// batch per microtask so group submissions and synchronous status transitions
 /// avoid N+1 preference writes while [flush] commits immediately.
 class DownloadPersistenceCoalescer {
-  DownloadPersistenceCoalescer(
-    this._store, {
-    required void Function(Object error) onError,
-  }) : _onError = onError;
+  DownloadPersistenceCoalescer(this._store, {required this._onError});
 
   final DownloadRecoveryStore _store;
   final void Function(Object error) _onError;

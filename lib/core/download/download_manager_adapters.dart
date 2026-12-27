@@ -513,9 +513,9 @@ DownloadGroupSnapshot buildDownloadGroupSnapshot(
   DownloadGroupRecord group,
   DownloadJob? Function(String id) findById,
 ) {
-  final children = [
-    for (final id in group.jobIds) findById(id)?.snapshot,
-  ].whereType<DownloadTaskSnapshot>().toList(growable: false);
+  final children = [for (final id in group.jobIds) findById(id)?.snapshot]
+      .whereType<DownloadTaskSnapshot>()
+      .toList(growable: false);
   assert(children.isNotEmpty, 'download groups must contain a task');
   final childStatuses = [for (final child in children) child.status];
   var receivedBytes = 0;

@@ -74,10 +74,8 @@ class UnrestrictedLocalNetwork implements LocalNetworkPermission {
 class LocalNetworkGate {
   LocalNetworkGate(
     this.permission, {
-    @visibleForTesting
-    Future<List<InternetAddress>> Function(String host) lookup =
-        InternetAddress.lookup,
-  }) : _lookup = lookup;
+    @visibleForTesting this._lookup = InternetAddress.lookup,
+  });
 
   final LocalNetworkPermission permission;
   final Future<List<InternetAddress>> Function(String host) _lookup;

@@ -240,86 +240,83 @@ void main() {
     },
   );
 
-  test(
-    'buildDesktopPlatformMenus wires macOS menus, provided items, and shortcuts',
-    () {
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final router = _simpleRouter(const {'/recommended': SizedBox.shrink()});
-      var closed = 0;
-      final l10n = lookupAppLocalizations(zhCN);
-      final menus = buildDesktopPlatformMenus(
-        l10n: l10n,
-        router: router,
-        isFullScreen: false,
-        onCloseWindow: () => closed += 1,
-        includeSystemQuit: true,
-      );
-      final topLabels = [for (final m in menus.cast<PlatformMenu>()) m.label];
-      expect(topLabels, [
-        'Parfait',
-        l10n.menuFile,
-        l10n.menuNavigate,
-        l10n.menuView,
-        l10n.menuWindow,
-        l10n.menuHelp,
-      ]);
-      expect(topLabels, isNot(contains('Edit')));
+  test('buildDesktopPlatformMenus wires macOS menus, provided items, and shortcuts', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final router = _simpleRouter(const {'/recommended': SizedBox.shrink()});
+    var closed = 0;
+    final l10n = lookupAppLocalizations(zhCN);
+    final menus = buildDesktopPlatformMenus(
+      l10n: l10n,
+      router: router,
+      isFullScreen: false,
+      onCloseWindow: () => closed += 1,
+      includeSystemQuit: true,
+    );
+    final topLabels = [for (final m in menus.cast<PlatformMenu>()) m.label];
+    expect(topLabels, [
+      'Parfait',
+      l10n.menuFile,
+      l10n.menuNavigate,
+      l10n.menuView,
+      l10n.menuWindow,
+      l10n.menuHelp,
+    ]);
+    expect(topLabels, isNot(contains('Edit')));
 
-      final all = <PlatformMenuItem>[];
-      _collectMenuItems(menus, all);
-      final providedTypes = {
-        for (final item in all.whereType<PlatformProvidedMenuItem>()) item.type,
-      };
-      expect(
-        providedTypes,
-        containsAll(const [
-          PlatformProvidedMenuItemType.about,
-          PlatformProvidedMenuItemType.servicesSubmenu,
-          PlatformProvidedMenuItemType.hide,
-          PlatformProvidedMenuItemType.hideOtherApplications,
-          PlatformProvidedMenuItemType.showAllApplications,
-          PlatformProvidedMenuItemType.quit,
-          PlatformProvidedMenuItemType.arrangeWindowsInFront,
-        ]),
-      );
-      final labels = {for (final item in all) item.label};
-      expect(labels, isNot(contains(l10n.railExpand)));
-      expect(labels, isNot(contains(l10n.railCollapse)));
-      expect(
-        labels,
-        containsAll([
-          l10n.menuPreferences,
-          l10n.menuEnterFullScreen,
-          l10n.navBack,
-          l10n.navForward,
-          l10n.refresh,
-          l10n.railBookmarks,
-          l10n.railDownloads,
-          l10n.searchTitle,
-          l10n.windowClose,
-        ]),
-      );
-      PlatformMenuItem itemOf(String label) =>
-          all.firstWhere((e) => e.label == label);
-      final closeItem = itemOf(l10n.windowClose);
-      expect(
-        closeItem.shortcut,
-        const SingleActivator(LogicalKeyboardKey.keyW, meta: true),
-      );
-      closeItem.onSelected!();
-      expect(closed, 1);
-      expect(
-        itemOf(l10n.searchTitle).shortcut,
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true),
-      );
-      expect(
-        itemOf(l10n.menuPreferences).shortcut,
-        const SingleActivator(LogicalKeyboardKey.comma, meta: true),
-      );
-      expect(HomeDestination.values, hasLength(5));
-    },
-  );
+    final all = <PlatformMenuItem>[];
+    _collectMenuItems(menus, all);
+    final providedTypes = {
+      for (final item in all.whereType<PlatformProvidedMenuItem>()) item.type,
+    };
+    expect(
+      providedTypes,
+      containsAll(const [
+        PlatformProvidedMenuItemType.about,
+        PlatformProvidedMenuItemType.servicesSubmenu,
+        PlatformProvidedMenuItemType.hide,
+        PlatformProvidedMenuItemType.hideOtherApplications,
+        PlatformProvidedMenuItemType.showAllApplications,
+        PlatformProvidedMenuItemType.quit,
+        PlatformProvidedMenuItemType.arrangeWindowsInFront,
+      ]),
+    );
+    final labels = {for (final item in all) item.label};
+    expect(labels, isNot(contains(l10n.railExpand)));
+    expect(labels, isNot(contains(l10n.railCollapse)));
+    expect(
+      labels,
+      containsAll([
+        l10n.menuPreferences,
+        l10n.menuEnterFullScreen,
+        l10n.navBack,
+        l10n.navForward,
+        l10n.refresh,
+        l10n.railBookmarks,
+        l10n.railDownloads,
+        l10n.searchTitle,
+        l10n.windowClose,
+      ]),
+    );
+    PlatformMenuItem itemOf(String label) =>
+        all.firstWhere((e) => e.label == label);
+    final closeItem = itemOf(l10n.windowClose);
+    expect(
+      closeItem.shortcut,
+      const SingleActivator(LogicalKeyboardKey.keyW, meta: true),
+    );
+    closeItem.onSelected!();
+    expect(closed, 1);
+    expect(
+      itemOf(l10n.searchTitle).shortcut,
+      const SingleActivator(LogicalKeyboardKey.keyK, meta: true),
+    );
+    expect(
+      itemOf(l10n.menuPreferences).shortcut,
+      const SingleActivator(LogicalKeyboardKey.comma, meta: true),
+    );
+    expect(HomeDestination.values, hasLength(5));
+  });
 
   testWidgets(
     'ForwardHistoryStack replays per-branch forward entries and debounces mouse back/forward',
@@ -688,41 +685,38 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
-  test(
-    'isDesktopPreHomePath classifies pre-home routes and buildDesktopPlatformMenus honors custom destination order',
-    () {
-      expect(isDesktopPreHomePath('/login'), isTrue);
-      expect(isDesktopPreHomePath('/user-agreement'), isTrue);
-      expect(isDesktopPreHomePath('/welcome/language'), isTrue);
-      expect(isDesktopPreHomePath('/recommended'), isFalse);
+  test('isDesktopPreHomePath classifies pre-home routes and buildDesktopPlatformMenus honors custom destination order', () {
+    expect(isDesktopPreHomePath('/login'), isTrue);
+    expect(isDesktopPreHomePath('/user-agreement'), isTrue);
+    expect(isDesktopPreHomePath('/welcome/language'), isTrue);
+    expect(isDesktopPreHomePath('/recommended'), isFalse);
 
-      final router = _simpleRouter(const {'/recommended': SizedBox.shrink()});
-      final l10n = lookupAppLocalizations(zhCN);
-      final customMenus = buildDesktopPlatformMenus(
-        l10n: l10n,
-        router: router,
-        isFullScreen: false,
-        destinations: const [HomeDestination.ranking, HomeDestination.me],
-      );
-      final navMenu = customMenus.cast<PlatformMenu>().firstWhere(
-        (m) => m.label == l10n.menuNavigate,
-      );
-      final navItems = <PlatformMenuItem>[];
-      _collectMenuItems(navMenu.menus, navItems);
-      SingleActivator shortcut(String label) =>
-          navItems.firstWhere((e) => e.label == label).shortcut!
-              as SingleActivator;
-      expect(
-        (shortcut(l10n.homeRanking).trigger, shortcut(l10n.homeRanking).meta),
-        (LogicalKeyboardKey.digit1, true),
-      );
-      expect(
-        (shortcut(l10n.homeMe).trigger, shortcut(l10n.homeMe).meta),
-        (LogicalKeyboardKey.digit2, true),
-      );
-      expect(navItems.where((e) => e.label == l10n.homeRecommended), isEmpty);
-    },
-  );
+    final router = _simpleRouter(const {'/recommended': SizedBox.shrink()});
+    final l10n = lookupAppLocalizations(zhCN);
+    final customMenus = buildDesktopPlatformMenus(
+      l10n: l10n,
+      router: router,
+      isFullScreen: false,
+      destinations: const [HomeDestination.ranking, HomeDestination.me],
+    );
+    final navMenu = customMenus.cast<PlatformMenu>().firstWhere(
+      (m) => m.label == l10n.menuNavigate,
+    );
+    final navItems = <PlatformMenuItem>[];
+    _collectMenuItems(navMenu.menus, navItems);
+    SingleActivator shortcut(String label) =>
+        navItems.firstWhere((e) => e.label == label).shortcut!
+            as SingleActivator;
+    expect(
+      (shortcut(l10n.homeRanking).trigger, shortcut(l10n.homeRanking).meta),
+      (LogicalKeyboardKey.digit1, true),
+    );
+    expect(
+      (shortcut(l10n.homeMe).trigger, shortcut(l10n.homeMe).meta),
+      (LogicalKeyboardKey.digit2, true),
+    );
+    expect(navItems.where((e) => e.label == l10n.homeRecommended), isEmpty);
+  });
 
   testWidgets(
     'Account settings menu entry opens AccountSettingsPage and re-targets wide SettingsPage',

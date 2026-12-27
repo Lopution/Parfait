@@ -5,6 +5,7 @@ import 'package:parfait/core/bookmark/bookmark_models.dart';
 import 'package:parfait/core/bookmark/bookmark_store.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/user/follow_store.dart';
+
 import 'helpers/fake_account.dart';
 import 'helpers/illust_fixtures.dart';
 
@@ -147,50 +148,45 @@ void main() {
       expect(s.entryOf(fresh)!.bookmarked, isTrue);
     });
 
-    test(
-      'keyed listeners fire only for mutated keys and confirmed matches are no-ops',
-      () {
-        final k1 = _k(101);
-        final k2 = _k(102);
-        final s = store();
-        var k1Hits = 0;
-        var k2Hits = 0;
-        var stateWrites = 0;
-        void onK1() => k1Hits++;
-        void onK2() => k2Hits++;
-        s.addKeyListener(k1, onK1);
-        s.addKeyListener(k2, onK2);
-        final sub = container.listen(
-          bookmarkStoreProvider,
-          (_, _) => stateWrites++,
-        );
-        addTearDown(() {
-          s.removeKeyListener(k1, onK1);
-          s.removeKeyListener(k2, onK2);
-          sub.close();
-        });
+    test('keyed listeners fire only for mutated keys and confirmed matches are no-ops', () {
+      final k1 = _k(101);
+      final k2 = _k(102);
+      final s = store();
+      var k1Hits = 0;
+      var k2Hits = 0;
+      var stateWrites = 0;
+      void onK1() => k1Hits++;
+      void onK2() => k2Hits++;
+      s.addKeyListener(k1, onK1);
+      s.addKeyListener(k2, onK2);
+      final sub = container.listen(
+        bookmarkStoreProvider,
+        (_, _) => stateWrites++,
+      );
+      addTearDown(() {
+        s.removeKeyListener(k1, onK1);
+        s.removeKeyListener(k2, onK2);
+        sub.close();
+      });
 
-        s.commit(s.beginAdd(k1, BookmarkRestrict.public)!);
-        expect(k1Hits, 2);
-        expect(k2Hits, 0);
+      s.commit(s.beginAdd(k1, BookmarkRestrict.public)!);
+      expect(k1Hits, 2);
+      expect(k2Hits, 0);
 
-        // Re-observing the confirmed entry with matching value must not write
-        // state or wake listeners.
-        final rev = s.revisionNow();
-        final writesBefore = stateWrites;
-        k1Hits = 0;
-        s.observeRemoteAll([_snap(k1, true)], snapshotRevision: rev);
-        expect(stateWrites, writesBefore);
-        expect(k1Hits, 0);
+      // Re-observing the confirmed entry with matching value must not write
+      // state or wake listeners.
+      final rev = s.revisionNow();
+      final writesBefore = stateWrites;
+      k1Hits = 0;
+      s.observeRemoteAll([_snap(k1, true)], snapshotRevision: rev);
+      expect(stateWrites, writesBefore);
+      expect(k1Hits, 0);
 
-        // Mutating k2 notifies only k2, never k1.
-        s.observeRemoteAll([
-          _snap(k2, true),
-        ], snapshotRevision: s.revisionNow());
-        expect(k1Hits, 0);
-        expect(k2Hits, 1);
-      },
-    );
+      // Mutating k2 notifies only k2, never k1.
+      s.observeRemoteAll([_snap(k2, true)], snapshotRevision: s.revisionNow());
+      expect(k1Hits, 0);
+      expect(k2Hits, 1);
+    });
   });
 
   group('BookmarkStore account scoping (R8)', () {

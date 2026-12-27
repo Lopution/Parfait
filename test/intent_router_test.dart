@@ -84,31 +84,36 @@ void main() {
       );
     });
 
-    test('rejects extra path segments, fragments and ambiguous query routes', () {
-      for (final uri in [
-        Uri.parse('pixiv://users/1/extra'),
-        Uri.parse('parfait://illusts/1?unexpected=true'),
-        Uri.parse('https://www.pixiv.net/foo/u/1'),
-        Uri.parse('https://www.pixiv.net/u/1/extra'),
-        Uri.parse('https://www.pixiv.net/u/1#fragment'),
-        Uri.parse('https://www.pixiv.net/jump.php?illust_id=1&id=2'),
-        Uri.parse('https://www.pixiv.net/EN/artworks/1'),
-        Uri.parse('https://www.pixiv.net/eng/artworks/1'),
-        Uri.parse('https://www.pixiv.net/en/artworks/1/extra'),
-        Uri.parse('https://www.pixiv.net/member_illust.php?illust_id=1&foo=2'),
-        Uri.parse('https://www.pixiv.net/member_illust.php?mode=medium'),
-        Uri.parse('https://www.pixiv.net/member.php?id=1&x=2'),
-        Uri.parse('https://www.pixiv.net/member.php?id=0'),
-        Uri.parse('https://www.pixiv.net/en/en/artworks/1'),
-        Uri.parse('https://www.pixiv.net/en/artworks/12345?p=1'),
-        Uri.parse(
-          'https://www.pixiv.net/member_illust.php?mode=medium&mode=manga&illust_id=1',
-        ),
-        Uri.parse('https://user:pass@www.pixiv.net/artworks/1'),
-      ]) {
-        expect(IntentRouter.route(uri), isA<UnknownRoute>(), reason: '$uri');
-      }
-    });
+    test(
+      'rejects extra path segments, fragments and ambiguous query routes',
+      () {
+        for (final uri in [
+          Uri.parse('pixiv://users/1/extra'),
+          Uri.parse('parfait://illusts/1?unexpected=true'),
+          Uri.parse('https://www.pixiv.net/foo/u/1'),
+          Uri.parse('https://www.pixiv.net/u/1/extra'),
+          Uri.parse('https://www.pixiv.net/u/1#fragment'),
+          Uri.parse('https://www.pixiv.net/jump.php?illust_id=1&id=2'),
+          Uri.parse('https://www.pixiv.net/EN/artworks/1'),
+          Uri.parse('https://www.pixiv.net/eng/artworks/1'),
+          Uri.parse('https://www.pixiv.net/en/artworks/1/extra'),
+          Uri.parse(
+            'https://www.pixiv.net/member_illust.php?illust_id=1&foo=2',
+          ),
+          Uri.parse('https://www.pixiv.net/member_illust.php?mode=medium'),
+          Uri.parse('https://www.pixiv.net/member.php?id=1&x=2'),
+          Uri.parse('https://www.pixiv.net/member.php?id=0'),
+          Uri.parse('https://www.pixiv.net/en/en/artworks/1'),
+          Uri.parse('https://www.pixiv.net/en/artworks/12345?p=1'),
+          Uri.parse(
+            'https://www.pixiv.net/member_illust.php?mode=medium&mode=manga&illust_id=1',
+          ),
+          Uri.parse('https://user:pass@www.pixiv.net/artworks/1'),
+        ]) {
+          expect(IntentRouter.route(uri), isA<UnknownRoute>(), reason: '$uri');
+        }
+      },
+    );
 
     test('accepts pixiv://account/login and optional via query parameter', () {
       final route = IntentRouter.route(

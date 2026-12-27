@@ -8,6 +8,7 @@ import 'package:parfait/core/network/pixiv_http_client.dart';
 import 'package:parfait/core/reverse_image/image_input.dart';
 import 'package:parfait/core/reverse_image/reverse_image_provider.dart';
 import 'package:parfait/core/reverse_image/sauce_nao_provider.dart';
+
 import 'helpers/image_headers.dart';
 import 'helpers/waits.dart';
 
@@ -32,9 +33,9 @@ void main() {
   Future<ReverseImageSearchOutcome> answer(
     http.Response response, {
     CancelToken? cancelToken,
-  }) => SauceNaoWebViewProvider(
-    client: MockClient((_) async => response),
-  ).search(input, cancelToken: cancelToken);
+  }) =>
+      SauceNaoWebViewProvider(client: MockClient((_) async => response))
+          .search(input, cancelToken: cancelToken);
 
   test(
     'posts a multipart file and returns a service-rendered html result',
@@ -179,9 +180,8 @@ void main() {
 
   test('a real anonymous result page (with the Cloudflare analytics beacon) '
       'is a webview result, not a challenge', () async {
-    final fixture = File(
-      'test/fixtures/saucenao/anonymous_result_page.html',
-    ).readAsBytesSync();
+    final fixture = File('test/fixtures/saucenao/anonymous_result_page.html')
+        .readAsBytesSync();
     final outcome = await answer(
       http.Response.bytes(
         fixture,

@@ -401,9 +401,8 @@ class _SelectableFeedHostState extends State<SelectableFeedHost> {
                           bottom:
                               math.max(
                                 MediaQuery.paddingOf(context).bottom,
-                                HomeShellChrome.maybeOf(
-                                      context,
-                                    )?.bottomBarExtent ??
+                                HomeShellChrome.maybeOf(context)
+                                        ?.bottomBarExtent ??
                                     0,
                               ) +
                               ParfaitSpacing.lg,
@@ -430,10 +429,7 @@ class _FeedClearSelectionIntent extends Intent {
 }
 
 class _FeedSelectionAction<T extends Intent> extends Action<T> {
-  _FeedSelectionAction({
-    required bool Function() isEnabled,
-    required this.onInvoke,
-  }) : _isEnabled = isEnabled;
+  _FeedSelectionAction({required this._isEnabled, required this.onInvoke});
 
   final bool Function() _isEnabled;
   final VoidCallback onInvoke;

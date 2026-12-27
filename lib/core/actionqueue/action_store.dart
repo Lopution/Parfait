@@ -32,11 +32,7 @@ abstract interface class ActionStore {
 
 /// SQLite-backed store over `actions.db`'s `action_queue` table.
 final class SqliteActionStore implements ActionStore {
-  SqliteActionStore({
-    required ActionDatabase database,
-    FeedDatabase? legacyFeedDatabase,
-  }) : _database = database,
-       _legacyFeedDatabase = legacyFeedDatabase;
+  SqliteActionStore({required this._database, this._legacyFeedDatabase});
 
   final ActionDatabase _database;
   final FeedDatabase? _legacyFeedDatabase;

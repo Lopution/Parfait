@@ -123,25 +123,17 @@ Rect _workAreaOf(Display display) => workAreaOf(
 /// lifecycle, native chrome metrics, and tray menu actions.
 class DesktopWindowSession with WindowListener {
   DesktopWindowSession({
-    required DesktopWindowAdapter adapter,
-    required DesktopWindowHost host,
-    required TrayPort trayPort,
-    required bool Function() readCloseToTray,
-    required ({double? width, double? height, double? x, double? y}) Function()
-    readSavedPlace,
-    required SaveWindowGeometryCallback saveGeometry,
+    required this._adapter,
+    required this._host,
+    required this._trayPort,
+    required this._readCloseToTray,
+    required this._readSavedPlace,
+    required this._saveGeometry,
     this.onOpenDownloads,
     this.onBeforeDestroy,
     DesktopWindowPlatformMetrics? initialMetrics,
-    TargetPlatform? platformOverride,
-  }) : _adapter = adapter,
-       _host = host,
-       _trayPort = trayPort,
-       _readCloseToTray = readCloseToTray,
-       _readSavedPlace = readSavedPlace,
-       _saveGeometry = saveGeometry,
-       _platformOverride = platformOverride,
-       metrics = ValueNotifier<DesktopWindowPlatformMetrics>(
+    this._platformOverride,
+  }) : metrics = ValueNotifier<DesktopWindowPlatformMetrics>(
          initialMetrics ?? DesktopWindowPlatformMetrics.fallback,
        );
 

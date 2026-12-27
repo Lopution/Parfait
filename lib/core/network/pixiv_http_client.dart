@@ -69,16 +69,13 @@ Map<String, dynamic> _asIs(Map<String, dynamic> json) => json;
 class PixivHttpClient {
   PixivHttpClient({
     http.Client? client,
-    required PixivAuthSession authSession,
+    required this._authSession,
     TokenRefreshGate? refreshGate,
-    String languageTag = 'zh-CN',
+    this._languageTag = 'zh-CN',
     this.requestTimeout = defaultRequestTimeout,
-    DataWorker dataWorker = const InlineDataWorker(),
+    this._dataWorker = const InlineDataWorker(),
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null,
-       _languageTag = languageTag,
-       _dataWorker = dataWorker,
-       _authSession = authSession,
        _refreshGate = refreshGate ?? TokenRefreshGate(),
        _nativePolicy =
            client is PixivPolicyHttpClient && client.policy.usesNativeTransport

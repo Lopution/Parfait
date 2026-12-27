@@ -232,8 +232,7 @@ void main() {
       final urls = Map<String, dynamic>.of(
         raw['image_urls']! as Map<String, dynamic>,
       );
-      urls['square_medium'] =
-          'https://i.pximg.net/c/360x360_70/img-master/img/2026/09/01/00/00/00/501_p0_square1200.jpg';
+      urls['square_medium'] = 'https://i.pximg.net/c/360x360_70/img-master/img/2026/09/01/00/00/00/501_p0_square1200.jpg';
       final illust = parseIllust({...raw, 'image_urls': urls});
       final user = UserEntity(
         id: illust.user.id,

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -68,13 +68,11 @@ Future<PageRoute<void>> _pushSecondPage(
 }) async {
   late PageRoute<void> pushed;
   late BuildContext rootContext;
-  PageRoute<void> page(Widget child) =>
-      FuncPage<void>(
-            transitionDuration: duration,
-            reverseTransitionDuration: duration,
-            child: child,
-          ).createRoute(rootContext)
-          as PageRoute<void>;
+  PageRoute<void> page(Widget child) => FuncPage<void>(
+    transitionDuration: duration,
+    reverseTransitionDuration: duration,
+    child: child,
+  ).createRoute(rootContext) as PageRoute<void>;
   await tester.pumpWidget(
     MotionScope(
       reduce: false,
@@ -263,9 +261,8 @@ void main() {
                 body: TextButton(
                   onPressed: () => Navigator.of(context).push<void>(
                     FuncPage<void>(
-                          child: ProfileEditPage(userId: 42, session: session),
-                        ).createRoute(rootContext)
-                        as PageRoute<void>,
+                      child: ProfileEditPage(userId: 42, session: session),
+                    ).createRoute(rootContext) as PageRoute<void>,
                   ),
                   child: const Text('open'),
                 ),
@@ -438,9 +435,8 @@ void main() {
         if (covered) {
           unawaited(
             navigator.currentState!.push(
-              const FuncPage<void>(
-                child: SizedBox.expand(),
-              ).createRoute(navigator.currentContext!),
+              const FuncPage<void>(child: SizedBox.expand())
+                  .createRoute(navigator.currentContext!),
             ),
           );
           await tester.pumpAndSettle();
@@ -606,15 +602,13 @@ void main() {
         Widget child, {
         bool sharedElement = false,
         bool sharedElementBackdrop = true,
-      }) =>
-          FuncPage<void>(
-                transitionDuration: const Duration(milliseconds: 200),
-                reverseTransitionDuration: const Duration(milliseconds: 200),
-                sharedElement: sharedElement,
-                sharedElementBackdrop: sharedElementBackdrop,
-                child: child,
-              ).createRoute(rootContext)
-              as PageRoute<void>;
+      }) => FuncPage<void>(
+        transitionDuration: const Duration(milliseconds: 200),
+        reverseTransitionDuration: const Duration(milliseconds: 200),
+        sharedElement: sharedElement,
+        sharedElementBackdrop: sharedElementBackdrop,
+        child: child,
+      ).createRoute(rootContext) as PageRoute<void>;
 
       await tester.pumpWidget(
         ParfaitTheme(

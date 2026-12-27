@@ -39,12 +39,10 @@ String _encodeSeedCacheJson(List<IllustEntity> items) =>
 /// `rec_seed_cache`, `rec_account_meta`).
 class RecommendationCacheStore {
   RecommendationCacheStore({
-    required RecommendationDatabase database,
-    required DateTime Function() now,
-    DataWorker worker = const InlineDataWorker(),
-  }) : _database = database,
-       _now = now,
-       _worker = worker;
+    required this._database,
+    required this._now,
+    this._worker = const InlineDataWorker(),
+  });
 
   static const int maxItemsPerCachedSeed = 30;
   static const Duration seedCacheTtl = Duration(hours: 6);
@@ -91,14 +89,12 @@ class RecommendationCacheStore {
     _validateAccount(accountId);
     final db = await _database.database;
     final cutoff = _now().toUtc().subtract(window).microsecondsSinceEpoch;
-    final rows =
-        await db.call({
-              'op': 'rec_load_recent_impression_details',
-              'account_id': accountId,
-              'content_type': contentType.storageValue,
-              'cutoff_micros': cutoff,
-            })
-            as List<Object?>;
+    final rows = await db.call({
+      'op': 'rec_load_recent_impression_details',
+      'account_id': accountId,
+      'content_type': contentType.storageValue,
+      'cutoff_micros': cutoff,
+    }) as List<Object?>;
     return [
       for (final raw in rows) _impressionFromWire(raw! as Map<String, Object?>),
     ];
@@ -175,9 +171,10 @@ class RecommendationCacheStore {
   Future<RecommendationAccountMeta> readAccountMeta(String accountId) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final row =
-        await db.call({'op': 'rec_read_account_meta', 'account_id': accountId})
-            as Map<String, Object?>;
+    final row = await db.call({
+      'op': 'rec_read_account_meta',
+      'account_id': accountId,
+    }) as Map<String, Object?>;
     final warmup = row['bookmark_warmup_at_micros'] as num?;
     final rebuilt = row['last_rebuilt_at_micros'] as num?;
     return RecommendationAccountMeta(

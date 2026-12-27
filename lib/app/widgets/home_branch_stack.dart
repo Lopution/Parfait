@@ -189,9 +189,8 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       _returnBranch = null;
       _lastRailSection = DesktopRailSection.none;
       if (router != null) {
-        ForwardHistoryStack.ofRouter(
-          router,
-        ).suppressOrDiscardForward('settings', locationPrefix: '/settings/');
+        ForwardHistoryStack.ofRouter(router)
+            .suppressOrDiscardForward('settings', locationPrefix: '/settings/');
       }
       scheduleMicrotask(() => mounted ? widget.shell.goBranch(target) : null);
       return;
@@ -229,16 +228,14 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     if (identical(next, _watchedRouter)) return;
     if (_watchedRouter case final prev?) {
       prev.routerDelegate.removeListener(_onRouterChanged);
-      ForwardHistoryStack.ofRouter(
-        prev,
-      ).unregisterHomeDestinationSelector(_selectHomeDestination);
+      ForwardHistoryStack.ofRouter(prev)
+          .unregisterHomeDestinationSelector(_selectHomeDestination);
     }
     _watchedRouter = next;
     if (next != null) {
       next.routerDelegate.addListener(_onRouterChanged);
-      ForwardHistoryStack.ofRouter(
-        next,
-      ).registerHomeDestinationSelector(_selectHomeDestination);
+      ForwardHistoryStack.ofRouter(next)
+          .registerHomeDestinationSelector(_selectHomeDestination);
     }
   }
 

@@ -209,11 +209,10 @@ abstract interface class ImageWorkerBackend implements ImageFetcher {
 }
 
 /// Starts a backend for [config] wired to [demand].
-typedef ImageWorkerStarter =
-    Future<ImageWorkerBackend> Function(
-      ImageWorkerConfig config,
-      ImageDemand demand,
-    );
+typedef ImageWorkerStarter = Future<ImageWorkerBackend> Function(
+  ImageWorkerConfig config,
+  ImageDemand demand,
+);
 
 /// The app's image pipeline facade: one handle that lives as long as the app
 /// and delegates image caching, scheduling, stall-hedging, range continuation,
@@ -221,11 +220,10 @@ typedef ImageWorkerStarter =
 /// process-wide `Arc<ParfaitNetworkPolicy>` (`NET-12`).
 class ImageWorker implements ImageFetcher {
   ImageWorker({
-    required ImageWorkerStarter start,
-    required Future<ImageWorkerConfig> Function() config,
+    required this._start,
+    required this._config,
     this.maxStarts = defaultMaxStarts,
-  }) : _start = start,
-       _config = config {
+  }) {
     demand.onHeld = (url) => _live?.promoteUrl(url);
   }
 
