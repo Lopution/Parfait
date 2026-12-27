@@ -3,7 +3,7 @@
 # that crate directory to the same file, so `cargo test` and the APK build
 # share one pin.
 [toolchain]
-channel = "1.98.0"
+channel = "1.101.0"
 components = ["rustfmt", "clippy"]
 targets = [
     "aarch64-linux-android",
