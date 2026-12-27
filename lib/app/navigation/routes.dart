@@ -237,6 +237,7 @@ GoRouter createPixivRouter({String initialLocation = '/splash'}) {
               : 'home-shell-page',
           transitionDuration: Duration.zero,
           reverseTransitionDuration: Duration.zero,
+          releaseChildOnComplete: true,
           child: _scoped(
             appRootRouteObserver,
             HomePage(navigationShell: navigationShell),

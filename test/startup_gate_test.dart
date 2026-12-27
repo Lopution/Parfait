@@ -412,6 +412,35 @@ void main() {
       expect(snapshotOverlay, findsNothing);
     },
   );
+
+  testWidgets(
+    'signed-in go(/login/callback) rescued by StartupGate does not duplicate StatefulNavigationShell key',
+    (tester) async {
+      final router = pixivRouter('/recommended');
+      await tester.pumpWidget(await _wrap(snapshot: _signedIn, router: router));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomePage), findsOneWidget);
+
+      router.go('/login/callback');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(HomePage), findsOneWidget);
+
+      // Also verify when the shell sits below a pushed root overlay (/me).
+      unawaited(router.push('/me'));
+      await tester.pumpAndSettle();
+      router.go('/login/callback');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(HomePage), findsOneWidget);
+    },
+  );
 }
 
 class _MountProbe extends StatefulWidget {
