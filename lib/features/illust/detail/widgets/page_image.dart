@@ -359,15 +359,8 @@ class _DetailPageImageState extends ConsumerState<DetailPageImage> {
                             filterColor: filterColor,
                             filterBlendMode: filterBlendMode,
                             // Estimated box until decode lands.
-                            placeholderWidget: AspectRatio(
-                              aspectRatio: entity.pageAspectRatioAt(
-                                widget.index,
-                              ),
-                              child: ColoredBox(
-                                color: ParfaitTheme.colorsOf(
-                                  context,
-                                ).surfaces.inset,
-                              ),
+                            placeholderAspectRatio: entity.pageAspectRatioAt(
+                              widget.index,
                             ),
                           ),
                   ),
@@ -699,7 +692,7 @@ class _TopSquareLanding extends StatelessWidget {
           ?standIn,
           square,
           if (detail case final detail?)
-            AnimatedOpacity(
+            DirectAnimatedOpacity(
               opacity: shown ? 1 : 0,
               duration: MotionTokens.resolve(context, MotionTokens.imageFade),
               curve: MotionTokens.imageFadeCurve,

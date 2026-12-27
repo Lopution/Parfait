@@ -100,15 +100,14 @@ class IllustEmbeddedBackController {
 
 /// Factory that builds the desktop side detail inspector panel without
 /// coupling feed widgets directly to `features/illust/detail/`.
-typedef DesktopGalleryInspectorBuilder =
-    Widget Function({
-      required DesktopInspectorTarget target,
-      required double panelWidth,
-      required bool active,
-      required IllustEmbeddedBackController backController,
-      required VoidCallback onClose,
-      required ValueChanged<IllustEntity> onOpenStage,
-    });
+typedef DesktopGalleryInspectorBuilder = Widget Function({
+  required DesktopInspectorTarget target,
+  required double panelWidth,
+  required bool active,
+  required IllustEmbeddedBackController backController,
+  required VoidCallback onClose,
+  required ValueChanged<IllustEntity> onOpenStage,
+});
 
 DesktopGalleryInspectorBuilder? _desktopGalleryInspectorBuilder;
 

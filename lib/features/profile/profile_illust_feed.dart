@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 import '../../app/widgets/feed/feed_grid.dart';
+import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/illust_card.dart';
-import '../../app/widgets/skeleton/illust_grid_skeleton.dart';
 import '../../core/entity/illust_entity.dart';
 import '../../core/entity/illust_store.dart';
 import '../../core/profile/profile_feed_controller.dart';
@@ -10,7 +10,7 @@ import '../../core/profile/profile_models.dart';
 import '../../l10n/context.dart';
 import 'profile_filtered_feed.dart';
 
-/// Grid padding shared by this feed and `ProfileSkeleton`'s grid block.
+/// Grid padding used by profile illustration grids.
 const gridPadding = IllustFeedGrid.defaultPadding;
 
 class ProfileIllustFeed extends StatelessWidget {
@@ -41,10 +41,8 @@ class ProfileIllustFeed extends StatelessWidget {
     return buildProfileFilteredFeed<IllustEntity>(
       provider: provider,
       controller: (ref) => ref.read(provider.notifier),
-      loadingBuilder: (context) => IllustGridSkeleton(
-        label: context.l10n.contentLoading,
-        padding: gridPadding,
-      ),
+      loadingBuilder: (context) =>
+          FeedLoading(label: context.l10n.contentLoading),
       loadItems: (ref, ids) => ref.watch(illustStoreProvider).getAll(ids),
       matchesFilter: (entity, query) => matchesProfileLocalFilter(
         entity.title,

@@ -87,7 +87,7 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
               ignoring: leaving,
               child: ExcludeSemantics(
                 excluding: leaving,
-                child: FadeTransition(
+                child: DirectFadeTransition(
                   opacity: _opacity,
                   alwaysIncludeSemantics: true,
                   child: shown,

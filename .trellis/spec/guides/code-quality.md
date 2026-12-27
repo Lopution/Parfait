@@ -5,7 +5,7 @@ applies_to:
   - analysis_options.yaml
   - tool/code_budget.py
   - tool/code_budget.json
-reviewed: 2026-12-08
+reviewed: 2026-12-25
 ---
 
 # Code quality
@@ -82,8 +82,8 @@ reviewed: 2026-12-08
 - **Check:** manual
 - **Code:** `lib`
 
-### QUAL-08 Lib code budget, weak clones, unused l10n, and orphan files stay within ratchets
-- **Rule:** User decision: hand-written `lib/` Dart code lines stay within per-domain ceilings (`lib/app`, `lib/core`, `lib/features`, and root/l10n `"lib/other"`), 60-token normalized weak-clone ratio stays at or below ceiling, and zero-reference `lib/l10n/app_en.arb` keys plus unreachable `lib/` Dart files never exceed `tool/code_budget.json` (only the user raises ceilings; slimming changes tighten them downward). Non-`feat` changes (`fix`, `perf`, `refactor`, `chore`) may add at most `+250` net hand-written `lib/` code lines (enforced on non-`dev` PRs by title prefix, on `dev` pushes by merge/commit prefix, and locally on matching branches; `task/*` and `feat/*` warn locally).
-- **Why:** Additive drift, copy-pasted boilerplate, dead ARB keys, and unreachable files silently inflate maintenance cost unless blocked mechanically.
-- **Check:** `tool/code_budget.py`
+### QUAL-08 Lib code budget, file size, weak clones, unused l10n, and orphan files stay within ratchets
+- **Rule:** User decision: non-`feat` changes (`fix`, `perf`, `refactor`, `chore`) may add at most `+250` net hand-written `lib/` code lines (enforced on non-`dev` PRs by title prefix, on `dev` pushes by merge/commit prefix, and locally on matching branches; `task/*` and `feat/*` warn locally). 60-token normalized weak-clone ratio stays at or below ceiling, and zero-reference `lib/l10n/app_en.arb` keys plus unreachable `lib/` Dart files never exceed `tool/code_budget.json` (only the user raises ceilings; slimming changes tighten them downward); total and per-domain `lib/` code lines are reported as informational telemetry rather than hard ceilings. Hand-written `lib/` Dart files stay `<= 1,000` physical lines (`<= 1,400` physical lines for `part`-based logical libraries), with legacy files pinned in `test/architecture/layering_and_hygiene_test.dart` (tightened after shrinking by > 100 lines or removed once below the limit).
+- **Why:** Additive drift, oversized god files, copy-pasted boilerplate, dead ARB keys, and unreachable files silently inflate maintenance cost, while zero-slack per-domain totals and an overly tight 800-line cliff caused rubber-stamp ceiling bumps and readability regressions.
+- **Check:** `tool/code_budget.py`, `test/architecture/layering_and_hygiene_test.dart` "lib file and logical-library size ratchet (1000L / 1400L)"
 - **Code:** `tool/code_budget.py`, `tool/code_budget.json`, `lib`

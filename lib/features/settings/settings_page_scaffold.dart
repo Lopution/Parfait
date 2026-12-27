@@ -24,6 +24,7 @@ class SettingsPageScaffold extends StatelessWidget {
     this.body,
     this.contentWidth = ContentWidths.settings,
     this.largeTitle = false,
+    this.scrollableLargeTitle = false,
     this.actions,
     this.dirty,
     this.removals,
@@ -38,6 +39,7 @@ class SettingsPageScaffold extends StatelessWidget {
   final Widget? body;
   final double contentWidth;
   final bool largeTitle;
+  final bool scrollableLargeTitle;
   final List<Widget>? actions;
   final bool? dirty;
   final RemovalController? removals;
@@ -60,6 +62,7 @@ class SettingsPageScaffold extends StatelessWidget {
         backgroundColor: paperSurface,
         contentWidth: effectiveContentWidth,
         largeTitle: largeTitle,
+        scrollableLargeTitle: scrollableLargeTitle,
         title: Text(title),
         actions: actions,
       ),
@@ -159,6 +162,10 @@ class _SettingsBottomSearchScrimBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (LiquidGlassSurface.resolveEffectiveMode(context) !=
+        GlassMaterialMode.none) {
+      return child;
+    }
     final base =
         settingsPageSurface(context) ??
         SurfaceScope.resolveSurface(context, level: SurfaceLevel.page);

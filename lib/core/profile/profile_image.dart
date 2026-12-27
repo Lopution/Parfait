@@ -11,7 +11,7 @@ abstract final class ProfileImagePreprocessor {
     required ReverseImageInputPlatform platform,
     required ReverseImageInputReference reference,
   }) async {
-    _validateReference(reference);
+    ReverseImageInputValidator.validateReference(reference);
     String? path;
     var ownershipAttempted = false;
     try {
@@ -40,46 +40,6 @@ abstract final class ProfileImagePreprocessor {
         await platform.deleteOwnedFile(path);
       }
       rethrow;
-    }
-  }
-
-  static void _validateReference(ReverseImageInputReference reference) {
-    final uri = Uri.tryParse(reference.contentUri);
-    if (uri == null ||
-        uri.scheme != 'content' ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasPort ||
-        uri.hasFragment) {
-      throw const ReverseImageInputException(
-        ReverseImageInputFailureCode.invalidReference,
-        'selected image reference is invalid',
-      );
-    }
-    if (!reference.hasReadUriPermission) {
-      throw const ReverseImageInputException(
-        ReverseImageInputFailureCode.missingReadPermission,
-        'selected image permission is no longer available',
-      );
-    }
-    final mime = reference.mimeType.trim().toLowerCase();
-    if (!ReverseImageInputValidator.isSupportedMime(mime)) {
-      throw const ReverseImageInputException(
-        ReverseImageInputFailureCode.invalidMimeType,
-        'image MIME type is not supported',
-      );
-    }
-    if (reference.sizeBytes <= 0) {
-      throw const ReverseImageInputException(
-        ReverseImageInputFailureCode.empty,
-        'selected image is empty',
-      );
-    }
-    if (reference.sizeBytes > ReverseImageInputLimits.maxEncodedBytes) {
-      throw const ReverseImageInputException(
-        ReverseImageInputFailureCode.oversized,
-        'selected image exceeds the size limit',
-      );
     }
   }
 }

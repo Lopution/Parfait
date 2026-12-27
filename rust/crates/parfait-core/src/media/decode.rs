@@ -3,6 +3,7 @@
 use std::io::Cursor;
 
 use png::{ColorType as PngColorType, Decoder as PngDecoder, Limits as PngLimits, Transformations};
+use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
 use zune_jpeg::JpegDecoder;
@@ -28,6 +29,25 @@ pub fn decode_frame_to_rgba(
     bytes: &[u8],
     limits: &UgoiraLimits,
 ) -> Result<DecodedRgbaFrame, MediaError> {
+    let mut rgba = Vec::new();
+    let mut decode_scratch = Vec::new();
+    let (width, height) = decode_frame_into_rgba(bytes, limits, &mut rgba, &mut decode_scratch)?;
+    Ok(DecodedRgbaFrame {
+        width,
+        height,
+        rgba,
+    })
+}
+
+/// Decodes a JPEG or PNG frame directly into caller-owned scratch buffers
+/// (`rgba_out` and `decode_scratch`), avoiding per-frame allocations across
+/// multi-frame exports while preserving all validation invariants.
+pub(crate) fn decode_frame_into_rgba(
+    bytes: &[u8],
+    limits: &UgoiraLimits,
+    rgba_out: &mut Vec<u8>,
+    decode_scratch: &mut Vec<u8>,
+) -> Result<(u32, u32), MediaError> {
     limits.validate()?;
     let header = UgoiraFrameHeader::parse(bytes)?;
     header.validate(limits)?;
@@ -38,45 +58,45 @@ pub fn decode_frame_to_rgba(
         ));
     }
 
-    let decoded = match header.format {
-        UgoiraImageFormat::Jpeg => decode_jpeg_rgba(bytes, limits)?,
-        UgoiraImageFormat::Png => decode_png_rgba(bytes, limits)?,
+    let (width, height) = match header.format {
+        UgoiraImageFormat::Jpeg => decode_jpeg_into_rgba(bytes, limits, rgba_out, decode_scratch)?,
+        UgoiraImageFormat::Png => decode_png_into_rgba(bytes, limits, rgba_out, decode_scratch)?,
         other @ (UgoiraImageFormat::Webp | UgoiraImageFormat::Gif) => {
             return Err(MediaError::UnsupportedEncodedFormat(other));
         }
     };
 
-    if decoded.width != header.width || decoded.height != header.height {
+    if width != header.width || height != header.height {
         return Err(MediaError::InvalidDimensions(
             "decoded frame dimensions differ from header".to_owned(),
         ));
     }
-    let expected_len = (decoded.width as usize)
-        .checked_mul(decoded.height as usize)
+    let expected_len = (width as usize)
+        .checked_mul(height as usize)
         .and_then(|px| px.checked_mul(4))
         .ok_or_else(|| MediaError::InvalidDimensions("GIF frame pixels exceed limit".to_owned()))?;
-    if decoded.rgba.len() != expected_len {
+    if rgba_out.len() != expected_len {
         return Err(MediaError::InvalidBufferSize);
     }
-    Ok(decoded)
+    Ok((width, height))
 }
 
-fn decode_jpeg_rgba(bytes: &[u8], limits: &UgoiraLimits) -> Result<DecodedRgbaFrame, MediaError> {
+fn decode_jpeg_into_rgba(
+    bytes: &[u8],
+    limits: &UgoiraLimits,
+    rgba_out: &mut Vec<u8>,
+    decode_scratch: &mut Vec<u8>,
+) -> Result<(u32, u32), MediaError> {
     let max_dim = (limits.max_frame_dimension as usize).min(usize::from(u16::MAX));
-    // Always request `ColorSpace::RGB` before `decode_headers()`:
-    // 1. zune-jpeg 0.4.21 locks `color_convert_16` during `decode_headers()` and
-    //    `set_options()` afterwards does not update it, so switching RGBA -> RGB
-    //    post-header panics in YCCK's SIMD YCbCr pass ("Slice to small").
-    // 2. `(RGB, RGBA)` is unimplemented (Adobe APP14 transform=0 3-ch RGB) and
-    //    `(CMYK | YCCK, RGBA)` hardcode 3-byte strides, corrupting pixels/alpha.
-    // Requesting `ColorSpace::RGB` up front converts YCbCr, RGB, CMYK, and YCCK
-    // cleanly (while 1-ch grayscale still auto-selects `Luma`), then we expand
-    // to opaque RGBA8 below.
+    // Always request `ColorSpace::RGB` up front before `decode_headers()`:
+    // zune-jpeg handles YCbCr, Adobe APP14 RGB, CMYK, YCCK, and 1-ch grayscale
+    // cleanly into `ColorSpace::RGB`, then we expand to opaque RGBA8 below
+    // without relying on post-header options swaps or 4-channel RGBA strides.
     let options = DecoderOptions::default()
         .jpeg_set_out_colorspace(ColorSpace::RGB)
         .set_max_width(max_dim)
         .set_max_height(max_dim);
-    let mut decoder = JpegDecoder::new_with_options(bytes, options);
+    let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
     decoder
         .decode_headers()
         .map_err(|e| MediaError::DecodeFailed(e.to_string()))?;
@@ -87,63 +107,81 @@ fn decode_jpeg_rgba(bytes: &[u8], limits: &UgoiraLimits) -> Result<DecodedRgbaFr
     let height = u32::from(info.height);
     check_decoded_bounds(width, height, limits)?;
 
-    let raw = decoder
-        .decode()
+    let out_size = decoder
+        .output_buffer_size()
+        .ok_or_else(|| MediaError::InvalidDimensions("GIF frame pixels exceed limit".to_owned()))?;
+    let max_buf = usize::try_from(limits.max_frame_pixels.saturating_mul(4)).unwrap_or(usize::MAX);
+    if out_size > max_buf {
+        return Err(MediaError::InvalidDimensions(
+            "GIF frame pixels exceed limit".to_owned(),
+        ));
+    }
+    decode_scratch.resize(out_size, 0);
+    decoder
+        .decode_into(&mut decode_scratch[..out_size])
         .map_err(|e| MediaError::DecodeFailed(e.to_string()))?;
-    let colorspace = decoder.get_output_colorspace().unwrap_or(ColorSpace::RGB);
-    let rgba = normalize_jpeg_colorspace(&raw, width as usize, height as usize, colorspace)?;
-    Ok(DecodedRgbaFrame {
-        width,
-        height,
-        rgba,
-    })
+    let colorspace = decoder.output_colorspace().unwrap_or(ColorSpace::RGB);
+    normalize_jpeg_colorspace_into(
+        &decode_scratch[..out_size],
+        width as usize,
+        height as usize,
+        colorspace,
+        rgba_out,
+    )?;
+    Ok((width, height))
 }
 
-fn normalize_jpeg_colorspace(
+fn normalize_jpeg_colorspace_into(
     raw: &[u8],
     width: usize,
     height: usize,
     colorspace: ColorSpace,
-) -> Result<Vec<u8>, MediaError> {
+    out: &mut Vec<u8>,
+) -> Result<(), MediaError> {
     let pixels = width
         .checked_mul(height)
         .ok_or_else(|| MediaError::InvalidDimensions("GIF frame pixels exceed limit".to_owned()))?;
+    let expected_rgba = pixels
+        .checked_mul(4)
+        .ok_or_else(|| MediaError::InvalidDimensions("GIF frame pixels exceed limit".to_owned()))?;
+    out.clear();
+    if out.capacity() < expected_rgba {
+        out.reserve(expected_rgba);
+    }
     match colorspace {
         ColorSpace::RGBA => {
-            if raw.len() != pixels * 4 {
+            if raw.len() != expected_rgba {
                 return Err(MediaError::InvalidBufferSize);
             }
-            Ok(raw.to_vec())
+            out.extend_from_slice(raw);
+            Ok(())
         }
         ColorSpace::RGB => {
             if raw.len() != pixels * 3 {
                 return Err(MediaError::InvalidBufferSize);
             }
-            let mut out = Vec::with_capacity(pixels * 4);
             for rgb in raw.as_chunks::<3>().0 {
                 out.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
             }
-            Ok(out)
+            Ok(())
         }
         ColorSpace::Luma => {
             if raw.len() != pixels {
                 return Err(MediaError::InvalidBufferSize);
             }
-            let mut out = Vec::with_capacity(pixels * 4);
             for &y in raw {
                 out.extend_from_slice(&[y, y, y, 255]);
             }
-            Ok(out)
+            Ok(())
         }
         ColorSpace::LumaA => {
             if raw.len() != pixels * 2 {
                 return Err(MediaError::InvalidBufferSize);
             }
-            let mut out = Vec::with_capacity(pixels * 4);
             for ya in raw.as_chunks::<2>().0 {
                 out.extend_from_slice(&[ya[0], ya[0], ya[0], ya[1]]);
             }
-            Ok(out)
+            Ok(())
         }
         other => Err(MediaError::DecodeFailed(format!(
             "unsupported JPEG output colorspace: {other:?}"
@@ -151,7 +189,12 @@ fn normalize_jpeg_colorspace(
     }
 }
 
-fn decode_png_rgba(bytes: &[u8], limits: &UgoiraLimits) -> Result<DecodedRgbaFrame, MediaError> {
+fn decode_png_into_rgba(
+    bytes: &[u8],
+    limits: &UgoiraLimits,
+    rgba_out: &mut Vec<u8>,
+    decode_scratch: &mut Vec<u8>,
+) -> Result<(u32, u32), MediaError> {
     let max_bytes = limits
         .max_frame_pixels
         .saturating_mul(8)
@@ -184,64 +227,102 @@ fn decode_png_rgba(bytes: &[u8], limits: &UgoiraLimits) -> Result<DecodedRgbaFra
             "GIF frame pixels exceed limit".to_owned(),
         ));
     }
-    let mut buf = vec![0u8; buf_size];
-    let frame_info = reader
-        .next_frame(&mut buf)
-        .map_err(|e| MediaError::DecodeFailed(e.to_string()))?;
-    let raw = &buf[..frame_info.buffer_size()];
     let pixels = (width as usize)
         .checked_mul(height as usize)
         .ok_or_else(|| MediaError::InvalidDimensions("GIF frame pixels exceed limit".to_owned()))?;
 
-    let rgba = match frame_info.color_type {
-        PngColorType::Rgba => {
-            if raw.len() != pixels * 4 {
+    // Fast path: decode RGBA PNGs directly into `rgba_out` without an
+    // intermediate `raw.to_vec()` copy.
+    if reader.output_color_type().0 == PngColorType::Rgba {
+        rgba_out.resize(buf_size, 0);
+        let frame_info = reader
+            .next_frame(&mut rgba_out[..buf_size])
+            .map_err(|e| MediaError::DecodeFailed(e.to_string()))?;
+        let frame_len = frame_info.buffer_size();
+        if frame_info.color_type == PngColorType::Rgba {
+            if frame_len != pixels * 4 {
                 return Err(MediaError::InvalidBufferSize);
             }
-            raw.to_vec()
+            rgba_out.truncate(frame_len);
+            return Ok((width, height));
+        }
+        // Fallback if decoder unexpectedly changed color type.
+        decode_scratch.clear();
+        decode_scratch.extend_from_slice(&rgba_out[..frame_len]);
+        expand_png_colorspace_into(
+            &decode_scratch[..frame_len],
+            pixels,
+            frame_info.color_type,
+            rgba_out,
+        )?;
+        return Ok((width, height));
+    }
+
+    decode_scratch.resize(buf_size, 0);
+    let frame_info = reader
+        .next_frame(&mut decode_scratch[..buf_size])
+        .map_err(|e| MediaError::DecodeFailed(e.to_string()))?;
+    expand_png_colorspace_into(
+        &decode_scratch[..frame_info.buffer_size()],
+        pixels,
+        frame_info.color_type,
+        rgba_out,
+    )?;
+    Ok((width, height))
+}
+
+fn expand_png_colorspace_into(
+    raw: &[u8],
+    pixels: usize,
+    color_type: PngColorType,
+    out: &mut Vec<u8>,
+) -> Result<(), MediaError> {
+    let expected_rgba = pixels
+        .checked_mul(4)
+        .ok_or_else(|| MediaError::InvalidDimensions("GIF frame pixels exceed limit".to_owned()))?;
+    out.clear();
+    if out.capacity() < expected_rgba {
+        out.reserve(expected_rgba);
+    }
+    match color_type {
+        PngColorType::Rgba => {
+            if raw.len() != expected_rgba {
+                return Err(MediaError::InvalidBufferSize);
+            }
+            out.extend_from_slice(raw);
+            Ok(())
         }
         PngColorType::Rgb => {
             if raw.len() != pixels * 3 {
                 return Err(MediaError::InvalidBufferSize);
             }
-            let mut out = Vec::with_capacity(pixels * 4);
             for rgb in raw.as_chunks::<3>().0 {
                 out.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
             }
-            out
+            Ok(())
         }
         PngColorType::GrayscaleAlpha => {
             if raw.len() != pixels * 2 {
                 return Err(MediaError::InvalidBufferSize);
             }
-            let mut out = Vec::with_capacity(pixels * 4);
             for ya in raw.as_chunks::<2>().0 {
                 out.extend_from_slice(&[ya[0], ya[0], ya[0], ya[1]]);
             }
-            out
+            Ok(())
         }
         PngColorType::Grayscale => {
             if raw.len() != pixels {
                 return Err(MediaError::InvalidBufferSize);
             }
-            let mut out = Vec::with_capacity(pixels * 4);
             for &y in raw {
                 out.extend_from_slice(&[y, y, y, 255]);
             }
-            out
+            Ok(())
         }
-        other => {
-            return Err(MediaError::DecodeFailed(format!(
-                "unexpected PNG color type after transform: {other:?}"
-            )))
-        }
-    };
-
-    Ok(DecodedRgbaFrame {
-        width,
-        height,
-        rgba,
-    })
+        other => Err(MediaError::DecodeFailed(format!(
+            "unexpected PNG color type after transform: {other:?}"
+        ))),
+    }
 }
 
 fn check_decoded_bounds(width: u32, height: u32, limits: &UgoiraLimits) -> Result<(), MediaError> {
@@ -310,10 +391,10 @@ mod tests {
         let cmyk_buf = two_stripe_cmyk_buffer(16, 16, top_cmyk, bottom_cmyk);
         let jpg = encode_4ch_jpeg(16, 16, &cmyk_buf, ColorType::Cmyk);
 
-        let mut probe = JpegDecoder::new(jpg.as_slice());
+        let mut probe = JpegDecoder::new(ZCursor::new(jpg.as_slice()));
         probe.decode_headers().unwrap();
         assert_eq!(probe.info().unwrap().components, 4);
-        assert_eq!(probe.get_input_colorspace(), Some(ColorSpace::CMYK));
+        assert_eq!(probe.input_colorspace(), Some(ColorSpace::CMYK));
 
         let decoded = decode_frame_to_rgba(&jpg, &UgoiraLimits::default()).unwrap();
         assert_eq!((decoded.width, decoded.height), (16, 16));
@@ -344,10 +425,10 @@ mod tests {
         let cmyk_buf = two_stripe_cmyk_buffer(16, 16, top_cmyk, bottom_cmyk);
         let jpg = encode_4ch_jpeg(16, 16, &cmyk_buf, ColorType::CmykAsYcck);
 
-        let mut probe = JpegDecoder::new(jpg.as_slice());
+        let mut probe = JpegDecoder::new(ZCursor::new(jpg.as_slice()));
         probe.decode_headers().unwrap();
         assert_eq!(probe.info().unwrap().components, 4);
-        assert_eq!(probe.get_input_colorspace(), Some(ColorSpace::YCCK));
+        assert_eq!(probe.input_colorspace(), Some(ColorSpace::YCCK));
 
         let decoded = decode_frame_to_rgba(&jpg, &UgoiraLimits::default()).unwrap();
         assert_eq!((decoded.width, decoded.height), (16, 16));

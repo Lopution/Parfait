@@ -75,14 +75,34 @@ IllustCardPreview illustCardPreview(
       crop: IllustCardCrop.top,
     );
   }
-  final squareMedium = entity.imageUrls.squareMedium;
+  final square = _squarePreview(
+    entity.imageUrls.squareMedium,
+    cardPhysicalWidth,
+  );
   return (
     heightRatio: 1.0,
-    url: squarePreviewUrl(squareMedium, cardPhysicalWidth),
+    url: square.url,
     tier: null,
-    crop: isTopSquareThumbnail(squareMedium)
-        ? IllustCardCrop.topSquare
-        : IllustCardCrop.square,
+    crop: square.isTopSquare ? IllustCardCrop.topSquare : IllustCardCrop.square,
+  );
+}
+
+({String url, bool isTopSquare}) _squarePreview(
+  String squareMedium,
+  int cardPhysicalWidth,
+) {
+  final uri = Uri.tryParse(squareMedium);
+  final path = uri == null ? null : _pixivSquarePath(uri);
+  if (path == null) return (url: squareMedium, isTopSquare: false);
+  return (
+    url: uri!
+        .replace(
+          pathSegments: cardPhysicalWidth <= kSquarePreviewSide
+              ? ['c', '${kSquarePreviewSide}x${kSquarePreviewSide}_70', ...path]
+              : path,
+        )
+        .toString(),
+    isTopSquare: true,
   );
 }
 
@@ -92,18 +112,8 @@ IllustCardPreview illustCardPreview(
 /// the unresized `img-master/…_square1200.jpg`. Only the path changes, so
 /// the mirror rewrite (host only) still applies. Any other shape, an
 /// author's `custom-thumb` among them, stays `square_medium`.
-String squarePreviewUrl(String squareMedium, int cardPhysicalWidth) {
-  final uri = Uri.tryParse(squareMedium);
-  final path = uri == null ? null : _pixivSquarePath(uri);
-  if (path == null) return squareMedium;
-  return uri!
-      .replace(
-        pathSegments: cardPhysicalWidth <= kSquarePreviewSide
-            ? ['c', '${kSquarePreviewSide}x${kSquarePreviewSide}_70', ...path]
-            : path,
-      )
-      .toString();
-}
+String squarePreviewUrl(String squareMedium, int cardPhysicalWidth) =>
+    _squarePreview(squareMedium, cardPhysicalWidth).url;
 
 /// Whether [url] is pixiv's own square thumbnail of a work at any size
 /// (`[c/<size>/]img-master/…_square1200.<ext>`). For a work taller than

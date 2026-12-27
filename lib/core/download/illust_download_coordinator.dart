@@ -21,19 +21,13 @@ typedef _DownloadOptions = ({
 class IllustDownloadCoordinator {
   IllustDownloadCoordinator(
     this._manager, {
-    CaptionExporter? captionExporter,
-    DownloadSubfolderMode Function()? readSubfolderMode,
-    bool Function()? readMultiPageSubfolder,
-    bool Function()? readPadPageNumbers,
-    IllustSeriesEntity? Function(int seriesId)? lookupSeries,
-    Future<IllustSeriesContextResult?> Function(int illustId)?
-    resolveSeriesContext,
-  }) : _captionExporter = captionExporter,
-       _readSubfolderMode = readSubfolderMode,
-       _readMultiPageSubfolder = readMultiPageSubfolder,
-       _readPadPageNumbers = readPadPageNumbers,
-       _lookupSeries = lookupSeries,
-       _resolveSeriesContext = resolveSeriesContext;
+    this._captionExporter,
+    this._readSubfolderMode,
+    this._readMultiPageSubfolder,
+    this._readPadPageNumbers,
+    this._lookupSeries,
+    this._resolveSeriesContext,
+  });
 
   final DownloadManager _manager;
   final CaptionExporter? _captionExporter;
@@ -142,7 +136,9 @@ class IllustDownloadCoordinator {
     IllustEntity work,
     DownloadRequest request,
   ) async {
-    final priorIds = {for (final task in _manager.tasks) task.id};
+    final priorIds = {
+      for (final task in _manager.tasksForIllust(request.illustId)) task.id,
+    };
     final snapshot = _manager.submit(request);
     try {
       await _exportCaption(work, request, snapshot);
@@ -223,7 +219,11 @@ class IllustDownloadCoordinator {
     List<DownloadRequest> requests,
     Map<int, IllustEntity> workById,
   ) async {
-    final priorIds = {for (final task in _manager.tasks) task.id};
+    final illustIds = {for (final request in requests) request.illustId};
+    final priorIds = {
+      for (final id in illustIds)
+        for (final task in _manager.tasksForIllust(id)) task.id,
+    };
     final submission = _manager.submitGroup(requests);
     if (submission.group == null) return submission;
     final seen = <int>{};
@@ -261,9 +261,8 @@ class IllustDownloadCoordinator {
     String target, {
     int? pageIndex,
   }) {
-    for (final task in _manager.tasks) {
-      if (task.illustId == illustId &&
-          task.target == target &&
+    for (final task in _manager.tasksForIllust(illustId)) {
+      if (task.target == target &&
           (pageIndex == null || task.pageIndex == pageIndex)) {
         return task;
       }

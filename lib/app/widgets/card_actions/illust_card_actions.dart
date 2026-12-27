@@ -40,7 +40,7 @@ final illustCardActionsProvider = Provider<List<CardAction>>((ref) {
       ref.watch(recommendationModeProvider) == RecommendationMode.personalized;
   // No bookmark entry: every card carries its heart, one tap away.
   return [
-    const _DownloadAction(),
+    const _StaticAction(_StaticKind.download, 'download', AppIcons.download),
     if (isDesktopImageClipboardSupported) copyImageCardAction,
     watchLaterCardAction,
     if (showNotInterested) notInterestedCardAction,
@@ -51,365 +51,351 @@ final illustCardActionsProvider = Provider<List<CardAction>>((ref) {
 
 /// Desktop card/detail action that copies the artwork's first page original
 /// image to the system clipboard.
-const CardAction copyImageCardAction = _CopyImageAction();
+const CardAction copyImageCardAction = _StaticAction(
+  _StaticKind.copyImage,
+  'copy-image',
+  AppIcons.copy,
+);
 
 // The detail page's ⋮ menu carries these too, so none of them needs the
 // long-press. Download and share have detail buttons of their own.
 
-const CardAction watchLaterCardAction = _WatchLaterAction();
+const CardAction watchLaterCardAction = _ToggleAction(
+  _ToggleKind.watchLater,
+  'watch-later',
+  AppIcons.watchLaterFilled,
+  AppIcons.watchLater,
+);
 
 /// Soft-dislike action for card menus when personalized recommendations are on.
-const CardAction notInterestedCardAction = _NotInterestedAction();
+const CardAction notInterestedCardAction = _ToggleAction(
+  _ToggleKind.notInterested,
+  'not-interested',
+  UiIcons.reset,
+  UiIcons.removeCircle,
+);
 
 /// Detail ⋮ menu variant that avoids emptying a 1-item detail pager underneath.
-const CardAction detailNotInterestedCardAction = _NotInterestedAction(
-  preserveLastFeedItem: true,
+const CardAction detailNotInterestedCardAction = _ToggleAction(
+  _ToggleKind.detailNotInterested,
+  'not-interested',
+  UiIcons.reset,
+  UiIcons.removeCircle,
 );
 
 /// Mute the work, mute its author.
-const List<CardAction> muteCardActions = [_MuteWorkAction(), _MuteUserAction()];
+const List<CardAction> muteCardActions = [
+  _ToggleAction(
+    _ToggleKind.muteWork,
+    'mute-work',
+    AppIcons.eyeOffFilled,
+    AppIcons.eyeOff,
+  ),
+  _ToggleAction(
+    _ToggleKind.muteUser,
+    'mute-user',
+    AppIcons.userOffFilled,
+    AppIcons.userOff,
+  ),
+];
 
-class _DownloadAction extends StaticCardAction {
-  const _DownloadAction();
-
-  @override
-  String get id => 'download';
-  @override
-  IconData get icon => AppIcons.download;
-  @override
-  String label(AppLocalizations l10n) => l10n.cardActionDownload;
-
-  @override
-  Future<void> run(
-    BuildContext context,
-    ProviderContainer container,
-    IllustEntity entity,
-  ) async {
-    final reportFailure = deferErrorSnackBar(
-      context,
-      action: context.l10n.downloadSubmissionFailed,
-    );
-    try {
-      final submission = await container
-          .read(illustDownloadControllerProvider)
-          .downloadAll(entity);
-      if (context.mounted) {
-        showDownloadSubmittedSnackBar(
-          context,
-          alreadyQueued: submission.group == null,
-        );
-      }
-    } catch (error, stack) {
-      AppHaptics.error();
-      reportFailure(error, stack);
-    }
-  }
+enum _ToggleKind {
+  watchLater,
+  notInterested,
+  detailNotInterested,
+  muteWork,
+  muteUser,
 }
 
-class _CopyImageAction extends StaticCardAction {
-  const _CopyImageAction();
+class _ToggleAction extends ToggleCardAction {
+  const _ToggleAction(this.kind, this.id, this.activeIcon, this.inactiveIcon);
+  final _ToggleKind kind;
+  @override
+  final String id;
+  @override
+  final IconData activeIcon;
+  @override
+  final IconData inactiveIcon;
+
+  (String, String) _labels(AppLocalizations l10n) => switch (kind) {
+    _ToggleKind.watchLater => (
+      l10n.cardActionRemoveWatchLater,
+      l10n.cardActionWatchLater,
+    ),
+    _ToggleKind.notInterested || _ToggleKind.detailNotInterested => (
+      l10n.cardActionUndoNotInterested,
+      l10n.cardActionNotInterested,
+    ),
+    _ToggleKind.muteWork => (l10n.unmuteWork, l10n.muteWork),
+    _ToggleKind.muteUser => (l10n.unmuteAuthor, l10n.muteAuthor),
+  };
 
   @override
-  String get id => 'copy-image';
+  String activeLabel(AppLocalizations l10n) => _labels(l10n).$1;
   @override
-  IconData get icon => AppIcons.copy;
-  @override
-  String label(AppLocalizations l10n) => l10n.copyOriginalImage;
+  String inactiveLabel(AppLocalizations l10n) => _labels(l10n).$2;
 
   @override
-  Future<void> run(
-    BuildContext context,
-    ProviderContainer container,
-    IllustEntity entity,
-  ) => copyIllustOriginalImageToClipboard(context, container, entity);
-}
-
-class _WatchLaterAction extends ToggleCardAction {
-  const _WatchLaterAction();
-
-  @override
-  String get id => 'watch-later';
-  @override
-  IconData get activeIcon => AppIcons.watchLaterFilled;
-  @override
-  IconData get inactiveIcon => AppIcons.watchLater;
-  @override
-  String activeLabel(AppLocalizations l10n) => l10n.cardActionRemoveWatchLater;
-  @override
-  String inactiveLabel(AppLocalizations l10n) => l10n.cardActionWatchLater;
-
-  @override
-  bool isActive(CardActionState state, IllustEntity entity) =>
+  bool isActive(CardActionState state, IllustEntity entity) => switch (kind) {
+    _ToggleKind.watchLater =>
       (state.watch(watchLaterStoreProvider).value ?? const []).any(
         (entry) => entry.entity.id == entity.id,
-      );
+      ),
+    _ToggleKind.notInterested || _ToggleKind.detailNotInterested => state.watch(
+      dislikedWorkIdsProvider.select((ids) => ids.contains(entity.id)),
+    ),
+    _ToggleKind.muteWork => state.watch(
+      effectiveMutesProvider.select((s) => s.isWorkMuted(entity.id)),
+    ),
+    _ToggleKind.muteUser => state.watch(
+      effectiveMutesProvider.select((s) => s.isUserMuted(entity.user.id)),
+    ),
+  };
+
+  @override
+  Future<void> run(BuildContext ctx, ProviderContainer c, IllustEntity e) =>
+      switch (kind) {
+        _ToggleKind.watchLater => _runWatchLater(ctx, c, e),
+        _ToggleKind.notInterested => _toggleNotInterested(ctx, c, e, false),
+        _ToggleKind.detailNotInterested => _toggleNotInterested(
+          ctx,
+          c,
+          e,
+          true,
+        ),
+        _ToggleKind.muteWork => _runMuteWork(ctx, c, e),
+        _ToggleKind.muteUser => toggleUserMute(
+          ctx,
+          MutedUser(
+            userId: e.user.id,
+            name: e.user.name,
+            account: e.user.account,
+            profileImageUrl: e.user.profileImageUrl,
+          ),
+        ),
+      };
+}
+
+enum _StaticKind { download, copyImage }
+
+class _StaticAction extends StaticCardAction {
+  const _StaticAction(this.kind, this.id, this.icon);
+  final _StaticKind kind;
+  @override
+  final String id;
+  @override
+  final IconData icon;
+
+  @override
+  String label(AppLocalizations l10n) => switch (kind) {
+    _StaticKind.download => l10n.cardActionDownload,
+    _StaticKind.copyImage => l10n.copyOriginalImage,
+  };
 
   @override
   Future<void> run(
     BuildContext context,
     ProviderContainer container,
     IllustEntity entity,
-  ) async {
-    final store = container.read(watchLaterStoreProvider.notifier);
-    // The sheet has closed: the card may be gone by the time a write fails.
-    final reportFailure = deferErrorSnackBar(
+  ) => switch (kind) {
+    _StaticKind.copyImage => copyIllustOriginalImageToClipboard(
       context,
-      action: context.l10n.watchLaterSaveFailed,
-    );
-    try {
-      if (isActive(CardActionState.ofContainer(container), entity)) {
-        // The removal keeps the entry's original addedAt and its account:
-        // undo puts it back in place, and only on that account's list.
-        final removal = await store.removeAll([entity.id]);
-        if (removal != null && context.mounted) {
-          showUndoSnackBar(
+      container,
+      entity,
+    ),
+    _StaticKind.download => () async {
+      final reportFailure = deferErrorSnackBar(
+        context,
+        action: context.l10n.downloadSubmissionFailed,
+      );
+      try {
+        final submission = await container
+            .read(illustDownloadControllerProvider)
+            .downloadAll(entity);
+        if (context.mounted) {
+          showDownloadSubmittedSnackBar(
             context,
-            context.l10n.watchLaterRemoved,
-            onUndo: (undoContainer) => undoContainer
-                .read(watchLaterStoreProvider.notifier)
-                .restoreAll(removal),
+            alreadyQueued: submission.group == null,
           );
         }
-      } else {
-        final added = await store.add(entity);
-        if (added && context.mounted) {
-          showAppSnackBar(context, context.l10n.watchLaterAdded);
-        }
+      } catch (error, stack) {
+        AppHaptics.error();
+        reportFailure(error, stack);
       }
-    } on Object catch (error, stack) {
-      reportFailure(error, stack);
+    }(),
+  };
+}
+
+Future<void> _runWatchLater(
+  BuildContext context,
+  ProviderContainer container,
+  IllustEntity entity,
+) async {
+  final store = container.read(watchLaterStoreProvider.notifier);
+  // The sheet has closed: the card may be gone by the time a write fails.
+  final reportFailure = deferErrorSnackBar(
+    context,
+    action: context.l10n.watchLaterSaveFailed,
+  );
+  try {
+    if ((container.read(watchLaterStoreProvider).value ?? const []).any(
+      (entry) => entry.entity.id == entity.id,
+    )) {
+      // The removal keeps the entry's original addedAt and its account:
+      // undo puts it back in place, and only on that account's list.
+      final removal = await store.removeAll([entity.id]);
+      if (removal != null && context.mounted) {
+        showUndoSnackBar(
+          context,
+          context.l10n.watchLaterRemoved,
+          onUndo: (undoContainer) => undoContainer
+              .read(watchLaterStoreProvider.notifier)
+              .restoreAll(removal),
+        );
+      }
+    } else {
+      final added = await store.add(entity);
+      if (added && context.mounted) {
+        showAppSnackBar(context, context.l10n.watchLaterAdded);
+      }
     }
+  } on Object catch (error, stack) {
+    reportFailure(error, stack);
   }
 }
 
 /// Soft negative feedback for the local recommendation engine: suppresses the
 /// work and adds mild author/tag decay penalties without globally muting the
 /// artist or artwork, with exact transactional Undo rollback.
-class _NotInterestedAction extends ToggleCardAction {
-  const _NotInterestedAction({this.preserveLastFeedItem = false});
-
-  final bool preserveLastFeedItem;
-
-  @override
-  String get id => 'not-interested';
-  @override
-  IconData get activeIcon => UiIcons.reset;
-  @override
-  IconData get inactiveIcon => UiIcons.removeCircle;
-  @override
-  String activeLabel(AppLocalizations l10n) => l10n.cardActionUndoNotInterested;
-  @override
-  String inactiveLabel(AppLocalizations l10n) => l10n.cardActionNotInterested;
-
-  @override
-  bool isActive(CardActionState state, IllustEntity entity) => state.watch(
-    dislikedWorkIdsProvider.select((ids) => ids.contains(entity.id)),
+Future<void> _toggleNotInterested(
+  BuildContext context,
+  ProviderContainer container,
+  IllustEntity entity,
+  bool preserveLastFeedItem,
+) async {
+  final accountId = container
+      .read(accountStoreProvider)
+      .value
+      ?.usableCurrent
+      ?.id;
+  if (accountId == null) return;
+  bool sameAccount() =>
+      container.read(accountStoreProvider).value?.usableCurrent?.id ==
+      accountId;
+  final alreadyDisliked = container
+      .read(dislikedWorkIdsProvider)
+      .contains(entity.id);
+  final showUndo = deferUndoSnackBar(
+    context,
+    alreadyDisliked
+        ? context.l10n.notInterestedRemoved
+        : context.l10n.notInterestedApplied,
   );
+  final reportFailure = deferErrorSnackBar(
+    context,
+    action: context.l10n.notInterestedFailed,
+  );
+  final repo = container.read(recommendationRepositoryProvider);
+  final feedKey = (
+    type: WorkSubtype.fromIllustType(entity.type) == WorkSubtype.manga
+        ? RecommendedContentType.manga
+        : RecommendedContentType.illust,
+  );
+  void setMarked(ProviderContainer c, bool marked) {
+    final notifier = c.read(dislikedWorkIdsProvider.notifier);
+    marked
+        ? notifier.markDisliked(accountId, entity.id)
+        : notifier.unmarkDisliked(accountId, entity.id);
+  }
 
-  @override
-  Future<void> run(
-    BuildContext context,
-    ProviderContainer container,
-    IllustEntity entity,
-  ) async {
-    final accountId = container
-        .read(accountStoreProvider)
-        .value
-        ?.usableCurrent
-        ?.id;
-    if (accountId == null) return;
-    final alreadyDisliked = container
-        .read(dislikedWorkIdsProvider)
-        .contains(entity.id);
-    final showUndo = deferUndoSnackBar(
-      context,
-      alreadyDisliked
-          ? context.l10n.notInterestedRemoved
-          : context.l10n.notInterestedApplied,
-    );
-    final reportFailure = deferErrorSnackBar(
-      context,
-      action: context.l10n.notInterestedFailed,
-    );
-    final repo = container.read(recommendationRepositoryProvider);
-    final feedKey = (
-      type: WorkSubtype.fromIllustType(entity.type) == WorkSubtype.manga
-          ? RecommendedContentType.manga
-          : RecommendedContentType.illust,
-    );
-
-    try {
-      if (alreadyDisliked) {
-        final removed = await repo.removeSoftDislike(
-          accountId: accountId,
-          targetKind: SoftDislikeTargetKind.work,
-          targetKey: '${entity.id}',
-        );
-        container
-            .read(dislikedWorkIdsProvider.notifier)
-            .unmarkDisliked(accountId, entity.id);
-        container.read(recommendationMixerProvider).resetSessions(accountId);
-        final sameAccount =
-            container.read(accountStoreProvider).value?.usableCurrent?.id ==
-            accountId;
-        if (removed != null && sameAccount) {
-          showUndo(
-            onUndo: (undoContainer) async {
-              await undoContainer
-                  .read(recommendationRepositoryProvider)
-                  .upsertSoftDislike(accountId: accountId, entry: removed);
-              undoContainer
-                  .read(dislikedWorkIdsProvider.notifier)
-                  .markDisliked(accountId, entity.id);
-              undoContainer
-                  .read(recommendationMixerProvider)
-                  .resetSessions(accountId);
-            },
-          );
-        }
-        return;
-      }
-
-      final token = await repo.addSoftDislikeForWork(
+  try {
+    if (alreadyDisliked) {
+      final removed = await repo.removeSoftDislike(
         accountId: accountId,
-        entity: entity,
-        tagFold: container.read(recommendationTagFoldProvider),
+        targetKind: SoftDislikeTargetKind.work,
+        targetKey: '${entity.id}',
       );
-      container
-          .read(dislikedWorkIdsProvider.notifier)
-          .markDisliked(accountId, entity.id);
-
-      final sameAccount =
-          container.read(accountStoreProvider).value?.usableCurrent?.id ==
-          accountId;
-      if (!sameAccount) return;
-
-      RecommendedRemovalToken? feedRemoval;
-      if (container.read(recommendedFeedProvider(feedKey).exists)) {
-        final ids = container.read(recommendedFeedProvider(feedKey)).value?.ids;
-        final canRemove =
-            ids != null && (!preserveLastFeedItem || ids.length > 1);
-        if (canRemove) {
-          feedRemoval = container
-              .read(recommendedFeedProvider(feedKey).notifier)
-              .removeId(entity.id);
-        }
+      setMarked(container, false);
+      container.read(recommendationMixerProvider).resetSessions(accountId);
+      if (removed != null && sameAccount()) {
+        showUndo(
+          onUndo: (uc) async {
+            await uc
+                .read(recommendationRepositoryProvider)
+                .upsertSoftDislike(accountId: accountId, entry: removed);
+            setMarked(uc, true);
+            uc.read(recommendationMixerProvider).resetSessions(accountId);
+          },
+        );
       }
-
-      showUndo(
-        onUndo: (undoContainer) async {
-          await undoContainer
-              .read(recommendationRepositoryProvider)
-              .undoSoftDislike(token);
-          undoContainer
-              .read(dislikedWorkIdsProvider.notifier)
-              .unmarkDisliked(accountId, entity.id);
-          if (feedRemoval != null &&
-              undoContainer.read(recommendedFeedProvider(feedKey).exists)) {
-            undoContainer
-                .read(recommendedFeedProvider(feedKey).notifier)
-                .restoreId(entity.id, feedRemoval);
-          }
-        },
-      );
-    } on Object catch (error, stack) {
-      reportFailure(error, stack);
+      return;
     }
+
+    final token = await repo.addSoftDislikeForWork(
+      accountId: accountId,
+      entity: entity,
+      tagFold: container.read(recommendationTagFoldProvider),
+    );
+    setMarked(container, true);
+    if (!sameAccount()) return;
+
+    final feed = recommendedFeedProvider(feedKey);
+    final ids = container.read(feed.exists)
+        ? container.read(feed).value?.ids
+        : null;
+    final feedRemoval = ids != null && (!preserveLastFeedItem || ids.length > 1)
+        ? container.read(feed.notifier).removeId(entity.id)
+        : null;
+    showUndo(
+      onUndo: (uc) async {
+        await uc.read(recommendationRepositoryProvider).undoSoftDislike(token);
+        setMarked(uc, false);
+        if (feedRemoval != null && uc.read(feed.exists)) {
+          uc.read(feed.notifier).restoreId(entity.id, feedRemoval);
+        }
+      },
+    );
+  } on Object catch (error, stack) {
+    reportFailure(error, stack);
   }
 }
 
 /// Single-work mute stays local (no official endpoint); failures from the
 /// server-backed user/tag edits roll back in the store and surface here.
-class _MuteWorkAction extends ToggleCardAction {
-  const _MuteWorkAction();
-
-  @override
-  String get id => 'mute-work';
-  @override
-  IconData get activeIcon => AppIcons.eyeOffFilled;
-  @override
-  IconData get inactiveIcon => AppIcons.eyeOff;
-  @override
-  String activeLabel(AppLocalizations l10n) => l10n.unmuteWork;
-  @override
-  String inactiveLabel(AppLocalizations l10n) => l10n.muteWork;
-
-  @override
-  bool isActive(CardActionState state, IllustEntity entity) => state.watch(
-    effectiveMutesProvider.select((s) => s.isWorkMuted(entity.id)),
-  );
-
-  @override
-  Future<void> run(
-    BuildContext context,
-    ProviderContainer container,
-    IllustEntity entity,
-  ) async {
-    final store = container.read(muteStoreProvider.notifier);
-    // What the list kept for it, so Undo brings that entry back as it was.
-    final removed = container.read(muteStoreProvider).works[entity.id];
-    final confirm = muteConfirmation(context);
-    final reportFailure = deferErrorSnackBar(
-      context,
-      action: context.l10n.muteFailed,
-    );
-    try {
-      if (removed != null) {
-        await store.unmuteWork(entity.id);
-      } else {
-        await store.muteWork(
-          MutedWork(
-            illustId: entity.id,
-            title: entity.title,
-            thumbnailUrl: entity.imageUrls.squareMedium,
-          ),
-        );
-      }
-    } catch (error, stack) {
-      reportFailure(error, stack);
-      return;
-    }
-    if (removed == null) {
-      confirm();
-    } else if (context.mounted) {
-      showUnmuteUndo(context, MuteKey.work(entity.id), work: removed);
-    }
-  }
-}
-
-class _MuteUserAction extends ToggleCardAction {
-  const _MuteUserAction();
-
-  @override
-  String get id => 'mute-user';
-  @override
-  IconData get activeIcon => AppIcons.userOffFilled;
-  @override
-  IconData get inactiveIcon => AppIcons.userOff;
-  @override
-  String activeLabel(AppLocalizations l10n) => l10n.unmuteAuthor;
-  @override
-  String inactiveLabel(AppLocalizations l10n) => l10n.muteAuthor;
-
-  @override
-  bool isActive(CardActionState state, IllustEntity entity) => state.watch(
-    effectiveMutesProvider.select((s) => s.isUserMuted(entity.user.id)),
-  );
-
-  @override
-  Future<void> run(
-    BuildContext context,
-    ProviderContainer container,
-    IllustEntity entity,
-  ) => toggleUserMute(
+Future<void> _runMuteWork(
+  BuildContext context,
+  ProviderContainer container,
+  IllustEntity entity,
+) async {
+  final store = container.read(muteStoreProvider.notifier);
+  // What the list kept for it, so Undo brings that entry back as it was.
+  final removed = container.read(muteStoreProvider).works[entity.id];
+  final confirm = muteConfirmation(context);
+  final reportFailure = deferErrorSnackBar(
     context,
-    MutedUser(
-      userId: entity.user.id,
-      name: entity.user.name,
-      account: entity.user.account,
-      profileImageUrl: entity.user.profileImageUrl,
-    ),
+    action: context.l10n.muteFailed,
   );
+  try {
+    if (removed != null) {
+      await store.unmuteWork(entity.id);
+    } else {
+      await store.muteWork(
+        MutedWork(
+          illustId: entity.id,
+          title: entity.title,
+          thumbnailUrl: entity.imageUrls.squareMedium,
+        ),
+      );
+    }
+  } catch (error, stack) {
+    reportFailure(error, stack);
+    return;
+  }
+  if (removed == null) {
+    confirm();
+  } else if (context.mounted) {
+    showUnmuteUndo(context, MuteKey.work(entity.id), work: removed);
+  }
 }
 
 class ShareIllustAction extends StaticCardAction {

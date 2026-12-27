@@ -273,7 +273,7 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
                     begin: 0.96,
                     end: 1.0,
                   ).chain(CurveTween(curve: curve)).animate(animation),
-                  child: FadeTransition(
+                  child: DirectFadeTransition(
                     opacity: fade,
                     alwaysIncludeSemantics: true,
                     child: child,
@@ -281,7 +281,7 @@ class _ParfaitCalendarState extends State<ParfaitCalendar> {
                 );
               } else {
                 final slideBegin = Offset((isIncoming ? 0.08 : -0.08) * dir, 0);
-                transitioned = FadeTransition(
+                transitioned = DirectFadeTransition(
                   opacity: fade,
                   child: SlideTransition(
                     position: Tween<Offset>(

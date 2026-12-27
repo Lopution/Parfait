@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../../core/entity/illust_entity.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
+import '../../motion/hero_chrome.dart' show DirectOpacity;
 import '../../motion/motion_tokens.dart';
 import '../../navigation/route_animation.dart';
 import '../../navigation/route_facade.dart';
@@ -216,19 +217,33 @@ class _DesktopInspectableGalleryState
               )
             : null;
 
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        return Stack(
+          fit: StackFit.expand,
           children: [
-            Expanded(
-              child: DesktopInspectorScope(
-                enabled: canInspect,
-                selectedId: _selectedId,
-                onInspect: _open,
-                onClose: _close,
-                child: widget.child,
+            Positioned.fill(
+              child: Padding(
+                // Snap docked gallery space once on open/close instead of
+                // relayouting the masonry grid every animation frame.
+                padding: EdgeInsetsDirectional.only(
+                  end: isPanelOpen ? inspectorWidth : 0,
+                ),
+                child: DesktopInspectorScope(
+                  enabled: canInspect,
+                  selectedId: _selectedId,
+                  onInspect: _open,
+                  onClose: _close,
+                  child: widget.child,
+                ),
               ),
             ),
-            ?panel,
+            if (panel != null)
+              PositionedDirectional(
+                top: 0,
+                bottom: 0,
+                end: 0,
+                width: inspectorWidth,
+                child: panel,
+              ),
           ],
         );
       },
@@ -285,13 +300,15 @@ class _DesktopInspectorPanel extends StatelessWidget {
         ),
         builder: (context, child) {
           final progress = panelController.value.clamp(0.0, 1.0);
+          final dirSign = Directionality.of(context) == TextDirection.rtl
+              ? -1.0
+              : 1.0;
           return IgnorePointer(
             ignoring: !isPanelOpen,
             child: ClipRect(
-              child: Align(
-                alignment: AlignmentDirectional.topStart,
-                widthFactor: progress,
-                child: Opacity(opacity: progress, child: child),
+              child: FractionalTranslation(
+                translation: Offset(dirSign * (1.0 - progress), 0),
+                child: DirectOpacity(opacity: progress, child: child!),
               ),
             ),
           );

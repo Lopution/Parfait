@@ -68,8 +68,8 @@ class MethodChannelReverseImageUploadArmer implements ReverseImageUploadArmer {
   Future<String?> armUpload(
     String path, {
     Set<String> allowedHosts = const {},
-  }) async {
-    try {
+  }) => _guardPlatform(
+    () async {
       final hosts = allowedHosts
           .map((host) => host.trim().toLowerCase())
           .where((host) => host.isNotEmpty)
@@ -85,39 +85,21 @@ class MethodChannelReverseImageUploadArmer implements ReverseImageUploadArmer {
         );
       }
       return message;
-    } on ReverseImagePlatformException {
-      rethrow;
-    } on PlatformException catch (error) {
-      throw ReverseImagePlatformException(
-        ReverseImagePlatformFailureCode.pickerFailed,
-        _safePlatformMessage(error.message, fallback: 'image arm failed'),
-      );
-    } on MissingPluginException {
-      throw const ReverseImagePlatformException(
-        ReverseImagePlatformFailureCode.unavailable,
-        'image upload arming is unavailable on this platform',
-      );
-    }
-  }
+    },
+    failureCode: ReverseImagePlatformFailureCode.pickerFailed,
+    fallback: 'image arm failed',
+    unavailable: 'image upload arming is unavailable on this platform',
+  );
 
   @override
-  Future<void> disarmUpload() async {
-    try {
-      await _channel.invokeMethod<Object?>(
-        _ReverseImageInputMethods.disarmReverseUpload,
-      );
-    } on PlatformException catch (error) {
-      throw ReverseImagePlatformException(
-        ReverseImagePlatformFailureCode.pickerFailed,
-        _safePlatformMessage(error.message, fallback: 'image disarm failed'),
-      );
-    } on MissingPluginException {
-      throw const ReverseImagePlatformException(
-        ReverseImagePlatformFailureCode.unavailable,
-        'image upload disarm is unavailable on this platform',
-      );
-    }
-  }
+  Future<void> disarmUpload() => _guardPlatform(
+    () => _channel.invokeMethod<Object?>(
+      _ReverseImageInputMethods.disarmReverseUpload,
+    ),
+    failureCode: ReverseImagePlatformFailureCode.pickerFailed,
+    fallback: 'image disarm failed',
+    unavailable: 'image upload disarm is unavailable on this platform',
+  );
 }
 
 /// Desktop degrade: WebView2 exposes no file-chooser interception, so the
@@ -144,60 +126,45 @@ class MethodChannelReverseImageInputPlatform
   final MethodChannel _channel;
 
   @override
-  Future<ReverseImageInputReference?> pickImage() async {
-    try {
+  Future<ReverseImageInputReference?> pickImage() => _guardPlatform(
+    () async {
       final message = await _channel.invokeMethod<Object?>(
         _ReverseImageInputMethods.pickImage,
       );
       if (message == null) return null;
       return _decodeReference(message, source: ReverseImageInputSource.picker);
-    } on PlatformException catch (error) {
-      throw ReverseImagePlatformException(
-        ReverseImagePlatformFailureCode.pickerFailed,
-        _safePlatformMessage(error.message, fallback: 'image picker failed'),
-      );
-    } on MissingPluginException {
-      throw const ReverseImagePlatformException(
-        ReverseImagePlatformFailureCode.unavailable,
-        'image picker is unavailable on this platform',
-      );
-    }
-  }
+    },
+    failureCode: ReverseImagePlatformFailureCode.pickerFailed,
+    fallback: 'image picker failed',
+    unavailable: 'image picker is unavailable on this platform',
+  );
 
   @override
-  Future<String> copyToOwnedFile(ReverseImageInputReference reference) async {
-    try {
-      final message = await _channel.invokeMethod<Object?>(
-        _ReverseImageInputMethods.copyToTemp,
-        {'uri': reference.contentUri},
+  Future<String> copyToOwnedFile(ReverseImageInputReference reference) =>
+      _guardPlatform(
+        () async {
+          final message = await _channel.invokeMethod<Object?>(
+            _ReverseImageInputMethods.copyToTemp,
+            {'uri': reference.contentUri},
+          );
+          final map = _map(message);
+          final path = map['path'];
+          if (path is! String || path.trim().isEmpty) {
+            throw const ReverseImagePlatformException(
+              ReverseImagePlatformFailureCode.malformedResponse,
+              'image copy response is malformed',
+            );
+          }
+          return path;
+        },
+        failureCode: ReverseImagePlatformFailureCode.copyFailed,
+        fallback: 'image copy failed',
+        unavailable: 'image input is unavailable on this platform',
       );
-      final map = _map(message);
-      final path = map['path'];
-      if (path is! String || path.trim().isEmpty) {
-        throw const ReverseImagePlatformException(
-          ReverseImagePlatformFailureCode.malformedResponse,
-          'image copy response is malformed',
-        );
-      }
-      return path;
-    } on ReverseImagePlatformException {
-      rethrow;
-    } on PlatformException catch (error) {
-      throw ReverseImagePlatformException(
-        ReverseImagePlatformFailureCode.copyFailed,
-        _safePlatformMessage(error.message, fallback: 'image copy failed'),
-      );
-    } on MissingPluginException {
-      throw const ReverseImagePlatformException(
-        ReverseImagePlatformFailureCode.unavailable,
-        'image input is unavailable on this platform',
-      );
-    }
-  }
 
   @override
-  Future<void> deleteOwnedFile(String path) async {
-    try {
+  Future<void> deleteOwnedFile(String path) => _guardPlatform(
+    () async {
       final deleted = await _channel.invokeMethod<Object?>(
         _ReverseImageInputMethods.deleteTemp,
         {'path': path},
@@ -208,23 +175,11 @@ class MethodChannelReverseImageInputPlatform
           'temporary image cleanup was not confirmed',
         );
       }
-    } on ReverseImagePlatformException {
-      rethrow;
-    } on PlatformException catch (error) {
-      throw ReverseImagePlatformException(
-        ReverseImagePlatformFailureCode.cleanupFailed,
-        _safePlatformMessage(
-          error.message,
-          fallback: 'temporary image cleanup failed',
-        ),
-      );
-    } on MissingPluginException {
-      throw const ReverseImagePlatformException(
-        ReverseImagePlatformFailureCode.unavailable,
-        'temporary image cleanup is unavailable on this platform',
-      );
-    }
-  }
+    },
+    failureCode: ReverseImagePlatformFailureCode.cleanupFailed,
+    fallback: 'temporary image cleanup failed',
+    unavailable: 'temporary image cleanup is unavailable on this platform',
+  );
 
   static ReverseImageInputReference _decodeReference(
     Object? message, {
@@ -279,4 +234,27 @@ String _safePlatformMessage(String? message, {required String fallback}) {
   final value = message?.trim();
   if (value == null || value.isEmpty) return fallback;
   return value.length <= 160 ? value : '${value.substring(0, 160)}…';
+}
+
+Future<T> _guardPlatform<T>(
+  Future<T> Function() action, {
+  required ReverseImagePlatformFailureCode failureCode,
+  required String fallback,
+  required String unavailable,
+}) async {
+  try {
+    return await action();
+  } on ReverseImagePlatformException {
+    rethrow;
+  } on PlatformException catch (error) {
+    throw ReverseImagePlatformException(
+      failureCode,
+      _safePlatformMessage(error.message, fallback: fallback),
+    );
+  } on MissingPluginException {
+    throw ReverseImagePlatformException(
+      ReverseImagePlatformFailureCode.unavailable,
+      unavailable,
+    );
+  }
 }

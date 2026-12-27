@@ -16,8 +16,14 @@ import 'package:parfait/core/platform/desktop_tray.dart';
 import 'package:parfait/core/platform/desktop_window_channel.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/l10n/app_localizations_delegates.dart';
-import 'package:screen_retriever/screen_retriever.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:window_manager/window_manager.dart'
+    show
+        OffsetToNative,
+        SizeToNative,
+        WindowMinimizedEvent,
+        WindowMovedEvent,
+        WindowResizedEvent,
+        WindowRestoredEvent;
 
 import 'helpers/fake_settings.dart';
 
@@ -76,13 +82,7 @@ void main() {
       'prepareDesktopWindow skips setPosition on Wayland and clamps size',
       () async {
         final adapter = _FakeDesktopWindowAdapter(
-          primaryDisplay: const Display(
-            id: 'dp-1',
-            name: 'Primary',
-            size: Size(1200, 900),
-            visiblePosition: Offset.zero,
-            visibleSize: Size(1200, 900),
-          ),
+          primaryWorkArea: const Rect.fromLTWH(0, 0, 1200, 900),
         );
         final host = _FakeDesktopWindowHost(
           initial: const DesktopWindowPlatformMetrics(
@@ -116,42 +116,33 @@ void main() {
       },
     );
 
-    test(
-      'prepareDesktopWindow reads persisted geometry via createSharedPreferences by default',
-      () async {
-        final adapter = _FakeDesktopWindowAdapter(
-          primaryDisplay: const Display(
-            id: 'dp-1',
-            name: 'Primary',
-            size: Size(1440, 900),
-            visiblePosition: Offset.zero,
-            visibleSize: Size(1440, 900),
-          ),
-        );
-        final host = _FakeDesktopWindowHost(
-          initial: const DesktopWindowPlatformMetrics(
-            isWayland: false,
-            usesSystemTitleBar: true,
-          ),
-        );
-        await seedSettings(
-          AppSettings.defaults().copyWith(
-            windowWidth: 960,
-            windowHeight: 720,
-            windowMaximized: true,
-          ),
-        );
+    test('prepareDesktopWindow reads persisted geometry via createSharedPreferences by default', () async {
+      final adapter = _FakeDesktopWindowAdapter(
+        primaryWorkArea: const Rect.fromLTWH(0, 0, 1440, 900),
+      );
+      final host = _FakeDesktopWindowHost(
+        initial: const DesktopWindowPlatformMetrics(
+          isWayland: false,
+          usesSystemTitleBar: true,
+        ),
+      );
+      await seedSettings(
+        AppSettings.defaults().copyWith(
+          windowWidth: 960,
+          windowHeight: 720,
+          windowMaximized: true,
+        ),
+      );
 
-        await prepareDesktopWindow(
-          adapter: adapter,
-          host: host,
-          supportedOverride: true,
-        );
+      await prepareDesktopWindow(
+        adapter: adapter,
+        host: host,
+        supportedOverride: true,
+      );
 
-        expect(adapter.lastSize, const Size(960, 720));
-        expect(adapter.calls, contains('maximize'));
-      },
-    );
+      expect(adapter.lastSize, const Size(960, 720));
+      expect(adapter.calls, contains('maximize'));
+    });
 
     test(
       'saveNow still persists size and maximized when getPosition throws',
@@ -208,42 +199,115 @@ void main() {
       },
     );
 
-    test(
-      'onWindowResize debounces without polling bounds and close runs onBeforeDestroy before destroy',
-      () async {
-        final adapter = _FakeDesktopWindowAdapter(size: const Size(1180, 780));
-        final events = <String>[];
-        adapter.onEvent = events.add;
-        final session = _windowSession(
-          adapter: adapter,
-          saveGeometry: ({width, height, x, y, required maximized}) async {
-            events.add('saveGeometry');
-          },
-          onBeforeDestroy: () async => events.add('beforeDestroy'),
-        );
+    test('onWindowResize captures ordinary bounds without polling and close runs onBeforeDestroy before destroy', () async {
+      final adapter = _FakeDesktopWindowAdapter(size: const Size(1180, 780));
+      final events = <String>[];
+      final saved = <(double?, double?, double?, double?, bool)>[];
+      adapter.onEvent = events.add;
+      final session = _windowSession(
+        adapter: adapter,
+        saveGeometry: ({width, height, x, y, required maximized}) async {
+          events.add('saveGeometry');
+          saved.add((width, height, x, y, maximized));
+        },
+        onBeforeDestroy: () async => events.add('beforeDestroy'),
+      );
 
-        for (var i = 0; i < 20; i++) {
-          session.onWindowResize();
-        }
-        await pumpEventQueue();
-        expect(adapter.getSizeCalls, 0);
+      for (var i = 0; i < 20; i++) {
+        session.onWindowResize(Size(1100.0 + i, 760));
+      }
+      session.onWindowMove(const Offset(90, 70));
+      await pumpEventQueue();
+      expect(adapter.getSizeCalls, 0);
 
-        session.onWindowResized();
-        await pumpEventQueue();
-        expect(adapter.getSizeCalls, 1);
+      // Maximizing before the 400ms debounce timer fires must still persist the
+      // ordinary size/position captured from the resize/move events.
+      adapter
+        ..maximized = true
+        ..size = const Size(1920, 1080)
+        ..position = Offset.zero;
+      session.onWindowMaximize();
+      await session.saveNow();
+      expect(saved.last, (1119.0, 760.0, 90.0, 70.0, true));
 
-        await session.handleWindowClose();
-        expect(
-          events,
-          containsAllInOrder([
-            'saveGeometry',
-            'beforeDestroy',
-            'setPreventClose:false',
-            'destroy',
-          ]),
-        );
-      },
-    );
+      await session.handleWindowClose();
+      expect(
+        events,
+        containsAllInOrder([
+          'saveGeometry',
+          'beforeDestroy',
+          'setPreventClose:false',
+          'destroy',
+        ]),
+      );
+    });
+
+    test('WindowManagerAdapter filters non-cancelable close, translates restore/bounds, and fails closed on missing window', () async {
+      var isMax = false;
+      var isMin = false;
+      final adapter = WindowManagerAdapter.forTesting(
+        isMaximized: () => isMax,
+        isMinimized: () => isMin,
+      );
+      final listener = _RecordingDesktopWindowListener();
+      adapter.addListener(listener);
+      await adapter.setPreventClose(true);
+
+      // Cancelable user close request vetoes native close and notifies listener.
+      var canceled = 0;
+      adapter.handleCloseRequestForTest(
+        isCancelable: true,
+        cancel: () => canceled++,
+      );
+      expect(canceled, 1);
+      expect(listener.events, ['close']);
+
+      // Mandatory OS teardown (`isCancelable == false`) never cancels or re-enters.
+      adapter.handleCloseRequestForTest(
+        isCancelable: false,
+        cancel: () => canceled++,
+      );
+      expect(canceled, 1);
+      expect(listener.events, ['close']);
+
+      // Leaving pre-show maximize (without a prior WindowMaximizedEvent) still
+      // emits unmaximize; restoring from minimize does not.
+      adapter.handleWindowEventForTest(const WindowRestoredEvent(windowId: 1));
+      expect(listener.events, ['close', 'unmaximize']);
+
+      isMin = true;
+      adapter.handleWindowEventForTest(const WindowMinimizedEvent(windowId: 1));
+      isMin = false;
+      adapter.handleWindowEventForTest(const WindowRestoredEvent(windowId: 1));
+      expect(listener.events, ['close', 'unmaximize']);
+
+      // Resize/move forward ordinary bounds only when not maximized/minimized.
+      adapter.handleWindowEventForTest(
+        WindowResizedEvent(
+          windowId: 1,
+          newSize: const Size(1024, 720).toNative(),
+        ),
+      );
+      adapter.handleWindowEventForTest(
+        WindowMovedEvent(
+          windowId: 1,
+          newPosition: const Offset(40, 60).toNative(),
+        ),
+      );
+      isMax = true;
+      adapter.handleWindowEventForTest(
+        WindowResizedEvent(
+          windowId: 1,
+          newSize: const Size(1920, 1080).toNative(),
+        ),
+      );
+      expect(listener.resizes, [const Size(1024, 720), null]);
+      expect(listener.moves, [const Offset(40, 60)]);
+
+      // close() throws when no native window is available so requestClose()
+      // falls back to handleWindowClose().
+      await expectLater(adapter.close(), throwsStateError);
+    });
 
     test(
       'captureOrdinary and saveNow ignore Windows minimized sentinel bounds',
@@ -276,130 +340,119 @@ void main() {
       },
     );
 
-    test(
-      'closeToTray hides when tray supported, destroys when unsupported, and quit forces exit',
-      () async {
-        final adapter = _FakeDesktopWindowAdapter(minimized: true);
-        final tray = _FakeTrayPort(supported: true);
-        var downloadsOpened = 0;
+    test('closeToTray hides when tray supported, destroys when unsupported, and quit forces exit', () async {
+      final adapter = _FakeDesktopWindowAdapter(minimized: true);
+      final tray = _FakeTrayPort(supported: true);
+      var downloadsOpened = 0;
 
-        final session = _windowSession(
-          adapter: adapter,
-          trayPort: tray,
-          closeToTray: true,
-          onOpenDownloads: () => downloadsOpened += 1,
-        );
-        await session.attach(initialLabels: _defaultTrayLabels);
+      final session = _windowSession(
+        adapter: adapter,
+        trayPort: tray,
+        closeToTray: true,
+        onOpenDownloads: () => downloadsOpened += 1,
+      );
+      await session.attach(initialLabels: _defaultTrayLabels);
 
-        await session.handleWindowClose();
-        expect(adapter.calls, contains('hide'));
-        expect(adapter.calls, isNot(contains('destroy')));
+      await session.handleWindowClose();
+      expect(adapter.calls, contains('hide'));
+      expect(adapter.calls, isNot(contains('destroy')));
 
-        tray.emit(TrayAction.openDownloads);
-        await pumpEventQueue();
-        expect(adapter.calls, containsAllInOrder(['restore', 'show', 'focus']));
-        expect(downloadsOpened, 1);
+      tray.emit(TrayAction.openDownloads);
+      await pumpEventQueue();
+      expect(adapter.calls, containsAllInOrder(['restore', 'show', 'focus']));
+      expect(downloadsOpened, 1);
 
-        tray.emit(TrayAction.quit);
-        await pumpEventQueue();
-        expect(
-          adapter.calls,
-          containsAllInOrder(['setPreventClose:false', 'destroy']),
-        );
+      tray.emit(TrayAction.quit);
+      await pumpEventQueue();
+      expect(
+        adapter.calls,
+        containsAllInOrder(['setPreventClose:false', 'destroy']),
+      );
 
-        // Unsupported tray host must destroy cleanly instead of stranding window hidden.
-        final unsupportedAdapter = _FakeDesktopWindowAdapter();
-        final unsupportedSession = _windowSession(
-          adapter: unsupportedAdapter,
-          closeToTray: true,
-        );
-        await unsupportedSession.handleWindowClose();
-        expect(unsupportedAdapter.calls, contains('destroy'));
-        expect(unsupportedAdapter.calls, isNot(contains('hide')));
-      },
-    );
+      // Unsupported tray host must destroy cleanly instead of stranding window hidden.
+      final unsupportedAdapter = _FakeDesktopWindowAdapter();
+      final unsupportedSession = _windowSession(
+        adapter: unsupportedAdapter,
+        closeToTray: true,
+      );
+      await unsupportedSession.handleWindowClose();
+      expect(unsupportedAdapter.calls, contains('destroy'));
+      expect(unsupportedAdapter.calls, isNot(contains('hide')));
+    });
 
-    test(
-      'toggleFullScreen routes through native host when !usesSystemTitleBar and guards ordinary geometry',
-      () async {
-        final adapter = _FakeDesktopWindowAdapter(size: const Size(1200, 760));
-        late final _FakeDesktopWindowHost host;
-        host = _FakeDesktopWindowHost(
-          initial: const DesktopWindowPlatformMetrics(
-            usesSystemTitleBar: false,
-          ),
-          onCommand: (cmd) {
-            if (cmd == DesktopWindowCommand.toggleFullScreen) {
-              host.emitMetrics(
-                const DesktopWindowPlatformMetrics(
-                  usesSystemTitleBar: false,
-                  isFullScreen: true,
-                ),
-              );
-            }
-          },
-        );
-        final saved = <({double? width, double? height, bool maximized})>[];
+    test('toggleFullScreen routes through native host when !usesSystemTitleBar and guards ordinary geometry', () async {
+      final adapter = _FakeDesktopWindowAdapter(size: const Size(1200, 760));
+      late final _FakeDesktopWindowHost host;
+      host = _FakeDesktopWindowHost(
+        initial: const DesktopWindowPlatformMetrics(usesSystemTitleBar: false),
+        onCommand: (cmd) {
+          if (cmd == DesktopWindowCommand.toggleFullScreen) {
+            host.emitMetrics(
+              const DesktopWindowPlatformMetrics(
+                usesSystemTitleBar: false,
+                isFullScreen: true,
+              ),
+            );
+          }
+        },
+      );
+      final saved = <({double? width, double? height, bool maximized})>[];
 
-        final session = _windowSession(
-          adapter: adapter,
-          host: host,
-          savedPlace: (width: 1200, height: 760, x: 40, y: 40),
-          saveGeometry: ({width, height, x, y, required maximized}) async {
-            saved.add((width: width, height: height, maximized: maximized));
-          },
-        );
-        await session.attach(initialLabels: _defaultTrayLabels);
+      final session = _windowSession(
+        adapter: adapter,
+        host: host,
+        savedPlace: (width: 1200, height: 760, x: 40, y: 40),
+        saveGeometry: ({width, height, x, y, required maximized}) async {
+          saved.add((width: width, height: height, maximized: maximized));
+        },
+      );
+      await session.attach(initialLabels: _defaultTrayLabels);
 
-        await session.toggleFullScreen();
-        expect(host.commands, [DesktopWindowCommand.toggleFullScreen]);
-        expect(adapter.calls, isNot(contains('setFullScreen')));
-        expect(session.metrics.value.isFullScreen, isTrue);
+      await session.toggleFullScreen();
+      expect(host.commands, [DesktopWindowCommand.toggleFullScreen]);
+      expect(adapter.calls, isNot(contains('setFullScreen')));
+      expect(session.metrics.value.isFullScreen, isTrue);
 
-        // Even if adapter.isFullScreen still reports false, fullscreen guard skips save.
-        await session.captureOrdinary();
-        await session.saveNow();
-        expect(saved, isEmpty);
-      },
-    );
+      // Even if adapter.isFullScreen still reports false, fullscreen guard skips save.
+      await session.captureOrdinary();
+      await session.saveNow();
+      expect(saved, isEmpty);
+    });
 
-    test(
-      'attach applies latest localized tray labels and flushes mid-init updates',
-      () async {
-        final supportGate = Completer<void>();
-        final initGate = Completer<void>();
-        final tray = _FakeTrayPort(
-          supported: true,
-          isSupportedGate: supportGate.future,
-          initializeGate: initGate.future,
-        );
-        final session = _windowSession(trayPort: tray);
+    test('attach applies latest localized tray labels and flushes mid-init updates', () async {
+      final supportGate = Completer<void>();
+      final initGate = Completer<void>();
+      final tray = _FakeTrayPort(
+        supported: true,
+        isSupportedGate: supportGate.future,
+        initializeGate: initGate.future,
+      );
+      final session = _windowSession(trayPort: tray);
 
-        const zh = TrayMenuLabels(
-          tooltip: 'Parfait',
-          showWindow: '显示窗口',
-          downloads: '下载任务',
-          quit: '退出',
-        );
-        const ja = TrayMenuLabels(
-          tooltip: 'Parfait',
-          showWindow: 'ウィンドウを表示',
-          downloads: 'ダウンロード',
-          quit: '終了',
-        );
+      const zh = TrayMenuLabels(
+        tooltip: 'Parfait',
+        showWindow: '显示窗口',
+        downloads: '下载任务',
+        quit: '退出',
+      );
+      const ja = TrayMenuLabels(
+        tooltip: 'Parfait',
+        showWindow: 'ウィンドウを表示',
+        downloads: 'ダウンロード',
+        quit: '終了',
+      );
 
-        final attachFuture = session.attach(initialLabels: _defaultTrayLabels);
-        await session.updateTrayLabels(zh);
-        supportGate.complete();
-        await pumpEventQueue();
-        expect(tray.initializedLabels, [zh]);
+      final attachFuture = session.attach(initialLabels: _defaultTrayLabels);
+      await session.updateTrayLabels(zh);
+      supportGate.complete();
+      await pumpEventQueue();
+      expect(tray.initializedLabels, [zh]);
 
-        await session.updateTrayLabels(ja);
-        initGate.complete();
-        await attachFuture;
-        expect(tray.updatedLabels, [ja]);
-      },
-    );
+      await session.updateTrayLabels(ja);
+      initGate.complete();
+      await attachFuture;
+      expect(tray.updatedLabels, [ja]);
+    });
 
     test(
       'macOS close exits fullscreen and hides to Dock; forceQuit destroys',
@@ -574,9 +627,8 @@ void main() {
         );
         await tester.pump();
         expect(
-          WindowLayoutSpec.of(
-            tester.element(find.byType(ShellRail)),
-          ).inputModality,
+          WindowLayoutSpec.of(tester.element(find.byType(ShellRail)))
+              .inputModality,
           InputModality.pointer,
         );
 
@@ -592,9 +644,8 @@ void main() {
           expect(tester.takeException(), isNull);
           expect(find.byType(ShellRail), findsOneWidget);
           expect(
-            WindowLayoutSpec.of(
-              tester.element(find.byType(ShellRail)),
-            ).devicePixelRatio,
+            WindowLayoutSpec.of(tester.element(find.byType(ShellRail)))
+                .devicePixelRatio,
             dpr,
           );
         }
@@ -602,42 +653,39 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.windows),
     );
 
-    test(
-      'applicationShouldTerminate flushes saveNow and onBeforeDestroy bypassing closeToTray',
-      () async {
-        final adapter = _FakeDesktopWindowAdapter();
-        final host = _FakeDesktopWindowHost();
-        final tray = _FakeTrayPort(supported: true);
-        var savedCount = 0;
-        var destroyedCount = 0;
-        final session = _windowSession(
-          adapter: adapter,
-          host: host,
-          trayPort: tray,
-          closeToTray: true,
-          saveGeometry: ({width, height, x, y, required maximized}) async {
-            savedCount++;
-          },
-          onBeforeDestroy: () async {
-            destroyedCount++;
-          },
-          autoDispose: false,
-        );
-        // Uninitialized tray must fall back to destroy instead of hiding.
-        await session.handleWindowClose();
-        expect(adapter.calls, contains('destroy'));
-        expect(adapter.calls, isNot(contains('hide')));
-        adapter.calls.clear();
-        await session.attach(initialLabels: _defaultTrayLabels);
-        expect(host.terminateHandler, isNotNull);
-        await host.terminateHandler!();
-        expect(savedCount, 2);
-        expect(destroyedCount, 2);
-        expect(adapter.calls, isNot(contains('hide')));
-        session.dispose();
-        expect(host.terminateHandler, isNull);
-      },
-    );
+    test('applicationShouldTerminate flushes saveNow and onBeforeDestroy bypassing closeToTray', () async {
+      final adapter = _FakeDesktopWindowAdapter();
+      final host = _FakeDesktopWindowHost();
+      final tray = _FakeTrayPort(supported: true);
+      var savedCount = 0;
+      var destroyedCount = 0;
+      final session = _windowSession(
+        adapter: adapter,
+        host: host,
+        trayPort: tray,
+        closeToTray: true,
+        saveGeometry: ({width, height, x, y, required maximized}) async {
+          savedCount++;
+        },
+        onBeforeDestroy: () async {
+          destroyedCount++;
+        },
+        autoDispose: false,
+      );
+      // Uninitialized tray must fall back to destroy instead of hiding.
+      await session.handleWindowClose();
+      expect(adapter.calls, contains('destroy'));
+      expect(adapter.calls, isNot(contains('hide')));
+      adapter.calls.clear();
+      await session.attach(initialLabels: _defaultTrayLabels);
+      expect(host.terminateHandler, isNotNull);
+      await host.terminateHandler!();
+      expect(savedCount, 2);
+      expect(destroyedCount, 2);
+      expect(adapter.calls, isNot(contains('hide')));
+      session.dispose();
+      expect(host.terminateHandler, isNull);
+    });
 
     testWidgets(
       'DesktopWindowFrame publishes caption, maximize, and buttons regions with height',
@@ -689,24 +737,16 @@ class _FakeDesktopWindowAdapter implements DesktopWindowAdapter {
     this.minimized = false,
     this.fullScreen = false,
     this.throwOnGetPosition = false,
-    Display? primaryDisplay,
-  }) : _primaryDisplay =
-           primaryDisplay ??
-           const Display(
-             id: 'primary',
-             name: 'Primary',
-             size: Size(1920, 1080),
-             visiblePosition: Offset.zero,
-             visibleSize: Size(1920, 1080),
-           );
+    this.primaryWorkArea = const Rect.fromLTWH(0, 0, 1920, 1080),
+  });
 
   Size size;
   Offset position;
-  final bool maximized;
+  bool maximized;
   bool minimized;
   bool fullScreen;
   final bool throwOnGetPosition;
-  final Display _primaryDisplay;
+  final Rect primaryWorkArea;
 
   final List<String> calls = <String>[];
   void Function(String event)? onEvent;
@@ -791,24 +831,41 @@ class _FakeDesktopWindowAdapter implements DesktopWindowAdapter {
   }
 
   @override
-  Future<Display> getPrimaryDisplay() async => _primaryDisplay;
+  Future<Rect?> getPrimaryDisplayWorkArea() async => primaryWorkArea;
 
   @override
-  Future<List<Display>> getAllDisplays() async => [_primaryDisplay];
+  Future<List<Rect>> getAllDisplayWorkAreas() async => [primaryWorkArea];
 
   @override
-  void addListener(WindowListener listener) {}
+  void addListener(DesktopWindowListener listener) {}
 
   @override
-  void removeListener(WindowListener listener) {}
+  void removeListener(DesktopWindowListener listener) {}
+}
+
+class _RecordingDesktopWindowListener with DesktopWindowListener {
+  final List<String> events = <String>[];
+  final List<Size?> resizes = <Size?>[];
+  final List<Offset?> moves = <Offset?>[];
+
+  @override
+  void onWindowClose() => events.add('close');
+
+  @override
+  void onWindowUnmaximize() => events.add('unmaximize');
+
+  @override
+  void onWindowResize([Size? size]) => resizes.add(size);
+
+  @override
+  void onWindowMove([Offset? position]) => moves.add(position);
 }
 
 class _FakeDesktopWindowHost implements DesktopWindowHost {
   _FakeDesktopWindowHost({
-    DesktopWindowPlatformMetrics initial = const DesktopWindowPlatformMetrics(),
-    void Function(DesktopWindowCommand command)? onCommand,
-  }) : _initial = initial,
-       _onCommand = onCommand;
+    this._initial = const DesktopWindowPlatformMetrics(),
+    this._onCommand,
+  });
 
   final DesktopWindowPlatformMetrics _initial;
   final void Function(DesktopWindowCommand command)? _onCommand;
@@ -849,12 +906,10 @@ class _FakeDesktopWindowHost implements DesktopWindowHost {
 
 class _FakeTrayPort implements TrayPort {
   _FakeTrayPort({
-    required bool supported,
-    Future<void>? isSupportedGate,
-    Future<void>? initializeGate,
-  }) : _supported = supported,
-       _isSupportedGate = isSupportedGate,
-       _initializeGate = initializeGate;
+    required this._supported,
+    this._isSupportedGate,
+    this._initializeGate,
+  });
 
   final bool _supported;
   final Future<void>? _isSupportedGate;

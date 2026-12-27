@@ -7,6 +7,7 @@ import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
 import '../../motion/motion_tokens.dart';
 import '../../ui/ui.dart';
+import '../func_bottom_nav_lens.dart' show dockRestingPlatterColor;
 
 /// Interactive 9:17 live miniature phone preview isolated inside its own
 /// [RepaintBoundary] so theme studio edits update instantaneously with real
@@ -120,17 +121,24 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
                                     if (transition == TabTransitionStyle.none) {
                                       return child;
                                     }
+                                    final isGlass =
+                                        glassMode != GlassMaterialMode.none;
+                                    Widget fadeChild(Widget content) => isGlass
+                                        ? LiquidGlassFade(
+                                            opacity: animation,
+                                            child: content,
+                                          )
+                                        : DirectFadeTransition(
+                                            opacity: animation,
+                                            child: content,
+                                          );
                                     if (transition == TabTransitionStyle.fade) {
-                                      return FadeTransition(
-                                        opacity: animation,
-                                        child: child,
-                                      );
+                                      return fadeChild(child);
                                     }
                                     final fromRight =
                                         child.key == ValueKey<int>(_activeTab);
-                                    return FadeTransition(
-                                      opacity: animation,
-                                      child: SlideTransition(
+                                    return fadeChild(
+                                      SlideTransition(
                                         position: Tween<Offset>(
                                           begin: Offset(
                                             fromRight ? 0.25 : -0.25,
@@ -197,6 +205,10 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
     required String galleryLabel,
     required String settingsLabel,
   }) {
+    final isGlass = glassMode != GlassMaterialMode.none;
+    final selectedBg = isGlass
+        ? dockRestingPlatterColor(colors)
+        : colors.surfaces.inset;
     Widget tabBtn(int idx, IconData icon, IconData selectedIcon, String label) {
       final selected = _activeTab == idx;
       return Expanded(
@@ -212,7 +224,7 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
           borderRadius: ParfaitShape.pill,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: selected ? colors.surfaces.inset : const Color(0x00000000),
+              color: selected ? selectedBg : const Color(0x00000000),
               borderRadius: ParfaitShape.pill,
             ),
             child: Padding(
@@ -250,11 +262,14 @@ class _ThemeStudioPhonePreviewState extends State<ThemeStudioPhonePreview> {
 
     return LiquidGlassSurface(
       modeOverride: glassMode,
+      style: LiquidGlassStyle.pill(colors),
       borderRadius: ParfaitShape.pill,
       opaqueColor: colors.surfaces.floating,
-      shadows: isDark
-          ? ParfaitElevation.floatingDark
-          : ParfaitElevation.floatingLight,
+      shadows: isGlass
+          ? ParfaitElevation.none
+          : (isDark
+                ? ParfaitElevation.floatingDark
+                : ParfaitElevation.floatingLight),
       child: row,
     );
   }
@@ -378,11 +393,14 @@ class _MiniGalleryPane extends StatelessWidget {
                 const Spacer(),
                 LiquidGlassSurface(
                   modeOverride: glassMode,
+                  style: LiquidGlassStyle.regular(colors),
                   borderRadius: ParfaitShape.pill,
                   opaqueColor: colors.surfaces.floating,
-                  shadows: isDark
-                      ? ParfaitElevation.floatingDark
-                      : ParfaitElevation.groupLight,
+                  shadows: glassMode != GlassMaterialMode.none
+                      ? ParfaitElevation.none
+                      : (isDark
+                            ? ParfaitElevation.floatingDark
+                            : ParfaitElevation.groupLight),
                   child: Padding(
                     padding: const EdgeInsets.all(ParfaitSpacing.xs),
                     child: Icon(

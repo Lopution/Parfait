@@ -54,14 +54,11 @@ class NovelTextAreaClip extends SingleChildRenderObjectWidget {
 
 class _RenderNovelTextAreaClip extends RenderProxyBox {
   _RenderNovelTextAreaClip({
-    required double bottomInset,
-    required Color fadeColor,
-    required double? cleanBottom,
-    required ScrollController? controller,
-  }) : _bottomInset = bottomInset,
-       _fadeColor = fadeColor,
-       _cleanBottom = cleanBottom,
-       _controller = controller;
+    required this._bottomInset,
+    required this._fadeColor,
+    required this._cleanBottom,
+    required this._controller,
+  });
 
   double _bottomInset;
   set bottomInset(double value) {

@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show OpacityLayer;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:parfait/app/motion/hero_chrome.dart' show DirectFadeTransition;
+import 'package:parfait/app/person_avatar.dart';
 import 'package:parfait/app/pixiv_image.dart';
 import 'package:parfait/core/entity/illust_entity.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
@@ -427,12 +430,188 @@ void main() {
       expect(fetches, 1);
     }
   });
+
+  test('decode gate splits header open from frame decode and prioritizes '
+      'urgent viewer decodes over foreground and background', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final worker = inProcessImageWorker(
+      () => MockClient(
+        (_) => Future.value(http.Response.bytes(onePixelPng, 200)),
+      ),
+    );
+    final realCodec = await ui.instantiateImageCodec(
+      Uint8List.fromList(onePixelPng),
+    );
+    final realFrame = await realCodec.getNextFrame();
+    realCodec.dispose();
+
+    final frameOrder = <String>[];
+    final activeGates = <Completer<ui.FrameInfo>>[];
+    final codecs = <String, _DeferredFrameCodec>{};
+    final streams = <(ImageStreamCompleter, ImageStreamListener)>[];
+    final headersOpened = <String>[];
+
+    void start(
+      String label, {
+      ImageFetchPriority priority = ImageFetchPriority.foreground,
+      int? maxDecodePixels,
+    }) {
+      final gate = Completer<ui.FrameInfo>();
+      activeGates.add(gate);
+      final codec = _DeferredFrameCodec(
+        gate,
+        onRequest: () => frameOrder.add(label),
+      );
+      codecs[label] = codec;
+      final provider = WorkerImageProvider(
+        worker,
+        'https://i.pximg.net/img-master/gate_$label.png',
+        priority: priority,
+        maxDecodePixels: maxDecodePixels,
+      );
+      final stream = provider.loadImage(provider, (
+        buffer, {
+        getTargetSize,
+      }) async {
+        headersOpened.add(label);
+        buffer.dispose();
+        return codec;
+      });
+      final listener = ImageStreamListener((info, _) => info.dispose());
+      stream.addListener(listener);
+      streams.add((stream, listener));
+    }
+
+    try {
+      // Fill both frame-decode slots.
+      start('slot0');
+      start('slot1');
+      await pollUntil(() => frameOrder.length == 2);
+
+      // Queue background, normal foreground, and urgent viewer decodes while
+      // both frame-decode slots are busy. Header decode must not be blocked.
+      start('bg', priority: ImageFetchPriority.background);
+      start('fg', priority: ImageFetchPriority.foreground);
+      start(
+        'viewer',
+        priority: ImageFetchPriority.foreground,
+        maxDecodePixels: 24000000,
+      );
+      await pollUntil(() => headersOpened.length == 5);
+      expect(frameOrder, ['slot0', 'slot1']);
+
+      // Release slots one by one: viewer -> fg -> bg.
+      for (var i = 0; i < 2; i++) {
+        activeGates[i].complete(_FakeFrameInfo(realFrame.image.clone()));
+      }
+      await pollUntil(() => frameOrder.length == 4);
+      expect(frameOrder.sublist(2), ['viewer', 'fg']);
+
+      for (final label in ['viewer', 'fg']) {
+        codecs[label]!.gate.complete(_FakeFrameInfo(realFrame.image.clone()));
+      }
+      await pollUntil(() => frameOrder.length == 5);
+      expect(frameOrder.last, 'bg');
+      codecs['bg']!.gate.complete(_FakeFrameInfo(realFrame.image.clone()));
+      await pumpEventQueue();
+    } finally {
+      for (final (stream, listener) in streams) {
+        stream.removeListener(listener);
+      }
+      realFrame.image.dispose();
+    }
+  });
+
+  testWidgets(
+    'cold solid, avatar icon, and aspect-ratio detail fades allocate zero '
+    'OpacityLayer and exclude placeholders from semantics',
+    (tester) async {
+      final gate = Completer<http.Response>();
+      final worker = inProcessImageWorker(() => MockClient((_) => gate.future));
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [imageWorkerProvider.overrideWithValue(worker)],
+            child: const MaterialApp(
+              home: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 200,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PixivImage.detail(
+                        'https://i.pximg.net/img-master/cold_ratio.jpg',
+                        placeholderAspectRatio: 2.0,
+                      ),
+                      PersonAvatar(
+                        imageUrl:
+                            'https://i.pximg.net/img-master/cold_avatar.jpg',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          tester.getSize(find.byType(PixivImage).first).height,
+          closeTo(100, 0.5),
+        );
+        expect(
+          find.descendant(
+            of: find.byType(PixivImage),
+            matching: find.byType(ExcludeSemantics),
+          ),
+          findsWidgets,
+        );
+        final opacityLayersBefore = tester.layers
+            .whereType<OpacityLayer>()
+            .length;
+
+        gate.complete(http.Response.bytes(onePixelPng, 200));
+        await pumpIoUntil(tester, () => _painted(tester));
+        await tester.pump(const Duration(milliseconds: 80));
+
+        expect(find.byType(DirectFadeTransition), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(PixivImage),
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsNothing,
+        );
+        expect(
+          tester.layers.whereType<OpacityLayer>().length,
+          opacityLayersBefore,
+        );
+        await tester.pumpAndSettle();
+      } finally {
+        await unmountPastReleaseGrace(tester);
+        semantics.dispose();
+      }
+    },
+  );
+}
+
+class _FakeFrameInfo implements ui.FrameInfo {
+  _FakeFrameInfo(this.image);
+
+  @override
+  final ui.Image image;
+
+  @override
+  Duration get duration => Duration.zero;
 }
 
 class _DeferredFrameCodec implements ui.Codec {
-  _DeferredFrameCodec(this._gate);
+  _DeferredFrameCodec(this.gate, {this.onRequest});
 
-  final Completer<ui.FrameInfo> _gate;
+  final Completer<ui.FrameInfo> gate;
+  final VoidCallback? onRequest;
   bool requested = false;
   bool disposed = false;
 
@@ -445,7 +624,8 @@ class _DeferredFrameCodec implements ui.Codec {
   @override
   Future<ui.FrameInfo> getNextFrame() {
     requested = true;
-    return _gate.future;
+    onRequest?.call();
+    return gate.future;
   }
 
   @override

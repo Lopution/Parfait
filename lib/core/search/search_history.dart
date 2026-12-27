@@ -28,9 +28,24 @@ class SearchHistoryNotifier extends Notifier<List<String>> {
   late Future<void> _ready;
   Future<void> _writeTail = Future<void>.value();
   List<String> _pinned = const [];
+  Set<String> _pinnedSet = const {};
 
   /// Currently pinned keywords in pin order.
-  Set<String> get pinned => Set<String>.unmodifiable(_pinned);
+  Set<String> get pinned => _pinnedSet;
+
+  void _setPinned(List<String> next) {
+    if (_sameList(_pinned, next)) return;
+    _pinned = next;
+    _pinnedSet = Set<String>.unmodifiable(next);
+  }
+
+  static bool _sameList(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   bool isPinned(String keyword) => _pinned.contains(keyword);
 
@@ -46,7 +61,7 @@ class SearchHistoryNotifier extends Notifier<List<String>> {
     final storedPinned = await prefs.getStringList(
       PreferenceKeys.searchHistoryPinned,
     );
-    _pinned = _normalized(storedPinned ?? const []);
+    _setPinned(_normalized(storedPinned ?? const []));
     if (stored == null && _pinned.isEmpty) return;
     state = _ordered(stored ?? const [], _pinned);
   }
@@ -57,7 +72,7 @@ class SearchHistoryNotifier extends Notifier<List<String>> {
     if (entry.isEmpty) return;
     await _ready;
     if (_pinned.contains(entry)) {
-      _pinned = _normalized([entry, ..._pinned.where((e) => e != entry)]);
+      _setPinned(_normalized([entry, ..._pinned.where((e) => e != entry)]));
       _write([entry, ...state.where((e) => e != entry)], writePinned: true);
       return;
     }
@@ -71,12 +86,12 @@ class SearchHistoryNotifier extends Notifier<List<String>> {
     if (entry.isEmpty) return;
     await _ready;
     if (_pinned.contains(entry)) {
-      _pinned = [
+      _setPinned([
         for (final item in _pinned)
           if (item != entry) item,
-      ];
+      ]);
     } else {
-      _pinned = _normalized([entry, ..._pinned]);
+      _setPinned(_normalized([entry, ..._pinned]));
     }
     final nextEntries = state.contains(entry) ? state : [entry, ...state];
     _write(nextEntries, writePinned: true);
@@ -91,10 +106,10 @@ class SearchHistoryNotifier extends Notifier<List<String>> {
     final pinIndex = _pinned.indexOf(keyword);
     final wasPinned = pinIndex >= 0;
     if (wasPinned) {
-      _pinned = [
+      _setPinned([
         for (final item in _pinned)
           if (item != keyword) item,
-      ];
+      ]);
     }
     _write([...state]..removeAt(index), writePinned: wasPinned);
     return (index: index, pinIndex: wasPinned ? pinIndex : null);
@@ -107,8 +122,11 @@ class SearchHistoryNotifier extends Notifier<List<String>> {
     if (state.contains(keyword)) return;
     final restorePin = pinIndex != null && !_pinned.contains(keyword);
     if (restorePin) {
-      _pinned = [..._pinned]
-        ..insert(pinIndex.clamp(0, _pinned.length), keyword);
+      _setPinned(
+        List<String>.unmodifiable(
+          [..._pinned]..insert(pinIndex.clamp(0, _pinned.length), keyword),
+        ),
+      );
     }
     _write(
       [...state]..insert(index.clamp(0, state.length), keyword),

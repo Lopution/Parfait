@@ -34,15 +34,12 @@ void main() {
     installPreferencesForTest(StringWriteFailingPreferences());
     final preferences = SharedPreferencesAsync();
 
-    await PixivFastRouteStore(
-      preferences: preferences,
-    ).remember('i.pximg.net', InternetAddress('1.2.3.4'));
-    await RouteKindStore(
-      preferences: preferences,
-    ).remember('wifi:home', 'image', NetworkRouteKind.ech.name);
-    await AutoImageSource(
-      preferences: preferences,
-    ).remember('wifi:home', 'i.pixiv.re', measuredAt: DateTime(2026));
+    await PixivFastRouteStore(preferences: preferences)
+        .remember('i.pximg.net', InternetAddress('1.2.3.4'));
+    await RouteKindStore(preferences: preferences)
+        .remember('wifi:home', 'image', NetworkRouteKind.ech.name);
+    await AutoImageSource(preferences: preferences)
+        .remember('wifi:home', 'i.pixiv.re', measuredAt: DateTime(2026));
   });
 
   test('a route that failed to save is saved when learned again', () async {

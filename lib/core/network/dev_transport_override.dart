@@ -73,8 +73,10 @@ final devTransportProvider =
       DevTransportNotifier.new,
     );
 
-typedef LoopbackInnerClientFactory =
-    http.Client Function(PixivDestinationPurpose purpose, String canonicalHost);
+typedef LoopbackInnerClientFactory = http.Client Function(
+  PixivDestinationPurpose purpose,
+  String canonicalHost,
+);
 
 /// [PolicyTransportOverride] forwarding canonical Pixiv HTTPS requests over
 /// plain HTTP to the local dev loopback gateway [origin], preserving canonical
@@ -82,8 +84,8 @@ typedef LoopbackInnerClientFactory =
 class LoopbackPolicyTransport implements PolicyTransportOverride {
   LoopbackPolicyTransport(
     this.origin, {
-    @visibleForTesting LoopbackInnerClientFactory? innerClientFactory,
-  }) : _innerClientFactory = innerClientFactory;
+    @visibleForTesting this._innerClientFactory,
+  });
 
   final Uri origin;
   final LoopbackInnerClientFactory? _innerClientFactory;

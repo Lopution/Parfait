@@ -10,11 +10,10 @@ class AppChoiceChip extends StatelessWidget {
     super.key,
     required this.label,
     required this.selected,
-    required VoidCallback? onSelected,
+    required this._onSelected,
     this.avatar,
     this.tooltip,
-  }) : _onSelected = onSelected,
-       _onToggled = null,
+  }) : _onToggled = null,
        _toggle = false;
 
   const AppChoiceChip.toggle({

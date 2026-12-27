@@ -94,7 +94,7 @@ async fn spawn_local_doh_server(
     let certified =
         rcgen::generate_simple_self_signed(vec![san_host.to_owned()]).expect("self-signed cert");
     let cert_der = certified.cert.der().to_vec();
-    let key_der = certified.key_pair.serialize_der();
+    let key_der = certified.signing_key.serialize_der();
 
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)
@@ -331,7 +331,7 @@ async fn continued_fetch_image_range_and_client_error_do_not_deadlock_policy_sta
     let certified =
         rcgen::generate_simple_self_signed(vec!["i.pximg.net".to_owned()]).expect("cert");
     let cert_der = certified.cert.der().to_vec();
-    let key_der = certified.key_pair.serialize_der();
+    let key_der = certified.signing_key.serialize_der();
 
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)
@@ -518,7 +518,7 @@ async fn continuation_opener_retains_net_15_range_note_and_concurrent_side_effec
     let certified =
         rcgen::generate_simple_self_signed(vec!["i.pximg.net".to_owned()]).expect("cert");
     let cert_der = certified.cert.der().to_vec();
-    let key_der = certified.key_pair.serialize_der();
+    let key_der = certified.signing_key.serialize_der();
 
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)
@@ -647,8 +647,8 @@ async fn continuation_opener_retains_net_15_range_note_and_concurrent_side_effec
 
     // Read chunk 1 ("1234"), then drive continuation hop 2 (returns 200 -> NET-15 mismatch).
     assert_eq!(
-        cf_stream.next_chunk().await.unwrap(),
-        Some(b"1234".to_vec())
+        cf_stream.next_chunk().await.unwrap().as_deref(),
+        Some(b"1234".as_slice())
     );
     let _ = cf_stream.next_chunk().await.unwrap_err();
     drop(cf_stream);
@@ -694,7 +694,7 @@ async fn policy_image_attempt_backend_uses_single_order_call_for_net_04_explorat
     let certified =
         rcgen::generate_simple_self_signed(vec!["i.pximg.net".to_owned()]).expect("cert");
     let cert_der = certified.cert.der().to_vec();
-    let key_der = certified.key_pair.serialize_der();
+    let key_der = certified.signing_key.serialize_der();
 
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)
@@ -895,7 +895,7 @@ async fn original_continued_fetch_propagates_policy_disposed_immediately_without
     let certified =
         rcgen::generate_simple_self_signed(vec!["i.pximg.net".to_owned()]).expect("cert");
     let cert_der = certified.cert.der().to_vec();
-    let key_der = certified.key_pair.serialize_der();
+    let key_der = certified.signing_key.serialize_der();
 
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)
@@ -2788,7 +2788,7 @@ mod parity_and_probe {
         ])
         .expect("cert");
         let cert_der = certified.cert.der().to_vec();
-        let key_der = certified.key_pair.serialize_der();
+        let key_der = certified.signing_key.serialize_der();
 
         let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)

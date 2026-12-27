@@ -14,13 +14,17 @@ import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/localnovel/local_novel_database.dart';
 import 'package:parfait/core/localnovel/local_novel_repository.dart';
 import 'package:parfait/core/localnovel/local_novel_store.dart';
+import 'package:parfait/core/network/data_worker.dart';
+import 'package:parfait/core/novel/novel_entity.dart';
 import 'package:parfait/core/platform/desktop_file_drop.dart';
 import 'package:parfait/core/platform/platform_caps.dart';
 import 'package:parfait/core/platform/saf_tree.dart';
 import 'package:parfait/features/novel/local_novel_reader_page.dart';
+import 'package:parfait/features/novel/novel_search_sheet.dart';
 import 'package:parfait/features/localnovel/local_novels_page.dart';
 import 'package:parfait/app/motion/removal.dart';
 
+import 'helpers/fake_data_worker.dart';
 import 'helpers/recording_haptics.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
@@ -430,6 +434,70 @@ void main() {
     await _pumpUntil(tester, find.text('hidden needle destination'));
     expect(find.text('hidden needle destination'), findsOneWidget);
   });
+
+  testWidgets(
+    'NovelSearchSheet re-runs in-flight first search on paragraph updates and handles worker errors',
+    (tester) async {
+      final firstGate = Completer<void>();
+      var calls = 0;
+      var failNext = false;
+      final worker = CallbackDataWorker((task, input) async {
+        calls++;
+        if (calls == 1) await firstGate.future;
+        if (failNext) throw StateError('worker closed');
+        return task(input);
+      });
+      final scope = ProviderContainer.test(
+        overrides: [dataWorkerProvider.overrideWithValue(worker)],
+      );
+      List<NovelParagraph> makeParagraphs(String marker) => [
+        for (var i = 0; i < 260; i++)
+          NovelParagraph(id: 'p$i', text: i == 10 ? marker : 'filler line $i'),
+      ];
+      final paragraphs = ValueNotifier(makeParagraphs('alpha target'));
+      addTearDown(paragraphs.dispose);
+
+      await pumpScoped(
+        tester,
+        ValueListenableBuilder<List<NovelParagraph>>(
+          valueListenable: paragraphs,
+          builder: (_, value, _) =>
+              NovelSearchSheet(paragraphs: value, onMatchSelected: (_) {}),
+        ),
+        scope: scope,
+      );
+
+      // Start an in-flight first search, then replace paragraphs before it settles.
+      await tester.enterText(find.byType(TextField), 'target');
+      await tester.pump(MotionTokens.stateFade);
+      expect(calls, 1);
+
+      paragraphs.value = makeParagraphs('beta target');
+      await tester.pump();
+      await tester.pump();
+      expect(calls, 2);
+      expect(
+        find.textContaining('beta target', findRichText: true),
+        findsOneWidget,
+      );
+
+      // Stale first worker completion failing after superseding is ignored cleanly.
+      firstGate.completeError(StateError('stale worker exited'));
+      await tester.pump();
+
+      // Active worker failure falls back cleanly to inline scanning without throwing.
+      failNext = true;
+      paragraphs.value = makeParagraphs('gamma target');
+      await tester.pump();
+      await tester.pump();
+      expect(calls, 3);
+      expect(
+        find.textContaining('gamma target', findRichText: true),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 class _LocalNovelDropSource implements DesktopFileDropSource {

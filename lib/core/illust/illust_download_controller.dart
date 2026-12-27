@@ -27,12 +27,10 @@ class IllustWorkSaveState {
 
 class _IllustDownloadController {
   _IllustDownloadController({
-    required Ref ref,
-    required DownloadManager manager,
-    required IllustDownloadCoordinator coordinator,
-  }) : _ref = ref,
-       _manager = manager,
-       _coordinator = coordinator;
+    required this._ref,
+    required this._manager,
+    required this._coordinator,
+  });
 
   final Ref _ref;
   final DownloadManager _manager;
@@ -79,11 +77,10 @@ class _IllustDownloadController {
     final pages = entity.pageCount;
     final states = List.filled(pages, IllustPageSaveState.none);
     final progress = List.filled(pages, 0.0);
-    // One pass over the manager's tasks rather than one scan per page.
-    for (final task in _manager.tasks) {
+    // One indexed lookup for this artwork rather than scanning all tasks.
+    for (final task in _manager.tasksForIllust(entity.id)) {
       final index = task.pageIndex;
-      if (task.illustId != entity.id ||
-          task.target != DownloadTarget.illustPage.name ||
+      if (task.target != DownloadTarget.illustPage.name ||
           index < 0 ||
           index >= pages) {
         continue;

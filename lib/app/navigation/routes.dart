@@ -187,9 +187,8 @@ GoRouter createPixivRouter({String initialLocation = '/splash'}) {
             'web',
             appRootRouteObserver,
             (context, state) => LoginWebViewPage(
-              oauthService: ProviderScope.containerOf(
-                context,
-              ).read(oauthServiceProvider),
+              oauthService: ProviderScope.containerOf(context)
+                  .read(oauthServiceProvider),
               create: state.uri.queryParameters['create'] == 'true',
             ),
           ),
@@ -238,6 +237,7 @@ GoRouter createPixivRouter({String initialLocation = '/splash'}) {
               : 'home-shell-page',
           transitionDuration: Duration.zero,
           reverseTransitionDuration: Duration.zero,
+          releaseChildOnComplete: true,
           child: _scoped(
             appRootRouteObserver,
             HomePage(navigationShell: navigationShell),

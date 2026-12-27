@@ -3,7 +3,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/settings/theme_appearance_settings.dart'
+    show GlassMaterialMode;
 import '../navigation/route_animation.dart';
+import '../ui/glass/liquid_glass_layers.dart'
+    show LiquidGlassFadeLayer, LiquidGlassSuppressionScope;
+import '../ui/theme/glass_scope.dart';
 import 'motion_tokens.dart';
 
 /// Chrome drawn over a Hero image: a card's badges, the detail page's top
@@ -19,6 +24,8 @@ class HeroChrome extends StatefulWidget {
   final bool Function()? holdable;
 
   static final _byRoute = Expando<Set<_HeroChromeState>>();
+
+  static int registryRevision = 0;
 
   /// Holds every eligible [HeroChrome] on [route] overlapping [rect] and
   /// returns release callbacks for each newly held instance.
@@ -56,6 +63,12 @@ class HeroChrome extends StatefulWidget {
     return releases;
   }
 
+  static bool allSizedChecked(Route<dynamic>? route, Set<Object> checked) =>
+      route == null ||
+      (_byRoute[route] ?? const <_HeroChromeState>{}).every(
+        (c) => !c.mounted || checked.contains(c),
+      );
+
   @override
   State<HeroChrome> createState() => _HeroChromeState();
 }
@@ -89,10 +102,8 @@ class _HeroChromeState extends State<HeroChrome>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _shown?.duration = _fadeDuration = MotionTokens.resolve(
-      context,
-      MotionTokens.stateFade,
-    );
+    _fadeDuration = MotionTokens.resolve(context, MotionTokens.stateFade);
+    _shown?.duration = _fadeDuration;
     final route = RouteAnimationScope.routeOf(context);
     if (route == _route) return;
     _unregister();
@@ -101,7 +112,10 @@ class _HeroChromeState extends State<HeroChrome>
   }
 
   void _register() {
-    if (_route case final r?) (HeroChrome._byRoute[r] ??= {}).add(this);
+    if (_route case final r?) {
+      (HeroChrome._byRoute[r] ??= {}).add(this);
+      HeroChrome.registryRevision++;
+    }
   }
 
   void _unregister() {
@@ -139,90 +153,286 @@ class _HeroChromeState extends State<HeroChrome>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _HeroChromeOpacity(opacity: _proxy, child: widget.child);
-}
-
-/// Paints [child] with zero [OpacityLayer] at rest (`opacity == 1.0`), skips
-/// painting entirely while hidden (`opacity == 0.0`), and pushes a pooled
-/// `OpacityLayer` only during the brief Hero fade-back.
-class _HeroChromeOpacity extends SingleChildRenderObjectWidget {
-  const _HeroChromeOpacity({required this.opacity, required super.child});
-
-  final Animation<double> opacity;
-
-  @override
-  _RenderHeroChromeOpacity createRenderObject(BuildContext context) =>
-      _RenderHeroChromeOpacity(opacity: opacity);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderHeroChromeOpacity renderObject,
-  ) {
-    renderObject.opacity = opacity;
+  Widget build(BuildContext context) {
+    final glassActive =
+        GlassScope.of(context) != GlassMaterialMode.none &&
+        !LiquidGlassSuppressionScope.isSuppressedOf(context);
+    return DirectFadeTransition(
+      opacity: _proxy,
+      alwaysIncludeSemantics: true,
+      glassTransparent: glassActive,
+      child: widget.child,
+    );
   }
 }
 
-class _RenderHeroChromeOpacity extends RenderProxyBox {
-  _RenderHeroChromeOpacity({required Animation<double> opacity})
-    : _opacity = opacity;
+/// Zero-rest-layer animated opacity: paints [child] directly with zero
+/// [OpacityLayer] and zero `RepaintBoundary` split at rest (`opacity == 1.0`),
+/// skips painting while hidden (`opacity == 0.0`), and pushes a pooled
+/// [OpacityLayer] (or transparent [LiquidGlassFadeLayer] when
+/// [glassTransparent] is true so descendant liquid glass keeps live
+/// refraction throughout the fade) only during `0 < opacity < 1`.
+class DirectFadeTransition extends SingleChildRenderObjectWidget {
+  const DirectFadeTransition({
+    super.key,
+    required this.opacity,
+    this.alwaysIncludeSemantics = false,
+    this.glassTransparent = false,
+    required super.child,
+  });
 
+  final Animation<double> opacity;
+  final bool alwaysIncludeSemantics;
+  final bool glassTransparent;
+
+  /// Drop-in [AnimatedSwitcher.transitionBuilder] using [DirectFadeTransition].
+  static Widget builder(Widget child, Animation<double> animation) =>
+      DirectFadeTransition(
+        key: ValueKey<Key?>(child.key),
+        opacity: animation,
+        child: child,
+      );
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderDirectOpacity()
+        ..animation = opacity
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics
+        ..glassTransparent = glassTransparent;
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderDirectOpacity)
+        ..animation = opacity
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics
+        ..glassTransparent = glassTransparent;
+}
+
+/// Zero-rest-layer implicit opacity animation counterpart to [AnimatedOpacity].
+class DirectAnimatedOpacity extends ImplicitlyAnimatedWidget {
+  const DirectAnimatedOpacity({
+    super.key,
+    required this.opacity,
+    this.alwaysIncludeSemantics = false,
+    required super.duration,
+    super.curve,
+    super.onEnd,
+    required this.child,
+  });
+
+  final double opacity;
+  final bool alwaysIncludeSemantics;
+  final Widget child;
+
+  @override
+  ImplicitlyAnimatedWidgetState<DirectAnimatedOpacity> createState() =>
+      _DirectAnimatedOpacityState();
+}
+
+class _DirectAnimatedOpacityState
+    extends ImplicitlyAnimatedWidgetState<DirectAnimatedOpacity> {
+  Tween<double>? _opacity;
+  late Animation<double> _opacityAnimation;
+
+  @override
+  void forEachTween(TweenVisitor<dynamic> visitor) {
+    _opacity = visitor(
+      _opacity,
+      widget.opacity,
+      (v) => Tween<double>(begin: v as double),
+    ) as Tween<double>?;
+  }
+
+  @override
+  void didUpdateTweens() => _opacityAnimation = animation.drive(_opacity!);
+
+  @override
+  Widget build(BuildContext context) => DirectFadeTransition(
+    opacity: _opacityAnimation,
+    alwaysIncludeSemantics: widget.alwaysIncludeSemantics,
+    child: widget.child,
+  );
+}
+
+/// Zero-rest-layer static opacity counterpart to [DirectFadeTransition].
+class DirectOpacity extends SingleChildRenderObjectWidget {
+  const DirectOpacity({
+    super.key,
+    required this.opacity,
+    this.alwaysIncludeSemantics = false,
+    required super.child,
+  });
+
+  final double opacity;
+  final bool alwaysIncludeSemantics;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderDirectOpacity()
+        ..staticOpacity = opacity
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics;
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderDirectOpacity)
+        ..staticOpacity = opacity
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics;
+}
+
+/// Zero-rest-layer animated sliver opacity counterpart to [DirectFadeTransition].
+class DirectSliverFadeTransition extends SingleChildRenderObjectWidget {
+  const DirectSliverFadeTransition({
+    super.key,
+    required this.opacity,
+    this.alwaysIncludeSemantics = false,
+    required Widget sliver,
+  }) : super(child: sliver);
+
+  final Animation<double> opacity;
+  final bool alwaysIncludeSemantics;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderDirectSliverOpacity()
+        ..animation = opacity
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics;
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderDirectSliverOpacity)
+        ..animation = opacity
+        ..alwaysIncludeSemantics = alwaysIncludeSemantics;
+}
+
+mixin _DirectOpacityMixin<T extends RenderObject>
+    on RenderObjectWithChildMixin<T> {
   late final VoidCallback _updateOpacityCb = _updateOpacity;
-  Animation<double> _opacity;
+  final _fadeLayer = LayerHandle<LiquidGlassFadeLayer>();
+  Animation<double>? _animation;
+  double _staticOpacity = 1.0;
+  bool _alwaysIncludeSemantics = false;
+  bool _glassTransparent = false;
   int _alpha = 255;
 
-  set opacity(Animation<double> value) {
-    if (identical(_opacity, value)) return;
-    if (attached) _opacity.removeListener(_updateOpacityCb);
-    _opacity = value;
-    if (attached) _opacity.addListener(_updateOpacityCb);
+  set animation(Animation<double>? value) {
+    if (identical(_animation, value)) return;
+    if (attached) _animation?.removeListener(_updateOpacityCb);
+    _animation = value;
+    if (attached) _animation?.addListener(_updateOpacityCb);
     _updateOpacity();
+  }
+
+  set staticOpacity(double value) {
+    if (_staticOpacity == value && _animation == null) return;
+    _staticOpacity = value;
+    _updateOpacity();
+  }
+
+  set alwaysIncludeSemantics(bool value) {
+    if (_alwaysIncludeSemantics == value) return;
+    _alwaysIncludeSemantics = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  set glassTransparent(bool value) {
+    if (_glassTransparent == value) return;
+    _glassTransparent = value;
+    if (!value) _fadeLayer.layer = null;
+    markNeedsPaint();
   }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _opacity.addListener(_updateOpacityCb);
+    _animation?.addListener(_updateOpacityCb);
     _updateOpacity();
   }
 
   @override
   void detach() {
-    _opacity.removeListener(_updateOpacityCb);
+    _animation?.removeListener(_updateOpacityCb);
     super.detach();
   }
 
+  @override
+  void dispose() {
+    _fadeLayer.layer = null;
+    super.dispose();
+  }
+
   void _updateOpacity() {
-    final next = ui.Color.getAlphaFromOpacity(_opacity.value.clamp(0.0, 1.0));
+    final next = ui.Color.getAlphaFromOpacity(
+      (_animation?.value ?? _staticOpacity).clamp(0.0, 1.0),
+    );
     if (next == _alpha) return;
-    final needsCompositingChanged =
-        (_alpha > 0 && _alpha < 255) != (next > 0 && next < 255);
+    final prev = _alpha;
     _alpha = next;
-    if (needsCompositingChanged) markNeedsCompositingBitsUpdate();
+    if ((prev == 0 || prev == 255) != (next == 0 || next == 255)) {
+      markNeedsCompositingBitsUpdate();
+    }
+    if ((prev == 0) != (next == 0) && !_alwaysIncludeSemantics) {
+      markNeedsSemanticsUpdate();
+    }
     markNeedsPaint();
   }
 
   @override
-  bool get alwaysNeedsCompositing => _alpha > 0 && _alpha < 255;
+  bool get alwaysNeedsCompositing =>
+      child != null && _alpha > 0 && _alpha < 255;
 
   @override
+  bool paintsChild(RenderObject child) => _alpha > 0;
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (_alpha != 0 || _alwaysIncludeSemantics) {
+      super.visitChildrenForSemantics(visitor);
+    }
+  }
+
+  void _paintOpacity(PaintingContext context, Offset offset, T? target) {
+    if (target == null || _alpha == 0) {
+      layer = null;
+      _fadeLayer.layer = null;
+    } else if (_alpha == 255) {
+      layer = null;
+      _fadeLayer.layer = null;
+      context.paintChild(target, offset);
+    } else if (_glassTransparent) {
+      layer = null;
+      final fade = _fadeLayer.layer ??= LiquidGlassFadeLayer();
+      fade
+        ..alpha = _alpha
+        ..offset = offset;
+      context.pushLayer(fade, (c, o) => c.paintChild(target, o), Offset.zero);
+    } else {
+      _fadeLayer.layer = null;
+      layer = context.pushOpacity(
+        offset,
+        _alpha,
+        (c, o) => c.paintChild(target, o),
+        oldLayer: layer as OpacityLayer?,
+      );
+    }
+  }
+}
+
+class _RenderDirectOpacity extends RenderProxyBox
+    with _DirectOpacityMixin<RenderBox> {
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      _paintOpacity(context, offset, child);
+}
+
+class _RenderDirectSliverOpacity extends RenderProxySliver
+    with _DirectOpacityMixin<RenderSliver> {
+  @override
   void paint(PaintingContext context, Offset offset) {
-    final child = this.child;
-    if (child == null || _alpha == 0) {
-      layer = null;
-      return;
-    }
-    if (_alpha == 255) {
-      layer = null;
-      context.paintChild(child, offset);
-      return;
-    }
-    layer = context.pushOpacity(
+    final c = child;
+    _paintOpacity(
+      context,
       offset,
-      _alpha,
-      super.paint,
-      oldLayer: layer as OpacityLayer?,
+      c != null && (c.geometry?.visible ?? false) ? c : null,
     );
   }
 }

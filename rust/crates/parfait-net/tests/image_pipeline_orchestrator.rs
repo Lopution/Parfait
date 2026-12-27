@@ -128,7 +128,7 @@ fn generate_tls_bundle(san_hosts: &[&str]) -> TlsCertBundle {
     )
     .expect("generate self-signed cert");
     let cert_der = certified.cert.der().to_vec();
-    let key_der = certified.key_pair.serialize_der();
+    let key_der = certified.signing_key.serialize_der();
 
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)
@@ -283,8 +283,9 @@ impl AsyncChunkStream for TransportChunkAdapter {
         &mut self,
     ) -> std::pin::Pin<
         Box<
-            dyn std::future::Future<Output = Result<Option<Vec<u8>>, parfait_net::TransportError>>
-                + Send
+            dyn std::future::Future<
+                    Output = Result<Option<bytes::Bytes>, parfait_net::TransportError>,
+                > + Send
                 + '_,
         >,
     > {
@@ -400,7 +401,7 @@ impl ImagePipelineTransport for LoopbackTlsTransport {
             let body: ImageBodyStream<ImagePipelineError> =
                 Box::pin(stream::unfold(stream, |mut s| async move {
                     match s.next_chunk().await {
-                        Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), s)),
+                        Ok(Some(chunk)) => Some((Ok(chunk), s)),
                         Ok(None) => None,
                         Err(err) => Some((Err(ImagePipelineError::Transport(err.to_string())), s)),
                     }
@@ -485,7 +486,7 @@ impl ImagePipelineTransport for LoopbackTlsTransport {
                             let body: ImageBodyStream<ImagePipelineError> =
                                 Box::pin(stream::unfold(cf, |mut s| async move {
                                     match s.next_chunk().await {
-                                        Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), s)),
+                                        Ok(Some(chunk)) => Some((Ok(chunk), s)),
                                         Ok(None) => None,
                                         Err(ContinuedFetchError::Cancelled) => {
                                             Some((Err(ImagePipelineError::Dropped), s))
@@ -516,7 +517,7 @@ impl ImagePipelineTransport for LoopbackTlsTransport {
             let body: ImageBodyStream<ImagePipelineError> =
                 Box::pin(stream::unfold(first, |mut s| async move {
                     match s.next_chunk().await {
-                        Ok(Some(chunk)) => Some((Ok(Bytes::from(chunk)), s)),
+                        Ok(Some(chunk)) => Some((Ok(chunk), s)),
                         Ok(None) => None,
                         Err(err) => Some((Err(ImagePipelineError::Transport(err.to_string())), s)),
                     }

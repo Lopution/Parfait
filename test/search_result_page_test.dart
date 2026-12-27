@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -187,9 +188,8 @@ void main() {
     );
     search.failure = null;
     search.visible = true;
-    ProviderScope.containerOf(
-        tester.element(hidden),
-      ).read(networkRestoreSignalProvider.notifier)
+    ProviderScope.containerOf(tester.element(hidden))
+        .read(networkRestoreSignalProvider.notifier)
       ..observe(offlineNetworkIdentity)
       ..observe('wifi');
     await tester.pumpAndSettle();

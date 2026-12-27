@@ -195,9 +195,8 @@ Future<ProviderContainer> makeProfileWorld({
 /// The app's user repository over [routes], for code that takes one
 /// directly.
 Future<UserRepository> userRepositoryOver(Map<String, ApiRoute> routes) async =>
-    (await signedInApiContainer(
-      PixivApi(routes).client,
-    )).read(userRepositoryProvider);
+    (await signedInApiContainer(PixivApi(routes).client))
+        .read(userRepositoryProvider);
 
 /// Shared test double for [WebProfileSession] (TEST-10).
 class FakeWebProfileSession implements WebProfileSession {

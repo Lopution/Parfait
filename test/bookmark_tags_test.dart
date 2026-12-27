@@ -18,6 +18,7 @@ import 'helpers/profile_world.dart';
 
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/app/widgets/app_top_bar.dart';
+import 'package:parfait/app/widgets/feed/feed_states.dart';
 import 'package:parfait/core/entity/illust_store.dart';
 import 'package:parfait/core/paging/feed_snapshot_store.dart';
 import 'package:parfait/core/profile/profile_feed_controller.dart';
@@ -347,9 +348,20 @@ void main() {
           expect(find.text('小说 · 私密'), findsOneWidget);
         }
 
+        final initialScrollHost = tester.element(
+          find.byType(PagedFeedScrollHost),
+        );
         final filter = find.byType(TextField);
         await tester.enterText(filter, 'BLUE');
         await tester.pump();
+        expect(
+          identical(
+            tester.element(find.byType(PagedFeedScrollHost)),
+            initialScrollHost,
+          ),
+          isTrue,
+          reason: '${kind.name}: scroll host must not reparent on filter start',
+        );
         expect(find.text('Blue Sky'), findsOneWidget, reason: kind.name);
         expect(find.text('Sakura'), findsNothing, reason: kind.name);
         expect(repository.requests, hasLength(1));
@@ -361,6 +373,14 @@ void main() {
 
         await tester.enterText(filter, '');
         await tester.pump();
+        expect(
+          identical(
+            tester.element(find.byType(PagedFeedScrollHost)),
+            initialScrollHost,
+          ),
+          isTrue,
+          reason: '${kind.name}: scroll host must not reparent on filter clear',
+        );
         expect(find.text('Blue Sky'), findsOneWidget, reason: kind.name);
         expect(find.text('Sakura'), findsOneWidget, reason: kind.name);
         expect(repository.requests, hasLength(1));
@@ -441,9 +461,8 @@ void main() {
           localizedApp(
             container: container,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(2.0)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
               child: child!,
             ),
             home: const BookmarkTagFeedPage(

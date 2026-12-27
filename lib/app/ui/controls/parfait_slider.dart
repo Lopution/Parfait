@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../haptics/app_haptics.dart';
 import '../../layout/form_factor.dart';
+import '../../motion/hero_chrome.dart' show DirectOpacity;
 import '../../motion/motion_tokens.dart';
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
@@ -274,7 +275,7 @@ class _ParfaitSliderState extends State<ParfaitSlider>
             animation: _active,
             builder: (context, child) {
               final t = _active.value.clamp(0.0, 1.0);
-              return Opacity(
+              return DirectOpacity(
                 opacity: t,
                 child: Transform.scale(
                   scale: 0.85 + 0.15 * t,
@@ -494,6 +495,15 @@ class _ScrubberSliderPainter extends CustomPainter {
   final Color activeColor;
   final Color inactiveColor;
 
+  static const _trackHaloMask = MaskFilter.blur(BlurStyle.normal, 2.0);
+  static const _thumbShadowMask = MaskFilter.blur(BlurStyle.normal, 2.5);
+  static final _trackHaloPaint = Paint()
+    ..color = const Color(0x6B000000)
+    ..maskFilter = _trackHaloMask;
+  static final _thumbShadowPaint = Paint()
+    ..color = const Color(0x44000000)
+    ..maskFilter = _thumbShadowMask;
+
   @override
   void paint(Canvas canvas, Size size) {
     final cy = size.height / 2;
@@ -510,9 +520,7 @@ class _ScrubberSliderPainter extends CustomPainter {
     // and white active run legible on pure white artwork without a hard wire.
     canvas.drawRRect(
       RRect.fromRectXY(trackRect.inflate(1.0), r + 1.0, r + 1.0),
-      Paint()
-        ..color = const Color(0x6B000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.0),
+      _trackHaloPaint,
     );
     canvas.drawRRect(
       RRect.fromRectXY(trackRect, r, r),
@@ -540,13 +548,7 @@ class _ScrubberSliderPainter extends CustomPainter {
           ),
       );
     }
-    canvas.drawCircle(
-      Offset(thumbX, cy + 1),
-      thumbRadius,
-      Paint()
-        ..color = const Color(0x44000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
-    );
+    canvas.drawCircle(Offset(thumbX, cy + 1), thumbRadius, _thumbShadowPaint);
     canvas.drawCircle(
       Offset(thumbX, cy),
       thumbRadius,
@@ -604,6 +606,13 @@ class _GappedSliderPainter extends CustomPainter {
   static const _activeThumbW = 2.6;
   static const _restThumbH = 22.0;
   static const _activeThumbH = 27.0;
+  static const _thumbShadowMask = MaskFilter.blur(BlurStyle.normal, 2.5);
+  static final _enabledThumbShadowPaint = Paint()
+    ..color = const Color.from(alpha: 0.25, red: 0, green: 0, blue: 0)
+    ..maskFilter = _thumbShadowMask;
+  static final _disabledThumbShadowPaint = Paint()
+    ..color = const Color.from(alpha: 0.1, red: 0, green: 0, blue: 0)
+    ..maskFilter = _thumbShadowMask;
 
   static Color _sampleGradient(List<Color> colors, double t) {
     final scaled = t.clamp(0.0, 1.0) * (colors.length - 1);
@@ -663,15 +672,11 @@ class _GappedSliderPainter extends CustomPainter {
       canvas,
       RRect.fromRectXY(halo, halo.width / 2, halo.width / 2),
     );
-    final shadow = Paint()
-      ..color = Color.from(
-        alpha: enabled ? 0.25 : 0.1,
-        red: 0,
-        green: 0,
-        blue: 0,
-      )
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
-    canvas.drawCircle(Offset(tx, cy + 1.0), thumbR, shadow);
+    canvas.drawCircle(
+      Offset(tx, cy + 1.0),
+      thumbR,
+      enabled ? _enabledThumbShadowPaint : _disabledThumbShadowPaint,
+    );
     final whiteAlpha = enabled ? 1.0 : 0.55;
     canvas.drawCircle(
       center,

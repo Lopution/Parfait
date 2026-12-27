@@ -99,10 +99,6 @@ class _ParfaitTappableState extends State<ParfaitTappable>
   BorderSide _fromBorder = BorderSide.none;
   BorderSide _toBorder = BorderSide.none;
 
-  void _onAnimationTick() {
-    if (mounted && !_deactivated) setState(() {});
-  }
-
   Color _currentOverlayColor() {
     final controller = _fadeController;
     if (controller == null || controller.value >= 1.0) return _toColor;
@@ -160,7 +156,7 @@ class _ParfaitTappableState extends State<ParfaitTappable>
       final controller = _fadeController ??= AnimationController(
         vsync: this,
         value: 1.0,
-      )..addListener(_onAnimationTick);
+      );
       controller.duration = duration;
       unawaited(controller.forward(from: 0.0));
     }
@@ -247,9 +243,6 @@ class _ParfaitTappableState extends State<ParfaitTappable>
   @override
   Widget build(BuildContext context) {
     final interactive = widget._interactive;
-    final overlayColor = _currentOverlayColor();
-    final borderSide = _currentBorderSide();
-    final hasOverlay = overlayColor.a > 0 || borderSide != BorderSide.none;
 
     Widget content = widget.child;
     if (widget.minSize case final minSize?) {
@@ -262,18 +255,27 @@ class _ParfaitTappableState extends State<ParfaitTappable>
       );
     }
 
-    content = DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: hasOverlay
-          ? ShapeDecoration(
-              color: overlayColor,
-              shape: ParfaitShape.superellipse(
-                widget.borderRadius,
-                side: borderSide,
-              ),
-            )
-          : const BoxDecoration(),
+    content = AnimatedBuilder(
+      animation: _fadeController ?? kAlwaysDismissedAnimation,
       child: content,
+      builder: (_, child) {
+        final overlayColor = _currentOverlayColor();
+        final borderSide = _currentBorderSide();
+        final hasOverlay = overlayColor.a > 0 || borderSide != BorderSide.none;
+        return DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: hasOverlay
+              ? ShapeDecoration(
+                  color: overlayColor,
+                  shape: ParfaitShape.superellipse(
+                    widget.borderRadius,
+                    side: borderSide,
+                  ),
+                )
+              : const BoxDecoration(),
+          child: child,
+        );
+      },
     );
 
     if (widget.scaleOnPress) {

@@ -350,6 +350,35 @@ void main() {
   );
 
   test(
+    'store skips unchanged mergePage emits and preserves untouched threads',
+    () async {
+      final container = ProviderContainer.test(overrides: _signedIn());
+      await container.read(accountStoreProvider.future);
+      final store = container.read(commentStoreProvider.notifier);
+      const q1 = CommentFeedQuery.root(workId: 1);
+      const q2 = CommentFeedQuery.root(workId: 2);
+      final c1 = sampleComment(10);
+      store.mergePage(q1, [c1]);
+      final afterFirst = container.read(commentStoreProvider);
+      final q1Ids = store.idsFor(q1);
+
+      store.mergePage(q1, const []);
+      store.mergePage(q1, [sampleComment(10)]);
+      expect(
+        identical(container.read(commentStoreProvider), afterFirst),
+        isTrue,
+      );
+
+      store.mergePage(q2, [sampleComment(20, workId: 2)]);
+      expect(identical(store.idsFor(q1), q1Ids), isTrue);
+      final beforeMutation = store.idsFor(q2);
+      store.beginSend(workId: 2);
+      expect(identical(store.idsFor(q1), q1Ids), isTrue);
+      expect(identical(store.idsFor(q2), beforeMutation), isTrue);
+    },
+  );
+
+  test(
     'late send completion is dropped and root delete clears descendants',
     () async {
       final container = ProviderContainer.test(overrides: _signedIn());

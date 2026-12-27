@@ -111,11 +111,10 @@ class SearchKeywordPills extends SingleChildRenderObjectWidget {
 
 class _RenderKeywordPills extends RenderProxyBox {
   _RenderKeywordPills({
-    required List<TextRange> ranges,
+    required this._ranges,
     required Color fill,
     required Color outline,
-  }) : _ranges = ranges,
-       _fill = Paint()..color = fill,
+  }) : _fill = Paint()..color = fill,
        _shape = StadiumBorder(side: BorderSide(color: outline));
 
   List<TextRange> _ranges;

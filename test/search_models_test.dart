@@ -52,9 +52,8 @@ void main() {
       (SearchDuration.week, 7),
       (SearchDuration.month, 30),
     ]) {
-      final query = IllustSearchFilters(
-        duration: duration,
-      ).toQuery(word: 'cat');
+      final query = IllustSearchFilters(duration: duration)
+          .toQuery(word: 'cat');
       // `within_last_*` is never sent — Pixiv's honoring of it on the app
       // API is unreliable, so every comparable client resolves presets
       // client-side.
@@ -78,9 +77,8 @@ void main() {
   });
 
   test('preview query drops the sort the preview endpoint rejects', () {
-    final query = const IllustSearchFilters(
-      sort: SearchSort.popularDesc,
-    ).toPreviewQuery(word: 'cat');
+    final query = const IllustSearchFilters(sort: SearchSort.popularDesc)
+        .toPreviewQuery(word: 'cat');
     expect(query.containsKey('sort'), isFalse);
     expect(query['word'], 'cat');
     expect(query['filter'], 'for_android');
@@ -339,9 +337,9 @@ void main() {
     );
     // Null is a value: it clears a bound instead of leaving it unchanged.
     expect(
-      const NovelSearchFilters(
-        bookmarkMin: 10,
-      ).copyShared(bookmarkMin: null).bookmarkMin,
+      const NovelSearchFilters(bookmarkMin: 10)
+          .copyShared(bookmarkMin: null)
+          .bookmarkMin,
       isNull,
     );
   });

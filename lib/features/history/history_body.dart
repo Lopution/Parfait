@@ -27,6 +27,8 @@ class HistoryBody extends ConsumerWidget {
     required this.feedQuery,
     required this.managing,
     required this.selectedKeys,
+    this.headerSliver,
+    this.filterSliver,
     required this.onToggle,
     required this.onEnterManaging,
     required this.onClearFilter,
@@ -40,9 +42,22 @@ class HistoryBody extends ConsumerWidget {
   final int generation;
   final bool managing;
   final Set<int> selectedKeys;
+  final Widget? headerSliver;
+  final Widget? filterSliver;
   final void Function(int recordKey, List<int> orderedKeys) onToggle;
   final ValueChanged<int> onEnterManaging;
   final VoidCallback onClearFilter;
+
+  Widget _withHeaderSlivers(Widget child) {
+    if (headerSliver == null && filterSliver == null) return child;
+    return CustomScrollView(
+      slivers: [
+        ?headerSliver,
+        ?filterSliver,
+        SliverFillRemaining(hasScrollBody: false, child: child),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -56,11 +71,16 @@ class HistoryBody extends ConsumerWidget {
       retryLabel: l10n.retry,
       useBodySnapshot: false,
       listenRefreshError: false,
-      loadingBuilder: (_) => const FeedLoading(),
-      dataBuilder: (context, ref, state) {
-        if (state.ids.isEmpty) {
-          if (feedQuery.hasFilter) {
-            return FeedEmpty(
+      // Keep the scrollable header + filter bar visible immediately on filter
+      // or search changes while deferring only the inner spinner by 150ms.
+      loadingGrace: Duration.zero,
+      loadingBuilder: (_) => _withHeaderSlivers(
+        DelayedLoadingGate(builder: (_) => const FeedLoading()),
+      ),
+      emptyBuilder: (context, _) {
+        if (feedQuery.hasFilter) {
+          return _withHeaderSlivers(
+            FeedEmpty(
               icon: feedQuery.query.isNotEmpty
                   ? AppIcons.searchOff
                   : AppIcons.history,
@@ -68,42 +88,49 @@ class HistoryBody extends ConsumerWidget {
               actionLabel: l10n.historyClearFilter,
               actionIcon: UiIcons.reset,
               onAction: onClearFilter,
-            );
-          }
-          // With local recording off nothing will show up here: say so and
-          // offer the switch instead.
-          final recording = ref.watch(
-            settingsProvider.select(
-              (async) => async.value?.enableHistory ?? true,
             ),
           );
-          return FeedEmpty(
-            icon: AppIcons.history,
-            title: l10n.historyEmpty,
-            detail: recording
-                ? null
-                : l10n.historyEmptyRecordingOff(l10n.historyRecordLocal),
-            actionLabel: recording ? null : l10n.historyTurnOnRecording,
-            actionIcon: AppIcons.history,
-            onAction: recording
-                ? null
-                : () => unawaited(
-                    persistSettings(
-                      context,
-                      () => ref
-                          .read(settingsProvider.notifier)
-                          .patch((s) => s.copyWith(enableHistory: true)),
-                    ),
-                  ),
-          );
         }
+        return _withHeaderSlivers(
+          Consumer(
+            builder: (context, ref, _) {
+              // With local recording off nothing will show up here: say so and
+              // offer the switch instead.
+              final recording = ref.watch(
+                settingsProvider.select(
+                  (async) => async.value?.enableHistory ?? true,
+                ),
+              );
+              return FeedEmpty(
+                icon: AppIcons.history,
+                title: l10n.historyEmpty,
+                detail: recording
+                    ? null
+                    : l10n.historyEmptyRecordingOff(l10n.historyRecordLocal),
+                actionLabel: recording ? null : l10n.historyTurnOnRecording,
+                actionIcon: AppIcons.history,
+                onAction: recording
+                    ? null
+                    : () => unawaited(
+                        persistSettings(
+                          context,
+                          () => ref
+                              .read(settingsProvider.notifier)
+                              .patch((s) => s.copyWith(enableHistory: true)),
+                        ),
+                      ),
+              );
+            },
+          ),
+        );
+      },
+      dataBuilder: (context, ref, state) {
         final entries = [
           for (final key in state.ids)
             if (controller().recordFor(key) case final record?)
               (key: key, record: record),
         ];
         final orderedKeys = [for (final entry in entries) entry.key];
-        final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
 
         return PagedFeedScrollHost(
           itemCount: state.ids.length,
@@ -119,6 +146,8 @@ class HistoryBody extends ConsumerWidget {
           onRefresh: () => controller().refresh(),
           onLoadMore: () => controller().loadMore(),
           slivers: [
+            ?headerSliver,
+            ?filterSliver,
             IllustFeedGrid(
               padding: const EdgeInsets.symmetric(
                 horizontal: ParfaitSpacing.lg - ParfaitSpacing.xxs,
@@ -149,13 +178,17 @@ class HistoryBody extends ConsumerWidget {
               ),
             ),
           ],
-          tail: Padding(
-            padding: EdgeInsets.only(bottom: keyboardInset),
-            child: FeedTail(
-              feed: state,
-              errorTitle: l10n.historyLoadFailed,
-              retryLabel: l10n.retry,
-              onRetry: () => controller().retryLoadMore(),
+          tail: Builder(
+            builder: (context) => Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: FeedTail(
+                feed: state,
+                errorTitle: l10n.historyLoadFailed,
+                retryLabel: l10n.retry,
+                onRetry: () => controller().retryLoadMore(),
+              ),
             ),
           ),
         );

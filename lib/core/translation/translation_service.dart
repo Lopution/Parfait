@@ -384,7 +384,9 @@ final translationCredentialsRevisionProvider =
 /// observed on the next tap because selection and credentials are read per
 /// request.
 final _translationSelectionProvider = Provider<TranslationProvider>((ref) {
-  return ref.watch(settingsProvider).value?.translationProvider ??
+  return ref.watch(
+        settingsProvider.select((async) => async.value?.translationProvider),
+      ) ??
       TranslationProvider.disabled;
 });
 

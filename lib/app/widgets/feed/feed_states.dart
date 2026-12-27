@@ -24,7 +24,8 @@ import '../../ui/theme/parfait_theme_data.dart';
 
 export 'feed_body_slice.dart'
     show FeedBodySnapshot, FeedRefreshErrorListener, ProviderFeedTail;
-export 'paged_feed_view.dart' show PagedFeedScrollHost, PagedFeedView;
+export 'paged_feed_view.dart'
+    show DelayedLoadingGate, PagedFeedScrollHost, PagedFeedView;
 
 /// Shared feed-tail widget: load-more spinner, load-more error + retry,
 /// "continue" once automatic paging paused, and the exhausted marker.
@@ -394,10 +395,9 @@ class _OverflowScrollPhysics extends ScrollPhysics {
           position.minScrollExtent != position.maxScrollExtent);
 }
 
-TextStyle _secondaryBodyStyle(BuildContext context) => ParfaitTheme.of(context)
-    .typography
-    .bodySmall
-    .copyWith(color: ParfaitTheme.colorsOf(context).textSecondary);
+TextStyle _secondaryBodyStyle(BuildContext context) =>
+    ParfaitTheme.of(context).typography.bodySmall
+        .copyWith(color: ParfaitTheme.colorsOf(context).textSecondary);
 
 Text _secondaryText(BuildContext context, String text) => Text(
   text,
@@ -430,9 +430,8 @@ Widget _statusView(
       _liveMessage([
         Text(
           title,
-          style: ParfaitTheme.of(context).typography.titleSmall.copyWith(
-            color: ParfaitTheme.colorsOf(context).textPrimary,
-          ),
+          style: ParfaitTheme.of(context).typography.titleSmall
+              .copyWith(color: ParfaitTheme.colorsOf(context).textPrimary),
           textAlign: TextAlign.center,
         ),
         if (error != null) ...[

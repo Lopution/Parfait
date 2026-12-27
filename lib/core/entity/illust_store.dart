@@ -162,23 +162,27 @@ class IllustStore {
     // BookmarkStore can gate them; the authority reads below then reflect
     // the post-gate values. Local cache entries only seed unknown keys so
     // stale SQLite snapshots never overwrite confirmed or fresher live state.
-    final bookmarkSnapshots = [
-      for (final entity in entities)
-        if (!fromLocalCache || _authorityOf?.call(entity.id) == null)
-          (entity.id, entity.isBookmarked),
-    ];
-    if (bookmarkSnapshots.isNotEmpty) {
-      _observeRemote?.call(bookmarkSnapshots, snapshotRevision?.bookmark);
+    if (_observeRemote case final observeRemote?) {
+      final bookmarkSnapshots = [
+        for (final entity in entities)
+          if (!fromLocalCache || _authorityOf?.call(entity.id) == null)
+            (entity.id, entity.isBookmarked),
+      ];
+      if (bookmarkSnapshots.isNotEmpty) {
+        observeRemote(bookmarkSnapshots, snapshotRevision?.bookmark);
+      }
     }
-    final followSnapshots = [
-      for (final entity in entities)
-        if (entity.user.isFollowed case final followed?)
-          if (!fromLocalCache ||
-              _followAuthorityOf?.call(entity.user.id) == null)
-            (entity.user.id, followed),
-    ];
-    if (followSnapshots.isNotEmpty) {
-      _observeFollows?.call(followSnapshots, snapshotRevision?.follow);
+    if (_observeFollows case final observeFollows?) {
+      final followSnapshots = [
+        for (final entity in entities)
+          if (entity.user.isFollowed case final followed?)
+            if (!fromLocalCache ||
+                _followAuthorityOf?.call(entity.user.id) == null)
+              (entity.user.id, followed),
+      ];
+      if (followSnapshots.isNotEmpty) {
+        observeFollows(followSnapshots, snapshotRevision?.follow);
+      }
     }
     final now = clock.now();
     for (final entity in entities) {
@@ -239,13 +243,10 @@ class IllustStore {
         // A payload that does not say leaves the known series alone.
         seriesId: entity.seriesKnown ? entity.seriesId : existing.seriesId,
         seriesKnown: entity.seriesKnown || existing.seriesKnown,
+        // pageCount never shrinks: a feed snapshot with page_count=1 must not
+        // erase a detail payload's multi-page count (AC: merge 不倒退).
+        pageCount: math.max(entity.pageCount, existing.pageCount),
       );
-      // pageCount never shrinks: a feed snapshot with page_count=1 must not
-      // erase a detail payload's multi-page count (AC: merge 不倒退).
-      final merged = _entities[entity.id]!;
-      if (existing.pageCount > merged.pageCount) {
-        _entities[entity.id] = merged.copyWith(pageCount: existing.pageCount);
-      }
     }
   }
 
@@ -295,14 +296,16 @@ final illustStoreProvider = Provider<IllustStore>((ref) {
   ref.onDispose(store.retire);
   final bookmarks = ref.watch(bookmarkStoreProvider.notifier);
   store.bindBookmarks(
-    observeRemote: (snapshots, snapshotRevision) => bookmarks.observeRemoteAll([
-      for (final (id, bookmarked) in snapshots)
-        (
-          key: BookmarkKey(BookmarkEntityType.illust, id),
-          bookmarked: bookmarked,
+    observeRemote: (snapshots, snapshotRevision) => bookmarks.observeRemoteAll(
+      snapshots.map(
+        (s) => (
+          key: BookmarkKey(BookmarkEntityType.illust, s.$1),
+          bookmarked: s.$2,
           restrict: null,
         ),
-    ], snapshotRevision: snapshotRevision),
+      ),
+      snapshotRevision: snapshotRevision,
+    ),
     authorityOf: (id) => bookmarks
         .entryOf(BookmarkKey(BookmarkEntityType.illust, id))
         ?.bookmarked,
@@ -310,10 +313,10 @@ final illustStoreProvider = Provider<IllustStore>((ref) {
   );
   final follows = ref.watch(followStoreProvider.notifier);
   store.bindFollows(
-    observeRemote: (snapshots, snapshotRevision) => follows.observeRemoteAll([
-      for (final (userId, followed) in snapshots)
-        (userId: userId, followed: followed, restrict: null),
-    ], snapshotRevision: snapshotRevision),
+    observeRemote: (snapshots, snapshotRevision) => follows.observeRemoteAll(
+      snapshots.map((s) => (userId: s.$1, followed: s.$2, restrict: null)),
+      snapshotRevision: snapshotRevision,
+    ),
     revisionNow: follows.revisionNow,
     authorityOf: (userId) => follows.entryOf(userId)?.followed,
   );

@@ -33,6 +33,26 @@ mixin StillWork<T extends StatefulWidget> on State<T> {
   /// Frames a run of work waits for running animations to stop.
   static const maxAnimationFrames = 60;
 
+  static int _holdCount = 0;
+  static final _holdListeners = <VoidCallback>{};
+
+  /// Holds deferred [StillWork] back until the returned release callback runs
+  /// (for example while an initial-load grace window hides the loader).
+  static VoidCallback hold() {
+    _holdCount++;
+    var released = false;
+    return () {
+      if (released) return;
+      released = true;
+      _holdCount--;
+      if (_holdCount == 0) {
+        for (final listener in List<VoidCallback>.of(_holdListeners)) {
+          listener();
+        }
+      }
+    };
+  }
+
   /// Does one piece of the deferred work; returns whether it did any.
   bool runStillWork();
 
@@ -51,6 +71,7 @@ mixin StillWork<T extends StatefulWidget> on State<T> {
   void initState() {
     super.initState();
     _Pointers.instance.addListener(_wakeCb);
+    _holdListeners.add(_wakeCb);
   }
 
   @override
@@ -72,6 +93,7 @@ mixin StillWork<T extends StatefulWidget> on State<T> {
   @override
   void dispose() {
     _Pointers.instance.removeListener(_wakeCb);
+    _holdListeners.remove(_wakeCb);
     _visible?.removeListener(_wakeCb);
     _imageLoads?.removeListener(_wakeCb);
     super.dispose();
@@ -121,6 +143,7 @@ mixin StillWork<T extends StatefulWidget> on State<T> {
     if (!(_visible?.value.enabled ?? true) ||
         _Pointers.instance.anyDown ||
         _scrolling.isNotEmpty ||
+        _holdCount > 0 ||
         (_imageLoads?.value ?? 0) > 0) {
       return;
     }

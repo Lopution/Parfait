@@ -146,50 +146,47 @@ void main() {
     },
   );
 
-  test(
-    'a fresh full list payload is Ready with no request; reopened stale, it refreshes behind it',
-    () async {
-      var now = DateTime(2026, 10, 8, 12);
-      await withClock(Clock(() => now), () async {
-        final requests = <String>[];
-        final container = await makeContainer((request) async {
-          requests.add(request.url.path);
-          return okJson({
-            'illust': illustJson(
-              7,
-              withMetaSinglePage: true,
-              caption: 'caption',
-              totalView: 99,
-            ),
-          });
+  test('a fresh full list payload is Ready with no request; reopened stale, it refreshes behind it', () async {
+    var now = DateTime(2026, 10, 8, 12);
+    await withClock(Clock(() => now), () async {
+      final requests = <String>[];
+      final container = await makeContainer((request) async {
+        requests.add(request.url.path);
+        return okJson({
+          'illust': illustJson(
+            7,
+            withMetaSinglePage: true,
+            caption: 'caption',
+            totalView: 99,
+          ),
         });
-        _seed(
-          container,
-          illustJson(7, withMetaSinglePage: true, caption: 'caption'),
-        );
-        final provider = illustDetailControllerProvider(7);
-        final visit = container.listen(provider, (_, _) {});
-
-        expect(await container.read(provider.future), isA<IllustDetailReady>());
-        await Future<void>.delayed(Duration.zero);
-        expect(requests, isEmpty);
-
-        // The page closes, and the work is opened again later.
-        visit.close();
-        await Future<void>.delayed(Duration.zero);
-        now = now.add(illustDetailFreshness + const Duration(minutes: 1));
-        final revisit = container.listen(provider, (_, _) {});
-        addTearDown(revisit.close);
-        final snapshot = await container.read(provider.future);
-        expect((snapshot as IllustDetailReady).entity.totalView, 10);
-        await pollUntil(() => requests.isNotEmpty);
-        await Future<void>.delayed(Duration.zero);
-        final refreshed = container.read(provider).value;
-        expect((refreshed as IllustDetailReady).entity.totalView, 99);
-        expect(requests, ['/v1/illust/detail']);
       });
-    },
-  );
+      _seed(
+        container,
+        illustJson(7, withMetaSinglePage: true, caption: 'caption'),
+      );
+      final provider = illustDetailControllerProvider(7);
+      final visit = container.listen(provider, (_, _) {});
+
+      expect(await container.read(provider.future), isA<IllustDetailReady>());
+      await Future<void>.delayed(Duration.zero);
+      expect(requests, isEmpty);
+
+      // The page closes, and the work is opened again later.
+      visit.close();
+      await Future<void>.delayed(Duration.zero);
+      now = now.add(illustDetailFreshness + const Duration(minutes: 1));
+      final revisit = container.listen(provider, (_, _) {});
+      addTearDown(revisit.close);
+      final snapshot = await container.read(provider.future);
+      expect((snapshot as IllustDetailReady).entity.totalView, 10);
+      await pollUntil(() => requests.isNotEmpty);
+      await Future<void>.delayed(Duration.zero);
+      final refreshed = container.read(provider).value;
+      expect((refreshed as IllustDetailReady).entity.totalView, 99);
+      expect(requests, ['/v1/illust/detail']);
+    });
+  });
 
   test('network failure without snapshot surfaces retryable error', () async {
     var attempts = 0;
@@ -252,9 +249,8 @@ void main() {
     Future<PixivRelatedIllustRepository> makeRepo(
       MockClientHandler handler,
     ) async => PixivRelatedIllustRepository(
-      (await signedInApiContainer(
-        MockClient(handler),
-      )).read(pixivHttpClientProvider),
+      (await signedInApiContainer(MockClient(handler)))
+          .read(pixivHttpClientProvider),
     );
 
     test('requests /v2/illust/related with illust_id and filter', () async {
@@ -275,37 +271,34 @@ void main() {
     });
   });
 
-  test(
-    'fetchPageDimensions sends PHPSESSID only when it matches the active userId',
-    () async {
-      final seenCookies = <String?>[];
-      final session = FakeWebProfileSession('PHPSESSID=999_foreign');
-      final container = await signedInApiContainer(
-        MockClient((_) async => okJson({})),
-        overrides: [
-          webProfileSessionProvider.overrideWithValue(session),
-          illustDetailWebClientProvider.overrideWithValue(
-            MockClient((request) async {
-              seenCookies.add(request.headers['cookie']);
-              return okJson({
-                'error': false,
-                'body': [
-                  {'width': 800, 'height': 600},
-                ],
-              });
-            }),
-          ),
-        ],
-      );
-      final repo = container.read(illustDetailRepositoryProvider);
+  test('fetchPageDimensions sends PHPSESSID only when it matches the active userId', () async {
+    final seenCookies = <String?>[];
+    final session = FakeWebProfileSession('PHPSESSID=999_foreign');
+    final container = await signedInApiContainer(
+      MockClient((_) async => okJson({})),
+      overrides: [
+        webProfileSessionProvider.overrideWithValue(session),
+        illustDetailWebClientProvider.overrideWithValue(
+          MockClient((request) async {
+            seenCookies.add(request.headers['cookie']);
+            return okJson({
+              'error': false,
+              'body': [
+                {'width': 800, 'height': 600},
+              ],
+            });
+          }),
+        ),
+      ],
+    );
+    final repo = container.read(illustDetailRepositoryProvider);
 
-      // Foreign user cookie and missing expectedUserId both omit the header.
-      await repo.fetchPageDimensions(50, expectedUserId: 100);
-      await repo.fetchPageDimensions(50);
-      session.cookie = 'PHPSESSID=100_matching';
-      await repo.fetchPageDimensions(50, expectedUserId: 100);
+    // Foreign user cookie and missing expectedUserId both omit the header.
+    await repo.fetchPageDimensions(50, expectedUserId: 100);
+    await repo.fetchPageDimensions(50);
+    session.cookie = 'PHPSESSID=100_matching';
+    await repo.fetchPageDimensions(50, expectedUserId: 100);
 
-      expect(seenCookies, [null, null, 'PHPSESSID=100_matching']);
-    },
-  );
+    expect(seenCookies, [null, null, 'PHPSESSID=100_matching']);
+  });
 }

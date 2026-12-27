@@ -21,7 +21,6 @@ import '../../app/widgets/novel_entry.dart';
 import '../../app/widgets/page_header.dart';
 import '../../app/widgets/search_field_button.dart';
 import '../../app/widgets/settings/persist_settings.dart';
-import '../../app/widgets/skeleton/illust_grid_skeleton.dart';
 import '../../app/widgets/skeleton/list_skeletons.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../app/widgets/tab_swipe_switcher.dart';
@@ -433,12 +432,8 @@ class _SearchTabBody extends ConsumerWidget {
       onAsyncErrorRetry: () => ref.invalidate(provider),
       checkAllHidden: query is! UserSearchQuery,
       refreshErrorAction: l10n.searchRefreshFailed,
-      fadeFromLoading: true,
       loadingBuilder: (_) => switch (query) {
-        IllustSearchQuery() => IllustGridSkeleton(
-          label: l10n.searchLoading,
-          padding: _illustGridPadding,
-        ),
+        IllustSearchQuery() => FeedLoading(label: l10n.searchLoading),
         NovelSearchQuery() => NovelListSkeleton(label: l10n.searchLoading),
         UserSearchQuery() => UserListSkeleton(label: l10n.searchLoading),
       },

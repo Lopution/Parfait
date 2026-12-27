@@ -71,7 +71,10 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
     final layer = ro.layer;
     if (layer is! OffsetLayer) return;
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
-    final captureDpr = dpr > 2.0 ? 2.0 : dpr;
+    // Cap the 200ms fading ghost snapshot at 1.0x logical resolution (drawn
+    // with FilterQuality.low) to avoid 4x-pixel synchronous toImageSync stalls
+    // on the UI thread during theme/dark-mode switches.
+    final captureDpr = dpr > 1.0 ? 1.0 : dpr;
     ui.Image? captured;
     try {
       captured = layer.toImageSync(
@@ -82,10 +85,11 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
       return;
     }
     _snapshot?.dispose();
-    _snapshot = captured;
+    _snapshot = null;
     _controller
       ..duration = widget.duration
       ..value = 0;
+    _snapshot = captured;
     unawaited(_controller.forward());
   }
 
@@ -115,32 +119,34 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
   Widget build(BuildContext context) {
     final child = RepaintBoundary(key: _boundaryKey, child: widget.child);
     final snapshot = _snapshot;
-    if (snapshot == null) return child;
+    // Keep the Stack permanently mounted so toggling snapshots never reparents
+    // the entire root RepaintBoundary subtree through GlobalKey deactivation.
     return Stack(
       fit: StackFit.passthrough,
       children: [
         child,
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) {
-                final opacity =
-                    (1.0 - widget.curve.transform(_controller.value)).clamp(
-                      0.0,
-                      1.0,
-                    );
-                if (opacity <= 0.001) return const SizedBox.shrink();
-                return CustomPaint(
-                  painter: _SnapshotFadePainter(
-                    image: snapshot,
-                    opacity: opacity,
-                  ),
-                );
-              },
+        if (snapshot != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) {
+                  final opacity =
+                      (1.0 - widget.curve.transform(_controller.value)).clamp(
+                        0.0,
+                        1.0,
+                      );
+                  if (opacity <= 0.001) return const SizedBox.shrink();
+                  return CustomPaint(
+                    painter: _SnapshotFadePainter(
+                      image: snapshot,
+                      opacity: opacity,
+                    ),
+                  );
+                },
+              ),
             ),
           ),
-        ),
       ],
     );
   }

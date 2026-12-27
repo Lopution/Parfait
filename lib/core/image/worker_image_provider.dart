@@ -22,7 +22,9 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
     this.worker,
     this.url, {
     this.priority = ImageFetchPriority.foreground,
+    this.urgent = false,
     this.maxDecodePixels,
+    this.isWanted,
   });
 
   final ImageFetcher worker;
@@ -33,10 +35,34 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
   /// the worker fetch instead of starting a second stream.
   final ImageFetchPriority priority;
 
+  /// Prioritizes this foreground decode ahead of ordinary feed thumbnails
+  /// in the local decode gate (outside [==]/[hashCode]).
+  final bool urgent;
+
   /// Optional decoded pixel cap for unresized viewer decodes (`ResizeImage`
   /// asserts `getTargetSize == null`, so resized providers cap in
   /// [BoundedResizeImage] and leave this `null`).
   final int? maxDecodePixels;
+
+  /// Optional demand check for background prefetches (outside [==]/[hashCode]).
+  final bool Function()? isWanted;
+
+  _DecodeLane get _decodeLane {
+    if (priority == ImageFetchPriority.background) {
+      return _DecodeLane.background;
+    }
+    if (urgent || maxDecodePixels != null) {
+      return _DecodeLane.urgent;
+    }
+    return _DecodeLane.foreground;
+  }
+
+  void _throwIfDropped() {
+    if (priority == ImageFetchPriority.background &&
+        isWanted?.call() == false) {
+      throw ImageFetchDropped(url);
+    }
+  }
 
   @override
   Future<WorkerImageProvider> obtainKey(ImageConfiguration configuration) =>
@@ -66,13 +92,18 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
   ) async {
     final result = await worker.fetch(url, priority: priority);
     if (session.disposed) return _never();
-    final release = await _decodeGate.acquire(priority);
+    final lane = _decodeLane;
+    final release = await _headerGate.acquire(
+      lane,
+      isCanceled: () => session.disposed,
+    );
     // The file may be evicted between the worker's commit and this read —
     // a rare LRU race; it surfaces as an ordinary image error, which the
     // widget layer retries through the same path as a failed fetch.
     ui.Codec? codec;
     try {
       if (!session.disposed) {
+        _throwIfDropped();
         final buffer = await ui.ImmutableBuffer.fromFilePath(result.file.path);
         if (session.disposed) {
           buffer.dispose();
@@ -87,7 +118,8 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
           );
         }
       }
-    } on Object {
+    } on Object catch (error) {
+      if (error is ImageFetchDropped) rethrow;
       if (session.disposed) return _never();
       _discard();
       rethrow;
@@ -99,7 +131,7 @@ class WorkerImageProvider extends ImageProvider<WorkerImageProvider> {
       codec.dispose();
       return _never();
     }
-    return _GatedCodec(codec, priority, _discard);
+    return _GatedCodec(codec, lane, _discard, _throwIfDropped);
   }
 
   /// Bytes that do not decode (a 200 carrying an error page, a body cut
@@ -144,54 +176,100 @@ class _WorkerImageStreamCompleter extends MultiFrameImageStreamCompleter {
   }
 }
 
-/// Bounds simultaneous disk-hit buffer reads and frame GPU decodes so
-/// scrolling back through a cached feed does not burst 15–30 decodes onto a
-/// single frame, while always waking foreground requests ahead of background
-/// preloads (IMG-07).
+enum _DecodeLane { urgent, foreground, background }
+
+typedef _GateWaiter = ({
+  Completer<VoidCallback> completer,
+  bool Function()? isCanceled,
+});
+
+void _noopRelease() {}
+
+/// Bounds simultaneous disk-hit header opens or frame GPU decodes so scrolling
+/// back through a cached feed does not burst 15–30 decodes onto a single
+/// frame, while waking viewer/urgent requests ahead of feed thumbnails and
+/// foreground requests ahead of background preloads (IMG-07).
 class _DecodeGate {
   _DecodeGate(this.maxConcurrent);
 
   final int maxConcurrent;
   int _active = 0;
-  final Queue<Completer<void>> _foreground = Queue();
-  final Queue<Completer<void>> _background = Queue();
+  final Queue<_GateWaiter> _urgent = Queue();
+  final Queue<_GateWaiter> _foreground = Queue();
+  final Queue<_GateWaiter> _background = Queue();
 
-  Future<VoidCallback> acquire(ImageFetchPriority priority) async {
-    if (_active >= maxConcurrent) {
-      final waiter = Completer<void>();
-      (priority == ImageFetchPriority.foreground ? _foreground : _background)
-          .addLast(waiter);
-      await waiter.future;
-    } else {
-      _active++;
+  Future<VoidCallback> acquire(
+    _DecodeLane lane, {
+    bool Function()? isCanceled,
+  }) {
+    if (isCanceled?.call() == true) {
+      return SynchronousFuture(_noopRelease);
     }
+    if (_active < maxConcurrent) {
+      _active++;
+      return SynchronousFuture(_makeRelease());
+    }
+    final completer = Completer<VoidCallback>();
+    final queue = switch (lane) {
+      _DecodeLane.urgent => _urgent,
+      _DecodeLane.foreground => _foreground,
+      _DecodeLane.background => _background,
+    };
+    queue.addLast((completer: completer, isCanceled: isCanceled));
+    return completer.future;
+  }
+
+  VoidCallback _makeRelease() {
     var released = false;
     return () {
       if (released) return;
       released = true;
-      if (_foreground.isNotEmpty) {
-        _foreground.removeFirst().complete();
-      } else if (_background.isNotEmpty) {
-        _background.removeFirst().complete();
-      } else {
-        _active--;
-      }
+      _handoff();
     };
+  }
+
+  _GateWaiter? _popNext() {
+    if (_urgent.isNotEmpty) return _urgent.removeFirst();
+    if (_foreground.isNotEmpty) return _foreground.removeFirst();
+    if (_background.isNotEmpty) return _background.removeFirst();
+    return null;
+  }
+
+  void _handoff() {
+    while (true) {
+      final next = _popNext();
+      if (next == null) {
+        _active--;
+        return;
+      }
+      if (next.isCanceled?.call() == true) {
+        next.completer.complete(_noopRelease);
+        continue;
+      }
+      next.completer.complete(_makeRelease());
+      return;
+    }
   }
 }
 
-final _decodeGate = _DecodeGate(2);
+/// Lightweight file-map + codec-header gate so 2 slow `getNextFrame()` pixel
+/// decodes never stall file opens or viewer header inspection.
+final _headerGate = _DecodeGate(4);
+
+/// Heavy pixel-decompression gate capping simultaneous `getNextFrame()` runs.
+final _frameGate = _DecodeGate(2);
 
 /// [_codec], gating frame decode inside a local `try/finally` so a permit can
 /// never leak across stream eviction or disposal, and calling [_onFailure]
 /// when a frame fails to decode: a file whose header parses but whose pixels
 /// are broken fails only there.
 class _GatedCodec implements ui.Codec {
-  _GatedCodec(this._codec, this._priority, this._onFailure);
+  _GatedCodec(this._codec, this._lane, this._onFailure, this._beforeDecode);
 
   final ui.Codec _codec;
-  final ImageFetchPriority _priority;
+  final _DecodeLane _lane;
   final VoidCallback _onFailure;
+  final VoidCallback _beforeDecode;
   bool _disposed = false;
 
   @override
@@ -203,11 +281,18 @@ class _GatedCodec implements ui.Codec {
   @override
   Future<ui.FrameInfo> getNextFrame() async {
     if (_disposed) return _never();
-    final release = await _decodeGate.acquire(_priority);
+    final release = await _frameGate.acquire(
+      _lane,
+      isCanceled: () => _disposed,
+    );
     ui.FrameInfo? frame;
     try {
-      if (!_disposed) frame = await _codec.getNextFrame();
-    } on Object {
+      if (!_disposed) {
+        _beforeDecode();
+        frame = await _codec.getNextFrame();
+      }
+    } on Object catch (error) {
+      if (error is ImageFetchDropped) rethrow;
       if (_disposed) return _never();
       _onFailure();
       rethrow;

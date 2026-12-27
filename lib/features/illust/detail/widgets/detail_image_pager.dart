@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+
 import '../../../../l10n/context.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -393,7 +395,7 @@ class _DetailImagePagerState extends State<DetailImagePager>
       bottom: ParfaitSpacing.md,
       child: IgnorePointer(
         ignoring: !_hovered,
-        child: AnimatedOpacity(
+        child: DirectAnimatedOpacity(
           opacity: _hovered ? 1.0 : 0.0,
           duration: MotionTokens.resolve(context, MotionTokens.stateFade),
           curve: MotionTokens.stateFadeCurve,

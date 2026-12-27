@@ -13,6 +13,8 @@ import '../../ui/tokens/parfait_spacing.dart';
 import '../master_detail_workspace.dart';
 import 'settings_anchor.dart';
 
+const double _kSettingsDividerThickness = 0.75;
+
 /// Inset settings group: optional header, one grouped card of rows, and an
 /// optional footnote below (`0` `material_ui`).
 class SettingsGroup extends StatelessWidget {
@@ -104,12 +106,21 @@ class SettingsGroup extends StatelessWidget {
   Widget _rows(BuildContext context, {required bool inMasterIndex}) {
     final leaving = RemovalScope.maybeOf(context)?.leaving;
     if (leaving == null) {
-      return _layoutRows(context, const {}, inMasterIndex: inMasterIndex);
+      return _layoutRows(
+        context,
+        const {},
+        inMasterIndex: inMasterIndex,
+        animateRemovals: false,
+      );
     }
     return ValueListenableBuilder(
       valueListenable: leaving,
-      builder: (context, ids, _) =>
-          _layoutRows(context, ids, inMasterIndex: inMasterIndex),
+      builder: (context, ids, _) => _layoutRows(
+        context,
+        ids,
+        inMasterIndex: inMasterIndex,
+        animateRemovals: true,
+      ),
     );
   }
 
@@ -117,19 +128,26 @@ class SettingsGroup extends StatelessWidget {
     BuildContext context,
     Set<Object> leaving, {
     required bool inMasterIndex,
+    required bool animateRemovals,
   }) {
-    final motion = inMasterIndex
+    final motion = inMasterIndex || !animateRemovals
         ? null
         : MotionTokens.springCurve(context, MotionSpring.spatialFast);
+    final dividerColor = !inMasterIndex && !animateRemovals
+        ? ParfaitTheme.colorsOf(context).divider
+        : null;
     final visibleCount = inMasterIndex
         ? 0
-        : children
+        : animateRemovals
+        ? children
               .where((c) => !(c is Removable && leaving.contains(c.id)))
-              .length;
+              .length
+        : children.length;
     final rows = <Widget>[];
     var position = 0;
     for (final child in children) {
-      final isLeaving = child is Removable && leaving.contains(child.id);
+      final isLeaving =
+          animateRemovals && child is Removable && leaving.contains(child.id);
       if (inMasterIndex) {
         if (!isLeaving && position > 0) {
           rows.add(const SizedBox(height: ParfaitSpacing.xxs));
@@ -147,14 +165,27 @@ class SettingsGroup extends StatelessWidget {
                   BorderRadius.vertical(bottom: ParfaitShape.group.bottomLeft),
                 _ => BorderRadius.zero,
               };
-        rows.add(
-          _Row(
-            key: child is Removable ? ValueKey(child.id) : null,
-            showDivider: !isLeaving && position > 0,
-            motion: motion!,
-            child: ParfaitRowRadiusScope(borderRadius: rowRadius, child: child),
-          ),
+        final scoped = ParfaitRowRadiusScope(
+          borderRadius: rowRadius,
+          child: child,
         );
+        if (animateRemovals) {
+          rows.add(
+            _Row(
+              key: child is Removable ? ValueKey(child.id) : null,
+              showDivider: !isLeaving && position > 0,
+              motion: motion!,
+              child: scoped,
+            ),
+          );
+        } else {
+          if (position > 0) {
+            rows.add(
+              _settingsRowDivider(dividerColor!, _kSettingsDividerThickness),
+            );
+          }
+          rows.add(scoped);
+        }
       }
       if (!isLeaving) position++;
     }
@@ -165,6 +196,14 @@ class SettingsGroup extends StatelessWidget {
     return inMasterIndex ? column : SettingsCard(child: column);
   }
 }
+
+Widget _settingsRowDivider(Color color, double height) => Padding(
+  padding: const EdgeInsets.symmetric(horizontal: ParfaitSpacing.lg),
+  child: SizedBox(
+    height: height,
+    child: ColoredBox(color: color),
+  ),
+);
 
 class _Row extends StatelessWidget {
   const _Row({
@@ -190,18 +229,11 @@ class _Row extends StatelessWidget {
           duration: duration,
           curve: curve,
           builder: (context, factor, _) {
-            final height = math.max(factor, 0.0) * 0.75;
+            final height = math.max(factor, 0.0) * _kSettingsDividerThickness;
             if (height == 0) return const SizedBox.shrink();
-            return Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: ParfaitSpacing.lg,
-              ),
-              child: SizedBox(
-                height: height,
-                child: ColoredBox(
-                  color: ParfaitTheme.colorsOf(context).divider,
-                ),
-              ),
+            return _settingsRowDivider(
+              ParfaitTheme.colorsOf(context).divider,
+              height,
             );
           },
         ),

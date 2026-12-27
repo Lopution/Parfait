@@ -3,12 +3,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/icons/app_icons.dart';
 import '../../app/icons/ui_icons.dart';
 import '../../app/motion/app_overlays.dart';
-import '../../app/motion/motion_tokens.dart';
 import '../../app/ui/ui.dart';
+import '../../core/log.dart';
+import '../../core/network/data_worker.dart';
 import '../../core/novel/novel_entity.dart';
 import '../../l10n/context.dart';
 
@@ -84,8 +86,12 @@ List<NovelSearchMatch> findNovelTextMatches(
   return matches;
 }
 
+List<NovelSearchMatch> _findNovelTextMatchesTask(
+  (List<NovelParagraph>, String, int) input,
+) => findNovelTextMatches(input.$1, input.$2, maxMatches: input.$3);
+
 /// Full-text search sheet over a novel's paragraphs.
-class NovelSearchSheet extends StatefulWidget {
+class NovelSearchSheet extends ConsumerStatefulWidget {
   const NovelSearchSheet({
     super.key,
     required this.paragraphs,
@@ -96,19 +102,58 @@ class NovelSearchSheet extends StatefulWidget {
   final ValueChanged<NovelSearchMatch> onMatchSelected;
 
   @override
-  State<NovelSearchSheet> createState() => _NovelSearchSheetState();
+  ConsumerState<NovelSearchSheet> createState() => _NovelSearchSheetState();
 }
 
-class _NovelSearchSheetState extends State<NovelSearchSheet> {
+class _NovelSearchSheetState extends ConsumerState<NovelSearchSheet> {
+  static const _searchDebounce = Duration(milliseconds: 150);
+  static const _inlineParagraphLimit = 256;
+  static const _inlineCharLimit = 16384;
+
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   Timer? _debounce;
   bool _hasInput = false;
+  bool _useWorker = false;
   String _query = '';
+  int _searchGen = 0;
   List<NovelSearchMatch> _matches = const [];
 
   @override
+  void initState() {
+    super.initState();
+    _useWorker = _shouldUseWorker(widget.paragraphs);
+  }
+
+  @override
+  void didUpdateWidget(NovelSearchSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.paragraphs, widget.paragraphs)) {
+      _searchGen++;
+      _useWorker = _shouldUseWorker(widget.paragraphs);
+      final pending = _controller.text.trim();
+      if (pending.isNotEmpty) {
+        _debounce?.cancel();
+        _debounce = null;
+        _query = '';
+        _applyQuery(pending);
+      }
+    }
+  }
+
+  static bool _shouldUseWorker(List<NovelParagraph> paragraphs) {
+    if (paragraphs.length >= _inlineParagraphLimit) return true;
+    var chars = 0;
+    for (final p in paragraphs) {
+      chars += p.text.length;
+      if (chars >= _inlineCharLimit) return true;
+    }
+    return false;
+  }
+
+  @override
   void dispose() {
+    _searchGen++;
     _debounce?.cancel();
     _debounce = null;
     _controller.dispose();
@@ -117,11 +162,52 @@ class _NovelSearchSheetState extends State<NovelSearchSheet> {
   }
 
   void _applyQuery(String trimmed) {
-    if (!mounted || trimmed == _query) return;
-    setState(() {
-      _query = trimmed;
-      _matches = findNovelTextMatches(widget.paragraphs, trimmed);
-    });
+    if (!mounted) return;
+    if (trimmed.isEmpty) {
+      _searchGen++;
+      if (_query.isEmpty && _matches.isEmpty) return;
+      setState(() {
+        _query = '';
+        _matches = const [];
+      });
+      return;
+    }
+    if (trimmed == _query) return;
+    final gen = ++_searchGen;
+    if (!_useWorker) {
+      setState(() {
+        _query = trimmed;
+        _matches = findNovelTextMatches(widget.paragraphs, trimmed);
+      });
+      return;
+    }
+    final worker = ref.read(dataWorkerProvider);
+    final paragraphs = widget.paragraphs;
+    unawaited(
+      worker
+          .run(_findNovelTextMatchesTask, (
+            paragraphs,
+            trimmed,
+            kMaxNovelSearchMatches,
+          ), label: 'novel.search')
+          .then(
+            (matches) {
+              if (!mounted || gen != _searchGen) return;
+              setState(() {
+                _query = trimmed;
+                _matches = matches;
+              });
+            },
+            onError: (Object error, StackTrace _) {
+              if (!mounted || gen != _searchGen) return;
+              log('novel search worker failed: $error');
+              setState(() {
+                _query = trimmed;
+                _matches = findNovelTextMatches(paragraphs, trimmed);
+              });
+            },
+          ),
+    );
   }
 
   void _onQueryChanged(String value) {
@@ -134,13 +220,10 @@ class _NovelSearchSheetState extends State<NovelSearchSheet> {
       _applyQuery('');
       return;
     }
-    _debounce = Timer(
-      MotionTokens.resolve(context, MotionTokens.stateFade),
-      () {
-        _debounce = null;
-        _applyQuery(trimmed);
-      },
-    );
+    _debounce = Timer(_searchDebounce, () {
+      _debounce = null;
+      _applyQuery(trimmed);
+    });
   }
 
   void _clearQuery() {

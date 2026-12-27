@@ -10,10 +10,7 @@ import 'reverse_image_provider.dart';
 /// image is armed to its first file chooser, so the browser itself submits
 /// the form and any challenge runs in a real JS/cookie context.
 class WebViewUploadProvider implements ReverseImageProvider {
-  WebViewUploadProvider({
-    required this.spec,
-    DateTime Function() now = DateTime.now,
-  }) : _now = now;
+  WebViewUploadProvider({required this.spec, this._now = DateTime.now});
 
   final ReverseImageEngineSpec spec;
   final DateTime Function() _now;

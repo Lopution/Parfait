@@ -6,7 +6,6 @@ import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
-import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/scroll_edge_fade.dart';
 import '../../../core/download/download_manager.dart';
 import '../../../core/download/download_task.dart';
@@ -45,7 +44,7 @@ String downloadFilterLabel(BuildContext context, DownloadTaskFilter filter) {
 }
 
 /// Overflow menu on [DownloadTasksPage] offering bulk clear-completed action
-/// (retry-all-failed already lives inline in [DownloadTasksFilterFrame], FB-03).
+/// (retry-all-failed already lives inline in [DownloadTasksFilterHeader], FB-03).
 Widget buildDownloadTasksOverflowMenu(
   BuildContext context, {
   required bool hasCompleted,
@@ -62,17 +61,16 @@ Widget buildDownloadTasksOverflowMenu(
   onSelected: (_, action) => action(),
 );
 
-/// Top counted filter tabs & bulk retry-failed action wrapping the task list
-/// or filter-empty state on [DownloadTasksPage].
-class DownloadTasksFilterFrame extends StatelessWidget {
-  const DownloadTasksFilterFrame({
+/// Scrollable counted filter tabs & bulk retry-failed action rendered inside
+/// the [DownloadTasksPage] scroll view beneath its large title header.
+class DownloadTasksFilterHeader extends StatelessWidget {
+  const DownloadTasksFilterHeader({
     super.key,
     required this.filter,
     required this.counts,
     required this.onFilterChanged,
     required this.onRetryAllFailed,
     required this.isEmpty,
-    required this.child,
   });
 
   final DownloadTaskFilter filter;
@@ -80,7 +78,6 @@ class DownloadTasksFilterFrame extends StatelessWidget {
   final ValueChanged<DownloadTaskFilter> onFilterChanged;
   final VoidCallback onRetryAllFailed;
   final bool isEmpty;
-  final Widget child;
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +85,7 @@ class DownloadTasksFilterFrame extends StatelessWidget {
     final colors = theme.colors;
     final failedCount = counts[DownloadTaskFilter.failed] ?? 0;
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ScrollEdgeFade(
@@ -128,11 +126,6 @@ class DownloadTasksFilterFrame extends StatelessWidget {
             ),
           ),
         if (isEmpty) ParfaitDivider(thickness: 1, color: colors.divider),
-        Expanded(
-          child: isEmpty
-              ? FeedEmpty(title: context.l10n.downloadFilterEmpty)
-              : child,
-        ),
       ],
     );
   }

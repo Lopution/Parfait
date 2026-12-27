@@ -5,25 +5,31 @@ part of 'hero_transition.dart';
 /// with `floating: true`) capture only their own isolated `RepaintBoundary`
 /// with transparent corners so artwork behind the capsule is never frozen into
 /// an opaque slab.
+typedef _LiftedFloatingGlassSpec = ({
+  Rect rect,
+  double slideDistance,
+  WidgetBuilder builder,
+});
+
 class _LiftedBars {
   _LiftedBars(
     this.bars,
     this.background, {
     required this.routes,
-    bool liftedFloating = false,
-  }) : _liftedFloating = liftedFloating;
+    this.floatingGlass,
+  });
 
-  /// The card's page and outer Navigator routes whose bars/shadows are lifted.
   final List<Route<dynamic>> routes;
   final List<_LiftedBar> bars;
   final Color background;
-  final bool _liftedFloating;
+  final _LiftedFloatingGlassSpec? floatingGlass;
 
   List<Rect> get rects => [
-    for (final bar in bars)
-      if (!bar.transparent) bar.rect,
+    for (final b in bars)
+      if (!b.transparent) b.rect,
   ];
-  bool get hasFloating => _liftedFloating || bars.any((bar) => bar.transparent);
+  bool get hasFloating =>
+      floatingGlass != null || bars.any((b) => b.transparent);
 
   void dispose() {
     for (final bar in bars) {
@@ -31,9 +37,8 @@ class _LiftedBars {
     }
   }
 
-  /// The bars around the card's [viewport], across the card's page; null
-  /// when there are none or nothing to read them from.
   static _LiftedBars? capture({
+    required BuildContext flightContext,
     required BuildContext card,
     required bool push,
     required Rect? viewport,
@@ -67,28 +72,43 @@ class _LiftedBars {
       ),
     ].where((band) => band.rect.width >= 1 && band.rect.height >= 1).toList();
     if (bands.isEmpty) return null;
-    final source = push ? _screenLayer(card) : _pageLayer(card, page);
-    if (source == null) return null;
+    _LayerSource? source;
+    _LayerSource? resolveSource() =>
+        source ??= push ? _screenLayer(card) : _pageLayer(card, page);
     final routes = _routesAround(card);
-    final shadows = [
-      for (final route in routes) ...LiftableShadow.castOn(route),
-    ];
-    final dpr = MediaQuery.devicePixelRatioOf(card);
-    final cappedDpr = math.min(dpr, 2.0);
+    final glassActive =
+        (GlassScope.maybeOf(flightContext) ?? GlassScope.of(card)) !=
+            GlassMaterialMode.none &&
+        !LiquidGlassSuppressionScope.isSuppressedOf(flightContext);
+    final shadows = [for (final r in routes) ...LiftableShadow.castOn(r)];
+    final cappedDpr = math.min(MediaQuery.devicePixelRatioOf(card), 1.5);
     final captured = <_LiftedBar>[];
-    var liftedFloating = false;
+    _LiftedFloatingGlassSpec? floatingGlass;
     for (final (:rect, :up) in bands) {
       if (!up && LiftableBar.hasFloating(routes)) {
-        liftedFloating = true;
+        final live = glassActive
+            ? LiftableBar.describeFloatingLiveIn(routes, screenSize: size)
+            : null;
+        if (live != null) {
+          floatingGlass = (
+            rect: live.rect,
+            slideDistance: math.max(
+              live.rect.height,
+              rect.bottom - live.rect.top,
+            ),
+            builder: live.builder,
+          );
+          continue;
+        }
+        final src = resolveSource();
+        if (src == null) continue;
         final floating = LiftableBar.captureFloatingLifted(
           routes: routes,
           band: rect,
           screenSize: size,
           dpr: cappedDpr,
-          captureScreenRect: (r) => source.layer.toImageSync(
-            source.toLayer(r),
-            pixelRatio: source.pixelRatio,
-          ),
+          captureScreenRect: (r) =>
+              src.layer.toImageSync(src.toLayer(r), pixelRatio: src.pixelRatio),
         );
         if (floating != null) {
           captured.add(
@@ -105,23 +125,23 @@ class _LiftedBars {
         }
         continue;
       }
+      final src = resolveSource();
+      if (src == null) continue;
       captured.add(
         _LiftedBar(
           rect,
-          source.layer.toImageSync(
-            source.toLayer(rect),
-            pixelRatio: source.pixelRatio,
-          ),
+          src.layer.toImageSync(src.toLayer(rect), pixelRatio: src.pixelRatio),
           up: up,
           shadows: _shadowAt(shadows, rect, up: up),
         ),
       );
     }
+    if (captured.isEmpty && floatingGlass == null) return null;
     return _LiftedBars(
       captured,
       ParfaitTheme.colorsOf(card).surfaces.pageGallery,
       routes: routes,
-      liftedFloating: liftedFloating,
+      floatingGlass: floatingGlass,
     );
   }
 
@@ -178,14 +198,14 @@ class _LiftedBars {
     // ignore: invalid_use_of_protected_member
     final layer = node.layer;
     if (layer is! OffsetLayer) return null;
-    // The root layer is in physical pixels; cap capture to <= 2.0 logical DPR
-    // so 4x phones rasterize 4x fewer pixels on the Hero takeoff frame.
+    // The root layer is in physical pixels; cap capture to <= 1.5 logical DPR
+    // so sliding bars rasterize fewer pixels on the Hero takeoff frame.
     final dpr = MediaQuery.devicePixelRatioOf(card);
     final toPhysical = node.configuration.toMatrix();
     return (
       layer: layer,
       toLayer: (rect) => MatrixUtils.transformRect(toPhysical, rect),
-      pixelRatio: dpr > 2.0 ? 2.0 / dpr : 1.0,
+      pixelRatio: dpr > 1.5 ? 1.5 / dpr : 1.0,
     );
   }
 
@@ -202,7 +222,7 @@ class _LiftedBars {
     return (
       layer: layer,
       toLayer: (rect) => rect.shift(-origin),
-      pixelRatio: math.min(MediaQuery.devicePixelRatioOf(card), 2.0),
+      pixelRatio: math.min(MediaQuery.devicePixelRatioOf(card), 1.5),
     );
   }
 }
@@ -364,10 +384,11 @@ List<Rect> _uncoveredBands(List<Rect> bands, Iterable<Rect> bars) {
 /// end on a band's inner edge (a tab body's [Stack]). Their own widgets
 /// set the clips back if they rebuild meanwhile. Null when the viewport
 /// does not meet a band.
-VoidCallback? _unclipCard(BuildContext card, List<_LiftedBar> bars) {
+VoidCallback? _unclipCard(BuildContext card, _LiftedBars lifted) {
   final page = _LiftedBars._pageBoundary(card);
   final edges = [
-    for (final bar in bars) bar.up ? bar.rect.bottom : bar.rect.top,
+    for (final bar in lifted.bars) bar.up ? bar.rect.bottom : bar.rect.top,
+    if (lifted.floatingGlass case final fg?) fg.rect.top,
   ];
   bool onEdge(RenderBox box) {
     final rect = MatrixUtils.transformRect(

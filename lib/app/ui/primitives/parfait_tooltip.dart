@@ -36,7 +36,7 @@ class ParfaitTooltip extends StatelessWidget {
   Widget _buildBubble(BuildContext context, Animation<double> animation) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    return FadeTransition(
+    return DirectFadeTransition(
       opacity: animation,
       child: IgnorePointer(
         child: ConstrainedBox(

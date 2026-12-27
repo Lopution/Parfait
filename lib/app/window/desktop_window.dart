@@ -1,16 +1,8 @@
-// window_manager 0.6 and screen_retriever 0.3 rebuild on nativeapi, whose
-// Linux build hook needs the GTK 3, X11 and Xi development packages even
-// for `flutter test`. The 0.5.x/0.2.x line is the same API over plain
-// platform plugins, so every checkout and CI image keeps running without
-// extra system packages; revisit when that line stops being published.
-
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:screen_retriever/screen_retriever.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../../core/image/image_worker_providers.dart';
 import '../../core/log.dart';
@@ -39,13 +31,14 @@ DesktopWindowPlatformMetrics _preparedDesktopMetrics =
 /// On Wayland, window positioning is skipped because compositors reject or
 /// misreport global window coordinates.
 Future<void> prepareDesktopWindow({
-  DesktopWindowAdapter adapter = const WindowManagerAdapter(),
+  DesktopWindowAdapter? adapter,
   DesktopWindowHost? host,
   SettingsRepository? settingsRepository,
   bool? supportedOverride,
 }) async {
   if (!(supportedOverride ?? desktopWindowSupported)) return;
-  await adapter.ensureInitialized();
+  final resolvedAdapter = adapter ?? WindowManagerAdapter.shared;
+  await resolvedAdapter.ensureInitialized();
   final resolvedHost = host ?? MethodChannelDesktopWindowHost();
   final ownsHost = host == null;
   late final DesktopWindowPlatformMetrics metrics;
@@ -59,16 +52,16 @@ Future<void> prepareDesktopWindow({
   final settings = await _readSettings(settingsRepository);
   final geometry = await _restoreGeometry(
     settings,
-    adapter: adapter,
+    adapter: resolvedAdapter,
     isWayland: metrics.isWayland,
   );
-  await adapter.setMinimumSize(minimumWindowSize);
-  await adapter.setSize(geometry.size);
+  await resolvedAdapter.setMinimumSize(minimumWindowSize);
+  await resolvedAdapter.setSize(geometry.size);
   if (!metrics.isWayland && geometry.position != null) {
-    await adapter.setPosition(geometry.position!);
+    await resolvedAdapter.setPosition(geometry.position!);
   }
-  await adapter.setPreventClose(true);
-  if (settings.windowMaximized) await adapter.maximize();
+  await resolvedAdapter.setPreventClose(true);
+  if (settings.windowMaximized) await resolvedAdapter.maximize();
 }
 
 Future<AppSettings> _readSettings(SettingsRepository? repository) async {
@@ -91,12 +84,9 @@ Future<RestoredWindowGeometry> _restoreGeometry(
   var primaryArea = const Rect.fromLTWH(0, 0, 1440, 900);
   var areas = const <Rect>[];
   try {
-    final primary = _workAreaOf(await adapter.getPrimaryDisplay());
-    final all = [
-      for (final display in await adapter.getAllDisplays())
-        _workAreaOf(display),
-    ];
-    primaryArea = primary;
+    final primary = await adapter.getPrimaryDisplayWorkArea();
+    final all = await adapter.getAllDisplayWorkAreas();
+    if (primary != null) primaryArea = primary;
     areas = all;
   } on Object catch (error) {
     log('window: displays unreadable, opening at the default place: $error');
@@ -113,35 +103,21 @@ Future<RestoredWindowGeometry> _restoreGeometry(
   );
 }
 
-Rect _workAreaOf(Display display) => workAreaOf(
-  size: display.size,
-  visiblePosition: display.visiblePosition,
-  visibleSize: display.visibleSize,
-);
-
 /// Coordinates desktop window geometry persistence, Wayland safety, close-to-tray
 /// lifecycle, native chrome metrics, and tray menu actions.
-class DesktopWindowSession with WindowListener {
+class DesktopWindowSession with DesktopWindowListener {
   DesktopWindowSession({
-    required DesktopWindowAdapter adapter,
-    required DesktopWindowHost host,
-    required TrayPort trayPort,
-    required bool Function() readCloseToTray,
-    required ({double? width, double? height, double? x, double? y}) Function()
-    readSavedPlace,
-    required SaveWindowGeometryCallback saveGeometry,
+    required this._adapter,
+    required this._host,
+    required this._trayPort,
+    required this._readCloseToTray,
+    required this._readSavedPlace,
+    required this._saveGeometry,
     this.onOpenDownloads,
     this.onBeforeDestroy,
     DesktopWindowPlatformMetrics? initialMetrics,
-    TargetPlatform? platformOverride,
-  }) : _adapter = adapter,
-       _host = host,
-       _trayPort = trayPort,
-       _readCloseToTray = readCloseToTray,
-       _readSavedPlace = readSavedPlace,
-       _saveGeometry = saveGeometry,
-       _platformOverride = platformOverride,
-       metrics = ValueNotifier<DesktopWindowPlatformMetrics>(
+    this._platformOverride,
+  }) : metrics = ValueNotifier<DesktopWindowPlatformMetrics>(
          initialMetrics ?? DesktopWindowPlatformMetrics.fallback,
        );
 
@@ -255,22 +231,27 @@ class DesktopWindowSession with WindowListener {
   }
 
   @override
-  void onWindowResize() => _scheduleSave();
-
-  @override
-  void onWindowResized() {
+  void onWindowResize([Size? size]) {
     if (_disposed) return;
-    unawaited(captureOrdinary());
+    if (size != null &&
+        !metrics.value.isFullScreen &&
+        !metrics.value.isMaximized &&
+        _isValidOrdinarySize(size)) {
+      _ordinarySize = size;
+    }
     _scheduleSave();
   }
 
   @override
-  void onWindowMove() => _scheduleSave();
-
-  @override
-  void onWindowMoved() {
+  void onWindowMove([Offset? position]) {
     if (_disposed) return;
-    unawaited(captureOrdinary());
+    if (position != null &&
+        !metrics.value.isFullScreen &&
+        !metrics.value.isMaximized &&
+        !metrics.value.isWayland &&
+        _isValidOrdinaryPosition(position)) {
+      _ordinaryPosition = position;
+    }
     _scheduleSave();
   }
 

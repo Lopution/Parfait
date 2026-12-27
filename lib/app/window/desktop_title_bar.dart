@@ -532,7 +532,7 @@ class _FullscreenHoverOverlay extends StatelessWidget {
           height: revealed ? ParfaitSpacing.xl : ParfaitSpacing.sm,
           child: IgnorePointer(
             ignoring: !revealed,
-            child: AnimatedOpacity(
+            child: DirectAnimatedOpacity(
               opacity: revealed ? 1 : 0,
               duration: duration,
               curve: MotionTokens.chromeCurve,

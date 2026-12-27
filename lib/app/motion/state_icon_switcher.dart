@@ -48,7 +48,7 @@ class _StateIconSwitcherState extends State<StateIconSwitcher> {
       child: AnimatedSwitcher(
         duration: duration,
         switchInCurve: curve,
-        transitionBuilder: (child, animation) => FadeTransition(
+        transitionBuilder: (child, animation) => DirectFadeTransition(
           opacity: animation,
           child: AnimatedBuilder(
             animation: animation,

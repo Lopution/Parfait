@@ -18,6 +18,7 @@ pub const FEED_SCHEMA: SchemaSpec = SchemaSpec {
     downgrade_policy: DowngradePolicy::DeleteAndRecreate,
     on_create: create_schema,
     on_upgrade: upgrade_schema,
+    ensure_indexes: None,
 };
 
 fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {
@@ -108,6 +109,10 @@ impl FeedStore {
 
     /// Reads the raw JSON columns for one feed. Deletes expired (`now_ms - saved_at_ms > max_age_ms`)
     /// or type-corrupted rows and returns `ReadRawOutcome::Discarded`.
+    ///
+    /// Checks `saved_at` validity/freshness in SQL via `CASE WHEN` so expired or
+    /// corrupt rows never read overflow pages or allocate large `ids`/`entities`
+    /// TEXT blobs just to discard them.
     pub fn read_raw(
         &self,
         account_id: &str,
@@ -115,30 +120,41 @@ impl FeedStore {
         now_ms: i64,
         max_age_ms: i64,
     ) -> StorageResult<ReadRawOutcome> {
+        let min_saved_at_ms = now_ms.saturating_sub(max_age_ms);
         self.db.with_conn(|conn| {
-            let row = conn
-                .query_row(
-                    "SELECT ids, entities, cursor, saved_at, snapshot_version
+            let row = {
+                let mut stmt = conn.prepare(
+                    "SELECT
+                       saved_at,
+                       snapshot_version,
+                       CASE WHEN typeof(saved_at) = 'integer' AND saved_at >= ?3 THEN ids ELSE NULL END,
+                       CASE WHEN typeof(saved_at) = 'integer' AND saved_at >= ?3 THEN entities ELSE NULL END,
+                       CASE WHEN typeof(saved_at) = 'integer' AND saved_at >= ?3 THEN cursor ELSE NULL END
                      FROM feed_snapshots
                      WHERE account_id = ?1 AND feed_key = ?2
                      LIMIT 1",
-                    params![account_id, feed_key],
-                    |row| {
-                        let ids = row.get_ref(0)?.as_str().ok().map(str::to_owned);
-                        let entities = row.get_ref(1)?.as_str().ok().map(str::to_owned);
-                        let cursor = match row.get_ref(2)? {
-                            rusqlite::types::ValueRef::Null => Some(None),
-                            rusqlite::types::ValueRef::Text(b) => {
-                                std::str::from_utf8(b).ok().map(|s| Some(s.to_owned()))
-                            }
-                            _ => None,
-                        };
-                        let saved_at = row.get_ref(3)?.as_i64().ok();
-                        let version = row.get_ref(4)?.as_i64().ok();
-                        Ok((ids, entities, cursor, saved_at, version))
-                    },
-                )
-                .optional()?;
+                )?;
+                stmt.query_row(params![account_id, feed_key, min_saved_at_ms], |row| {
+                    let saved_at = row.get_ref(0)?.as_i64().ok();
+                    let version = row.get_ref(1)?.as_i64().ok();
+                    let fresh = saved_at
+                        .is_some_and(|saved_at_ms| now_ms.saturating_sub(saved_at_ms) <= max_age_ms);
+                    if !fresh || version.is_none() {
+                        return Ok((None, None, None, saved_at, version));
+                    }
+                    let ids = row.get_ref(2)?.as_str().ok().map(str::to_owned);
+                    let entities = row.get_ref(3)?.as_str().ok().map(str::to_owned);
+                    let cursor = match row.get_ref(4)? {
+                        rusqlite::types::ValueRef::Null => Some(None),
+                        rusqlite::types::ValueRef::Text(b) => {
+                            std::str::from_utf8(b).ok().map(|s| Some(s.to_owned()))
+                        }
+                        _ => None,
+                    };
+                    Ok((ids, entities, cursor, saved_at, version))
+                })
+                .optional()?
+            };
 
             let Some((ids, entities, cursor, saved_at, version)) = row else {
                 return Ok(ReadRawOutcome::Miss);
@@ -158,14 +174,6 @@ impl FeedStore {
                 )?;
                 return Ok(ReadRawOutcome::Discarded);
             };
-
-            if now_ms.saturating_sub(saved_at_ms) > max_age_ms {
-                conn.execute(
-                    "DELETE FROM feed_snapshots WHERE account_id = ?1 AND feed_key = ?2",
-                    params![account_id, feed_key],
-                )?;
-                return Ok(ReadRawOutcome::Discarded);
-            }
 
             Ok(ReadRawOutcome::Hit(RawFeedSnapshot {
                 ids_json,

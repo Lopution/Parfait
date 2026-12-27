@@ -30,8 +30,12 @@ final class AppRootPipelineOwner extends PipelineOwner {
   static bool get isMotionActive => _owner?.motionActive ?? false;
 
   /// Subscribes [listener] to [isMotionActive] transitions.
-  static void addMotionListener(VoidCallback listener) =>
-      _owner?._motionListeners.add(listener);
+  static void addMotionListener(VoidCallback listener) {
+    if (_owner case final owner?
+        when !owner._motionListeners.contains(listener)) {
+      owner._motionListeners.add(listener);
+    }
+  }
 
   /// Unsubscribes [listener] from [isMotionActive] transitions.
   static void removeMotionListener(VoidCallback listener) =>
@@ -51,7 +55,7 @@ final class AppRootPipelineOwner extends PipelineOwner {
   bool _disposed = false;
   bool _motionActive = false;
   bool _motionNotifyScheduled = false;
-  final Set<VoidCallback> _motionListeners = {};
+  final List<VoidCallback> _motionListeners = [];
 
   /// The hold limit ran out: pushes flow while holds remain.
   bool _holdExpired = false;
@@ -81,7 +85,7 @@ final class AppRootPipelineOwner extends PipelineOwner {
   }
 
   void _notifyMotion() {
-    if (_disposed) return;
+    if (_disposed || _motionListeners.isEmpty) return;
     for (final l in _motionListeners.toList(growable: false)) {
       if (_motionListeners.contains(l)) l();
     }

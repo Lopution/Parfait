@@ -41,30 +41,25 @@ class _PlatformUpdateSignatureVerifier implements UpdateSignatureVerifier {
 
 class UpdateService {
   UpdateService({
-    required UpdateManifestTransport manifestTransport,
+    required this._manifestTransport,
     UpdatePlatform? platform,
     UpdateSignatureVerifier? signatureVerifier,
-    UpdateApkDownloader? downloader,
+    this._downloader,
     Uri? manifestUri,
     Uri? signatureUri,
     String Function()? readUpdateSource,
-    void Function(String? proxyPrefix)? onEffectiveProxyChanged,
-    Duration autoDirectTimeout = const Duration(seconds: 4),
-    Duration autoMirrorTimeout = const Duration(seconds: 6),
-  }) : _manifestTransport = manifestTransport,
-       _platform = platform ?? MethodChannelUpdatePlatform(),
+    this._onEffectiveProxyChanged,
+    this._autoDirectTimeout = const Duration(seconds: 4),
+    this._autoMirrorTimeout = const Duration(seconds: 6),
+  }) : _platform = platform ?? MethodChannelUpdatePlatform(),
        _signatureVerifier =
            signatureVerifier ??
            _PlatformUpdateSignatureVerifier(
              platform ?? MethodChannelUpdatePlatform(),
            ),
-       _downloader = downloader,
        manifestUri = manifestUri ?? defaultUpdateManifestUri,
        signatureUri = signatureUri ?? defaultUpdateSignatureUri,
-       _readUpdateSource = readUpdateSource ?? _directSource,
-       _onEffectiveProxyChanged = onEffectiveProxyChanged,
-       _autoDirectTimeout = autoDirectTimeout,
-       _autoMirrorTimeout = autoMirrorTimeout;
+       _readUpdateSource = readUpdateSource ?? _directSource;
 
   static String _directSource() => UpdateMirror.directValue;
 

@@ -4,7 +4,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/download_world.dart' show recoveryRecord;
+import 'helpers/test_preferences.dart';
 import 'helpers/waits.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:parfait/core/download/download_manager.dart';
 import 'package:parfait/core/download/download_request.dart';
@@ -128,10 +130,9 @@ class _Response implements DownloadResponse, DownloadResponseMetadata {
     this.statusCode = 200,
     this.headers = const {},
     this.body = const [],
-    Stream<List<int>>? stream,
-    int? contentLength,
-  }) : _stream = stream,
-       _contentLength = contentLength;
+    this._stream,
+    this._contentLength,
+  });
 
   @override
   final int statusCode;
@@ -351,6 +352,32 @@ void main() {
       expect(persistedRecords.map((record) => record.jobId), contains('job-0'));
     },
   );
+
+  test('recovery store skips unchanged writes and preserves cache on write failure', () async {
+    final prefs = GatedPreferences(
+      keys: {PreferencesDownloadRecoveryStore.defaultStorageKey},
+    );
+    installPreferencesForTest(prefs);
+    final store = PreferencesDownloadRecoveryStore(
+      preferences: SharedPreferencesAsync(),
+    );
+    final rec = _recoveryRecord(1, status: DownloadStatus.running);
+    await store.upsert(rec);
+    expect(prefs.writes, 1);
+
+    await store.upsert(rec);
+    expect(prefs.writes, 1);
+
+    final fail = Completer<void>()..completeError(StateError('disk full'));
+    fail.future.ignore();
+    prefs.writeGate = fail.future;
+    final updated = _recoveryRecord(1, status: DownloadStatus.succeeded);
+    await expectLater(store.upsert(updated), throwsStateError);
+    prefs.writeGate = null;
+
+    final loaded = await store.load();
+    expect(loaded.single.status, DownloadStatus.running);
+  });
 
   test(
     'legacy Pictures/Parfait destination migrates to the builtin owner',
@@ -770,50 +797,47 @@ void main() {
     expect(store.records.map((record) => record.jobId), ['job-new']);
   });
 
-  test(
-    'submitGroup coalesces initial recovery persistence and change notifications',
-    () async {
-      final store = _CountingRecoveryStore();
-      final gate = Completer<void>();
-      final manager = _manager(
-        transport: _Transport(
-          _Response(
-            stream: Stream<List<int>>.multi((controller) async {
-              await gate.future;
-              controller.add(const [1]);
-              await controller.close();
-            }),
-            contentLength: 1,
-          ),
+  test('submitGroup coalesces initial recovery persistence and change notifications', () async {
+    final store = _CountingRecoveryStore();
+    final gate = Completer<void>();
+    final manager = _manager(
+      transport: _Transport(
+        _Response(
+          stream: Stream<List<int>>.multi((controller) async {
+            await gate.future;
+            controller.add(const [1]);
+            await controller.close();
+          }),
+          contentLength: 1,
         ),
-        store: store,
-      );
+      ),
+      store: store,
+    );
 
-      var changeCount = 0;
-      final sub = manager.changes.listen((_) => changeCount++);
-      addTearDown(sub.cancel);
+    var changeCount = 0;
+    final sub = manager.changes.listen((_) => changeCount++);
+    addTearDown(sub.cancel);
 
-      final requests = [for (var i = 0; i < 20; i++) _request(pageIndex: i)];
-      final submission = manager.submitGroup(requests);
-      await manager.flushPersistence();
+    final requests = [for (var i = 0; i < 20; i++) _request(pageIndex: i)];
+    final submission = manager.submitGroup(requests);
+    await manager.flushPersistence();
 
-      expect(submission.tasks, hasLength(20));
-      expect(store.upsertCount, 1);
-      expect(store.records, hasLength(20));
-      // 1 group notification + 3 running transitions for maxConcurrent=3.
-      expect(changeCount, lessThanOrEqualTo(4));
+    expect(submission.tasks, hasLength(20));
+    expect(store.upsertCount, 1);
+    expect(store.records, hasLength(20));
+    // 1 group notification + 3 running transitions for maxConcurrent=3.
+    expect(changeCount, lessThanOrEqualTo(4));
 
-      gate.complete();
-      await turnUntil(
-        () => manager.tasks.every((t) => t.status == DownloadStatus.succeeded),
-      );
-      await manager.flushPersistence();
-      expect(
-        store.records.every((r) => r.status == DownloadStatus.succeeded),
-        isTrue,
-      );
-    },
-  );
+    gate.complete();
+    await turnUntil(
+      () => manager.tasks.every((t) => t.status == DownloadStatus.succeeded),
+    );
+    await manager.flushPersistence();
+    expect(
+      store.records.every((r) => r.status == DownloadStatus.succeeded),
+      isTrue,
+    );
+  });
 
   test('a custom-template file name survives recovery unchanged', () {
     // The frozen serialized name must be used.
@@ -885,126 +909,106 @@ void main() {
     expect(sinkFactory.names, ['42_100x200_123_p0.jpg']);
   });
 
-  test(
-    'streaming progress ticks update snapshots without rewriting recovery store',
-    () async {
-      final store = _CountingRecoveryStore();
-      var now = DateTime.utc(2026, 11, 21, 0, 0, 0);
-      final chunks = StreamController<List<int>>();
-      addTearDown(chunks.close);
+  test('streaming progress ticks update snapshots without rewriting recovery store', () async {
+    final store = _CountingRecoveryStore();
+    var now = DateTime.utc(2026, 11, 21, 0, 0, 0);
+    final chunks = StreamController<List<int>>();
+    addTearDown(chunks.close);
 
-      final manager = _manager(
-        transport: _Transport(
-          _Response(stream: chunks.stream, contentLength: 100),
-        ),
-        sinks: _PendingIdSinkFactory(pendingId: 42),
-        store: store,
-        now: () => now,
-      );
+    final manager = _manager(
+      transport: _Transport(
+        _Response(stream: chunks.stream, contentLength: 100),
+      ),
+      sinks: _PendingIdSinkFactory(pendingId: 42),
+      store: store,
+      now: () => now,
+    );
 
-      final submitted = manager.submit(_request());
-      await turnUntil(
-        () => store.records.any((r) => r.pendingMediaStoreId == 42),
-      );
-      final upsertsBeforeStream = store.upsertCount;
+    final submitted = manager.submit(_request());
+    await turnUntil(
+      () => store.records.any((r) => r.pendingMediaStoreId == 42),
+    );
+    final upsertsBeforeStream = store.upsertCount;
 
-      final observedBytes = <int>[];
-      final sub = manager.changes.listen((_) {
-        observedBytes.add(manager.taskById(submitted.id)!.receivedBytes);
-      });
-      addTearDown(sub.cancel);
+    final observedBytes = <int>[];
+    final sub = manager.changes.listen((_) {
+      observedBytes.add(manager.taskById(submitted.id)!.receivedBytes);
+    });
+    addTearDown(sub.cancel);
 
-      for (var i = 0; i < 10; i++) {
-        now = now.add(const Duration(milliseconds: 250));
-        chunks.add(List.filled(10, i));
-        await Future<void>.delayed(Duration.zero);
-      }
-      await turnUntil(
-        () => manager.taskById(submitted.id)?.receivedBytes == 100,
-      );
+    for (var i = 0; i < 10; i++) {
+      now = now.add(const Duration(milliseconds: 250));
+      chunks.add(List.filled(10, i));
+      await Future<void>.delayed(Duration.zero);
+    }
+    await turnUntil(() => manager.taskById(submitted.id)?.receivedBytes == 100);
 
-      // Zero durable writes during the 10 throttled progress ticks, while
-      // in-memory snapshots still notified listeners and pendingOutputId
-      // stayed persisted for crash recovery.
-      expect(
-        observedBytes,
-        containsAllInOrder(const <int>[
-          10,
-          20,
-          30,
-          40,
-          50,
-          60,
-          70,
-          80,
-          90,
-          100,
-        ]),
-      );
-      expect(store.upsertCount, upsertsBeforeStream);
-      expect(store.records.single.pendingMediaStoreId, 42);
+    // Zero durable writes during the 10 throttled progress ticks, while
+    // in-memory snapshots still notified listeners and pendingOutputId
+    // stayed persisted for crash recovery.
+    expect(
+      observedBytes,
+      containsAllInOrder(const <int>[10, 20, 30, 40, 50, 60, 70, 80, 90, 100]),
+    );
+    expect(store.upsertCount, upsertsBeforeStream);
+    expect(store.records.single.pendingMediaStoreId, 42);
 
-      await chunks.close();
-      await turnUntil(
-        () =>
-            manager.taskById(submitted.id)?.status == DownloadStatus.succeeded,
-      );
-      expect(store.records.single.status, DownloadStatus.succeeded);
-      expect(store.records.single.pendingMediaStoreId, isNull);
-    },
-  );
+    await chunks.close();
+    await turnUntil(
+      () => manager.taskById(submitted.id)?.status == DownloadStatus.succeeded,
+    );
+    expect(store.records.single.status, DownloadStatus.succeeded);
+    expect(store.records.single.pendingMediaStoreId, isNull);
+  });
 
   group('ugoira recovery', () {
-    test(
-      'interrupted Ugoira output is orphaned and its owned pending row is cleaned',
-      () async {
-        final factory = _RecoverableSinkFactory(const [
-          PendingMediaStoreItem(
-            id: 71,
-            ownerId: 'ugoira-output-ugoira-1',
-            displayName: '1.gif',
+    test('interrupted Ugoira output is orphaned and its owned pending row is cleaned', () async {
+      final factory = _RecoverableSinkFactory(const [
+        PendingMediaStoreItem(
+          id: 71,
+          ownerId: 'ugoira-output-ugoira-1',
+          displayName: '1.gif',
+        ),
+        PendingMediaStoreItem(
+          id: 72,
+          ownerId: 'ugoira-output-unknown',
+          displayName: 'unknown.gif',
+        ),
+        PendingMediaStoreItem(
+          id: 73,
+          ownerId: 'output-download-1',
+          displayName: 'download.jpg',
+        ),
+      ], matchOwner: true);
+      final store = await _storeWith([
+        _record(
+          'ugoira-1',
+          dedupeKey: 'ugoira/ugoira-1',
+          groupId: 'group-1',
+          request: DownloadRequest(
+            illustId: 1,
+            pageIndex: 0,
+            url: Uri.parse('https://i.pximg.net/img-ugoira-export/1.gif'),
+            target: DownloadTarget.ugoiraGif,
           ),
-          PendingMediaStoreItem(
-            id: 72,
-            ownerId: 'ugoira-output-unknown',
-            displayName: 'unknown.gif',
-          ),
-          PendingMediaStoreItem(
-            id: 73,
-            ownerId: 'output-download-1',
-            displayName: 'download.jpg',
-          ),
-        ], matchOwner: true);
-        final store = await _storeWith([
-          _record(
-            'ugoira-1',
-            dedupeKey: 'ugoira/ugoira-1',
-            groupId: 'group-1',
-            request: DownloadRequest(
-              illustId: 1,
-              pageIndex: 0,
-              url: Uri.parse('https://i.pximg.net/img-ugoira-export/1.gif'),
-              target: DownloadTarget.ugoiraGif,
-            ),
-            ownerId: 'ugoira-output-ugoira-1',
-            status: DownloadStatus.finalizing,
-            pendingMediaStoreId: 71,
-          ),
-        ]);
+          ownerId: 'ugoira-output-ugoira-1',
+          status: DownloadStatus.finalizing,
+          pendingMediaStoreId: 71,
+        ),
+      ]);
 
-        final report = await recoverUgoiraExports(
-          store: store,
-          sinkFactory: factory,
-        );
+      final report = await recoverUgoiraExports(
+        store: store,
+        sinkFactory: factory,
+      );
 
-        expect(report.orphanedJobIds, ['ugoira-1']);
-        expect(report.orphanedPendingOutputIds, [72]);
-        expect(factory.cleanedIds, [71]);
-        final recovered = (await store.load()).single;
-        expect(recovered.status, DownloadStatus.orphaned);
-        expect(recovered.pendingMediaStoreId, isNull);
-      },
-    );
+      expect(report.orphanedJobIds, ['ugoira-1']);
+      expect(report.orphanedPendingOutputIds, [72]);
+      expect(factory.cleanedIds, [71]);
+      final recovered = (await store.load()).single;
+      expect(recovered.status, DownloadStatus.orphaned);
+      expect(recovered.pendingMediaStoreId, isNull);
+    });
 
     test(
       'submissionContextForTarget routes, recovers, and invalidates per target',

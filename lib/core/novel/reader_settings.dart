@@ -225,6 +225,23 @@ class NovelSeriesLastReadStore {
 
   final SharedPreferencesAsync _preferences;
 
+  Future<Map<int, int>> readAll(String accountId) async {
+    final all = await _readMap(
+      _preferences,
+      PreferenceKeys.novelSeriesLastRead,
+    );
+    final prefix = '$accountId:';
+    final result = <int, int>{};
+    for (final entry in all.entries) {
+      if (!entry.key.startsWith(prefix)) continue;
+      final value = entry.value;
+      if (value is! int || value <= 0) continue;
+      final seriesId = int.tryParse(entry.key.substring(prefix.length));
+      if (seriesId != null) result[seriesId] = value;
+    }
+    return result;
+  }
+
   Future<int?> read(String accountId, int seriesId) async {
     final novelId = (await _readMap(
       _preferences,
@@ -295,15 +312,22 @@ final novelSeriesLastReadStoreProvider = Provider<NovelSeriesLastReadStore>(
   (ref) => NovelSeriesLastReadStore(ref.watch(sharedPreferencesProvider)),
 );
 
-/// The current account's last-opened novel of a series; the reader
-/// invalidates it when it records one.
-final novelSeriesLastReadProvider = FutureProvider.autoDispose
-    .family<int?, int>((ref, seriesId) async {
+/// Batched account-scoped map of series id -> last-opened novel id so list
+/// screens decode `novelSeriesLastRead` once instead of once per visible tile.
+final novelSeriesLastReadMapProvider =
+    FutureProvider.autoDispose<Map<int, int>>((ref) async {
       final accountId = ref.watch(
         accountStoreProvider.select((async) => async.value?.usableCurrent?.id),
       );
-      if (accountId == null) return null;
-      return ref
-          .read(novelSeriesLastReadStoreProvider)
-          .read(accountId, seriesId);
+      if (accountId == null) return const {};
+      return ref.read(novelSeriesLastReadStoreProvider).readAll(accountId);
+    });
+
+/// The current account's last-opened novel of a series; derived from
+/// [novelSeriesLastReadMapProvider] so invalidating the map refreshes both
+/// list screens and series pages from a single decode.
+final novelSeriesLastReadProvider = FutureProvider.autoDispose
+    .family<int?, int>((ref, seriesId) async {
+      final map = await ref.watch(novelSeriesLastReadMapProvider.future);
+      return map[seriesId];
     });

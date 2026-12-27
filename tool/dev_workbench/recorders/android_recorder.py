@@ -105,9 +105,9 @@ def build_and_install_dev_apk(
     rebuild: bool = True,
 ) -> Path:
     if rebuild:
-        flutter = os.environ.get("FLUTTER_BIN") or shutil.which("flutter") or "/opt/flutter-3.47.9/bin/flutter"
+        flutter = os.environ.get("FLUTTER_BIN") or shutil.which("flutter") or "/opt/flutter-3.50.4/bin/flutter"
         env = os.environ.copy()
-        extra_paths = [p for p in ("/opt/flutter-3.47.9/bin", "/opt/android-sdk/platform-tools") if Path(p).is_dir()]
+        extra_paths = [p for p in ("/opt/flutter-3.50.4/bin", "/opt/android-sdk/platform-tools") if Path(p).is_dir()]
         if extra_paths:
             env["PATH"] = f"{':'.join(extra_paths)}:{env.get('PATH', '')}"
         origin = f"http://10.0.2.2:{workbench_port}"

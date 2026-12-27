@@ -672,12 +672,10 @@ class MacosBookmarkSafDocumentSinkFactory
 class _BookmarkedSafSink
     implements SafDocumentSink, StagedSafDocument, ResumableSafDocument {
   _BookmarkedSafSink({
-    required _StagedFileSink inner,
-    required String bookmark,
-    required Future<void> Function() onRelease,
-  }) : _inner = inner,
-       _bookmark = bookmark,
-       _onRelease = onRelease;
+    required this._inner,
+    required this._bookmark,
+    required this._onRelease,
+  });
 
   final _StagedFileSink _inner;
   final String _bookmark;

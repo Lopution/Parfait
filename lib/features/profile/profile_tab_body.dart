@@ -139,23 +139,9 @@ class _ProfileTabBodyState extends ConsumerState<_ProfileTabBody>
         Expanded(child: feed),
       ],
     );
-    // The body is only as tall as what the expanded header leaves, a strip
-    // on a short window: lay the tab out at a usable height and clip it
-    // rather than crush the filter row. The tree is the same at any height
-    // so the feed keeps its state as the header collapses.
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final height = math.max(constraints.maxHeight, _minTabBodyHeight);
-        return ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.topCenter,
-            minHeight: height,
-            maxHeight: height,
-            child: column,
-          ),
-        );
-      },
-    );
+    // Lay the tab out at >= 160dp without a per-scroll-pixel LayoutBuilder
+    // rebuild; clip only when the available height is shorter.
+    return ProfileMinHeightTabBox(child: column);
   }
 
   Widget _buildFeed() {
@@ -216,7 +202,3 @@ class _WorksTotal extends StatelessWidget {
     );
   }
 }
-
-/// Shortest a profile tab is laid out: the filter row plus a row of the
-/// feed.
-const double _minTabBodyHeight = 160;

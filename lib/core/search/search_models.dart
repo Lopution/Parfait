@@ -227,10 +227,7 @@ sealed class SearchFilters {
   /// custom date bounds: the two are mutually exclusive in the sheet UI,
   /// and this keeps the wire shape sane for stale states.
   Map<String, String> toQuery({required String word}) {
-    final normalized = word.trim();
-    if (normalized.isEmpty) {
-      throw const FormatException('search word must not be empty');
-    }
+    final normalized = _requireSearchWord(word);
     final range = effectiveDateRange();
     final query = <String, String>{
       'word': normalized,
@@ -250,10 +247,8 @@ sealed class SearchFilters {
 
   /// Same request shape minus `sort`: the `popular-preview` endpoints carry
   /// the popularity ordering implicitly and reject a sort parameter.
-  Map<String, String> toPreviewQuery({required String word}) {
-    final query = toQuery(word: word)..remove('sort');
-    return query;
-  }
+  Map<String, String> toPreviewQuery({required String word}) =>
+      toQuery(word: word)..remove('sort');
 
   /// Resolves [duration] into an absolute range; a set duration wins over
   /// any custom bounds. Both endpoints are date-only, local time.
@@ -264,12 +259,10 @@ sealed class SearchFilters {
       SearchDuration.month => 30,
       null => 0,
     };
-    if (days > 0) {
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      return (today.subtract(Duration(days: days)), today);
-    }
-    return (startDate, endDate);
+    if (days == 0) return (startDate, endDate);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return (today.subtract(Duration(days: days)), today);
   }
 
   /// Whether [min] is above [max]. The filter sheet shows such a pair as an
@@ -342,6 +335,14 @@ T _orCurrent<T>(Object? arg, T current) =>
 
 T? _wireOf<T>(Object? raw, Iterable<T> values, String Function(T) wire) =>
     raw is String ? values.where((v) => wire(v) == raw).firstOrNull : null;
+
+String _requireSearchWord(String word) {
+  final normalized = word.trim();
+  if (normalized.isEmpty) {
+    throw const FormatException('search word must not be empty');
+  }
+  return normalized;
+}
 
 typedef _SharedFieldValues = ({
   SearchTarget target,
@@ -510,17 +511,14 @@ final class IllustSearchFilters extends SearchFilters {
   }
 
   @override
-  Map<String, String> toQuery({required String word}) {
-    final query = super.toQuery(word: word);
-    return {
-      ...query,
-      if (ratio != null) 'ratio_pattern': ratio!.wireValue,
-      if (contentType != SearchContentType.illustAndMangaAndUgoira)
-        'content_type': contentType.wireValue,
-      ...SearchFilters._boundQuery('width', widthMin, widthMax),
-      ...SearchFilters._boundQuery('height', heightMin, heightMax),
-    };
-  }
+  Map<String, String> toQuery({required String word}) => {
+    ...super.toQuery(word: word),
+    if (ratio != null) 'ratio_pattern': ratio!.wireValue,
+    if (contentType != SearchContentType.illustAndMangaAndUgoira)
+      'content_type': contentType.wireValue,
+    ...SearchFilters._boundQuery('width', widthMin, widthMax),
+    ...SearchFilters._boundQuery('height', heightMin, heightMax),
+  };
 
   @override
   SearchFilters copyShared({
@@ -689,14 +687,11 @@ final class NovelSearchFilters extends SearchFilters {
   }
 
   @override
-  Map<String, String> toQuery({required String word}) {
-    final query = super.toQuery(word: word);
-    return {
-      ...query,
-      ...SearchFilters._boundQuery('text_length', textLengthMin, textLengthMax),
-      if (originalOnly) 'is_original_only': 'true',
-    };
-  }
+  Map<String, String> toQuery({required String word}) => {
+    ...super.toQuery(word: word),
+    ...SearchFilters._boundQuery('text_length', textLengthMin, textLengthMax),
+    if (originalOnly) 'is_original_only': 'true',
+  };
 
   @override
   SearchFilters copyShared({
@@ -868,13 +863,10 @@ class UserSearchQuery extends SearchQuery {
   SearchFilters? get filtersOrNull => null;
 
   @override
-  Map<String, String> toQuery() {
-    final normalized = keyword.trim();
-    if (normalized.isEmpty) {
-      throw const FormatException('search word must not be empty');
-    }
-    return {'word': normalized, 'filter': 'for_android'};
-  }
+  Map<String, String> toQuery() => {
+    'word': _requireSearchWord(keyword),
+    'filter': 'for_android',
+  };
 
   @override
   bool operator ==(Object other) =>

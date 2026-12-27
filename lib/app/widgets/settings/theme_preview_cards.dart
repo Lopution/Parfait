@@ -49,6 +49,15 @@ class ThemeModePreviewPicker extends StatelessWidget {
     final resolvedDarkAccent =
         darkAccent ??
         replicaAccentFor(Brightness.dark, pureBlack: pureBlackDarkMode);
+    ParfaitColorTokens tokensFor(Brightness brightness, Color seed) =>
+        ParfaitColorEngine.resolve(
+          brightness: brightness,
+          pureBlack: pureBlackDarkMode,
+          colorStyle: colorStyle,
+          systemAccentSeed: seed,
+        );
+    final lightTokens = tokensFor(Brightness.light, resolvedLightAccent);
+    final darkTokens = tokensFor(Brightness.dark, resolvedDarkAccent);
 
     return Padding(
       padding: const EdgeInsets.all(ParfaitSpacing.md),
@@ -65,8 +74,9 @@ class ThemeModePreviewPicker extends StatelessWidget {
                 labelBase: theme.typography.labelMedium,
                 painter: _MiniGalleryPainter(
                   appearance: items[i].$3,
-                  pureBlackDarkMode: pureBlackDarkMode,
                   floatingBottomBar: floatingBottomBar,
+                  lightTokens: lightTokens,
+                  darkTokens: darkTokens,
                   lightAccent: resolvedLightAccent,
                   darkAccent: resolvedDarkAccent,
                   colorStyle: colorStyle,
@@ -237,8 +247,9 @@ class MiniScreenThumb extends StatelessWidget {
 class _MiniGalleryPainter extends CustomPainter {
   const _MiniGalleryPainter({
     required this.appearance,
-    required this.pureBlackDarkMode,
     required this.floatingBottomBar,
+    required this.lightTokens,
+    required this.darkTokens,
     required this.lightAccent,
     required this.darkAccent,
     required this.colorStyle,
@@ -246,41 +257,32 @@ class _MiniGalleryPainter extends CustomPainter {
   });
 
   final _PreviewAppearance appearance;
-  final bool pureBlackDarkMode;
   final bool floatingBottomBar;
+  final ParfaitColorTokens lightTokens;
+  final ParfaitColorTokens darkTokens;
   final Color lightAccent;
   final Color darkAccent;
   final ThemeColorStyle colorStyle;
   final GlassMaterialMode glassMode;
 
-  ParfaitColorTokens _tokens(Brightness brightness, Color seed) =>
-      ParfaitColorEngine.resolve(
-        brightness: brightness,
-        pureBlack: pureBlackDarkMode,
-        colorStyle: colorStyle,
-        systemAccentSeed: seed,
-      );
-
   @override
   void paint(Canvas canvas, Size size) {
-    final light = _tokens(Brightness.light, lightAccent);
-    final dark = _tokens(Brightness.dark, darkAccent);
     switch (appearance) {
       case _PreviewAppearance.light:
-        _paintScene(canvas, size, light, lightAccent);
+        _paintScene(canvas, size, lightTokens, lightAccent);
       case _PreviewAppearance.dark:
-        _paintScene(canvas, size, dark, darkAccent);
+        _paintScene(canvas, size, darkTokens, darkAccent);
       case _PreviewAppearance.system:
         final half = size.width * 0.5;
         canvas
           ..save()
           ..clipRect(Rect.fromLTWH(0, 0, half, size.height));
-        _paintScene(canvas, size, light, lightAccent);
+        _paintScene(canvas, size, lightTokens, lightAccent);
         canvas
           ..restore()
           ..save()
           ..clipRect(Rect.fromLTWH(half, 0, size.width - half, size.height));
-        _paintScene(canvas, size, dark, darkAccent);
+        _paintScene(canvas, size, darkTokens, darkAccent);
         canvas
           ..restore()
           ..drawLine(
@@ -436,8 +438,9 @@ class _MiniGalleryPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _MiniGalleryPainter oldDelegate) =>
       oldDelegate.appearance != appearance ||
-      oldDelegate.pureBlackDarkMode != pureBlackDarkMode ||
       oldDelegate.floatingBottomBar != floatingBottomBar ||
+      oldDelegate.lightTokens != lightTokens ||
+      oldDelegate.darkTokens != darkTokens ||
       oldDelegate.lightAccent != lightAccent ||
       oldDelegate.darkAccent != darkAccent ||
       oldDelegate.colorStyle != colorStyle ||

@@ -267,7 +267,7 @@ flutter {
 }
 
 dependencies {
-    implementation("androidx.core:core:1.19.0")
+    implementation("androidx.core:core:1.20.0")
     // Plain JVM tests for the platform channels.
     testImplementation("junit:junit:4.13.2")
 }

@@ -101,11 +101,12 @@ class IllustPagerScope extends InheritedWidget {
 
   final IllustPagerSource source;
 
-  static IllustPagerSource? maybeOf(BuildContext context) {
-    final element = context
-        .getElementForInheritedWidgetOfExactType<IllustPagerScope>();
-    return element == null ? null : (element.widget as IllustPagerScope).source;
-  }
+  static IllustPagerSource? maybeOf(BuildContext context) =>
+      (context
+                  .getElementForInheritedWidgetOfExactType<IllustPagerScope>()
+                  ?.widget
+              as IllustPagerScope?)
+          ?.source;
 
   @override
   bool updateShouldNotify(IllustPagerScope oldWidget) =>

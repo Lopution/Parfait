@@ -35,15 +35,14 @@ class MeNetworkScope extends InheritedWidget {
       activated != oldWidget.activated;
 }
 
-typedef MeProfileFilterBarBuilder =
-    Widget Function({
-      BookmarkEntityType? kind,
-      ValueChanged<BookmarkEntityType>? onKindChanged,
-      required UserRestrict restrict,
-      required ValueChanged<UserRestrict> onRestrictChanged,
-      String? tag,
-      ValueChanged<String?>? onTagChanged,
-    });
+typedef MeProfileFilterBarBuilder = Widget Function({
+  BookmarkEntityType? kind,
+  ValueChanged<BookmarkEntityType>? onKindChanged,
+  required UserRestrict restrict,
+  required ValueChanged<UserRestrict> onRestrictChanged,
+  String? tag,
+  ValueChanged<String?>? onTagChanged,
+});
 
 typedef MeProfileFeedBuilder = Widget Function(ProfileFeedKey key);
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,9 +10,23 @@ import 'package:parfait/app/pixiv_image.dart';
 import 'package:parfait/core/entity/illust_entity.dart';
 import 'package:parfait/core/image/image_worker.dart';
 import 'package:parfait/core/image/image_worker_providers.dart';
+import 'package:parfait/core/image/worker_image_provider.dart';
 
 import 'helpers/image_network.dart';
 import 'helpers/waits.dart';
+
+class _CachedFetcher implements ImageFetcher {
+  _CachedFetcher(this.file);
+  final File file;
+  final discarded = <String>[];
+  @override
+  Future<FetchResult> fetch(
+    String url, {
+    required ImageFetchPriority priority,
+  }) async => FetchResult(1, file, await file.length());
+  @override
+  void discard(String url) => discarded.add(url);
+}
 
 const _backgroundSlots = 2;
 
@@ -140,5 +155,66 @@ void main() {
     }
     expect(client.urls, isNot(contains(stale)));
     expect(logs.where((m) => m!.contains('stale')), isEmpty);
+  });
+
+  testWidgets('stale background prefetch drops at decode without discarding '
+      'the cached file', (tester) async {
+    final file = File('${testTempDir('preload-drop-').path}/a.png')
+      ..writeAsBytesSync(onePixelPng);
+    final fetcher = _CachedFetcher(file);
+    const url = 'https://i.pximg.net/img-master/cached.png';
+    final errors = <Object>[];
+    final dropped = WorkerImageProvider(
+      fetcher,
+      url,
+      priority: ImageFetchPriority.background,
+      isWanted: () => false,
+    );
+    final kept = WorkerImageProvider(
+      fetcher,
+      url,
+      priority: ImageFetchPriority.foreground,
+      isWanted: () => false,
+    );
+    await tester.runAsync(() async {
+      final s1 = dropped.resolve(ImageConfiguration.empty);
+      final done1 = Completer<void>();
+      late ImageStreamListener l1;
+      l1 = ImageStreamListener(
+        (_, _) {
+          s1.removeListener(l1);
+          done1.complete();
+        },
+        onError: (e, _) {
+          s1.removeListener(l1);
+          errors.add(e);
+          done1.complete();
+        },
+      );
+      s1.addListener(l1);
+      await done1.future;
+      unawaited(dropped.evict());
+
+      final s2 = kept.resolve(ImageConfiguration.empty);
+      final done2 = Completer<void>();
+      late ImageStreamListener l2;
+      l2 = ImageStreamListener(
+        (info, _) {
+          info.dispose();
+          s2.removeListener(l2);
+          done2.complete();
+        },
+        onError: (e, _) {
+          s2.removeListener(l2);
+          errors.add(e);
+          done2.complete();
+        },
+      );
+      s2.addListener(l2);
+      await done2.future;
+    });
+    expect(errors, [isA<ImageFetchDropped>()]);
+    expect(fetcher.discarded, isEmpty);
+    expect(file.existsSync(), isTrue);
   });
 }

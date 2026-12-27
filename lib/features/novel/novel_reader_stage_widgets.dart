@@ -124,9 +124,10 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                       Text(
                         '${preview + 1}/$pageCount · $pct%',
                         textAlign: TextAlign.end,
-                        style: ParfaitTheme.of(
-                          ctx,
-                        ).typography.bodyMedium.tabular,
+                        style: ParfaitTheme.of(ctx)
+                            .typography
+                            .bodyMedium
+                            .tabular,
                       ),
                     ],
                   ),
@@ -244,10 +245,8 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
       anchorContext: anchorContext,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
-          void preview(NovelReaderSettings next) {
-            if (next == draft) return;
-            setSheetState(() => draft = next);
-            _previewSettings(next);
+          void setDraft(NovelReaderSettings next) {
+            if (next != draft) setSheetState(() => draft = next);
           }
 
           void apply(NovelReaderSettings next) {
@@ -285,7 +284,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                   max: NovelReaderSettings.maxFontSize,
                   divisions: 18,
                   onChanged: (v) =>
-                      preview(draft.copyWith(fontSize: v.roundToDouble())),
+                      setDraft(draft.copyWith(fontSize: v.roundToDouble())),
                   onChangeEnd: (v) =>
                       apply(draft.copyWith(fontSize: v.roundToDouble())),
                 ),
@@ -296,7 +295,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                   min: NovelReaderSettings.minLineHeight,
                   max: NovelReaderSettings.maxLineHeight,
                   divisions: 11,
-                  onChanged: (v) => preview(
+                  onChanged: (v) => setDraft(
                     draft.copyWith(lineHeight: (v * 10).round() / 10),
                   ),
                   onChangeEnd: (v) =>
@@ -381,9 +380,8 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
     final bg = novelReaderPalette(theme).background;
     final p = novelReaderPalette(NovelReaderTheme.paper).background!;
     final n = novelReaderPalette(NovelReaderTheme.night).background!;
-    final c = ParfaitTheme.colorsOf(
-      context,
-    ).textPrimary.withValues(alpha: 0.25);
+    final c = ParfaitTheme.colorsOf(context).textPrimary
+        .withValues(alpha: 0.25);
     return SizedBox.square(
       dimension: ParfaitSpacing.md,
       child: DecoratedBox(
@@ -534,7 +532,7 @@ class _ChromeBar extends StatelessWidget {
       child: Visibility(
         visible: shown,
         maintainState: true,
-        child: FadeTransition(
+        child: DirectFadeTransition(
           opacity: animation,
           alwaysIncludeSemantics: true,
           child: SlideTransition(position: slide, child: child),

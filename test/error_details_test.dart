@@ -16,6 +16,7 @@ import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/network/compat/network_contracts.dart';
 import 'package:parfait/core/network/next_page_parser.dart';
 import 'package:parfait/l10n/context.dart';
+
 import 'helpers/platform_channels.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/localized_app.dart';

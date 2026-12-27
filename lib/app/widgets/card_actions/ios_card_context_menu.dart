@@ -144,15 +144,14 @@ class _ParfaitCardContextMenuRoute<T> extends PopupRoute<T> {
     required this.anchorRect,
     required this.fallbackNavigator,
     required this.onSelect,
-    required ui.Image? backdropImage,
+    required this._backdropImage,
     required this.themes,
     required this.enterDuration,
     required this.exitDuration,
     required this.springCurve,
     required this.reduceMotion,
-    required String barrierLabel,
-  }) : _backdropImage = backdropImage,
-       _barrierLabel = barrierLabel;
+    required this._barrierLabel,
+  });
 
   final IllustEntity entity;
   final Rect? anchorRect;
@@ -522,7 +521,10 @@ class ParfaitCardContextMenu extends ConsumerWidget {
               child: ScaleTransition(
                 scale: menuScaleAnim,
                 alignment: menuOrigin,
-                child: FadeTransition(opacity: menuFadeAnim, child: menuCard),
+                child: DirectFadeTransition(
+                  opacity: menuFadeAnim,
+                  child: menuCard,
+                ),
               ),
             ),
           ),

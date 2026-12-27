@@ -170,7 +170,12 @@ class DesktopCommandFilterPopover extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final settings = ref.watch(settingsProvider).value ?? fallbackSettings;
+    final filters = ref.watch(
+      settingsProvider.select((async) {
+        final s = async.value ?? fallbackSettings;
+        return (r18: s.enableLocalBlockR18, ai: s.enableLocalBlockAI);
+      }),
+    );
     const tilePadding = EdgeInsets.symmetric(
       horizontal: ParfaitSpacing.md,
       vertical: ParfaitSpacing.xs,
@@ -184,7 +189,7 @@ class DesktopCommandFilterPopover extends ConsumerWidget {
             key: const Key('desktop-command-filter-r18'),
             contentPadding: tilePadding,
             title: Text(l10n.blockR18),
-            value: settings.enableLocalBlockR18,
+            value: filters.r18,
             onChanged: (next) => unawaited(
               persistSettings(
                 context,
@@ -202,7 +207,7 @@ class DesktopCommandFilterPopover extends ConsumerWidget {
             key: const Key('desktop-command-filter-ai'),
             contentPadding: tilePadding,
             title: Text(l10n.blockAI),
-            value: settings.enableLocalBlockAI,
+            value: filters.ai,
             onChanged: (next) => unawaited(
               persistSettings(
                 context,
@@ -229,9 +234,16 @@ class DesktopCommandAccountPopover extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    final state = ref.watch(accountStoreProvider).value;
-    final accounts = state?.accounts ?? const [];
-    final currentId = state?.current?.id;
+    final accountSummary = ref.watch(
+      accountStoreProvider.select(
+        (async) => (
+          accounts: async.value?.accounts ?? const [],
+          currentId: async.value?.current?.id,
+        ),
+      ),
+    );
+    final accounts = accountSummary.accounts;
+    final currentId = accountSummary.currentId;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -302,9 +314,8 @@ class DesktopCommandAccountPopover extends ConsumerWidget {
             DesktopWorkspaceTabsController.active?.selectTab(0);
             final currentUri = liveRouterUri(router);
             if (currentUri.path == settingsAccountPath) {
-              ForwardHistoryStack.ofRouter(
-                router,
-              ).syncSettingsDetail(settingsAccountPath);
+              ForwardHistoryStack.ofRouter(router)
+                  .syncSettingsDetail(settingsAccountPath);
             } else {
               router.go(settingsAccountPath);
             }

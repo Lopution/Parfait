@@ -473,90 +473,84 @@ void main() {
     );
   });
 
-  test(
-    'switchAccount, markReauthRequired, and removeAccount clear WebView session; saveRefreshed keeps it',
-    () async {
-      final session = FakeWebProfileSession('PHPSESSID=100_abc');
-      final credentials = InMemoryCredentialStore();
-      final container = ProviderContainer.test(
-        overrides: [
-          credentialStoreProvider.overrideWithValue(credentials),
-          webProfileSessionProvider.overrideWithValue(session),
-        ],
-      );
-      container.read(accountLifecycleWiringProvider);
-      final policy = container.read(networkAccessPolicyProvider);
-      final store = container.read(accountStoreProvider.notifier);
-      await container.read(accountStoreProvider.future);
-      expect(policy.revision.value, 0);
-      await store.upsertAccount(account('100'), credential('100'));
-      await store.upsertAccount(account('200'), credential('200'));
-      expect(session.clearCount, 0);
-      expect(policy.revision.value, 2);
+  test('switchAccount, markReauthRequired, and removeAccount clear WebView session; saveRefreshed keeps it', () async {
+    final session = FakeWebProfileSession('PHPSESSID=100_abc');
+    final credentials = InMemoryCredentialStore();
+    final container = ProviderContainer.test(
+      overrides: [
+        credentialStoreProvider.overrideWithValue(credentials),
+        webProfileSessionProvider.overrideWithValue(session),
+      ],
+    );
+    container.read(accountLifecycleWiringProvider);
+    final policy = container.read(networkAccessPolicyProvider);
+    final store = container.read(accountStoreProvider.notifier);
+    await container.read(accountStoreProvider.future);
+    expect(policy.revision.value, 0);
+    await store.upsertAccount(account('100'), credential('100'));
+    await store.upsertAccount(account('200'), credential('200'));
+    expect(session.clearCount, 0);
+    expect(policy.revision.value, 2);
 
-      // Background token refresh must not clear WebView cookies or reset network.
-      await store.saveRefreshed(account('200'), credential('200-new'));
-      expect(session.clearCount, 0);
-      expect(session.cookie, 'PHPSESSID=100_abc');
-      expect(policy.revision.value, 2);
+    // Background token refresh must not clear WebView cookies or reset network.
+    await store.saveRefreshed(account('200'), credential('200-new'));
+    expect(session.clearCount, 0);
+    expect(session.cookie, 'PHPSESSID=100_abc');
+    expect(policy.revision.value, 2);
 
-      await store.switchAccount('100');
-      expect(session.clearCount, 1);
-      expect(session.cookie, isNull);
-      expect(policy.revision.value, 3);
+    await store.switchAccount('100');
+    expect(session.clearCount, 1);
+    expect(session.cookie, isNull);
+    expect(policy.revision.value, 3);
 
-      session.cookie = 'PHPSESSID=100_def';
-      await store.markReauthRequired('100');
-      expect(session.clearCount, 2);
-      expect(policy.revision.value, 4);
+    session.cookie = 'PHPSESSID=100_def';
+    await store.markReauthRequired('100');
+    expect(session.clearCount, 2);
+    expect(policy.revision.value, 4);
 
-      session.cookie = 'PHPSESSID=100_ghi';
-      await store.removeAccount('100');
-      expect(session.clearCount, 3);
-      expect(session.cookie, isNull);
-      expect(policy.revision.value, 5);
-    },
-  );
+    session.cookie = 'PHPSESSID=100_ghi';
+    await store.removeAccount('100');
+    expect(session.clearCount, 3);
+    expect(session.cookie, isNull);
+    expect(policy.revision.value, 5);
+  });
 
-  test(
-    'CachingCredentialStore caches reads and fences concurrent read/write/delete races',
-    () async {
-      final inner = InMemoryCredentialStore();
-      final cache = CachingCredentialStore(inner);
-      final cred1 = credential('1');
-      final cred2 = credential('2');
+  test('CachingCredentialStore caches reads and fences concurrent read/write/delete races', () async {
+    final inner = InMemoryCredentialStore();
+    final cache = CachingCredentialStore(inner);
+    final cred1 = credential('1');
+    final cred2 = credential('2');
 
-      // Write-through populates cache; repeated reads skip inner store.
-      await cache.write('1', cred1);
-      expect(await cache.read('1'), cred1);
-      expect(inner.readCount, 0);
+    // Write-through populates cache; repeated reads skip inner store.
+    await cache.write('1', cred1);
+    expect(await cache.read('1'), cred1);
+    expect(inner.readCount, 0);
 
-      // Delete-through clears cache immediately.
-      await cache.delete('1');
-      expect(await cache.read('1'), isNull);
-      expect(inner.readCount, 0);
+    // Delete-through clears cache immediately.
+    await cache.delete('1');
+    expect(await cache.read('1'), isNull);
+    expect(inner.readCount, 0);
 
-      // Stale in-flight read must not repopulate cache after a concurrent delete.
-      await inner.write('1', cred1);
-      final staleCache = CachingCredentialStore(inner);
-      final holdRead = Completer<void>();
-      inner.holdRead = holdRead;
-      final readFuture = staleCache.read('1');
-      await staleCache.delete('1');
-      holdRead.complete();
-      await readFuture;
-      expect(await staleCache.read('1'), isNull);
+    // Stale in-flight read must not repopulate cache after a concurrent delete.
+    await inner.write('1', cred1);
+    final staleCache = CachingCredentialStore(inner);
+    final holdRead = Completer<void>();
+    inner.holdRead = holdRead;
+    final readFuture = staleCache.read('1');
+    await staleCache.delete('1');
+    holdRead.complete();
+    await readFuture;
+    expect(await staleCache.read('1'), isNull);
 
-      // Overlapping write and delete must evict cache so next read re-syncs inner.
-      final holdWrite = Completer<void>();
-      inner.holdWrite = holdWrite;
-      final slowWrite = staleCache.write('1', cred2);
-      await staleCache.delete('1');
-      holdWrite.complete();
-      await slowWrite;
-      final readsBefore = inner.readCount;
-      expect(await staleCache.read('1'), await inner.read('1'));
-      expect(inner.readCount, greaterThan(readsBefore));
-    },
-  );
+    // Overlapping write and delete must evict cache so next read re-syncs inner.
+    final holdWrite = Completer<void>();
+    inner.holdWrite = holdWrite;
+    final slowWrite = staleCache.write('1', cred2);
+    await staleCache.delete('1');
+    holdWrite.complete();
+    await slowWrite;
+    final readsBefore = inner.readCount;
+    expect(await staleCache.read('1'), await inner.read('1'));
+    expect(inner.readCount, greaterThan(readsBefore));
+  });
 }

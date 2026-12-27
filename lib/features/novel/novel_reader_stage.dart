@@ -334,9 +334,6 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
     final observer =
         RouteObserverScope.maybeOf(context) ?? replicaRouteObserver;
     if (route != _subscribedRoute || observer != _routeObserver) {
-      _settingsPreviewTimer?.cancel();
-      _settingsPreviewTimer = null;
-      _pendingPreview = null;
       _subscribedRoute?.secondaryAnimation?.removeStatusListener(
         _onRouteSecondaryAnimationStatus,
       );
@@ -380,9 +377,6 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
 
   @override
   void dispose() {
-    _settingsPreviewTimer?.cancel();
-    _settingsPreviewTimer = null;
-    _pendingPreview = null;
     _subscribedRoute?.secondaryAnimation?.removeStatusListener(
       _onRouteSecondaryAnimationStatus,
     );
@@ -441,27 +435,7 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
     if (hidden != _chromeHidden) setState(() => _chromeHidden = hidden);
   }
 
-  Timer? _settingsPreviewTimer;
-  NovelReaderSettings? _pendingPreview;
-  void _previewSettings(NovelReaderSettings next) {
-    if (next == _settings && _pendingPreview == null) return;
-    _pendingPreview = next;
-    // Non-cancelling coalesced throttle (240ms) keeps drag smooth without
-    // thrashing async relayout; single literal pinned in _durationCensus.
-    _settingsPreviewTimer ??= Timer(const Duration(milliseconds: 240), () {
-      _settingsPreviewTimer = null;
-      final pending = _pendingPreview;
-      _pendingPreview = null;
-      if (mounted && pending != null && pending != _settings) {
-        setState(() => _settings = pending);
-      }
-    });
-  }
-
   void _applySettings(NovelReaderSettings next) {
-    _settingsPreviewTimer?.cancel();
-    _settingsPreviewTimer = null;
-    _pendingPreview = null;
     if (next != _settings) setState(() => _settings = next);
     unawaited(_saveSettings(next));
   }
@@ -549,9 +523,8 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
       // On iOS keep interactive edge swipe-back active while chrome is open.
       canPop:
           !_chromeVisible ||
-          PlatformCaps.fromTargetPlatform(
-            windowSpec.targetPlatform,
-          ).usesEdgeBackSwipe ||
+          PlatformCaps.fromTargetPlatform(windowSpec.targetPlatform)
+              .usesEdgeBackSwipe ||
           pinsImmersiveChromeForAccessibility(context),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {

@@ -218,7 +218,7 @@ void slideChrome(
 /// move: it slides cleanly offscreen with zero `OpacityLayer` (`saveLayer`),
 /// and hides completely (skipping paint, shadow, hit-testing, semantics, and
 /// `BackdropFilter`) once `visibility == 0`.
-class ScrollHiddenChrome extends StatelessWidget {
+class ScrollHiddenChrome extends StatefulWidget {
   const ScrollHiddenChrome({
     super.key,
     required this.visibility,
@@ -237,18 +237,50 @@ class ScrollHiddenChrome extends StatelessWidget {
   static final _slides = Expando<Animation<Offset>>();
 
   @override
+  State<ScrollHiddenChrome> createState() => _ScrollHiddenChromeState();
+}
+
+class _ScrollHiddenChromeState extends State<ScrollHiddenChrome> {
+  late bool _visible = widget.visibility.value > 0.001;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.visibility.addListener(_sync);
+  }
+
+  @override
+  void didUpdateWidget(ScrollHiddenChrome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.visibility, widget.visibility)) {
+      oldWidget.visibility.removeListener(_sync);
+      widget.visibility.addListener(_sync);
+      _visible = widget.visibility.value > 0.001;
+    }
+  }
+
+  void _sync() {
+    final next = widget.visibility.value > 0.001;
+    if (next != _visible && mounted) setState(() => _visible = next);
+  }
+
+  @override
+  void dispose() {
+    widget.visibility.removeListener(_sync);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => SlideTransition(
-    position: _slides[visibility] ??= visibility.drive(_slide),
-    child: AnimatedBuilder(
-      animation: visibility,
-      child: child,
-      builder: (_, bar) => Visibility(
-        visible: visibility.value > 0.001,
-        maintainState: true,
-        maintainAnimation: true,
-        maintainSize: true,
-        child: bar!,
-      ),
+    position: ScrollHiddenChrome._slides[widget.visibility] ??= widget
+        .visibility
+        .drive(ScrollHiddenChrome._slide),
+    child: Visibility(
+      visible: _visible,
+      maintainState: true,
+      maintainAnimation: true,
+      maintainSize: true,
+      child: widget.child,
     ),
   );
 }

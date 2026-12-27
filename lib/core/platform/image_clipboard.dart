@@ -27,25 +27,8 @@ class ImageClipboard {
   /// Writes an encoded image file at [path] (PNG/JPEG/WebP/GIF) onto the OS
   /// clipboard without passing raw image buffers over the method channel.
   /// Returns `false` if the platform rejected the file or lacks support.
-  static Future<bool> copyImageFile(
-    String path, {
-    MethodChannel? channel,
-  }) async {
-    if (!isDesktopImageClipboardSupported || path.isEmpty) {
-      return false;
-    }
-    try {
-      final copied = await (channel ?? _channel).invokeMethod<bool>(
-        'copyImageFile',
-        <String, Object>{'path': path},
-      );
-      return copied ?? false;
-    } on MissingPluginException {
-      return false;
-    } on PlatformException {
-      return false;
-    }
-  }
+  static Future<bool> copyImageFile(String path, {MethodChannel? channel}) =>
+      _invokeFileOp('copyImageFile', 'path', path, channel);
 
   /// Reads an image from the OS clipboard directly into [targetPath] as PNG
   /// on desktop platforms. Returns `false` when the clipboard has no image or
@@ -53,16 +36,23 @@ class ImageClipboard {
   static Future<bool> readImageToTempFile(
     String targetPath, {
     MethodChannel? channel,
-  }) async {
-    if (!isDesktopImageClipboardSupported || targetPath.isEmpty) {
+  }) => _invokeFileOp('readImageToTempFile', 'targetPath', targetPath, channel);
+
+  static Future<bool> _invokeFileOp(
+    String method,
+    String argKey,
+    String path,
+    MethodChannel? channel,
+  ) async {
+    if (!isDesktopImageClipboardSupported || path.isEmpty) {
       return false;
     }
     try {
-      final wrote = await (channel ?? _channel).invokeMethod<bool>(
-        'readImageToTempFile',
-        <String, Object>{'targetPath': targetPath},
+      final ok = await (channel ?? _channel).invokeMethod<bool>(
+        method,
+        <String, Object>{argKey: path},
       );
-      return wrote ?? false;
+      return ok ?? false;
     } on MissingPluginException {
       return false;
     } on PlatformException {

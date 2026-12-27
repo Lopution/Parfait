@@ -583,6 +583,17 @@ impl HostRouteMemory {
         }
     }
 
+    /// Zero-allocation structural route equality matching
+    /// `self.route_for(current_revision).key() == route.key()`.
+    pub fn matches_route(&self, route: &NetworkRoute, current_revision: &NetworkRevision) -> bool {
+        self.kind == route.kind
+            && self.address == route.address
+            && self.dns_source == route.dns_source
+            && self.ech_config.as_deref() == route.ech_config.as_deref()
+            && current_revision.value == route.revision.value
+            && current_revision.network_identity == route.revision.network_identity
+    }
+
     pub fn with_identity(&self, identity: &str) -> Self {
         Self {
             network_identity: identity.to_owned(),
@@ -782,6 +793,57 @@ impl Default for PolicyConfig {
     }
 }
 
+/// Typed identity key for pooled transport clients (avoids per-request ECH hex
+/// formatting and heap string allocations).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ClientPoolKey {
+    pub revision_value: i64,
+    pub network_identity: String,
+    pub kind: NetworkRouteKind,
+    pub dns_source: DnsSource,
+    pub address: Option<IpAddr>,
+    pub ech_config: Option<Vec<u8>>,
+    pub canonical_host: String,
+    pub purpose: PixivDestinationPurpose,
+}
+
+impl ClientPoolKey {
+    pub fn from_parts(
+        revision: &NetworkRevision,
+        route: &NetworkRoute,
+        canonical_host: &str,
+        purpose: PixivDestinationPurpose,
+    ) -> Self {
+        Self {
+            revision_value: revision.value,
+            network_identity: revision.network_identity.clone(),
+            kind: route.kind,
+            dns_source: route.dns_source,
+            address: route.address,
+            ech_config: route.ech_config.clone(),
+            canonical_host: canonical_host.to_owned(),
+            purpose,
+        }
+    }
+
+    pub fn matches(
+        &self,
+        revision: &NetworkRevision,
+        route: &NetworkRoute,
+        canonical_host: &str,
+        purpose: PixivDestinationPurpose,
+    ) -> bool {
+        self.revision_value == revision.value
+            && self.network_identity == revision.network_identity
+            && self.kind == route.kind
+            && self.dns_source == route.dns_source
+            && self.address == route.address
+            && self.ech_config.as_deref() == route.ech_config.as_deref()
+            && self.canonical_host == canonical_host
+            && self.purpose == purpose
+    }
+}
+
 /// Mutable state owned behind a `Mutex` inside [`ParfaitNetworkPolicy`].
 pub struct PolicyState {
     pub registry: PixivDestinationRegistry,
@@ -797,7 +859,7 @@ pub struct PolicyState {
     pub image_idle_timeout: Duration,
     pub image_headers_stall: Duration,
     pub image_body_stall: Duration,
-    pub clients: Vec<(String, ParfaitTransportClient)>,
+    pub clients: Vec<(ClientPoolKey, ParfaitTransportClient)>,
     pub route_memory: HashMap<String, HostRouteMemory>,
     pub group_memory: HashMap<RouteGroup, RouteGroupMemory>,
     pub image_scores: ImageRouteScores,
@@ -902,11 +964,9 @@ impl PolicyState {
         self.rebound_from_initial = true;
         self.revision = NetworkRevision::new(0, identity);
 
-        let initial_prefix = "0|initial|";
-        let next_prefix = format!("0|{identity}|");
         for (key, _) in &mut self.clients {
-            if let Some(rest) = key.strip_prefix(initial_prefix) {
-                *key = format!("{next_prefix}{rest}");
+            if key.revision_value == 0 && key.network_identity == "initial" {
+                key.network_identity = identity.to_owned();
             }
         }
         for mem in self.route_memory.values_mut() {
@@ -968,7 +1028,7 @@ impl PolicyState {
 pub(crate) enum ClientLookup {
     Hit(ParfaitTransportClient),
     Build {
-        key: String,
+        key: ClientPoolKey,
         cfg: ParfaitClientConfig,
         expected_revision: NetworkRevision,
         expected_pool_epoch: u64,
@@ -988,25 +1048,19 @@ impl PolicyState {
         if !self.revision_matches(&route.revision) {
             return Err(PolicyError::StaleRevision);
         }
-        let normalized = if route.revision.network_identity == self.revision.network_identity {
-            route.clone()
-        } else {
-            route.with_revision(self.revision.clone())
-        };
-        let key = format!(
-            "{}|{}|{}",
-            normalized.key(),
-            canonical_host,
-            purpose_name(purpose)
-        );
-        if let Some(pos) = self.clients.iter().position(|(k, _)| k == &key) {
+        if let Some(pos) = self
+            .clients
+            .iter()
+            .position(|(k, _)| k.matches(&self.revision, route, canonical_host, purpose))
+        {
             let entry = self.clients.remove(pos);
             let client = entry.1.clone();
             self.clients.push(entry);
             return Ok(ClientLookup::Hit(client));
         }
 
-        let cfg = transport_config_for(&normalized, canonical_host, purpose)?;
+        let cfg = transport_config_for(route, canonical_host, purpose)?;
+        let key = ClientPoolKey::from_parts(&self.revision, route, canonical_host, purpose);
         Ok(ClientLookup::Build {
             key,
             cfg,
@@ -1034,7 +1088,7 @@ impl PolicyState {
 
     pub(crate) fn install_built_client(
         &mut self,
-        mut key: String,
+        mut key: ClientPoolKey,
         expected_revision: NetworkRevision,
         expected_pool_epoch: u64,
         client: ParfaitTransportClient,
@@ -1047,10 +1101,12 @@ impl PolicyState {
             self.check_usable()?;
             return Err(PolicyError::StaleRevision);
         }
-        if expected_revision.is_initial() && self.rebound_from_initial {
-            if let Some(rest) = key.strip_prefix("0|initial|") {
-                key = format!("0|{}|{rest}", self.revision.network_identity);
-            }
+        if expected_revision.is_initial()
+            && self.rebound_from_initial
+            && key.revision_value == 0
+            && key.network_identity == "initial"
+        {
+            key.network_identity = self.revision.network_identity.clone();
         }
         if let Some(pos) = self.clients.iter().position(|(k, _)| k == &key) {
             let entry = self.clients.remove(pos);
@@ -1196,7 +1252,7 @@ impl PolicyState {
         let existing = self.route_memory.get(host);
         let keep_ech_created = route.kind == NetworkRouteKind::Ech
             && existing.is_some_and(|e| {
-                e.kind == NetworkRouteKind::Ech && e.route_for(&self.revision).key() == route.key()
+                e.kind == NetworkRouteKind::Ech && e.matches_route(route, &self.revision)
             });
         let created_at_ms = if keep_ech_created {
             existing.map(|e| e.created_at_ms).unwrap_or(now_ms)
@@ -1262,9 +1318,8 @@ impl PolicyState {
         purpose: PixivDestinationPurpose,
     ) {
         let should_remove_host = self.route_memory.get(host).is_some_and(|m| {
-            m.kind == route.kind
-                && m.network_identity == self.revision.network_identity
-                && m.route_for(&self.revision).key() == route.key()
+            m.network_identity == self.revision.network_identity
+                && m.matches_route(route, &self.revision)
         });
         if should_remove_host {
             self.route_memory.remove(host);
@@ -1431,9 +1486,8 @@ impl PolicyState {
             if let Some(ip) = route.address {
                 let health = self.origin_health.entry(host.to_owned()).or_default();
                 health.failed(ip, now_ms);
-                let health_clone = health.clone();
                 if let Some(book) = self.origin_books.get_mut(host) {
-                    book.moved_off(ip, &health_clone, now_ms);
+                    book.moved_off(ip, health, now_ms);
                 }
             }
         }
@@ -1591,7 +1645,8 @@ mod tests {
             "warm pool must stay open on NET-19 rebind"
         );
         assert_eq!(state.clients.len(), 1);
-        assert!(state.clients[0].0.starts_with("0|wifi:abc|"));
+        assert_eq!(state.clients[0].0.revision_value, 0);
+        assert_eq!(state.clients[0].0.network_identity, "wifi:abc");
         assert!(state.has_strict_route_memory("app-api.pixiv.net", 2_000));
         assert_eq!(
             state.remembered_group_route_kind(
@@ -1714,7 +1769,8 @@ mod tests {
         else {
             panic!("expected Build after pool clear");
         };
-        assert!(key.starts_with("0|initial|"));
+        assert_eq!(key.revision_value, 0);
+        assert_eq!(key.network_identity, "initial");
         let built2 = PolicyState::build_transport_client_unlocked(
             cfg,
             #[cfg(feature = "test-roots")]
@@ -1728,7 +1784,8 @@ mod tests {
             .unwrap();
         assert!(!installed.is_disposed());
         assert_eq!(state.clients.len(), 1);
-        assert!(state.clients[0].0.starts_with("0|wifi:abc|"));
+        assert_eq!(state.clients[0].0.revision_value, 0);
+        assert_eq!(state.clients[0].0.network_identity, "wifi:abc");
         // Subsequent lookup under rebound revision hits the exact same client.
         let rebound_route = NetworkRoute::direct(rebound);
         assert!(matches!(

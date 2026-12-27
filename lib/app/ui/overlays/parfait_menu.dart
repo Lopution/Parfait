@@ -9,7 +9,9 @@ import 'package:flutter/gestures.dart'
         PointerDeviceKind,
         kPressTimeout,
         kTouchSlop;
+
 import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../../l10n/context.dart';

@@ -261,7 +261,11 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar>
     final contextAction = isPreHome
         ? null
         : DesktopCommandActionsAnchor.activeAction();
-    final currentAccount = ref.watch(accountStoreProvider).value?.current;
+    final profileImageUrl = ref.watch(
+      accountStoreProvider.select(
+        (async) => async.value?.current?.profileImageUrl,
+      ),
+    );
     final searchWidth = (windowSize.width * 0.27).clamp(210.0, 360.0);
     final showShortcutBadge = windowSize.width >= 680;
     final showBrandWordmark = windowSize.width >= 600;
@@ -595,8 +599,7 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar>
                                               ParfaitSpacing.xxs,
                                             ),
                                             child: PersonAvatar(
-                                              imageUrl: currentAccount
-                                                  ?.profileImageUrl,
+                                              imageUrl: profileImageUrl,
                                               radius: 12,
                                             ),
                                           ),

@@ -112,12 +112,11 @@ class UgoiraFrameHeader {
 /// backed by `parfait-core::ugoira` over the unified Rust FFI runtime.
 class SafeZipIndex {
   SafeZipIndex._({
-    required native.NativeUgoiraArchive handle,
+    required this._handle,
     required this.metadata,
     required this.limits,
     required List<UgoiraZipEntry> entries,
-  }) : _handle = handle,
-       entries = List.unmodifiable(entries);
+  }) : entries = List.unmodifiable(entries);
 
   final native.NativeUgoiraArchive _handle;
   final UgoiraMetadata metadata;

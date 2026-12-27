@@ -14,7 +14,6 @@ import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/feed/illust_card.dart';
 import '../../app/widgets/novel_entry.dart';
 import '../../app/widgets/page_header.dart';
-import '../../app/widgets/skeleton/illust_grid_skeleton.dart';
 import '../../app/widgets/skeleton/list_skeletons.dart';
 import '../../app/widgets/tab_swipe_switcher.dart';
 import '../../core/entity/illust_store.dart';
@@ -156,7 +155,7 @@ class _NewFeedBody extends ConsumerWidget {
   final ScrollController scrollController;
 
   Widget _loading(BuildContext context) => feedKey.type == NewFeedType.illust
-      ? IllustGridSkeleton(label: context.l10n.newLoading)
+      ? FeedLoading(label: context.l10n.newLoading)
       : NovelListSkeleton(label: context.l10n.newLoading);
 
   @override

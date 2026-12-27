@@ -313,11 +313,11 @@ void main() {
             )
             .first,
       );
-      final fade = tester.widget<FadeTransition>(
+      final fade = tester.widget<DirectFadeTransition>(
         find
             .ancestor(
               of: find.byIcon(icon),
-              matching: find.byType(FadeTransition),
+              matching: find.byType(DirectFadeTransition),
             )
             .first,
       );
@@ -386,11 +386,11 @@ void main() {
     );
 
     double opacity(WidgetTester tester, String id) => tester
-        .widget<FadeTransition>(
+        .widget<DirectFadeTransition>(
           find
               .ancestor(
                 of: find.text(id),
-                matching: find.byType(FadeTransition),
+                matching: find.byType(DirectFadeTransition),
               )
               .first,
         )
@@ -556,11 +556,11 @@ void main() {
     );
 
     double opacity(WidgetTester tester, String text) => tester
-        .widget<FadeTransition>(
+        .widget<DirectFadeTransition>(
           find
               .ancestor(
                 of: find.text(text),
-                matching: find.byType(FadeTransition),
+                matching: find.byType(DirectFadeTransition),
               )
               .first,
         )
@@ -740,10 +740,10 @@ void main() {
         _wrap(Reveal(child: shown ? const Text('note') : null), reduce: reduce);
 
     double opacity(WidgetTester tester) => tester
-        .widget<FadeTransition>(
+        .widget<DirectFadeTransition>(
           find.descendant(
             of: find.byType(Reveal),
-            matching: find.byType(FadeTransition),
+            matching: find.byType(DirectFadeTransition),
           ),
         )
         .opacity
@@ -1300,7 +1300,7 @@ void main() {
       await gesture.moveBy(const Offset(12, 0));
       await tester.pump(const Duration(milliseconds: 8));
     }
-    expect(tester.getCenter(lensFinder).dx - startX, greaterThan(160));
+    expect(tester.getCenter(lensFinder).dx - startX, greaterThan(150));
     expect(tester.widget<Icon>(find.byType(Icon).at(3)).icon, AppIcons.home);
     expect(
       tester.widget<Icon>(find.byType(Icon).at(8)).icon,

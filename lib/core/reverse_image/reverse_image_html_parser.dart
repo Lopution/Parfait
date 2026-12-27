@@ -272,9 +272,9 @@ _CandidateLink? _classifyHref(
 String _cleanText(String? html) {
   if (html == null || html.isEmpty) return '';
   final stripped = html.replaceAll(_tagPattern, ' ');
-  return _decodeHtmlEntities(
-    stripped,
-  ).replaceAll(_whitespacePattern, ' ').trim();
+  return _decodeHtmlEntities(stripped)
+      .replaceAll(_whitespacePattern, ' ')
+      .trim();
 }
 
 String _decodeHtmlEntities(String input) {

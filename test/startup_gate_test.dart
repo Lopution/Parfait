@@ -19,6 +19,7 @@ import 'package:parfait/features/login/login_page.dart';
 import 'package:parfait/app/startup_gate.dart';
 import 'package:parfait/features/onboarding/user_agreement_page.dart';
 import 'package:parfait/features/onboarding/welcome_page.dart';
+
 import 'dart:async';
 
 import 'helpers/fake_account.dart';
@@ -27,6 +28,7 @@ import 'helpers/fake_webview.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/pixiv_router.dart';
 import 'helpers/test_preferences.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 
 const _guided = AppSettings(
@@ -408,6 +410,35 @@ void main() {
       expect(snapshotOverlay, findsOneWidget);
       await tester.pumpAndSettle();
       expect(snapshotOverlay, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'signed-in go(/login/callback) rescued by StartupGate does not duplicate StatefulNavigationShell key',
+    (tester) async {
+      final router = pixivRouter('/recommended');
+      await tester.pumpWidget(await _wrap(snapshot: _signedIn, router: router));
+      await tester.pumpAndSettle();
+      expect(find.byType(HomePage), findsOneWidget);
+
+      router.go('/login/callback');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(HomePage), findsOneWidget);
+
+      // Also verify when the shell sits below a pushed root overlay (/me).
+      unawaited(router.push('/me'));
+      await tester.pumpAndSettle();
+      router.go('/login/callback');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(HomePage), findsOneWidget);
     },
   );
 }

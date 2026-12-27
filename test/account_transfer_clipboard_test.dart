@@ -26,9 +26,8 @@ void main() {
       received = call;
       return true;
     });
-    await MethodChannelTransferClipboard(
-      channel,
-    ).write('transfer-payload', clearAfter: const Duration(minutes: 5));
+    await MethodChannelTransferClipboard(channel)
+        .write('transfer-payload', clearAfter: const Duration(minutes: 5));
 
     expect(received?.method, TransferClipboardMethods.write);
     final arguments = received!.arguments as Map<Object?, Object?>;
@@ -54,57 +53,53 @@ void main() {
   test('conditional clear preserves a platform-reported replacement', () async {
     mockMethodChannel(channel, (_) async => false);
     expect(
-      await MethodChannelTransferClipboard(
-        channel,
-      ).clearIfCurrent(transferClipboardFingerprint('transfer-payload')),
+      await MethodChannelTransferClipboard(channel)
+          .clearIfCurrent(transferClipboardFingerprint('transfer-payload')),
       isFalse,
     );
   });
 
-  test(
-    'desktop sensitive clipboard uses native privacy channel and falls back honestly when absent',
-    () async {
-      final platformCalls = <String>[];
-      MethodCall? nativeWrite;
-      mockMethodChannel(SystemChannels.platform, (call) async {
-        platformCalls.add(call.method);
-        return null;
-      });
-      mockMethodChannel(sensitiveChannel, (call) async {
-        if (call.method == DesktopSensitiveClipboardMethods.capabilities) {
-          return <String, Object?>{'sensitiveMarkSupported': true};
-        }
-        if (call.method == DesktopSensitiveClipboardMethods.write) {
-          nativeWrite = call;
-          return true;
-        }
-        return null;
-      });
+  test('desktop sensitive clipboard uses native privacy channel and falls back honestly when absent', () async {
+    final platformCalls = <String>[];
+    MethodCall? nativeWrite;
+    mockMethodChannel(SystemChannels.platform, (call) async {
+      platformCalls.add(call.method);
+      return null;
+    });
+    mockMethodChannel(sensitiveChannel, (call) async {
+      if (call.method == DesktopSensitiveClipboardMethods.capabilities) {
+        return <String, Object?>{'sensitiveMarkSupported': true};
+      }
+      if (call.method == DesktopSensitiveClipboardMethods.write) {
+        nativeWrite = call;
+        return true;
+      }
+      return null;
+    });
 
-      final clipboard = FlutterTransferClipboard();
-      addTearDown(clipboard.dispose);
-      expect((await clipboard.capabilities()).sensitiveMarkSupported, isTrue);
-      await clipboard.write(
-        'transfer-payload',
-        clearAfter: const Duration(minutes: 5),
-      );
-      expect(nativeWrite?.arguments, {'text': 'transfer-payload'});
-      expect(platformCalls, isEmpty);
+    final clipboard = FlutterTransferClipboard();
+    addTearDown(clipboard.dispose);
+    expect((await clipboard.capabilities()).sensitiveMarkSupported, isTrue);
+    await clipboard.write(
+      'transfer-payload',
+      clearAfter: const Duration(minutes: 5),
+    );
+    expect(nativeWrite?.arguments, {'text': 'transfer-payload'});
+    expect(platformCalls, isEmpty);
 
-      mockMethodChannel(
-        sensitiveChannel,
-        (_) async => throw PlatformException(code: 'clipboard_unavailable'),
-      );
-      await expectLater(
-        clipboard.write('second', clearAfter: const Duration(minutes: 5)),
-        unavailable,
-      );
-      expect(platformCalls, isEmpty);
+    mockMethodChannel(
+      sensitiveChannel,
+      (_) async => throw PlatformException(code: 'clipboard_unavailable'),
+    );
+    await expectLater(
+      clipboard.write('second', clearAfter: const Duration(minutes: 5)),
+      unavailable,
+    );
+    expect(platformCalls, isEmpty);
 
-      mockMethodChannel(sensitiveChannel, null);
-      expect((await clipboard.capabilities()).sensitiveMarkSupported, isFalse);
-      await clipboard.write('fallback', clearAfter: const Duration(minutes: 5));
-      expect(platformCalls, ['Clipboard.setData']);
-    },
-  );
+    mockMethodChannel(sensitiveChannel, null);
+    expect((await clipboard.capabilities()).sensitiveMarkSupported, isFalse);
+    await clipboard.write('fallback', clearAfter: const Duration(minutes: 5));
+    expect(platformCalls, ['Clipboard.setData']);
+  });
 }

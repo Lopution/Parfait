@@ -10,7 +10,7 @@ use gif::{DisposalMethod, Encoder as GifEncoder, Frame as GifFrame, Repeat};
 
 use crate::ugoira::{UgoiraArchiveHandle, UgoiraLimits};
 
-use super::decode::decode_frame_to_rgba;
+use super::decode::decode_frame_into_rgba;
 use super::MediaError;
 
 const QUANTIZE_SPEED: i32 = 10;
@@ -71,6 +71,8 @@ pub struct GifExportSession {
     finished: bool,
     disposed: bool,
     encoder: Option<GifEncoder<BoundedVecWriter>>,
+    scratch_rgba: Vec<u8>,
+    scratch_decode: Vec<u8>,
 }
 
 impl GifExportSession {
@@ -86,6 +88,8 @@ impl GifExportSession {
             finished: false,
             disposed: false,
             encoder: None,
+            scratch_rgba: Vec::new(),
+            scratch_decode: Vec::new(),
         })
     }
 
@@ -98,7 +102,8 @@ impl GifExportSession {
     }
 
     /// Reads frame `index` directly from `archive`, validates/decodes it, and
-    /// writes the quantized GIF frame without bouncing frame bytes across FFI.
+    /// writes the quantized GIF frame without bouncing frame bytes across FFI
+    /// or cloning stored in-memory archive entries.
     pub fn add_archive_frame(
         &mut self,
         archive: &UgoiraArchiveHandle,
@@ -109,18 +114,26 @@ impl GifExportSession {
         if self.frame_count >= self.limits.max_frame_count {
             return Err(MediaError::FrameCountExceeded);
         }
-        let encoded = archive.read_frame_bytes(index)?;
-        self.add_encoded_frame(&encoded, delay_cs)
+        archive.with_frame_bytes(index, |encoded| self.add_encoded_frame(encoded, delay_cs))
     }
 
-    /// Validates, decodes a JPEG/PNG frame, quantizes it, and appends it.
+    /// Validates, decodes a JPEG/PNG frame into reusable scratch buffers,
+    /// quantizes it, and appends it.
     pub fn add_encoded_frame(&mut self, bytes: &[u8], delay_cs: u16) -> Result<(), MediaError> {
         self.ensure_writable()?;
         if self.frame_count >= self.limits.max_frame_count {
             return Err(MediaError::FrameCountExceeded);
         }
-        let decoded = decode_frame_to_rgba(bytes, &self.limits)?;
-        self.add_rgba_frame(decoded.width, decoded.height, decoded.rgba, delay_cs)
+        let mut scratch_rgba = std::mem::take(&mut self.scratch_rgba);
+        let mut scratch_decode = std::mem::take(&mut self.scratch_decode);
+        let res =
+            decode_frame_into_rgba(bytes, &self.limits, &mut scratch_rgba, &mut scratch_decode)
+                .and_then(|(w, h)| self.add_rgba_slice(w, h, &mut scratch_rgba, delay_cs));
+        if !self.disposed {
+            self.scratch_rgba = scratch_rgba;
+            self.scratch_decode = scratch_decode;
+        }
+        res
     }
 
     /// Quantizes and appends one tightly-packed RGBA8 frame.
@@ -129,6 +142,16 @@ impl GifExportSession {
         width: u32,
         height: u32,
         mut rgba: Vec<u8>,
+        delay_cs: u16,
+    ) -> Result<(), MediaError> {
+        self.add_rgba_slice(width, height, &mut rgba, delay_cs)
+    }
+
+    fn add_rgba_slice(
+        &mut self,
+        width: u32,
+        height: u32,
+        rgba: &mut [u8],
         delay_cs: u16,
     ) -> Result<(), MediaError> {
         self.ensure_writable()?;
@@ -194,7 +217,7 @@ impl GifExportSession {
             self.encoder = Some(enc);
         }
 
-        let mut frame = GifFrame::from_rgba_speed(w_u16, h_u16, &mut rgba, QUANTIZE_SPEED);
+        let mut frame = GifFrame::from_rgba_speed(w_u16, h_u16, rgba, QUANTIZE_SPEED);
         frame.delay = delay_cs.max(1);
         frame.dispose = DisposalMethod::Background;
 
@@ -217,6 +240,8 @@ impl GifExportSession {
             return Err(MediaError::EmptyGif);
         }
         self.finished = true;
+        self.scratch_rgba = Vec::new();
+        self.scratch_decode = Vec::new();
         let enc = self.encoder.take().ok_or(MediaError::EmptyGif)?;
         let writer = enc.into_inner().map_err(map_gif_encode_error)?;
         let bytes = writer.into_inner();
@@ -230,6 +255,8 @@ impl GifExportSession {
     pub fn dispose(&mut self) {
         self.disposed = true;
         self.encoder.take();
+        self.scratch_rgba = Vec::new();
+        self.scratch_decode = Vec::new();
     }
 
     fn ensure_writable(&self) -> Result<(), MediaError> {

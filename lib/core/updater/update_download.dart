@@ -164,9 +164,9 @@ class MemoryUpdateDownloadStateStore implements UpdateDownloadStateStore {
 
 class PreferencesUpdateDownloadStateStore implements UpdateDownloadStateStore {
   PreferencesUpdateDownloadStateStore({
-    required SharedPreferencesAsync preferences,
+    required this._preferences,
     this.storageKey = PreferenceKeys.updateDownload,
-  }) : _preferences = preferences;
+  });
 
   final SharedPreferencesAsync _preferences;
   final String storageKey;
@@ -263,14 +263,11 @@ class _UpdateFileSink implements DownloadSink {
 
 class UpdateDownloadCoordinator implements UpdateApkDownloader {
   UpdateDownloadCoordinator({
-    required DownloadManager manager,
-    required UpdatePlatform platform,
-    required Directory directory,
-    required UpdateDownloadStateStore stateStore,
-  }) : _manager = manager,
-       _platform = platform,
-       _directory = directory,
-       _stateStore = stateStore;
+    required this._manager,
+    required this._platform,
+    required this._directory,
+    required this._stateStore,
+  });
 
   final DownloadManager _manager;
   final UpdatePlatform _platform;

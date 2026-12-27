@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/layout/content_widths.dart';
+import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/layout/form_factor.dart';
 import '../../app/motion/motion_tokens.dart';
 import '../../app/navigation/func_page.dart';
@@ -74,9 +75,8 @@ class _SettingsNarrowBodyState extends State<_SettingsNarrowBody> {
     final embedded = SettingsDetailScope.maybeOf(context) != null;
     final paperColor = settingsPageSurface(context);
     final platform = FormFactor.targetPlatformOf(context);
-    final innerBehavior = ScrollConfiguration.of(
-      context,
-    ).copyWith(scrollbars: false);
+    final innerBehavior = ScrollConfiguration.of(context)
+        .copyWith(scrollbars: false);
     Widget body = Align(
       alignment: embedded ? AlignmentDirectional.topStart : Alignment.topCenter,
       child: ConstrainedBox(
@@ -332,15 +332,16 @@ mixin SettingsBusyMixin<T extends StatefulWidget> on State<T> {
   }
 }
 
-/// Standard vertical [ListView] wrapped in [SmoothWheelScroll] for settings
-/// and Me dashboard lists.
+/// Standard vertical [DeferredCacheListView] wrapped in [SmoothWheelScroll]
+/// for settings and Me dashboard lists.
 Widget settingsScrollList({
   required List<Widget> children,
   double topPadding = ParfaitSpacing.sm,
 }) => SmoothWheelScroll(
-  builder: (_, controller, physics) => ListView(
+  builder: (_, controller, physics) => DeferredCacheListView(
     controller: controller,
     physics: physics,
+    scrollCacheExtent: const ScrollCacheExtent.pixels(2000),
     padding: EdgeInsets.only(top: topPadding, bottom: ParfaitSpacing.xl),
     children: children,
   ),
@@ -616,7 +617,7 @@ Route<void> buildSettingsDetailRoute(
       );
       return IgnorePointer(
         ignoring: reversing,
-        child: FadeTransition(opacity: curved, child: child),
+        child: DirectFadeTransition(opacity: curved, child: child),
       );
     },
   );

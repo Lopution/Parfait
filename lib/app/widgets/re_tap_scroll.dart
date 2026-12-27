@@ -38,6 +38,8 @@ void reTapScrollToTop(BuildContext context, ScrollController controller) {
     controller.jumpTo(0);
     return;
   }
-  if (plan.start < position.pixels) controller.jumpTo(plan.start);
+  if (plan.start < position.pixels) {
+    controller.jumpTo(plan.start);
+  }
   controller.animateTo(0, duration: duration, curve: MotionTokens.spatialCurve);
 }

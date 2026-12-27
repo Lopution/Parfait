@@ -254,6 +254,7 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
                           child: AnimatedSwitcher(
                             duration: labelFade,
                             switchInCurve: labelCurve,
+                            transitionBuilder: DirectFadeTransition.builder,
                             child: DefaultTextStyle.merge(
                               key: ValueKey((followed, isPrivate)),
                               style: labelStyle,

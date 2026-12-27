@@ -168,19 +168,32 @@ class CommentEntity {
         incoming.kind != kind) {
       return this;
     }
-    final incomingReplyCount = incoming.replyCount > replyCount
+    final nextUser = user.merge(incoming.user);
+    final nextContent = incoming.content.isEmpty ? content : incoming.content;
+    final nextReplyCount = incoming.replyCount > replyCount
         ? incoming.replyCount
         : replyCount;
+    if (identical(nextUser, user) &&
+        incoming.parentCommentId == parentCommentId &&
+        incoming.rootCommentId == rootCommentId &&
+        nextContent == content &&
+        incoming.createdAt == createdAt &&
+        (incoming.stampId ?? stampId) == stampId &&
+        (incoming.stampUrl ?? stampUrl) == stampUrl &&
+        (!incoming.hasReplies || hasReplies) &&
+        nextReplyCount == replyCount) {
+      return this;
+    }
     return copyWith(
       parentCommentId: incoming.parentCommentId,
       rootCommentId: incoming.rootCommentId,
-      user: user.merge(incoming.user),
-      content: incoming.content.isNotEmpty ? incoming.content : content,
+      user: nextUser,
+      content: nextContent,
       createdAt: incoming.createdAt,
       stampId: incoming.stampId ?? stampId,
       stampUrl: incoming.stampUrl ?? stampUrl,
       hasReplies: hasReplies || incoming.hasReplies,
-      replyCount: incomingReplyCount,
+      replyCount: nextReplyCount,
     );
   }
 

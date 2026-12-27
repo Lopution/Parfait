@@ -24,7 +24,6 @@ import '../../../core/entity/illust_store.dart';
 import '../../../core/history/history_repository.dart';
 import '../../../core/recommendation/recommendation_models.dart';
 import '../../../core/recommendation/recommendation_providers.dart';
-import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../../core/watchlater/watch_later_store.dart';
 import '../../../l10n/context.dart';
@@ -321,18 +320,31 @@ class _RecommendationProfilePageState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final asyncSettings = ref.watch(settingsProvider);
-    final appSettings = asyncSettings.value;
+    final slice = ref.watch(
+      settingsProvider.select((async) {
+        final s = async.value;
+        return (
+          hasError: async.hasError,
+          error: async.hasError ? async.error : null,
+          mode: s?.recommendationMode,
+          exploration: s?.recommendationExploration,
+        );
+      }),
+    );
     final Widget body;
-    if (asyncSettings.hasError) {
+    if (slice.hasError) {
       body = SettingsLoadError(
-        error: asyncSettings.error!,
+        error: slice.error!,
         onRetry: () => ref.read(settingsProvider.notifier).reload(),
       );
-    } else if (appSettings == null) {
+    } else if (slice.mode == null || slice.exploration == null) {
       body = const FeedLoading();
     } else {
-      body = _buildProfileBody(context, appSettings);
+      body = _buildProfileBody(
+        context,
+        mode: slice.mode!,
+        exploration: slice.exploration!,
+      );
     }
     return SettingsPageScaffold(
       title: l10n.recommendationProfileSettings,
@@ -341,7 +353,11 @@ class _RecommendationProfilePageState
     );
   }
 
-  Widget _buildProfileBody(BuildContext context, AppSettings appSettings) {
+  Widget _buildProfileBody(
+    BuildContext context, {
+    required RecommendationMode mode,
+    required ExplorationTilt exploration,
+  }) {
     final l10n = context.l10n;
     final asyncSnapshot = ref.watch(recommendationProfileProvider);
     final illusts = ref.watch(illustStoreProvider);
@@ -378,7 +394,7 @@ class _RecommendationProfilePageState
                   children: [
                     SettingsMenuTile<RecommendationMode>(
                       setting: Setting.recommendationMode,
-                      value: appSettings.recommendationMode,
+                      value: mode,
                       options: [
                         AppMenuEntry(
                           value: RecommendationMode.official,
@@ -397,7 +413,7 @@ class _RecommendationProfilePageState
                     ),
                     SettingsMenuTile<ExplorationTilt>(
                       setting: Setting.recommendationExploration,
-                      value: appSettings.recommendationExploration,
+                      value: exploration,
                       options: [
                         for (final tilt in ExplorationTilt.values)
                           AppMenuEntry(

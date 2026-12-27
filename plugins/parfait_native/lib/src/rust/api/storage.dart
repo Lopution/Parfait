@@ -4,11 +4,13 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+
 import 'recommend.dart';
 
-// These functions are ignored because they are not marked as `pub`: `build_profile_and_skip_from_db_inner`, `build_profile_from_db_inner`, `migrate_legacy_actions_inner`, `open_handle`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `build_profile_and_skip_from_db_inner`, `build_profile_from_db_inner`, `feeds_read_raw_inner`, `feeds_write_encoded_inner`, `migrate_legacy_actions_inner`, `open_handle`, `rec_read_seed_cache_json_inner`, `rec_write_seed_cache_json_inner`, `watch_later_add_inner`, `watch_later_list_inner`, `watch_later_restore_all_inner`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 NativeStorageDb storageOpenSync({
   required StorageDbKindDto kind,
@@ -153,8 +155,254 @@ Future<RecDbProfileAndSkipOutputDto> storageRecBuildProfileAndSkipAsync({
   mutes: mutes,
 );
 
+FeedReadRawOutcomeDto storageFeedsReadRawSync({
+  required NativeStorageDb db,
+  required String accountId,
+  required String feedKey,
+  required PlatformInt64 nowMs,
+  required PlatformInt64 maxAgeMs,
+}) => RustLib.instance.api.crateApiStorageStorageFeedsReadRawSync(
+  db: db,
+  accountId: accountId,
+  feedKey: feedKey,
+  nowMs: nowMs,
+  maxAgeMs: maxAgeMs,
+);
+
+Future<FeedReadRawOutcomeDto> storageFeedsReadRawAsync({
+  required NativeStorageDb db,
+  required String accountId,
+  required String feedKey,
+  required PlatformInt64 nowMs,
+  required PlatformInt64 maxAgeMs,
+}) => RustLib.instance.api.crateApiStorageStorageFeedsReadRawAsync(
+  db: db,
+  accountId: accountId,
+  feedKey: feedKey,
+  nowMs: nowMs,
+  maxAgeMs: maxAgeMs,
+);
+
+void storageFeedsWriteEncodedSync({
+  required NativeStorageDb db,
+  required String accountId,
+  required String feedKey,
+  required String idsJson,
+  required String entitiesJson,
+  String? cursor,
+  required PlatformInt64 savedAtMs,
+  required PlatformInt64 snapshotVersion,
+  required PlatformInt64 maxEntriesPerAccount,
+}) => RustLib.instance.api.crateApiStorageStorageFeedsWriteEncodedSync(
+  db: db,
+  accountId: accountId,
+  feedKey: feedKey,
+  idsJson: idsJson,
+  entitiesJson: entitiesJson,
+  cursor: cursor,
+  savedAtMs: savedAtMs,
+  snapshotVersion: snapshotVersion,
+  maxEntriesPerAccount: maxEntriesPerAccount,
+);
+
+Future<void> storageFeedsWriteEncodedAsync({
+  required NativeStorageDb db,
+  required String accountId,
+  required String feedKey,
+  required String idsJson,
+  required String entitiesJson,
+  String? cursor,
+  required PlatformInt64 savedAtMs,
+  required PlatformInt64 snapshotVersion,
+  required PlatformInt64 maxEntriesPerAccount,
+}) => RustLib.instance.api.crateApiStorageStorageFeedsWriteEncodedAsync(
+  db: db,
+  accountId: accountId,
+  feedKey: feedKey,
+  idsJson: idsJson,
+  entitiesJson: entitiesJson,
+  cursor: cursor,
+  savedAtMs: savedAtMs,
+  snapshotVersion: snapshotVersion,
+  maxEntriesPerAccount: maxEntriesPerAccount,
+);
+
+String? storageRecReadSeedCacheJsonSync({
+  required NativeStorageDb db,
+  required String accountId,
+  required PlatformInt64 seedWorkId,
+  required PlatformInt64 nowMicros,
+}) => RustLib.instance.api.crateApiStorageStorageRecReadSeedCacheJsonSync(
+  db: db,
+  accountId: accountId,
+  seedWorkId: seedWorkId,
+  nowMicros: nowMicros,
+);
+
+Future<String?> storageRecReadSeedCacheJsonAsync({
+  required NativeStorageDb db,
+  required String accountId,
+  required PlatformInt64 seedWorkId,
+  required PlatformInt64 nowMicros,
+}) => RustLib.instance.api.crateApiStorageStorageRecReadSeedCacheJsonAsync(
+  db: db,
+  accountId: accountId,
+  seedWorkId: seedWorkId,
+  nowMicros: nowMicros,
+);
+
+void storageRecWriteSeedCacheJsonSync({
+  required NativeStorageDb db,
+  required String accountId,
+  required PlatformInt64 seedWorkId,
+  required String payloadJson,
+  required PlatformInt64 nowMicros,
+}) => RustLib.instance.api.crateApiStorageStorageRecWriteSeedCacheJsonSync(
+  db: db,
+  accountId: accountId,
+  seedWorkId: seedWorkId,
+  payloadJson: payloadJson,
+  nowMicros: nowMicros,
+);
+
+Future<void> storageRecWriteSeedCacheJsonAsync({
+  required NativeStorageDb db,
+  required String accountId,
+  required PlatformInt64 seedWorkId,
+  required String payloadJson,
+  required PlatformInt64 nowMicros,
+}) => RustLib.instance.api.crateApiStorageStorageRecWriteSeedCacheJsonAsync(
+  db: db,
+  accountId: accountId,
+  seedWorkId: seedWorkId,
+  payloadJson: payloadJson,
+  nowMicros: nowMicros,
+);
+
+List<WatchLaterRowDto> storageWatchLaterListSync({
+  required NativeStorageDb db,
+  required String accountId,
+}) => RustLib.instance.api.crateApiStorageStorageWatchLaterListSync(
+  db: db,
+  accountId: accountId,
+);
+
+Future<List<WatchLaterRowDto>> storageWatchLaterListAsync({
+  required NativeStorageDb db,
+  required String accountId,
+}) => RustLib.instance.api.crateApiStorageStorageWatchLaterListAsync(
+  db: db,
+  accountId: accountId,
+);
+
+void storageWatchLaterAddSync({
+  required NativeStorageDb db,
+  required String accountId,
+  required PlatformInt64 illustId,
+  required PlatformInt64 addedAtMs,
+  required String payloadJson,
+}) => RustLib.instance.api.crateApiStorageStorageWatchLaterAddSync(
+  db: db,
+  accountId: accountId,
+  illustId: illustId,
+  addedAtMs: addedAtMs,
+  payloadJson: payloadJson,
+);
+
+Future<void> storageWatchLaterAddAsync({
+  required NativeStorageDb db,
+  required String accountId,
+  required PlatformInt64 illustId,
+  required PlatformInt64 addedAtMs,
+  required String payloadJson,
+}) => RustLib.instance.api.crateApiStorageStorageWatchLaterAddAsync(
+  db: db,
+  accountId: accountId,
+  illustId: illustId,
+  addedAtMs: addedAtMs,
+  payloadJson: payloadJson,
+);
+
+void storageWatchLaterRestoreAllSync({
+  required NativeStorageDb db,
+  required String accountId,
+  required List<WatchLaterRowDto> entries,
+}) => RustLib.instance.api.crateApiStorageStorageWatchLaterRestoreAllSync(
+  db: db,
+  accountId: accountId,
+  entries: entries,
+);
+
+Future<void> storageWatchLaterRestoreAllAsync({
+  required NativeStorageDb db,
+  required String accountId,
+  required List<WatchLaterRowDto> entries,
+}) => RustLib.instance.api.crateApiStorageStorageWatchLaterRestoreAllAsync(
+  db: db,
+  accountId: accountId,
+  entries: entries,
+);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<NativeStorageDb>>
 abstract class NativeStorageDb implements RustOpaqueInterface {}
+
+/// Raw `feed_snapshots` row transferred directly across FRB without an outer JSON envelope.
+class FeedRawSnapshotDto {
+  final String idsJson;
+  final String entitiesJson;
+  final String? cursor;
+  final PlatformInt64 savedAtMs;
+  final PlatformInt64 snapshotVersion;
+
+  const FeedRawSnapshotDto({
+    required this.idsJson,
+    required this.entitiesJson,
+    this.cursor,
+    required this.savedAtMs,
+    required this.snapshotVersion,
+  });
+
+  @override
+  int get hashCode =>
+      idsJson.hashCode ^
+      entitiesJson.hashCode ^
+      cursor.hashCode ^
+      savedAtMs.hashCode ^
+      snapshotVersion.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FeedRawSnapshotDto &&
+          runtimeType == other.runtimeType &&
+          idsJson == other.idsJson &&
+          entitiesJson == other.entitiesJson &&
+          cursor == other.cursor &&
+          savedAtMs == other.savedAtMs &&
+          snapshotVersion == other.snapshotVersion;
+}
+
+/// Typed outcome returned by [`storage_feeds_read_raw_sync`] / [`storage_feeds_read_raw_async`].
+class FeedReadRawOutcomeDto {
+  final FeedReadRawOutcomeKindDto kind;
+  final FeedRawSnapshotDto? snapshot;
+
+  const FeedReadRawOutcomeDto({required this.kind, this.snapshot});
+
+  @override
+  int get hashCode => kind.hashCode ^ snapshot.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FeedReadRawOutcomeDto &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          snapshot == other.snapshot;
+}
+
+/// Outcome discriminator for [`storage_feeds_read_raw_sync`] / [`storage_feeds_read_raw_async`].
+enum FeedReadRawOutcomeKindDto { hit, miss, discarded }
 
 /// Combined output returned directly from `recommendation.db` without
 /// marshaling up to 2,000 raw signals across FFI.
@@ -197,10 +445,7 @@ class StorageFfiError implements FrbException {
   final StorageFfiErrorKind kind;
   final String message;
 
-  const StorageFfiError({
-    required this.kind,
-    required this.message,
-  });
+  const StorageFfiError({required this.kind, required this.message});
 
   @override
   int get hashCode => kind.hashCode ^ message.hashCode;
@@ -221,4 +466,31 @@ enum StorageFfiErrorKind {
   corruptData,
   sqlite,
   io,
+}
+
+/// One `watch_later_entries` row transferred directly across FRB without an
+/// outer JSON envelope (`payload_json` stays raw JSON for `DataWorker` decode).
+class WatchLaterRowDto {
+  final PlatformInt64 illustId;
+  final PlatformInt64 addedAtMs;
+  final String payloadJson;
+
+  const WatchLaterRowDto({
+    required this.illustId,
+    required this.addedAtMs,
+    required this.payloadJson,
+  });
+
+  @override
+  int get hashCode =>
+      illustId.hashCode ^ addedAtMs.hashCode ^ payloadJson.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WatchLaterRowDto &&
+          runtimeType == other.runtimeType &&
+          illustId == other.illustId &&
+          addedAtMs == other.addedAtMs &&
+          payloadJson == other.payloadJson;
 }

@@ -24,9 +24,14 @@ class UgoiraFrameDecoder {
 
   final UgoiraLimits limits;
 
-  Future<ui.Image> decode(List<int> bytes, {int? targetWidth}) async {
-    final header = UgoiraFrameHeader.parse(bytes);
-    header.validate(limits);
+  Future<ui.Image> decode(
+    List<int> bytes, {
+    int? targetWidth,
+    UgoiraFrameHeader? cachedHeader,
+    void Function(UgoiraFrameHeader header)? onHeaderValidated,
+  }) async {
+    final header = cachedHeader ?? UgoiraFrameHeader.parse(bytes);
+    if (cachedHeader == null) header.validate(limits);
     final data = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
     final resolvedTargetWidth = _resolveTargetWidth(data, header, targetWidth);
     ui.ImmutableBuffer? buffer;
@@ -66,6 +71,7 @@ class UgoiraFrameDecoder {
           'scaled frame dimensions exceed header',
         );
       }
+      if (cachedHeader == null) onHeaderValidated?.call(header);
       return image;
     } on UgoiraDecodeException {
       rethrow;

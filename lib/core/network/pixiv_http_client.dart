@@ -69,16 +69,13 @@ Map<String, dynamic> _asIs(Map<String, dynamic> json) => json;
 class PixivHttpClient {
   PixivHttpClient({
     http.Client? client,
-    required PixivAuthSession authSession,
+    required this._authSession,
     TokenRefreshGate? refreshGate,
-    String languageTag = 'zh-CN',
+    this._languageTag = 'zh-CN',
     this.requestTimeout = defaultRequestTimeout,
-    DataWorker dataWorker = const InlineDataWorker(),
+    this._dataWorker = const InlineDataWorker(),
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null,
-       _languageTag = languageTag,
-       _dataWorker = dataWorker,
-       _authSession = authSession,
        _refreshGate = refreshGate ?? TokenRefreshGate(),
        _nativePolicy =
            client is PixivPolicyHttpClient && client.policy.usesNativeTransport
@@ -114,6 +111,7 @@ class PixivHttpClient {
   String get languageTag => _languageTag;
   final Duration requestTimeout;
   final Map<String, Future<http.Response>> _getFlights = {};
+  final Set<String> _accountsWithReadCooldown = {};
 
   void setLanguageTag(String tag) {
     if (_languageTag == tag || _disposed) return;
@@ -121,6 +119,11 @@ class PixivHttpClient {
   }
 
   void clearRateLimitCooldown([String? accountId]) {
+    if (accountId == null) {
+      _accountsWithReadCooldown.clear();
+    } else {
+      _accountsWithReadCooldown.remove(accountId);
+    }
     if (!_disposed) _ctl('clear_429_cooldown', {'accountId': ?accountId});
   }
 
@@ -323,6 +326,7 @@ class PixivHttpClient {
       throw const ApiUnauthorized('oauth invalid_grant after retry');
     }
     if (response.statusCode == 429) {
+      if (!_disposed) _accountsWithReadCooldown.add(accountId);
       final retryMs = _disposed
           ? _parseRetryAfter(response.headers)?.inMilliseconds
           : (_ctl('record_429', {
@@ -343,7 +347,7 @@ class PixivHttpClient {
   }
 
   void _throwIfReadsCoolingDown(String accountId) {
-    if (_disposed) return;
+    if (_disposed || !_accountsWithReadCooldown.contains(accountId)) return;
     final res = _ctl('check_read_cooldown', {
       'accountId': accountId,
       'nowMs': clock.now().millisecondsSinceEpoch,
@@ -351,6 +355,7 @@ class PixivHttpClient {
     if (res['remainingMs'] case final num rem when rem > 0) {
       throw ApiRateLimited(Duration(milliseconds: rem.toInt()));
     }
+    _accountsWithReadCooldown.remove(accountId);
   }
 
   String? _errorBodyDetail(http.Response response) {
@@ -365,11 +370,15 @@ class PixivHttpClient {
     }
   }
 
-  static bool _isAuthFailure(http.Response response) =>
-      native.authIsAuthFailure(
-        statusCode: response.statusCode,
-        body: response.bodyBytes,
-      );
+  static bool _isAuthFailure(http.Response response) {
+    final statusCode = response.statusCode;
+    if (statusCode == 401) return true;
+    if (statusCode != 400) return false;
+    return native.authIsAuthFailure(
+      statusCode: statusCode,
+      body: response.bodyBytes,
+    );
+  }
 
   Future<http.Response> _issue(
     Uri uri,

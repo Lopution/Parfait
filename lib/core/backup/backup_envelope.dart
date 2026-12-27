@@ -2,7 +2,13 @@ import 'dart:convert';
 
 import '../history/history_models.dart';
 import '../mute/mute_models.dart';
+import '../network/data_worker.dart';
 import '../recommendation/recommendation_models.dart';
+
+BackupEnvelope _parseBackupEnvelope(List<int> bytes) =>
+    BackupEnvelope.parse(bytes);
+
+List<int> _encodeBackupEnvelope(BackupEnvelope envelope) => envelope.encode();
 
 /// How imported data is combined with the current account's state.
 enum BackupImportStrategy {
@@ -213,6 +219,14 @@ class BackupEnvelope {
   }
 
   List<int> encode() => utf8.encode(jsonEncode(toJson()));
+
+  /// Parses [bytes] off the UI isolate via [worker].
+  static Future<BackupEnvelope> parseOn(DataWorker worker, List<int> bytes) =>
+      worker.run(_parseBackupEnvelope, bytes, label: 'backup.parse');
+
+  /// Encodes this document off the UI isolate via [worker].
+  Future<List<int>> encodeOn(DataWorker worker) =>
+      worker.run(_encodeBackupEnvelope, this, label: 'backup.encode');
 
   static Set<String> _readTags(Object? raw) {
     if (raw == null) return const {};

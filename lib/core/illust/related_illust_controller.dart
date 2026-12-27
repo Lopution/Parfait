@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../paging/feed_page_helpers.dart';
 import '../paging/paged_feed_controller.dart';
-import 'illust_snapshot_codec.dart';
 import 'related_illust_repository.dart';
 
 /// Paginated related-illustrations state, one per source work.
@@ -17,9 +16,6 @@ class _RelatedIllustController extends PagedFeedController {
 
   @override
   String get feedKey => 'related:$illustId';
-
-  @override
-  FeedSnapshotCodec? get snapshotCodec => const IllustSnapshotCodec();
 
   /// C9: related works are discovery content.
   @override

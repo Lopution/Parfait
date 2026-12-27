@@ -16,6 +16,43 @@ import 'novel_repository.dart';
 /// Account-scoped canonical Novel entity map. Feeds keep ordered IDs and
 /// detail pages read the same entity, just like the existing IllustStore.
 class _NovelStore extends AccountScopedEntityStore<NovelEntity> {
+  static const int _maxCachedBodies = 16;
+
+  final List<int> _bodyOrder = [];
+
+  @override
+  Map<int, NovelEntity> build() {
+    _bodyOrder.clear();
+    return super.build();
+  }
+
+  static bool _hasBody(NovelEntity entity) =>
+      entity.contentAvailable ||
+      entity.paragraphs.isNotEmpty ||
+      entity.markup != null ||
+      entity.embeddedImages.isNotEmpty ||
+      entity.embeddedIllustThumbs.isNotEmpty;
+
+  void _touchBody(int id, Map<int, NovelEntity> next) {
+    _bodyOrder
+      ..remove(id)
+      ..add(id);
+    while (_bodyOrder.length > _maxCachedBodies) {
+      final evictId = _bodyOrder.removeAt(0);
+      final old = next[evictId];
+      if (old != null && _hasBody(old)) {
+        next[evictId] = old.copyWith(
+          contentAvailable: false,
+          paragraphs: const [],
+          markup: null,
+          embeddedImages: const {},
+          embeddedIllustThumbs: const {},
+          markerPage: null,
+        );
+      }
+    }
+  }
+
   void mergeAll(Iterable<NovelEntity> incoming) {
     final bookmarks = ref.read(bookmarkStoreProvider.notifier);
     final entities = incoming.toList(growable: false);
@@ -42,7 +79,9 @@ class _NovelStore extends AccountScopedEntityStore<NovelEntity> {
                 bookmarkAuthority == entity.isBookmarked
             ? entity
             : entity.copyWith(isBookmarked: bookmarkAuthority);
-        (next ??= Map<int, NovelEntity>.of(state))[entity.id] = resolved;
+        final target = (next ??= Map<int, NovelEntity>.of(state));
+        target[entity.id] = resolved;
+        if (_hasBody(resolved)) _touchBody(entity.id, target);
         continue;
       }
       // Metadata feeds do not contain body content. A preview must never
@@ -73,7 +112,13 @@ class _NovelStore extends AccountScopedEntityStore<NovelEntity> {
             bookmarkAuthority ?? (entity.isBookmarked || existing.isBookmarked),
       );
       if (!_sameNovel(existing, merged)) {
-        (next ??= Map<int, NovelEntity>.of(state))[entity.id] = merged;
+        final target = (next ??= Map<int, NovelEntity>.of(state));
+        target[entity.id] = merged;
+        if (_hasBody(merged)) _touchBody(entity.id, target);
+      } else if (_hasBody(existing)) {
+        _bodyOrder
+          ..remove(entity.id)
+          ..add(entity.id);
       }
     }
     if (next != null) state = next;

@@ -40,29 +40,19 @@ class _StopwatchHistoryClock implements HistoryElapsedClock {
 /// outbox. No periodic timer is involved.
 class HistoryTracker {
   HistoryTracker({
-    required HistoryRepository repository,
-    required String accountId,
-    required HistoryContentType contentType,
-    required int contentId,
-    required HistorySnapshot snapshot,
-    required bool localHistoryEnabled,
-    required bool pixivHistoryEnabled,
-    PixivHistoryRemote? remote,
-    bool Function()? isAccountCurrent,
-    bool Function()? shouldContinueFlush,
+    required this._repository,
+    required this._accountId,
+    required this._contentType,
+    required this._contentId,
+    required this._snapshot,
+    required this._localHistoryEnabled,
+    required this._pixivHistoryEnabled,
+    this._remote,
+    this._isAccountCurrent,
+    this._shouldContinueFlush,
     HistoryElapsedClock? clock,
     DateTime Function()? now,
-  }) : _repository = repository,
-       _accountId = accountId,
-       _contentType = contentType,
-       _contentId = contentId,
-       _snapshot = snapshot,
-       _localHistoryEnabled = localHistoryEnabled,
-       _pixivHistoryEnabled = pixivHistoryEnabled,
-       _remote = remote,
-       _isAccountCurrent = isAccountCurrent,
-       _shouldContinueFlush = shouldContinueFlush,
-       _clock = clock ?? _StopwatchHistoryClock(),
+  }) : _clock = clock ?? _StopwatchHistoryClock(),
        _now = now ?? _defaultNow;
 
   static DateTime _defaultNow() => clock.now();
@@ -87,6 +77,7 @@ class HistoryTracker {
 
   /// Whether the content was ever visible; content never seen leaves no row.
   bool _started = false;
+  bool _committedIdle = false;
   Duration _visibleDuration = Duration.zero;
   Duration _pixivCommittedDuration = Duration.zero;
   Future<void> _operationTail = Future<void>.value();
@@ -95,7 +86,11 @@ class HistoryTracker {
   Duration get visibleDuration => _visibleDuration + _clock.elapsed;
   HistorySnapshot get snapshot => _snapshot;
 
-  void updateSnapshot(HistorySnapshot snapshot) => _snapshot = snapshot;
+  void updateSnapshot(HistorySnapshot snapshot) {
+    if (identical(_snapshot, snapshot)) return;
+    _snapshot = snapshot;
+    _committedIdle = false;
+  }
 
   void updateSettings({
     required bool localHistoryEnabled,
@@ -104,9 +99,15 @@ class HistoryTracker {
     bool Function()? isAccountCurrent,
     bool Function()? shouldContinueFlush,
   }) {
+    final nextRemote = remote ?? _remote;
+    if (localHistoryEnabled != _localHistoryEnabled ||
+        pixivHistoryEnabled != _pixivHistoryEnabled ||
+        !identical(nextRemote, _remote)) {
+      _committedIdle = false;
+    }
     _localHistoryEnabled = localHistoryEnabled;
     _pixivHistoryEnabled = pixivHistoryEnabled;
-    _remote = remote ?? _remote;
+    _remote = nextRemote;
     _isAccountCurrent = isAccountCurrent ?? _isAccountCurrent;
     _shouldContinueFlush = shouldContinueFlush ?? _shouldContinueFlush;
   }
@@ -115,6 +116,7 @@ class HistoryTracker {
     if (_finished || _active) return Future<void>.value();
     _active = true;
     _started = true;
+    _committedIdle = false;
     _clock.start();
     // This initial commit provides crash/force-stop resilience even if the
     // route never gets a later pop callback.
@@ -127,7 +129,10 @@ class HistoryTracker {
       _visibleDuration += _clock.elapsed;
       _clock.reset();
       _active = false;
+    } else if (_committedIdle) {
+      return Future<void>.value();
     }
+    _committedIdle = true;
     return _enqueueCommit();
   }
 

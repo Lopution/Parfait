@@ -3,7 +3,7 @@
 
 A code line is a line of a .dart file that is neither blank nor a `//`
 comment. The count covers test/ except test/fixtures/ (recorded data), and
-lib/ without the localizations `flutter gen-l10n` writes.
+hand-written lib/ excluding generated files (shared with tool/code_budget.py).
 
 With --base, a change may add `ratio` (tool/test_budget.json) times its
 gross added `lib/` code lines plus `change_tolerance` `test/` code lines;
@@ -36,16 +36,17 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+try:
+    from code_budget import is_generated_lib
+except ImportError:
+    from tool.code_budget import is_generated_lib
+
 REPO = Path(__file__).resolve().parent.parent
 BUDGET = REPO / 'tool/test_budget.json'
 DURATIONS = REPO / 'tool/test_durations.json'
 UNCOUNTED = ('test/fixtures/',)
 UNIT_CASE = re.compile(r'(?<![\w.])test\(')
 WIDGET_CASE = re.compile(r'(?<![\w.])(?:testWidgets|testE2e)\(')
-# `flutter gen-l10n` output: app_localizations.dart and one
-# app_localizations_<language>.dart per language, generated from the ARB
-# files. Hand-written files beside them (the delegates) still count.
-GENERATED_LIB = re.compile(r'lib/l10n/app_localizations(?:_[a-z]{2,3})?\.dart')
 
 
 @dataclass(frozen=True)
@@ -136,13 +137,13 @@ def count(ref: str | None) -> Count:
         widget_cases=widget,
         lib=sum(code_lines(text)
                 for path, text in dart_sources('lib', ref).items()
-                if not GENERATED_LIB.fullmatch(path)),
+                if not is_generated_lib(path)),
     )
 
 
 def lib_added_code_lines(base_ref: str) -> int:
-    """Gross added Dart code lines under lib/ (excluding generated l10n)
-    between [base_ref] and the working tree, including untracked files."""
+    """Gross added hand-written Dart code lines under lib/ between [base_ref]
+    and the working tree, including untracked files."""
     diff = git('diff', '-U0', '--no-renames', base_ref, '--', 'lib/')
     added = 0
     active_counted = False
@@ -155,7 +156,7 @@ def lib_added_code_lines(base_ref: str) -> int:
         if not in_hunk and line.startswith('+++ b/'):
             path = line[6:]
             active_counted = (
-                path.endswith('.dart') and not GENERATED_LIB.fullmatch(path)
+                path.endswith('.dart') and not is_generated_lib(path)
             )
             continue
         if not in_hunk and line.startswith('+++ '):
@@ -169,7 +170,7 @@ def lib_added_code_lines(base_ref: str) -> int:
                 added += 1
     untracked = git('ls-files', '--others', '--exclude-standard', '--', 'lib/').splitlines()
     for path in untracked:
-        if path.endswith('.dart') and not GENERATED_LIB.fullmatch(path):
+        if path.endswith('.dart') and not is_generated_lib(path):
             file_path = REPO / path
             if file_path.exists():
                 added += code_lines(file_path.read_text(encoding='utf-8'))
@@ -251,7 +252,7 @@ def report(now: Count, base: Count | None, base_name: str | None,
         ]
     summary += [
         f'| test/ (counted) | {now.tests:,} |',
-        f'| lib/ (without generated strings) | {now.lib:,} |',
+        f'| lib/ (hand-written) | {now.lib:,} |',
         f'| test/lib (warns above {trend}) | {now.ratio:.3f} |',
         f'| Cases{case_change} | {now.cases:,} '
         f'(unit {now.unit_cases:,}, widget {now.widget_cases:,} '

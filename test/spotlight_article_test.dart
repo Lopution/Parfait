@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:parfait/app/layout/content_widths.dart';
 import 'package:parfait/app/ui/ui.dart';
 import 'package:parfait/core/network/api_error.dart';
 import 'package:parfait/core/platform/android_intent_channel.dart';
@@ -34,6 +35,7 @@ import 'helpers/prompt_host.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/view_size.dart';
 import 'helpers/waits.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 
 const _articleHtml = '''
@@ -360,9 +362,10 @@ void main() {
     );
     expect(
       bodyTitle.style?.fontSize,
-      ParfaitTheme.of(
-        tester.element(find.byType(ListView)),
-      ).typography.workTitle.fontSize,
+      ParfaitTheme.of(tester.element(find.byType(ListView)))
+          .typography
+          .workTitle
+          .fontSize,
     );
     expect(find.text('小节标题'), findsOneWidget);
     // Images hold a square until decoded; the work sits below them.
@@ -428,7 +431,16 @@ void main() {
           ),
         ],
       );
-      expect(tester.widget<PixivImage>(find.byType(PixivImage)).url, thumbnail);
+      final cover = tester.widget<PixivImage>(find.byType(PixivImage));
+      expect(cover.url, thumbnail);
+      expect(
+        cover.memCacheWidth,
+        PixivImage.decodeWidthOf(
+          tester.element(find.byType(PixivImage)),
+          ContentWidths.article - ParfaitSpacing.lg * 2,
+          listen: false,
+        ),
+      );
     });
   });
 

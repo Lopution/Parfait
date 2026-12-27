@@ -42,6 +42,18 @@ class UgoiraExportTaskState {
       phase == UgoiraExportPhase.preparing ||
       phase == UgoiraExportPhase.running ||
       phase == UgoiraExportPhase.finalizing;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UgoiraExportTaskState &&
+          other.phase == phase &&
+          other.progress == progress &&
+          other.failureKind == failureKind &&
+          other.error == error;
+
+  @override
+  int get hashCode => Object.hash(phase, progress, failureKind, error);
 }
 
 /// Live facade over [DownloadManager] for `DownloadTarget.ugoiraGif` jobs.
@@ -127,9 +139,8 @@ class UgoiraExportController extends Notifier<Map<int, UgoiraExportTaskState>> {
   /// Cancels an active ugoira GIF task for [illustId] in [DownloadManager].
   void cancel(int illustId) {
     final manager = ref.read(downloadManagerProvider);
-    for (final task in manager.tasks) {
-      if (task.illustId == illustId &&
-          task.target == DownloadTarget.ugoiraGif.name &&
+    for (final task in manager.tasksForIllust(illustId)) {
+      if (task.target == DownloadTarget.ugoiraGif.name &&
           !isTerminal(task.status)) {
         unawaited(manager.cancel(task.id));
         return;
@@ -183,14 +194,17 @@ class UgoiraExportController extends Notifier<Map<int, UgoiraExportTaskState>> {
 
   void _syncFromManager(DownloadManager manager) {
     if (!ref.mounted) return;
-    state = _snapshotMap(manager);
+    final next = _snapshotMap(manager);
+    if (!_mapsEqual(state, next)) {
+      state = next;
+    }
   }
 
   void _handleEvent(DownloadEvent event) {
     final task = event.snapshot;
     if (task.target != DownloadTarget.ugoiraGif.name) return;
     final mapped = _stateFromTask(task);
-    if (ref.mounted) {
+    if (ref.mounted && state[task.illustId] != mapped) {
       state = {...state, task.illustId: mapped};
     }
     final completer = _completers[task.illustId];
@@ -199,12 +213,21 @@ class UgoiraExportController extends Notifier<Map<int, UgoiraExportTaskState>> {
     }
   }
 
+  static bool _mapsEqual(
+    Map<int, UgoiraExportTaskState> a,
+    Map<int, UgoiraExportTaskState> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (final entry in b.entries) {
+      if (a[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
   static Map<int, UgoiraExportTaskState> _snapshotMap(DownloadManager manager) {
     final next = <int, UgoiraExportTaskState>{};
-    for (final task in manager.tasks) {
-      if (task.target == DownloadTarget.ugoiraGif.name) {
-        next[task.illustId] = _stateFromTask(task);
-      }
+    for (final task in manager.ugoiraTasks) {
+      next[task.illustId] = _stateFromTask(task);
     }
     return next;
   }

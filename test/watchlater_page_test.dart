@@ -34,14 +34,13 @@ Widget _app(ProviderContainer container, {InputModality? inputModality}) =>
     );
 
 /// Works 1–3, added in that order: the list shows 3, 2, 1.
-Future<void> _seed(WatchLaterRepository repository) =>
-    repository.restoreAll('100', [
-      for (var id = 1; id <= 3; id++)
-        WatchLaterEntry(
-          addedAt: id * 1000,
-          entity: parseIllust(illustJson(id)),
-        ),
-    ]);
+Future<void> _seed(WatchLaterRepository repository) => repository.restoreAll(
+  '100',
+  [
+    for (var id = 1; id <= 3; id++)
+      WatchLaterEntry(addedAt: id * 1000, entity: parseIllust(illustJson(id))),
+  ],
+);
 
 Future<List<int>> _ids(WatchLaterRepository repository) async => [
   for (final entry in await repository.list('100')) entry.entity.id,
@@ -362,8 +361,10 @@ void main() {
 
       expect(bar, findsOneWidget);
       expect(tester.getSize(bar).height, activeHeight);
-      final fade = tester.widget<FadeTransition>(
-        find.ancestor(of: bar, matching: find.byType(FadeTransition)).first,
+      final fade = tester.widget<DirectFadeTransition>(
+        find
+            .ancestor(of: bar, matching: find.byType(DirectFadeTransition))
+            .first,
       );
       expect(fade.alwaysIncludeSemantics, isTrue);
       expect(fade.opacity.value, greaterThan(0));

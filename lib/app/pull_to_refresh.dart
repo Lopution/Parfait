@@ -299,41 +299,42 @@ class _PullToRefreshState extends State<PullToRefresh> {
               state.mode != IndicatorMode.inactive && state.offset > 0;
           final padding =
               math.max(state.offset - SakuraRefreshIndicator.size, 0.0) / 2;
-          return _ArmHaptics(
-            mode: state.mode,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                SizedBox(width: double.infinity, height: state.offset),
-                if (active)
-                  Positioned(
-                    bottom: padding,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: AnimatedScale(
-                        duration: indicatorExit,
-                        scale:
-                            state.mode == IndicatorMode.processed ||
-                                state.mode == IndicatorMode.done
-                            ? 0
-                            : 1,
-                        child: SakuraRefreshIndicator(
-                          progress: (state.offset / state.actualTriggerOffset)
-                              .clamp(0.0, 1.0),
-                          spinning:
-                              state.mode == IndicatorMode.ready ||
-                              state.mode == IndicatorMode.processing,
-                          color: color.withValues(alpha: color.a * terminal),
-                          trackColor: trackColor.withValues(
-                            alpha: trackColor.a * terminal,
-                          ),
+          final stack = Stack(
+            clipBehavior: Clip.none,
+            children: [
+              SizedBox(width: double.infinity, height: state.offset),
+              if (active)
+                Positioned(
+                  bottom: padding,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: AnimatedScale(
+                      duration: indicatorExit,
+                      scale:
+                          state.mode == IndicatorMode.processed ||
+                              state.mode == IndicatorMode.done
+                          ? 0
+                          : 1,
+                      child: SakuraRefreshIndicator(
+                        progress: (state.offset / state.actualTriggerOffset)
+                            .clamp(0.0, 1.0),
+                        spinning:
+                            state.mode == IndicatorMode.ready ||
+                            state.mode == IndicatorMode.processing,
+                        color: color.withValues(alpha: color.a * terminal),
+                        trackColor: trackColor.withValues(
+                          alpha: trackColor.a * terminal,
                         ),
                       ),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
+          );
+          return _ArmHaptics(
+            mode: state.mode,
+            child: active ? ClipRect(child: stack) : stack,
           );
         },
       ),
@@ -347,6 +348,7 @@ class _PullToRefreshState extends State<PullToRefresh> {
       scrollController: widget.scrollController,
       onRefresh: _onRefresh,
       isNested: isNested,
+      clipBehavior: Clip.none,
       scrollBehaviorBuilder: isNested
           ? _nestedScrollBehavior
           : _FeedScrollBehavior.new,

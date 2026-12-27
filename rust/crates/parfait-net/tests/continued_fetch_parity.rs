@@ -94,10 +94,11 @@ impl Drop for PacedStream {
 impl AsyncChunkStream for PacedStream {
     fn next_chunk(
         &mut self,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, TransportError>> + Send + '_>> {
+    ) -> Pin<Box<dyn Future<Output = Result<Option<bytes::Bytes>, TransportError>> + Send + '_>>
+    {
         Box::pin(async move {
             match self.rx.recv().await {
-                Some(Ok(bytes)) => Ok(Some(bytes)),
+                Some(Ok(bytes)) => Ok(Some(bytes::Bytes::from(bytes))),
                 Some(Err(err)) => Err(err),
                 None => Ok(None),
             }
@@ -738,7 +739,7 @@ where
     let certified =
         rcgen::generate_simple_self_signed(vec![san_host.to_owned()]).expect("self-signed cert");
     let cert_der = certified.cert.der().to_vec();
-    let key_der = certified.key_pair.serialize_der();
+    let key_der = certified.signing_key.serialize_der();
 
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let mut server_cfg = rustls::ServerConfig::builder_with_provider(provider)
@@ -1169,7 +1170,10 @@ async fn execute_continued_fetch_from_sets_pin_resuming_and_honors_idle_timeout_
             mut stream, route, ..
         } => {
             assert_eq!(route.image_candidate().as_deref(), Some("origin"));
-            assert_eq!(stream.next_chunk().await.unwrap(), Some(b"tail".to_vec()));
+            assert_eq!(
+                stream.next_chunk().await.unwrap().as_deref(),
+                Some(b"tail".as_slice())
+            );
             assert_eq!(stream.next_chunk().await.unwrap(), None);
         }
         PolicyContinuedOutcome::Plain(_) => panic!("expected Continued"),
@@ -1202,8 +1206,8 @@ async fn execute_continued_fetch_from_sets_pin_resuming_and_honors_idle_timeout_
     match stall_outcome {
         PolicyContinuedOutcome::Plain(mut plain) => {
             assert_eq!(
-                plain.stream.next_chunk().await.unwrap(),
-                Some(b"head".to_vec())
+                plain.stream.next_chunk().await.unwrap().as_deref(),
+                Some(b"head".as_slice())
             );
             let err = tokio::time::timeout(Duration::from_secs(2), plain.stream.next_chunk())
                 .await

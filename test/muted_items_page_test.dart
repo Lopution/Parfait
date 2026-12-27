@@ -105,8 +105,10 @@ void main() {
 
     expect(prefs.writes, 1);
     expect(container.read(muteStoreProvider).tags, {'bad-tag'});
-    final fade = tester.widget<FadeTransition>(
-      find.descendant(of: row(), matching: find.byType(FadeTransition)).first,
+    final fade = tester.widget<DirectFadeTransition>(
+      find
+          .descendant(of: row(), matching: find.byType(DirectFadeTransition))
+          .first,
     );
     expect(fade.opacity.value, 1);
     expect(shownPrompt, findsOneWidget);

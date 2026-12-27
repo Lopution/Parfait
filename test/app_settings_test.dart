@@ -266,13 +266,9 @@ void main() {
     expect(settings.guideCompleted, isTrue);
     expect(settings.languageTag, 'ru-RU');
     expect(settings.themeCode, AppSettings.darkTheme);
-    final stored =
-        jsonDecode(
-              (await preferences.getString(
-                PreferencesSettingsRepository.settingsKey,
-              ))!,
-            )
-            as Map<String, dynamic>;
+    final stored = jsonDecode(
+      (await preferences.getString(PreferencesSettingsRepository.settingsKey))!,
+    ) as Map<String, dynamic>;
     expect(stored['schemaVersion'], AppSettings.currentSchemaVersion);
   });
 

@@ -123,12 +123,10 @@ void main() {
       expect(payload.seriesNextId, 102);
     });
 
-    test(
-      'tolerates the real JS literal shape: unquoted keys, single quotes, undefined',
-      () {
-        // The live page ships a JavaScript object literal, not JSON — Gson's
-        // lenient mode ate it on Android clients, dart:convert did not.
-        const html = '''
+    test('tolerates the real JS literal shape: unquoted keys, single quotes, undefined', () {
+      // The live page ships a JavaScript object literal, not JSON — Gson's
+      // lenient mode ate it on Android clients, dart:convert did not.
+      const html = '''
 <script>
 Object.defineProperty(window, 'pixiv', {value: {
   sessionUserId: 84522870,
@@ -148,16 +146,15 @@ Object.defineProperty(window, 'pixiv', {value: {
 }, configurable: true, writable: true});
 </script>
 ''';
-        final payload = extractNovelWebPayload(html);
-        expect(payload.text, 'it\'s a "quoted" body');
-        expect(payload.seriesPrevId, isNull);
-      },
-    );
+      final payload = extractNovelWebPayload(html);
+      expect(payload.text, 'it\'s a "quoted" body');
+      expect(payload.seriesPrevId, isNull);
+    });
 
     test('the account\'s marker: its page, none, or a parse error', () {
-      int? markerOf((Object?,)? marker) => extractNovelWebPayload(
-        _webviewHtml(text: 'body', marker: marker),
-      ).markerPage;
+      int? markerOf((Object?,)? marker) =>
+          extractNovelWebPayload(_webviewHtml(text: 'body', marker: marker))
+              .markerPage;
       expect(markerOf((const {'page': 3},)), 3);
       expect(markerOf((null,)), isNull);
       expect(markerOf(null), isNull);

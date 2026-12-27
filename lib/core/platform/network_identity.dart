@@ -33,9 +33,7 @@ class ChannelNetworkIdentitySource implements NetworkIdentitySource {
 /// Windows/macOS/Linux: the kinds of link `connectivity_plus` reports. No
 /// carrier is visible there.
 class ConnectivityNetworkIdentitySource implements NetworkIdentitySource {
-  const ConnectivityNetworkIdentitySource({
-    Connectivity Function()? createConnectivity,
-  }) : _createConnectivity = createConnectivity;
+  const ConnectivityNetworkIdentitySource({this._createConnectivity});
 
   final Connectivity Function()? _createConnectivity;
 

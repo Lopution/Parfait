@@ -151,41 +151,45 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
 
     final theme = ParfaitTheme.of(context);
     final outerChrome = HomeShellChrome.maybeOf(context);
-    final outerMedia = MediaQuery.of(context);
+    final outerPadding = MediaQuery.paddingOf(context);
     // Compute the stage size directly from MediaQuery so crossing the 960x600
-    // threshold never reparents `_childKey` across build and layout scopes.
+    // threshold never reparents `_childKey` across build and layout scopes,
+    // while keeping the full MediaQuery.of dependency strictly inside the
+    // framed child so IME viewInsets ticks never rebuild the scrim/shell.
     final cardWidth = math.min(
       1760.0,
       math.max(
         0.0,
-        outerSize.width - outerMedia.padding.horizontal - ParfaitSpacing.md * 2,
+        outerSize.width - outerPadding.horizontal - ParfaitSpacing.md * 2,
       ),
     );
     final cardHeight = math.max(
       0.0,
-      outerSize.height - outerMedia.padding.vertical - ParfaitSpacing.sm * 2,
+      outerSize.height - outerPadding.vertical - ParfaitSpacing.sm * 2,
     );
     final cardSize = Size(cardWidth, cardHeight);
-    final framedChild = MediaQuery(
-      data: outerMedia
-          .copyWith(size: cardSize)
-          .removePadding(
-            removeTop: true,
-            removeBottom: true,
-            removeLeft: true,
-            removeRight: true,
-          ),
-      child: _DetailOverlayScope(
-        child: outerChrome == null
-            ? content
-            : HomeShellChrome(
-                bottomBarExtent: 0,
-                railExtent: 0,
-                bottomBarVisibleExtent: outerChrome.bottomBarVisibleExtent,
-                bottomBarVisibility: outerChrome.bottomBarVisibility,
-                onBranchRootScroll: outerChrome.onBranchRootScroll,
-                child: content,
-              ),
+    final framedChild = Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(size: cardSize)
+            .removePadding(
+              removeTop: true,
+              removeBottom: true,
+              removeLeft: true,
+              removeRight: true,
+            ),
+        child: _DetailOverlayScope(
+          child: outerChrome == null
+              ? content
+              : HomeShellChrome(
+                  bottomBarExtent: 0,
+                  railExtent: 0,
+                  bottomBarVisibleExtent: outerChrome.bottomBarVisibleExtent,
+                  bottomBarVisibility: outerChrome.bottomBarVisibility,
+                  onBranchRootScroll: outerChrome.onBranchRootScroll,
+                  child: content,
+                ),
+        ),
       ),
     );
 
@@ -260,7 +264,7 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
         return Stack(
           fit: StackFit.expand,
           children: [
-            FadeTransition(
+            DirectFadeTransition(
               opacity: driveGesture ? routeAnimation : kAlwaysCompleteAnimation,
               child: scrimLayer,
             ),

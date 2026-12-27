@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart'
     show
         PointerDeviceKind,
@@ -274,6 +275,24 @@ class _NovelRichSlice extends StatefulWidget {
 
 class _NovelRichSliceState extends State<_NovelRichSlice> {
   final _recognizers = <TapGestureRecognizer>[];
+  late List<(int, int, NovelLineRuby?, NovelLineLink?, TapGestureRecognizer?)>
+  _segments;
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildSegments();
+  }
+
+  @override
+  void didUpdateWidget(covariant _NovelRichSlice oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text ||
+        !listEquals(oldWidget.links, widget.links) ||
+        !listEquals(oldWidget.rubies, widget.rubies)) {
+      _rebuildSegments();
+    }
+  }
 
   @override
   void dispose() {
@@ -282,110 +301,106 @@ class _NovelRichSliceState extends State<_NovelRichSlice> {
   }
 
   void _disposeRecognizers() {
-    for (final recognizer in _recognizers) {
-      recognizer.dispose();
+    for (final r in _recognizers) {
+      r.dispose();
     }
     _recognizers.clear();
   }
 
-  NovelLineLink? _linkAt(int offset) {
-    for (final link in widget.links) {
-      if (offset >= link.start && offset < link.end) return link;
+  NovelLineLink? _linkAt(int offset) => widget.links
+      .where((l) => offset >= l.start && offset < l.end)
+      .firstOrNull;
+
+  void _rebuildSegments() {
+    _disposeRecognizers();
+    final len = widget.text.length;
+    final cuts = <int>{0, len};
+    for (final l in widget.links) {
+      cuts.add(l.start.clamp(0, len));
+      cuts.add(l.end.clamp(0, len));
     }
-    return null;
+    for (final r in widget.rubies) {
+      cuts.add(r.start.clamp(0, len));
+      cuts.add(r.end.clamp(0, len));
+    }
+    final sorted = cuts.toList()..sort();
+    _segments = [];
+    var cursor = 0;
+    for (final cut in sorted) {
+      if (cut <= cursor) continue;
+      NovelLineRuby? ruby;
+      for (final r in widget.rubies) {
+        if (r.start == cursor && r.end > r.start && r.end <= len) {
+          ruby = r;
+          break;
+        }
+      }
+      final link = _linkAt(ruby?.start ?? cursor);
+      final rec = ruby != null || link == null
+          ? null
+          : (TapGestureRecognizer()..onTap = () => widget.onTap(link.target));
+      if (rec != null) _recognizers.add(rec);
+      final end = ruby?.end ?? cut;
+      _segments.add((cursor, end, ruby, link, rec));
+      cursor = end;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    _disposeRecognizers();
     final text = widget.text;
-    final resolvedBase = DefaultTextStyle.of(context).style.merge(widget.style);
+    final base = DefaultTextStyle.of(context).style.merge(widget.style);
     final linkColor = ParfaitTheme.colorsOf(context).accentText;
     final linkStyle = TextStyle(color: linkColor);
-    final rubyStyle = novelRubyTextStyle(resolvedBase);
-    final textDirection = Directionality.of(context);
-    final textScaler = MediaQuery.textScalerOf(context);
-
-    // Split text on every ruby and link boundary so rubies nested inside links
-    // stay clickable and styled while non-ruby segments keep normal TextSpans.
-    final cuts = <int>{0, text.length};
-    for (final link in widget.links) {
-      cuts.add(link.start.clamp(0, text.length));
-      cuts.add(link.end.clamp(0, text.length));
-    }
-    for (final ruby in widget.rubies) {
-      cuts.add(ruby.start.clamp(0, text.length));
-      cuts.add(ruby.end.clamp(0, text.length));
-    }
-    final sortedCuts = cuts.toList()..sort();
-
-    NovelLineRuby? rubyStartingAt(int offset) {
-      for (final ruby in widget.rubies) {
-        if (ruby.start == offset && ruby.end > ruby.start) return ruby;
-      }
-      return null;
-    }
-
+    final rubyStyle = novelRubyTextStyle(base);
+    final dir = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
     final spans = <InlineSpan>[];
-    var cursor = 0;
-    for (final cut in sortedCuts) {
-      if (cut <= cursor) continue;
-      final ruby = rubyStartingAt(cursor);
-      if (ruby != null && ruby.end <= text.length) {
-        final base = text.substring(ruby.start, ruby.end);
-        final link = _linkAt(ruby.start);
-        final effectiveBase = link != null
-            ? resolvedBase.copyWith(color: linkColor)
-            : resolvedBase;
-        final effectiveRuby = link != null
-            ? rubyStyle.copyWith(color: linkColor)
-            : rubyStyle;
-        final box =
-            ruby.box ??
-            measureNovelRubyBox(
-              base: base,
-              reading: ruby.reading,
-              baseStyle: effectiveBase,
-              rubyStyle: effectiveRuby,
-              textDirection: textDirection,
-              textScaler: textScaler,
-            );
-        Widget rubyWidget = _NovelRubyInline(
-          base: base,
-          reading: ruby.reading,
-          baseStyle: effectiveBase,
-          rubyStyle: effectiveRuby,
-          box: box,
-        );
-        if (link != null) {
-          rubyWidget = GestureDetector(
-            onTap: () => widget.onTap(link.target),
-            child: rubyWidget,
-          );
-        }
+    for (final (start, end, ruby, link, rec) in _segments) {
+      final seg = text.substring(start, end);
+      if (ruby == null) {
         spans.add(
-          WidgetSpan(
-            alignment: PlaceholderAlignment.baseline,
-            baseline: TextBaseline.alphabetic,
-            child: rubyWidget,
+          TextSpan(
+            text: seg,
+            style: rec == null ? null : linkStyle,
+            recognizer: rec,
           ),
         );
-        cursor = ruby.end;
         continue;
       }
-      final segment = text.substring(cursor, cut);
-      final link = _linkAt(cursor);
-      if (link != null) {
-        final recognizer = TapGestureRecognizer()
-          ..onTap = () => widget.onTap(link.target);
-        _recognizers.add(recognizer);
-        spans.add(
-          TextSpan(text: segment, style: linkStyle, recognizer: recognizer),
-        );
-      } else {
-        spans.add(TextSpan(text: segment));
-      }
-      cursor = cut;
+      final effBase = link == null ? base : base.copyWith(color: linkColor);
+      final effRuby = link == null
+          ? rubyStyle
+          : rubyStyle.copyWith(color: linkColor);
+      final box =
+          ruby.box ??
+          measureNovelRubyBox(
+            base: seg,
+            reading: ruby.reading,
+            baseStyle: effBase,
+            rubyStyle: effRuby,
+            textDirection: dir,
+            textScaler: scaler,
+          );
+      final unit = _NovelRubyInline(
+        base: seg,
+        reading: ruby.reading,
+        baseStyle: effBase,
+        rubyStyle: effRuby,
+        box: box,
+      );
+      spans.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: link == null
+              ? unit
+              : GestureDetector(
+                  onTap: () => widget.onTap(link.target),
+                  child: unit,
+                ),
+        ),
+      );
     }
     return Text.rich(TextSpan(children: spans), style: widget.style);
   }
@@ -418,15 +433,13 @@ class _NovelRubyInline extends StatelessWidget {
           width: box.width,
           child: Padding(
             padding: EdgeInsets.only(top: box.rubyHeight),
-            child: Center(
-              widthFactor: 1,
-              child: Text(
-                base,
-                style: baseStyle,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.visible,
-              ),
+            child: Text(
+              base,
+              textAlign: TextAlign.center,
+              style: baseStyle,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.visible,
             ),
           ),
         ),

@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:parfait/app/layout/card_columns.dart';
 import 'package:parfait/app/widgets/feed/feed_grid.dart';
+import 'package:parfait/app/widgets/re_tap_scroll.dart';
 import 'package:parfait/core/entity/stored_entities.dart';
+import 'package:parfait/core/settings/app_settings.dart';
+import 'package:parfait/core/settings/settings_controller.dart';
 
 /// An entity: equal only to itself (never const, which would share one).
 class _Entity {
@@ -63,6 +66,93 @@ void main() {
       expect(find.textContaining(' other'), findsNWidgets(4));
     });
   }
+
+  testWidgets('deep reTapScrollToTop uses masonry cache without walking '
+      'skipped cards or snapping to zero, and cross-column resize anchors '
+      'the visible item', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final builtOnJump = <int>[];
+    var recording = false;
+
+    Widget buildTree(FeedDensity density) => ProviderScope(
+      overrides: [feedDensityProvider.overrideWithValue(density)],
+      child: MaterialApp(
+        home: Scaffold(
+          body: CustomScrollView(
+            controller: controller,
+            scrollCacheExtent: kFeedCacheExtent,
+            slivers: [
+              IllustFeedGrid(
+                itemCount: 300,
+                itemBuilder: (_, index) {
+                  if (recording) builtOnJump.add(index);
+                  return SizedBox(
+                    height: 180.0 + (index % 3) * 40.0,
+                    child: Text('item $index'),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(buildTree(FeedDensity.standard));
+
+    // Scroll deep into the masonry grid (hundreds of cards past index 0).
+    for (var i = 0; i < 12; i++) {
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -1400));
+      await tester.pump();
+    }
+    expect(
+      controller.offset,
+      greaterThan(controller.position.viewportDimension * 6),
+    );
+
+    recording = true;
+    reTapScrollToTop(tester.element(find.byType(CustomScrollView)), controller);
+    await tester.pump();
+    recording = false;
+
+    // First frame after deep jump lands near one viewport (animated descent
+    // intact) and builds only the visible window at plan.start instead of
+    // walking skipped cards back from the deep offset.
+    expect(
+      controller.offset,
+      greaterThan(controller.position.viewportDimension * 0.5),
+    );
+    expect(builtOnJump.length, lessThan(35));
+    expect(builtOnJump, isNot(contains(80)));
+
+    await tester.pumpAndSettle();
+    expect(controller.offset, 0);
+    expect(find.text('item 0'), findsOneWidget);
+
+    // Deep-scroll cross-column resize: 0.9.0 trades O(1) snap-to-top for
+    // anchor-preserving in-place relayout (re-measuring 0..anchor once on
+    // column-count changes while keeping the first visible item on screen).
+    for (var i = 0; i < 12; i++) {
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -1400));
+      await tester.pump();
+    }
+    expect(
+      controller.offset,
+      greaterThan(controller.position.viewportDimension * 6),
+    );
+    final anchorLabel = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((t) => t.data!)
+        .firstWhere((label) {
+          final rect = tester.getRect(find.text(label));
+          return rect.bottom > 0 && rect.top < 600;
+        });
+    await tester.pumpWidget(buildTree(FeedDensity.compact));
+    expect(tester.takeException(), isNull);
+    expect(controller.offset, greaterThan(0));
+    expect(find.text(anchorLabel), findsOneWidget);
+  });
 
   test('stored entities list theirs in order and differ once one is '
       'replaced', () {

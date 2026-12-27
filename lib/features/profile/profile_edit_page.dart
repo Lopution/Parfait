@@ -295,9 +295,8 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
   void initState() {
     super.initState();
     ref.listenManual(
-      profileEditControllerProvider(
-        widget.session,
-      ).select((state) => state.draft),
+      profileEditControllerProvider(widget.session)
+          .select((state) => state.draft),
       (_, draft) => _syncText(draft),
       fireImmediately: true,
     );
@@ -703,6 +702,7 @@ class _ImageField extends StatelessWidget {
       child: ClipOval(
         child: Image.file(
           File(image.path),
+          cacheWidth: PixivImage.feedDecodeWidthOf(context, radius * 2),
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => _emptyImagePreview(context),
         ),
@@ -713,10 +713,19 @@ class _ImageField extends StatelessWidget {
   Widget _backgroundPreview(BuildContext context) {
     final image = selection;
     if (image != null) {
-      return Image.file(
-        File(image.path),
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _emptyImagePreview(context),
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final width =
+              constraints.maxWidth.isFinite && constraints.maxWidth > 0
+              ? constraints.maxWidth
+              : ContentWidths.form;
+          return Image.file(
+            File(image.path),
+            cacheWidth: PixivImage.feedDecodeWidthOf(context, width),
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => _emptyImagePreview(context),
+          );
+        },
       );
     }
     final url = currentUrl;

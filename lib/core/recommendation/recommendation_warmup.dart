@@ -25,14 +25,11 @@ import 'taste_profile_engine.dart';
 /// background multi-page Pixiv bookmark warm-up without blocking feed loads.
 class RecommendationWarmupCoordinator {
   RecommendationWarmupCoordinator({
-    required Ref ref,
-    required RecommendationRepository repository,
-    required TagFoldTable tagFold,
-    required DateTime Function() now,
-  }) : _ref = ref,
-       _repository = repository,
-       _tagFold = tagFold,
-       _now = now;
+    required this._ref,
+    required this._repository,
+    required this._tagFold,
+    required this._now,
+  });
 
   static const Duration warmupCooldown = Duration(days: 7);
   static const Duration warmupFailureBackoff = Duration(minutes: 10);
@@ -206,16 +203,10 @@ class RecommendationWarmupCoordinator {
         final now = _now();
         await _repository.recordSignalsBatch([
           for (final entity in page.illusts)
-            RecommendationSignal(
+            RecommendationSignal.fromIllust(
               accountId: accountId,
-              contentType: RecommendationContentType.illust,
-              workSubtype: WorkSubtype.fromIllustType(entity.type),
-              workId: entity.id,
-              authorId: entity.user.id,
-              authorName: entity.user.name,
-              signalKind: RecommendationSignalKind.bookmarkWarmup,
-              weight: RecommendationSignalKind.bookmarkWarmup.baseWeight,
-              tags: [for (final t in entity.tags) t.name],
+              entity: entity,
+              kind: RecommendationSignalKind.bookmarkWarmup,
               occurredAt: now,
             ),
         ]);

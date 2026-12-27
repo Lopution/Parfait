@@ -6,11 +6,10 @@ import '../log.dart';
 import 'dev_redaction.dart';
 import 'dev_telemetry.dart';
 
-typedef DevCommandDispatcher =
-    Future<Map<String, Object?>> Function(
-      String type,
-      Map<String, Object?> args,
-    );
+typedef DevCommandDispatcher = Future<Map<String, Object?>> Function(
+  String type,
+  Map<String, Object?> args,
+);
 
 typedef DevSnapshotBuilder = Future<Map<String, Object?>> Function();
 
@@ -30,11 +29,10 @@ class DevWorkbenchAgent {
     required this.workbenchOrigin,
     required this.clientId,
     required this.platformLabel,
-    required DevSnapshotBuilder buildSnapshot,
-    required DevCommandDispatcher dispatchCommand,
+    required this._buildSnapshot,
+    required this._dispatchCommand,
     this.token,
-  }) : _buildSnapshot = buildSnapshot,
-       _dispatchCommand = dispatchCommand {
+  }) {
     if (!isAllowedLoopbackUri(workbenchOrigin)) {
       throw ArgumentError.value(
         workbenchOrigin,

@@ -4,7 +4,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use rusqlite::types::Value;
-use rusqlite::{params, params_from_iter, OptionalExtension, Transaction};
+use rusqlite::{
+    params, params_from_iter, Connection, OptionalExtension, Transaction, TransactionBehavior,
+};
 
 use crate::connection::{DatabaseTarget, DowngradePolicy, SchemaSpec, StorageDatabase};
 use crate::error::{validate_account_id, validate_positive_id, StorageError, StorageResult};
@@ -21,6 +23,7 @@ pub const HISTORY_SCHEMA: SchemaSpec = SchemaSpec {
     downgrade_policy: DowngradePolicy::Refuse,
     on_create: create_schema,
     on_upgrade: upgrade_schema,
+    ensure_indexes: Some(ensure_indexes),
 };
 
 fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {
@@ -50,6 +53,8 @@ fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {
         ON history_records (account_id, content_type, last_viewed_at DESC, id DESC);
         CREATE INDEX IF NOT EXISTS history_records_author
         ON history_records (account_id, author_id, last_viewed_at DESC, id DESC);
+        CREATE INDEX IF NOT EXISTS history_records_account_content
+        ON history_records (account_id, content_id);
         CREATE TABLE pixiv_history_outbox (
             account_id TEXT NOT NULL,
             content_type TEXT NOT NULL CHECK (content_type = 'illust'),
@@ -61,7 +66,7 @@ fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {
             PRIMARY KEY (account_id, content_type, content_id)
         );
         CREATE INDEX pixiv_history_outbox_ready
-        ON pixiv_history_outbox (account_id, next_attempt_at, last_viewed_at);",
+        ON pixiv_history_outbox (account_id, last_viewed_at ASC, next_attempt_at);",
     )?;
     Ok(())
 }
@@ -85,9 +90,68 @@ fn upgrade_schema(tx: &Transaction<'_>, old_version: i32, _new_version: i32) -> 
             "CREATE INDEX IF NOT EXISTS history_records_type_order
              ON history_records (account_id, content_type, last_viewed_at DESC, id DESC);
              CREATE INDEX IF NOT EXISTS history_records_author
-             ON history_records (account_id, author_id, last_viewed_at DESC, id DESC);",
+             ON history_records (account_id, author_id, last_viewed_at DESC, id DESC);
+             CREATE INDEX IF NOT EXISTS history_records_account_content
+             ON history_records (account_id, content_id);",
         )?;
     }
+    Ok(())
+}
+
+fn has_account_content_index(conn: &Connection) -> StorageResult<bool> {
+    let has: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'history_records_account_content'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(has.is_some())
+}
+
+fn has_outbox_table(conn: &Connection) -> StorageResult<bool> {
+    let has: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pixiv_history_outbox'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(has.is_some())
+}
+
+fn has_outbox_ready_order_index(conn: &Connection) -> StorageResult<bool> {
+    if !has_outbox_table(conn)? {
+        return Ok(true);
+    }
+    let mut stmt = conn.prepare("PRAGMA index_info('pixiv_history_outbox_ready')")?;
+    let cols: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(2))?
+        .collect::<Result<_, _>>()?;
+    Ok(cols.as_slice() == ["account_id", "last_viewed_at", "next_attempt_at"])
+}
+
+fn ensure_indexes(conn: &mut Connection) -> StorageResult<()> {
+    let has_content = has_account_content_index(conn)?;
+    let has_outbox = has_outbox_ready_order_index(conn)?;
+    if has_content && has_outbox {
+        return Ok(());
+    }
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if !has_account_content_index(&tx)? {
+        tx.execute_batch(
+            "CREATE INDEX IF NOT EXISTS history_records_account_content
+             ON history_records (account_id, content_id);",
+        )?;
+    }
+    if !has_outbox_ready_order_index(&tx)? {
+        tx.execute_batch(
+            "DROP INDEX IF EXISTS pixiv_history_outbox_ready;
+             CREATE INDEX pixiv_history_outbox_ready
+             ON pixiv_history_outbox (account_id, last_viewed_at ASC, next_attempt_at);",
+        )?;
+    }
+    tx.commit()?;
     Ok(())
 }
 
@@ -359,13 +423,15 @@ impl HistoryStore {
 
     pub fn all(&self, account_id: &str) -> StorageResult<Vec<HistoryRecord>> {
         validate_account_id(account_id)?;
-        let sql = format!(
-            "SELECT {HISTORY_SELECT_COLS} FROM history_records
-             WHERE account_id = ?1
-             ORDER BY last_viewed_at DESC, id DESC"
-        );
         self.db.with_conn(|conn| {
-            let mut stmt = conn.prepare(&sql)?;
+            let mut stmt = conn.prepare(
+                "SELECT id AS row_id, account_id, content_type, content_id, \
+                 last_viewed_at, title, author_name, author_id, cover_url, content_version, \
+                 anchor_paragraph_id, anchor_offset, visible_duration_ms, snapshot_version, tags_text \
+                 FROM history_records
+                 WHERE account_id = ?1
+                 ORDER BY last_viewed_at DESC, id DESC",
+            )?;
             let mut rows = stmt.query(params![account_id])?;
             let mut out = Vec::new();
             while let Some(row) = rows.next()? {
@@ -383,13 +449,15 @@ impl HistoryStore {
     ) -> StorageResult<Option<HistoryRecord>> {
         validate_account_id(account_id)?;
         validate_positive_id(content_id, "content_id")?;
-        let sql = format!(
-            "SELECT {HISTORY_SELECT_COLS} FROM history_records
-             WHERE account_id = ?1 AND content_type = ?2 AND content_id = ?3
-             LIMIT 1"
-        );
         self.db.with_conn(|conn| {
-            let mut stmt = conn.prepare(&sql)?;
+            let mut stmt = conn.prepare(
+                "SELECT id AS row_id, account_id, content_type, content_id, \
+                 last_viewed_at, title, author_name, author_id, cover_url, content_version, \
+                 anchor_paragraph_id, anchor_offset, visible_duration_ms, snapshot_version, tags_text \
+                 FROM history_records
+                 WHERE account_id = ?1 AND content_type = ?2 AND content_id = ?3
+                 LIMIT 1",
+            )?;
             let mut rows = stmt.query(params![account_id, content_type.as_str(), content_id])?;
             match rows.next()? {
                 Some(row) => Ok(Some(record_from_row(row)?)),
@@ -520,6 +588,7 @@ impl HistoryStore {
                 }
             }
 
+            let mut stmt = tx.prepare(INSERT_OR_REPLACE_HISTORY_SQL)?;
             let mut written = 0;
             for (&key, &record) in &deduped {
                 if let Some(&existing_ts) = existing_viewed_at.get(&key) {
@@ -527,7 +596,7 @@ impl HistoryStore {
                         continue;
                     }
                 }
-                insert_or_replace_record(tx, record)?;
+                execute_insert_or_replace_record(&mut stmt, record)?;
                 written += 1;
             }
             Ok(written)
@@ -569,8 +638,9 @@ impl HistoryStore {
                 "DELETE FROM pixiv_history_outbox WHERE account_id = ?1",
                 params![account_id],
             )?;
+            let mut stmt = tx.prepare(INSERT_OR_REPLACE_HISTORY_SQL)?;
             for record in records {
-                insert_or_replace_record(tx, record)?;
+                execute_insert_or_replace_record(&mut stmt, record)?;
             }
             Ok(())
         })
@@ -767,34 +837,41 @@ impl HistoryStore {
     }
 }
 
+const INSERT_OR_REPLACE_HISTORY_SQL: &str = "INSERT OR REPLACE INTO history_records
+     (account_id, content_type, content_id, last_viewed_at, title, author_name,
+      author_id, cover_url, content_version, anchor_paragraph_id, anchor_offset,
+      visible_duration_ms, snapshot_version, tags_text)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)";
+
+fn execute_insert_or_replace_record(
+    stmt: &mut rusqlite::Statement<'_>,
+    record: &HistoryRecord,
+) -> StorageResult<()> {
+    stmt.execute(params![
+        record.account_id,
+        record.content_type.as_str(),
+        record.content_id,
+        record.last_viewed_at_micros,
+        record.snapshot.title,
+        record.snapshot.author_name,
+        record.snapshot.author_id,
+        record.snapshot.cover_url,
+        record.snapshot.content_version,
+        record.snapshot.anchor_paragraph_id,
+        record.snapshot.anchor_offset,
+        record.visible_duration_ms,
+        record.snapshot_version,
+        record.snapshot.tags_text,
+    ])?;
+    Ok(())
+}
+
 fn insert_or_replace_record(
     conn: &rusqlite::Connection,
     record: &HistoryRecord,
 ) -> StorageResult<()> {
-    conn.execute(
-        "INSERT OR REPLACE INTO history_records
-         (account_id, content_type, content_id, last_viewed_at, title, author_name,
-          author_id, cover_url, content_version, anchor_paragraph_id, anchor_offset,
-          visible_duration_ms, snapshot_version, tags_text)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-        params![
-            record.account_id,
-            record.content_type.as_str(),
-            record.content_id,
-            record.last_viewed_at_micros,
-            record.snapshot.title,
-            record.snapshot.author_name,
-            record.snapshot.author_id,
-            record.snapshot.cover_url,
-            record.snapshot.content_version,
-            record.snapshot.anchor_paragraph_id,
-            record.snapshot.anchor_offset,
-            record.visible_duration_ms,
-            record.snapshot_version,
-            record.snapshot.tags_text,
-        ],
-    )?;
-    Ok(())
+    let mut stmt = conn.prepare(INSERT_OR_REPLACE_HISTORY_SQL)?;
+    execute_insert_or_replace_record(&mut stmt, record)
 }
 
 fn record_from_row(row: &rusqlite::Row<'_>) -> StorageResult<HistoryRecord> {

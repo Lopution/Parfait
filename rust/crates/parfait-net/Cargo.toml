@@ -20,7 +20,7 @@ http = "1.5"
 http-body-util = "0.1.5"
 hyper = { version = "1.12", features = ["client", "http1", "http2"] }
 hyper-util = { version = "0.1.21", features = ["client-legacy", "http1", "http2", "tokio"] }
-md-5 = "0.10"
+md-5 = "0.11"
 parfait-core.workspace = true
 serde_json.workspace = true
 rustls = { version = "0.23", default-features = false, features = [
@@ -39,7 +39,7 @@ webpki-root-certs = "1.0"
 hyper = { version = "1.12", features = ["client", "server", "http1", "http2"] }
 hyper-util = { version = "0.1.21", features = ["client-legacy", "server", "server-auto", "http1", "http2", "tokio"] }
 parfait-net = { path = ".", features = ["test-roots"] }
-rcgen = { version = "0.13", default-features = false, features = ["aws_lc_rs", "crypto"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
 tokio = { version = "1.52", features = ["test-util"] }
 
 [lints]

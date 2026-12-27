@@ -163,7 +163,7 @@ impl StreamingResponse {
     ///
     /// Cancellation immediately aborts polling and drops the stream without
     /// waiting on stalled peers (`NET-18`).
-    pub async fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, TransportError> {
+    pub async fn next_chunk(&mut self) -> Result<Option<Bytes>, TransportError> {
         loop {
             let next_frame = tokio::select! {
                 biased;
@@ -188,8 +188,8 @@ impl StreamingResponse {
                         self.wire_bytes = self.wire_bytes.saturating_add(data.len());
                         self.saw_any_bytes = true;
                         let out = match self.decoder.as_mut() {
-                            Some(dec) => dec.push(&data)?,
-                            None => data.to_vec(),
+                            Some(dec) => Bytes::from(dec.push(&data)?),
+                            None => data,
                         };
                         if !out.is_empty() {
                             return Ok(Some(out));
@@ -204,7 +204,7 @@ impl StreamingResponse {
                         if self.saw_any_bytes {
                             let tail = dec.finish()?;
                             if !tail.is_empty() {
-                                return Ok(Some(tail));
+                                return Ok(Some(Bytes::from(tail)));
                             }
                         }
                     }
@@ -213,6 +213,202 @@ impl StreamingResponse {
             }
         }
     }
+}
+
+/// Default coalescing ceiling matching Dart's `downloadChannelWriteSize` (128 KiB,
+/// staying under Dart VM's 256 KiB old-gen allocation cliff).
+pub const STREAM_COALESCE_BYTES: usize = 128 * 1024;
+
+/// Maximum time buffered bytes wait before flushing on a trickle stream.
+pub const STREAM_COALESCE_IDLE: Duration = Duration::from_millis(50);
+
+const MAX_INITIAL_BODY_RESERVE: usize = 4 * 1024 * 1024;
+
+/// Boxed future yielding the next raw response chunk from a [`ChunkSource`].
+pub type BoxChunkFuture<'a, E> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<Option<Bytes>, E>> + Send + 'a>>;
+
+/// Async byte-chunk source consumed by [`forward_coalesced_chunks`].
+pub trait ChunkSource: Send {
+    type Error: Send;
+
+    fn next_raw_chunk(&mut self) -> BoxChunkFuture<'_, Self::Error>;
+
+    fn is_cancel_error(&self, _err: &Self::Error) -> bool {
+        false
+    }
+}
+
+impl ChunkSource for StreamingResponse {
+    type Error = TransportError;
+
+    fn next_raw_chunk(&mut self) -> BoxChunkFuture<'_, Self::Error> {
+        Box::pin(StreamingResponse::next_chunk(self))
+    }
+
+    fn is_cancel_error(&self, err: &Self::Error) -> bool {
+        matches!(err, TransportError::Cancel)
+    }
+}
+
+#[derive(Default)]
+struct CoalesceBuf {
+    pending: Option<Bytes>,
+    buf: Vec<u8>,
+}
+
+impl CoalesceBuf {
+    fn is_empty(&self) -> bool {
+        self.pending.is_none() && self.buf.is_empty()
+    }
+
+    fn take_bytes(&mut self) -> Bytes {
+        if let Some(single) = self.pending.take() {
+            single
+        } else {
+            Bytes::from(std::mem::take(&mut self.buf))
+        }
+    }
+}
+
+/// Pumps `stream` into `emit`, coalescing small chunks into batches up to
+/// `max_bytes` (zero-copy via `Bytes::slice` for exact, single, or split chunks).
+///
+/// Flushes immediately on: (a) the first non-empty chunk (keeps TTFF/first
+/// progress instant), (b) reaching `max_bytes`, (c) EOF or non-cancel error,
+/// or (d) `idle_flush` elapsing while bytes are buffered. Uses a pinned
+/// `next_raw_chunk` future across idle flushes so non-cancel-safe streams
+/// (e.g. `ContinuedFetchStream` mid-continuation) are never dropped.
+///
+/// Returns `Ok(true)` on EOF, `Ok(false)` when `emit` returned `false`
+/// (consumer closed), or `Err(err)` on upstream failure.
+pub async fn forward_coalesced_chunks<S, F>(
+    stream: &mut S,
+    max_bytes: usize,
+    idle_flush: Duration,
+    mut emit: F,
+) -> Result<bool, S::Error>
+where
+    S: ChunkSource,
+    F: FnMut(Bytes) -> bool,
+{
+    let max_bytes = max_bytes.max(1);
+    let mut state = CoalesceBuf::default();
+    let mut sent_any = false;
+
+    loop {
+        let item = {
+            let fut = stream.next_raw_chunk();
+            tokio::pin!(fut);
+            if state.is_empty() {
+                fut.await
+            } else {
+                let sleep = tokio::time::sleep(idle_flush);
+                tokio::pin!(sleep);
+                tokio::select! {
+                    biased;
+                    res = &mut fut => res,
+                    () = &mut sleep => {
+                        if !emit(state.take_bytes()) {
+                            return Ok(false);
+                        }
+                        fut.await
+                    }
+                }
+            }
+        };
+
+        match item {
+            Ok(Some(chunk)) if chunk.is_empty() => continue,
+            Ok(Some(chunk)) => {
+                if !sent_any {
+                    sent_any = true;
+                    if !emit_split_keeping_tail(chunk, max_bytes, &mut state, &mut emit) {
+                        return Ok(false);
+                    }
+                } else if !push_and_flush(chunk, max_bytes, &mut state, &mut emit) {
+                    return Ok(false);
+                }
+            }
+            Ok(None) => {
+                if !state.is_empty() && !emit(state.take_bytes()) {
+                    return Ok(false);
+                }
+                return Ok(true);
+            }
+            Err(err) => {
+                if !state.is_empty() && !stream.is_cancel_error(&err) && !emit(state.take_bytes()) {
+                    return Ok(false);
+                }
+                return Err(err);
+            }
+        }
+    }
+}
+
+fn emit_split_keeping_tail(
+    chunk: Bytes,
+    max_bytes: usize,
+    state: &mut CoalesceBuf,
+    emit: &mut impl FnMut(Bytes) -> bool,
+) -> bool {
+    if chunk.len() <= max_bytes {
+        return emit(chunk);
+    }
+    let mut offset = 0usize;
+    while chunk.len() - offset >= max_bytes {
+        if !emit(chunk.slice(offset..offset + max_bytes)) {
+            return false;
+        }
+        offset += max_bytes;
+    }
+    if offset < chunk.len() {
+        debug_assert!(state.is_empty());
+        state.pending = Some(chunk.slice(offset..));
+    }
+    true
+}
+
+fn push_and_flush(
+    chunk: Bytes,
+    max_bytes: usize,
+    state: &mut CoalesceBuf,
+    emit: &mut impl FnMut(Bytes) -> bool,
+) -> bool {
+    if state.is_empty() {
+        if chunk.len() < max_bytes {
+            state.pending = Some(chunk);
+            return true;
+        }
+        return emit_split_keeping_tail(chunk, max_bytes, state, emit);
+    }
+    if let Some(pending) = state.pending.take() {
+        state.buf.reserve(max_bytes);
+        state.buf.extend_from_slice(&pending);
+    }
+    let space = max_bytes - state.buf.len();
+    if chunk.len() < space {
+        if state.buf.capacity() < max_bytes {
+            state.buf.reserve(max_bytes - state.buf.len());
+        }
+        state.buf.extend_from_slice(&chunk);
+        return true;
+    }
+    state.buf.extend_from_slice(&chunk[..space]);
+    if !emit(Bytes::from(std::mem::take(&mut state.buf))) {
+        return false;
+    }
+    let mut offset = space;
+    while chunk.len() - offset >= max_bytes {
+        if !emit(chunk.slice(offset..offset + max_bytes)) {
+            return false;
+        }
+        offset += max_bytes;
+    }
+    if offset < chunk.len() {
+        state.pending = Some(chunk.slice(offset..));
+    }
+    true
 }
 
 /// Pooled native HTTP/TLS client enforcing WebPKI verification (`RHTTP-07`, `NET-07`).
@@ -310,10 +506,8 @@ impl ParfaitTransportClient {
             let status = response.status().as_u16();
             let version = HttpProtocolVersion::from(response.version());
             let no_body = is_head || status == 204 || status == 304;
-            if !no_body
-                && parse_content_length_header(response.headers())
-                    .is_some_and(|cl| cl > max_response_bytes as u64)
-            {
+            let content_length = parse_content_length_header(response.headers());
+            if !no_body && content_length.is_some_and(|cl| cl > max_response_bytes as u64) {
                 return Err(TransportError::Protocol(format!(
                     "response body exceeded {max_response_bytes} byte limit"
                 )));
@@ -324,8 +518,10 @@ impl ParfaitTransportClient {
                 ResponseEncoding::from_headers(response.headers())
             };
             let headers = headers_to_vec(response.headers(), encoding.is_compressed());
-            let collected = collect_body_bounded(response.into_body(), max_response_bytes).await?;
-            let body = decode_buffered(encoding, &collected, max_response_bytes)?;
+            let collected =
+                collect_body_bounded(response.into_body(), max_response_bytes, content_length)
+                    .await?;
+            let body = decode_buffered(encoding, collected, max_response_bytes)?;
             Ok(BufferedResponse {
                 status_code: status,
                 version,
@@ -430,8 +626,15 @@ impl ParfaitTransportClient {
 async fn collect_body_bounded(
     mut body: Incoming,
     max_wire_bytes: usize,
+    content_length_hint: Option<u64>,
 ) -> Result<Vec<u8>, TransportError> {
-    let mut out = Vec::new();
+    let initial_cap = content_length_hint.map_or(0, |cl| {
+        usize::try_from(cl)
+            .unwrap_or(usize::MAX)
+            .min(max_wire_bytes)
+            .min(MAX_INITIAL_BODY_RESERVE)
+    });
+    let mut out = Vec::with_capacity(initial_cap);
     while let Some(frame) = body.frame().await {
         let frame = frame.map_err(classify_hyper_error)?;
         if let Ok(data) = frame.into_data() {
@@ -630,5 +833,156 @@ fn find_connector_error<'a>(mut err: &'a (dyn Error + 'static)) -> Option<&'a Co
             return Some(found);
         }
         err = err.source()?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use tokio::sync::mpsc;
+
+    use super::*;
+
+    struct TestChunkSource {
+        rx: mpsc::UnboundedReceiver<Result<Bytes, TransportError>>,
+    }
+
+    impl ChunkSource for TestChunkSource {
+        type Error = TransportError;
+
+        fn next_raw_chunk(&mut self) -> BoxChunkFuture<'_, Self::Error> {
+            Box::pin(async move {
+                match self.rx.recv().await {
+                    Some(Ok(b)) => Ok(Some(b)),
+                    Some(Err(e)) => Err(e),
+                    None => Ok(None),
+                }
+            })
+        }
+
+        fn is_cancel_error(&self, err: &Self::Error) -> bool {
+            matches!(err, TransportError::Cancel)
+        }
+    }
+
+    #[tokio::test]
+    async fn coalescer_emits_first_chunk_immediately_batches_splits_and_flushes_eof() {
+        let (tx, rx) = mpsc::unbounded_channel();
+        tx.send(Ok(Bytes::from(vec![1; 4]))).unwrap(); // immediate first chunk
+        tx.send(Ok(Bytes::from(vec![2; 6]))).unwrap(); // buffered (6)
+        tx.send(Ok(Bytes::from(vec![3; 7]))).unwrap(); // fills 10 + leaves 3 buffered
+        tx.send(Ok(Bytes::from(vec![4; 25]))).unwrap(); // fills 10 + emits 10 + emits 10 + leaves 8
+        drop(tx); // EOF flushes tail 8
+
+        let mut source = TestChunkSource { rx };
+        let mut out: Vec<Bytes> = Vec::new();
+        let completed =
+            forward_coalesced_chunks(&mut source, 10, Duration::from_secs(5), |chunk| {
+                out.push(chunk);
+                true
+            })
+            .await
+            .unwrap();
+        assert!(completed);
+        let lens: Vec<usize> = out.iter().map(Bytes::len).collect();
+        assert_eq!(lens, vec![4, 10, 10, 10, 8]);
+        let flat: Vec<u8> = out.into_iter().flatten().collect();
+        let mut expected = Vec::new();
+        expected.extend(vec![1; 4]);
+        expected.extend(vec![2; 6]);
+        expected.extend(vec![3; 7]);
+        expected.extend(vec![4; 25]);
+        assert_eq!(flat, expected);
+    }
+
+    #[tokio::test]
+    async fn coalescer_idle_flush_preserves_inflight_next_future() {
+        struct SlowThenValue {
+            step: usize,
+            polled_after_flush: Arc<Mutex<bool>>,
+        }
+
+        impl ChunkSource for SlowThenValue {
+            type Error = TransportError;
+
+            fn next_raw_chunk(&mut self) -> BoxChunkFuture<'_, Self::Error> {
+                let step = self.step;
+                self.step += 1;
+                let flag = Arc::clone(&self.polled_after_flush);
+                Box::pin(async move {
+                    match step {
+                        0 => Ok(Some(Bytes::from_static(&[1, 2]))),
+                        1 => Ok(Some(Bytes::from_static(&[3, 4]))),
+                        2 => {
+                            // If this future were dropped on idle timeout, `step == 2` would be lost.
+                            tokio::time::sleep(Duration::from_millis(80)).await;
+                            *flag.lock().unwrap() = true;
+                            Ok(Some(Bytes::from_static(&[5, 6])))
+                        }
+                        _ => Ok(None),
+                    }
+                })
+            }
+        }
+
+        let flag = Arc::new(Mutex::new(false));
+        let mut source = SlowThenValue {
+            step: 0,
+            polled_after_flush: Arc::clone(&flag),
+        };
+        let mut out: Vec<Vec<u8>> = Vec::new();
+        let ok = forward_coalesced_chunks(&mut source, 1024, Duration::from_millis(25), |c| {
+            out.push(c.to_vec());
+            true
+        })
+        .await
+        .unwrap();
+        assert!(ok);
+        assert!(*flag.lock().unwrap());
+        assert_eq!(out, vec![vec![1, 2], vec![3, 4], vec![5, 6]]);
+    }
+
+    #[tokio::test]
+    async fn coalescer_flushes_on_error_drops_on_cancel_and_stops_on_closed_sink() {
+        let (tx, rx) = mpsc::unbounded_channel();
+        tx.send(Ok(Bytes::from(vec![1; 3]))).unwrap();
+        tx.send(Ok(Bytes::from(vec![2; 4]))).unwrap();
+        tx.send(Err(TransportError::Connection("reset".to_owned())))
+            .unwrap();
+        let mut src = TestChunkSource { rx };
+        let mut out: Vec<Vec<u8>> = Vec::new();
+        let err = forward_coalesced_chunks(&mut src, 100, Duration::from_secs(5), |c| {
+            out.push(c.to_vec());
+            true
+        })
+        .await
+        .unwrap_err();
+        assert!(matches!(err, TransportError::Connection(_)));
+        assert_eq!(out, vec![vec![1; 3], vec![2; 4]]);
+
+        let (tx2, rx2) = mpsc::unbounded_channel();
+        tx2.send(Ok(Bytes::from(vec![1; 3]))).unwrap();
+        tx2.send(Ok(Bytes::from(vec![2; 4]))).unwrap();
+        tx2.send(Err(TransportError::Cancel)).unwrap();
+        let mut src2 = TestChunkSource { rx: rx2 };
+        let mut out2: Vec<Vec<u8>> = Vec::new();
+        let err2 = forward_coalesced_chunks(&mut src2, 100, Duration::from_secs(5), |c| {
+            out2.push(c.to_vec());
+            true
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(err2, TransportError::Cancel);
+        assert_eq!(out2, vec![vec![1; 3]]); // buffered [2; 4] discarded on cancel
+
+        let (tx3, rx3) = mpsc::unbounded_channel();
+        tx3.send(Ok(Bytes::from(vec![9; 5]))).unwrap();
+        tx3.send(Ok(Bytes::from(vec![8; 5]))).unwrap();
+        let mut src3 = TestChunkSource { rx: rx3 };
+        let ok3 = forward_coalesced_chunks(&mut src3, 100, Duration::from_secs(5), |_| false)
+            .await
+            .unwrap();
+        assert!(!ok3);
     }
 }

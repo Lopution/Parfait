@@ -1,7 +1,9 @@
 import 'package:flutter/widgets.dart';
 
 import '../navigation/route_animation.dart';
+import 'hero_chrome.dart' show DirectFadeTransition, DirectSliverFadeTransition;
 import 'motion_tokens.dart';
+import 'swipe_paging.dart';
 
 /// Fades a screen state in over the [MotionSpring.effectsFast] spring when
 /// [kind] changes (skeleton → content, loading → error). The old state is
@@ -111,7 +113,8 @@ class _StateFadeState extends State<StateFade>
     final tickersEnabled = TickerMode.getValuesNotifier(context).value.enabled;
     if (duration == Duration.zero ||
         !tickersEnabled ||
-        RouteAnimationScope.isTransitioningOf(context)) {
+        RouteAnimationScope.isTransitioningOf(context) ||
+        SwipePaging.isPaging) {
       return null;
     }
     return (duration, curve);
@@ -120,12 +123,12 @@ class _StateFadeState extends State<StateFade>
   // The state is already current: screen readers get it at once.
   @override
   Widget build(BuildContext context) => widget._sliver
-      ? SliverFadeTransition(
+      ? DirectSliverFadeTransition(
           opacity: _opacity,
           alwaysIncludeSemantics: true,
           sliver: widget.child,
         )
-      : FadeTransition(
+      : DirectFadeTransition(
           opacity: _opacity,
           alwaysIncludeSemantics: true,
           child: widget.child,

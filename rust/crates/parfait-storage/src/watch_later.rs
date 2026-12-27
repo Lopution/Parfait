@@ -21,6 +21,7 @@ pub const WATCH_LATER_SCHEMA: SchemaSpec = SchemaSpec {
     downgrade_policy: DowngradePolicy::Refuse,
     on_create: create_schema,
     on_upgrade: upgrade_schema,
+    ensure_indexes: None,
 };
 
 fn create_schema(tx: &Transaction<'_>) -> StorageResult<()> {

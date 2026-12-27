@@ -181,7 +181,7 @@ class _FadingMutedVeilState extends State<_FadingMutedVeil>
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
+  Widget build(BuildContext context) => DirectFadeTransition(
     opacity: _curvedOpacity,
     alwaysIncludeSemantics: true,
     child: ExcludeSemantics(child: _MutedVeil(reasonLabel: widget.reasonLabel)),

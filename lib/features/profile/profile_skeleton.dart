@@ -7,21 +7,19 @@ import '../../app/ui/ui.dart';
 import '../../app/widgets/app_top_bar.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
 import '../../app/widgets/skeleton/func_skeleton.dart';
-import '../../app/widgets/skeleton/illust_grid_skeleton.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../l10n/context.dart';
 import 'profile_header_delegate.dart';
-import 'profile_illust_feed.dart';
 
 /// First-load placeholder for the user page: the header's no-cover layout —
 /// banner band, avatar straddling the banner's bottom edge, identity bones,
-/// the tab slot, then the works grid — instead of a bare spinner.
+/// and the tab slot — over a calm neutral canvas instead of a fake works grid.
 ///
 /// On wide viewports (`>= 840×480` content area) it mirrors `_buildWideProfile`
 /// with a full-width panoramic banner header (`164dp`), `88dp` overlapping
 /// avatar, two-band identity/stat skeleton (name & right action beside the
 /// avatar, single-line stats & bio flush-left under it) above the full-width
-/// pinned tab slot and grid skeleton (omitting duplicate desktop back arrows).
+/// pinned tab slot and neutral canvas (omitting duplicate desktop back arrows).
 /// On narrower windows it follows `_ProfileExpandedIdentity`'s vertical rhythm,
 /// or a one-row identity under a toolbar-high banner on short windows.
 ///
@@ -264,10 +262,7 @@ class ProfileSkeleton extends StatelessWidget {
                     ),
                   ),
                   Expanded(
-                    child: IllustGridSkeleton(
-                      label: loadingLabel,
-                      padding: gridPadding,
-                    ),
+                    child: ColoredBox(color: colors.surfaces.pageGallery),
                   ),
                 ],
               ),
@@ -410,12 +405,6 @@ class ProfileSkeleton extends StatelessWidget {
                             base: _toolbarHeight,
                           ),
                         ),
-                      ),
-                      // Unbounded here, so the grid paints three cards per
-                      // column; the viewport clips whatever does not fit.
-                      IllustGridSkeleton(
-                        label: context.l10n.profileLoading,
-                        padding: gridPadding,
                       ),
                     ],
                   ),

@@ -451,9 +451,8 @@ Map<String, ReviewResponder> _defaultResponders() {
       'novel_series_detail': {
         'id': 77,
         'title': 'series 77',
-        'caption': [
-          for (var i = 1; i <= 6; i++) 'series caption line $i',
-        ].join('\n'),
+        'caption': [for (var i = 1; i <= 6; i++) 'series caption line $i']
+            .join('\n'),
         'is_original': true,
         'is_concluded': false,
         'content_count': 12,

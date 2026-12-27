@@ -18,13 +18,10 @@ class IllustDetailRepository {
   IllustDetailRepository(
     this._client, {
     WebProfileSession? session,
-    NetworkAccessPolicy? policy,
-    http.Client? webClient,
-    DataWorker worker = const InlineDataWorker(),
-  }) : _session = session ?? const MethodChannelWebProfileSession(),
-       _policy = policy,
-       _webClient = webClient,
-       _worker = worker;
+    this._policy,
+    this._webClient,
+    this._worker = const InlineDataWorker(),
+  }) : _session = session ?? const MethodChannelWebProfileSession();
 
   final PixivHttpClient _client;
   final WebProfileSession _session;

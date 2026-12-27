@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -184,6 +183,8 @@ class _UserPageState extends ConsumerState<UserPage>
   /// transparent estimate frame before that.
   double? _headerExtent;
   bool _wideHeaderCollapsed = false;
+  bool _isWideSplit = false;
+  UserEntity? _loadedUser;
 
   @override
   void initState() {
@@ -193,7 +194,7 @@ class _UserPageState extends ConsumerState<UserPage>
   }
 
   void _syncWideHeaderCollapsed() {
-    if (!_outerScrollController.hasClients) return;
+    if (!_isWideSplit || !_outerScrollController.hasClients) return;
     final collapsed =
         _outerScrollController.offset >=
         WideProfileBannerHeader.collapseThreshold;
@@ -483,16 +484,69 @@ class _UserPageState extends ConsumerState<UserPage>
 
   /// Opens [tab] — or, when it is already open, scrolls it to the top. Null
   /// when the profile has no such tab.
-  VoidCallback? _openTab(_ProfileTab tab) {
-    if (!_tabs.contains(tab)) return null;
-    return () {
-      final index = _tabs.indexOf(tab);
-      if (index == _selectedIndex) {
-        _scrollActiveTabToTop();
-      } else {
-        _tabController!.animateTo(index);
-      }
-    };
+  void _openTabNow(_ProfileTab tab) {
+    final index = _tabs.indexOf(tab);
+    if (index < 0) return;
+    if (index == _selectedIndex) {
+      _scrollActiveTabToTop();
+    } else {
+      _tabController!.animateTo(index);
+    }
+  }
+
+  void _openFollowingTab() => _openTabNow(_ProfileTab.following);
+  void _openMyPixivTab() => _openTabNow(_ProfileTab.myPixiv);
+
+  VoidCallback? _openTab(_ProfileTab tab) =>
+      _tabs.contains(tab) ? () => _openTabNow(tab) : null;
+
+  void _onHeaderExtentMeasured(double extent) {
+    if (!mounted) return;
+    if (_headerExtent == null || (extent - _headerExtent!).abs() > 0.5) {
+      setState(() => _headerExtent = extent);
+    }
+  }
+
+  void _onShareProfile(BuildContext originContext) {
+    if (_loadedUser case final u?) {
+      unawaited(_shareProfile(originContext, ref, u));
+    }
+  }
+
+  void _onCopyLink() {
+    if (_loadedUser case final u?) unawaited(_copyProfileLink(context, u));
+  }
+
+  void _onToggleFollow() =>
+      unawaited(toggleFollowWithUndo(context, widget.userId));
+
+  void _onFollowPrivately() {
+    if (_loadedUser case final u?) {
+      unawaited(
+        showFollowActionsSheet(
+          context,
+          userId: u.id,
+          userName: u.name,
+          userAccount: u.account,
+        ),
+      );
+    }
+  }
+
+  void _onToggleMute() {
+    if (_loadedUser case final u?) {
+      unawaited(
+        toggleUserMute(
+          context,
+          MutedUser(
+            userId: u.id,
+            name: u.name,
+            account: u.account,
+            profileImageUrl: u.profileImageUrl,
+          ),
+        ),
+      );
+    }
   }
 
   /// The header's counters. A preview snapshot has no counters, so it
@@ -505,63 +559,74 @@ class _UserPageState extends ConsumerState<UserPage>
         id: 'following',
         value: user.totalFollowUsers,
         label: l10n.profileFollowing,
-        onTap: _openTab(_ProfileTab.following),
+        onTap: _tabs.contains(_ProfileTab.following) ? _openFollowingTab : null,
       ),
       ProfileHeaderStat(
         id: 'myPixiv',
         value: user.totalMyPixivUsers,
         label: l10n.profileMyPixiv,
-        onTap: _openTab(_ProfileTab.myPixiv),
+        onTap: _tabs.contains(_ProfileTab.myPixiv) ? _openMyPixivTab : null,
       ),
     ];
   }
 
-  List<ProfileStatisticData> _profileStatistics(UserEntity user) => [
-    ProfileStatisticData(
-      id: 'following',
-      icon: AppIcons.follow,
-      label: context.l10n.profileFollowing,
-      value: user.totalFollowUsers,
-      onTap: _openTab(_ProfileTab.following),
-    ),
-    ProfileStatisticData(
-      id: 'myPixiv',
-      icon: AppIcons.friend,
-      label: context.l10n.profileMyPixiv,
-      value: user.totalMyPixivUsers,
-      onTap: _openTab(_ProfileTab.myPixiv),
-    ),
-    ProfileStatisticData(
-      id: 'illust',
-      icon: AppIcons.illust,
-      label: context.l10n.profileIllust,
-      value: user.totalIllusts,
-      onTap: _openTab(_ProfileTab.illust),
-    ),
-    ProfileStatisticData(
-      id: 'manga',
-      icon: AppIcons.multiPage,
-      label: context.l10n.profileManga,
-      value: user.totalManga,
-      onTap: _openTab(_ProfileTab.manga),
-    ),
-    ProfileStatisticData(
-      id: 'novel',
-      icon: AppIcons.novel,
-      label: context.l10n.profileNovel,
-      value: user.totalNovels,
-      onTap: _openTab(_ProfileTab.novel),
-    ),
-    ProfileStatisticData(
-      id: 'series',
-      icon: AppIcons.series,
-      label: context.l10n.profileSeries,
-      // The series tab hosts illust series only, so the count mirrors what
-      // the destination lists (W3 D4: novel series stays unlisted).
-      value: user.totalIllustSeries,
-      onTap: _openTab(_ProfileTab.series),
-    ),
-  ];
+  List<ProfileStatisticData> _profileStatistics(UserEntity user) {
+    final l10n = context.l10n;
+    return [
+      for (final (id, icon, label, value, tab) in [
+        (
+          'following',
+          AppIcons.follow,
+          l10n.profileFollowing,
+          user.totalFollowUsers,
+          _ProfileTab.following,
+        ),
+        (
+          'myPixiv',
+          AppIcons.friend,
+          l10n.profileMyPixiv,
+          user.totalMyPixivUsers,
+          _ProfileTab.myPixiv,
+        ),
+        (
+          'illust',
+          AppIcons.illust,
+          l10n.profileIllust,
+          user.totalIllusts,
+          _ProfileTab.illust,
+        ),
+        (
+          'manga',
+          AppIcons.multiPage,
+          l10n.profileManga,
+          user.totalManga,
+          _ProfileTab.manga,
+        ),
+        (
+          'novel',
+          AppIcons.novel,
+          l10n.profileNovel,
+          user.totalNovels,
+          _ProfileTab.novel,
+        ),
+        // The series tab hosts illust series only (W3 D4: novel series unlisted).
+        (
+          'series',
+          AppIcons.series,
+          l10n.profileSeries,
+          user.totalIllustSeries,
+          _ProfileTab.series,
+        ),
+      ])
+        ProfileStatisticData(
+          id: id,
+          icon: icon,
+          label: label,
+          value: value,
+          onTap: _openTab(tab),
+        ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -630,6 +695,7 @@ class _UserPageState extends ConsumerState<UserPage>
   }
 
   Widget _buildProfile(UserEntity user, {ApiError? staleError}) {
+    _loadedUser = user;
     final tabController = _syncTabs(_tabsFor(user));
     final selectedTab = _selectedTab;
     final statistics = _profileStatistics(user);
@@ -646,30 +712,9 @@ class _UserPageState extends ConsumerState<UserPage>
       effectiveMutesProvider.select((state) => state.isUserMuted(user.id)),
     );
     final onDownloadAll = canBulkDownload ? _downloadAuthorWorks : null;
-    void onCopyLink() => unawaited(_copyProfileLink(context, user));
-    final onFollowPrivately = widget.isMe
-        ? null
-        : () => unawaited(
-            showFollowActionsSheet(
-              context,
-              userId: user.id,
-              userName: user.name,
-              userAccount: user.account,
-            ),
-          );
-    final onToggleMute = widget.isMe
-        ? null
-        : () => unawaited(
-            toggleUserMute(
-              context,
-              MutedUser(
-                userId: user.id,
-                name: user.name,
-                account: user.account,
-                profileImageUrl: user.profileImageUrl,
-              ),
-            ),
-          );
+    final onToggleFollow = widget.isMe ? null : _onToggleFollow;
+    final onFollowPrivately = widget.isMe ? null : _onFollowPrivately;
+    final onToggleMute = widget.isMe ? null : _onToggleMute;
     final staleBanner = Reveal(
       child: staleError == null || !_staleBannerVisible
           ? null
@@ -695,6 +740,14 @@ class _UserPageState extends ConsumerState<UserPage>
     final wideSplit =
         size.width >= AppBreakpoints.expanded &&
         size.height >= AppBreakpoints.compactHeight;
+    if (wideSplit != _isWideSplit) {
+      _isWideSplit = wideSplit;
+      _wideHeaderCollapsed =
+          wideSplit &&
+          _outerScrollController.hasClients &&
+          _outerScrollController.offset >=
+              WideProfileBannerHeader.collapseThreshold;
+    }
     if (wideSplit) {
       return _buildWideProfile(
         context,
@@ -705,100 +758,96 @@ class _UserPageState extends ConsumerState<UserPage>
         followRestrict: followRestrict,
         muted: muted,
         staleBanner: staleBanner,
-        onFollowPrivately: onFollowPrivately,
         onDownloadAll: onDownloadAll,
-        onCopyLink: onCopyLink,
-        onToggleMute: onToggleMute,
       );
     }
     return Column(
       children: [
         staleBanner,
-        Expanded(
-          child: DesktopInspectableGallery(
-            active: _showsIllustGallery(selectedTab),
-            scopeKey: selectedTab,
-            child: NestedScrollView(
-              key: const ValueKey('profile-nested-scroll'),
-              controller: _outerScrollController,
-              // The outer position must share the inner feeds' physics family:
-              // the coordinator runs one ballistic simulation per position over
-              // the combined metrics, and the feeds fling with the app's
-              // FuncScrollPhysics (PullToRefresh keeps it under EasyRefresh's
-              // nested physics). The widget default would pin the outer to
-              // Clamping, whose simulation diverges from it at low release
-              // speeds — the header then stops short while the feed is
-              // already rolling ("dip"), and a light pull-down dies on the
-              // edge ("stuck"). On top, the outer scroll holds while a feed's
-              // refresh header is pulled out, so a reversed pull retracts it.
-              physics: NestedRefreshOuterPhysics(
-                parent: ScrollConfiguration.of(
-                  context,
-                ).getScrollPhysics(context),
-              ),
-              headerSliverBuilder: (context, innerBoxIsScrolled) => [
-                SliverPersistentHeader(
-                  pinned: true,
-                  delegate: ReplicaProfileHeaderDelegate(
-                    user: user,
-                    isMe: widget.isMe,
-                    // The expanded height is measured from the real identity
-                    // content (R1): the delegate reports it after every
-                    // layout, so font scale, language and stat-count changes
-                    // all land without any hard-coded extent.
-                    expandedExtent: _headerExtent,
-                    onExpandedExtentMeasured: (extent) {
-                      if (!mounted) return;
-                      if (_headerExtent == null ||
-                          (extent - _headerExtent!).abs() > 0.5) {
-                        setState(() => _headerExtent = extent);
-                      }
-                    },
-                    selectedTabIndex: _selectedIndex,
-                    onShare: (originContext) =>
-                        unawaited(_shareProfile(originContext, ref, user)),
-                    isFollowed: followed,
-                    followRestrict: followRestrict,
-                    onToggleFollow: widget.isMe
-                        ? null
-                        : () => toggleFollowWithUndo(context, user.id),
-                    onFollowPrivately: onFollowPrivately,
-                    onCopyLink: onCopyLink,
-                    stats: _headerStats(user),
-                    onEditProfile: widget.isMe ? widget.onEditProfile : null,
-                    onDownloadAll: onDownloadAll,
-                    isMuted: muted,
-                    onToggleMute: onToggleMute,
-                    topInset: MediaQuery.viewPaddingOf(context).top,
-                  ),
-                ),
-                SliverPersistentHeader(
-                  pinned: true,
-                  delegate: ReplicaProfileTabsDelegate(
-                    controller: tabController,
-                    labels: [for (final tab in _tabs) _tabLabel(tab)],
-                    onTabTap: _onTabTap,
-                    scrolled: innerBoxIsScrolled,
-                    tabBarHeight: profileTabBarHeight(context),
-                  ),
-                ),
-              ],
-              body: ParfaitTabBarView(
-                controller: tabController,
-                children: [
-                  for (final (index, tab) in _tabs.indexed)
-                    _SelectedTabScroll(
-                      selected: index == _selectedIndex,
-                      child: _buildTabBody(tab, user, statistics),
-                    ),
-                ],
+        _buildNestedGallery(
+          context,
+          key: const ValueKey('profile-nested-scroll'),
+          tabController: tabController,
+          user: user,
+          statistics: statistics,
+          headerSliverBuilder: (context, innerBoxIsScrolled) => [
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: ReplicaProfileHeaderDelegate(
+                user: user,
+                isMe: widget.isMe,
+                // The expanded height is measured from the real identity
+                // content (R1): the delegate reports it after every layout, so
+                // font scale, language and stat-count changes all land without
+                // any hard-coded extent.
+                expandedExtent: _headerExtent,
+                onExpandedExtentMeasured: _onHeaderExtentMeasured,
+                selectedTabIndex: _selectedIndex,
+                onShare: _onShareProfile,
+                isFollowed: followed,
+                followRestrict: followRestrict,
+                onToggleFollow: onToggleFollow,
+                onFollowPrivately: onFollowPrivately,
+                onCopyLink: _onCopyLink,
+                stats: _headerStats(user),
+                onEditProfile: widget.isMe ? widget.onEditProfile : null,
+                onDownloadAll: onDownloadAll,
+                isMuted: muted,
+                onToggleMute: onToggleMute,
+                topInset: MediaQuery.viewPaddingOf(context).top,
               ),
             ),
-          ),
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: ReplicaProfileTabsDelegate(
+                controller: tabController,
+                labels: [for (final tab in _tabs) _tabLabel(tab)],
+                onTabTap: _onTabTap,
+                scrolled: innerBoxIsScrolled,
+                tabBarHeight: profileTabBarHeight(context),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
+
+  /// Shared outer-coordinator NestedScrollView + tab body for narrow and wide
+  /// profile layouts so physics, gallery inspection, and parked tabs stay aligned.
+  Widget _buildNestedGallery(
+    BuildContext context, {
+    required Key key,
+    required ParfaitTabController tabController,
+    required UserEntity user,
+    required List<ProfileStatisticData> statistics,
+    required NestedScrollViewHeaderSliversBuilder headerSliverBuilder,
+  }) => Expanded(
+    child: DesktopInspectableGallery(
+      active: _showsIllustGallery(_selectedTab),
+      scopeKey: _selectedTab,
+      child: NestedScrollView(
+        key: key,
+        controller: _outerScrollController,
+        // Share the inner feeds' FuncScrollPhysics family so the nested
+        // coordinator's ballistic simulation stays aligned across header and feed.
+        physics: NestedRefreshOuterPhysics(
+          parent: ScrollConfiguration.of(context).getScrollPhysics(context),
+        ),
+        headerSliverBuilder: headerSliverBuilder,
+        body: ParfaitTabBarView(
+          controller: tabController,
+          children: [
+            for (final (index, tab) in _tabs.indexed)
+              _SelectedTabScroll(
+                selected: index == _selectedIndex,
+                child: _buildTabBody(tab, user, statistics),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   Widget _buildTabBody(
     _ProfileTab tab,
@@ -827,10 +876,7 @@ class _UserPageState extends ConsumerState<UserPage>
     required FollowRestrict? followRestrict,
     required bool muted,
     required Widget staleBanner,
-    required VoidCallback? onFollowPrivately,
     required VoidCallback? onDownloadAll,
-    required VoidCallback onCopyLink,
-    required VoidCallback? onToggleMute,
   }) {
     final l10n = context.l10n;
     final hairline = ParfaitTheme.colorsOf(context).neutralHairline;
@@ -842,28 +888,16 @@ class _UserPageState extends ConsumerState<UserPage>
       isFollowed: followed,
       followRestrict: followRestrict,
       includePrimary: _wideHeaderCollapsed,
-      onShare: (originContext) =>
-          unawaited(_shareProfile(originContext, ref, user)),
+      onShare: _onShareProfile,
       onEditProfile: widget.isMe ? widget.onEditProfile : null,
-      onToggleFollow: widget.isMe
-          ? null
-          : () => unawaited(toggleFollowWithUndo(context, user.id)),
-      onFollowPrivately: onFollowPrivately,
+      onToggleFollow: widget.isMe ? null : _onToggleFollow,
+      onFollowPrivately: widget.isMe ? null : _onFollowPrivately,
       onDownloadAll: onDownloadAll,
-      onCopyLink: onCopyLink,
+      onCopyLink: _onCopyLink,
       isMuted: muted,
-      onToggleMute: onToggleMute,
+      onToggleMute: widget.isMe ? null : _onToggleMute,
     );
-    final hasEditAction = widget.isMe && widget.onEditProfile != null;
-    final hasFollowAction = !widget.isMe;
-    final shareButton = Builder(
-      builder: (buttonContext) => ParfaitButton.iconCircle(
-        tooltip: l10n.profileShare,
-        onPressed: () => unawaited(_shareProfile(buttonContext, ref, user)),
-        icon: AppIcons.share,
-      ),
-    );
-    final Widget? primaryAction = hasEditAction
+    final primaryAction = widget.isMe && widget.onEditProfile != null
         ? ParfaitButton.tonal(
             padding: const EdgeInsets.symmetric(
               horizontal: ParfaitSpacing.md,
@@ -873,22 +907,21 @@ class _UserPageState extends ConsumerState<UserPage>
             onPressed: widget.onEditProfile,
             child: Text(l10n.profileEditTitle, textAlign: TextAlign.center),
           )
-        : (hasFollowAction
-              ? FollowSwitchButton(
-                  userId: user.id,
-                  userName: user.name,
-                  userAccount: user.account,
-                )
-              : null);
-    final scrollBehavior = ScrollConfiguration.of(context);
-    final tabDragBehavior = scrollBehavior.copyWith(
-      dragDevices: {
-        ...scrollBehavior.dragDevices,
-        PointerDeviceKind.touch,
-        PointerDeviceKind.mouse,
-        PointerDeviceKind.trackpad,
-      },
+        : !widget.isMe
+        ? FollowSwitchButton(
+            userId: user.id,
+            userName: user.name,
+            userAccount: user.account,
+          )
+        : null;
+    final shareButton = Builder(
+      builder: (buttonContext) => ParfaitButton.iconCircle(
+        tooltip: l10n.profileShare,
+        onPressed: () => _onShareProfile(buttonContext),
+        icon: AppIcons.share,
+      ),
     );
+    final tabDragBehavior = profileTabDragBehavior(context);
     return KeyedSubtree(
       key: const ValueKey('profile-wide-split'),
       child: Column(
@@ -903,77 +936,57 @@ class _UserPageState extends ConsumerState<UserPage>
               actions: [overflowMenu],
             ),
           staleBanner,
-          Expanded(
-            child: DesktopInspectableGallery(
-              active: _showsIllustGallery(_selectedTab),
-              scopeKey: _selectedTab,
-              child: NestedScrollView(
-                key: const ValueKey('profile-wide-scroll'),
-                controller: _outerScrollController,
-                physics: NestedRefreshOuterPhysics(
-                  parent: ScrollConfiguration.of(
-                    context,
-                  ).getScrollPhysics(context),
-                ),
-                headerSliverBuilder: (context, innerBoxIsScrolled) => [
-                  SliverToBoxAdapter(
-                    child: WideProfileBannerHeader(
-                      user: user,
-                      bio: bio,
-                      stats: stats,
-                      primaryAction: primaryAction,
-                      shareButton: shareButton,
-                    ),
-                  ),
-                  SliverPersistentHeader(
-                    pinned: true,
-                    delegate: WideProfileTabsDelegate(
-                      controller: tabController,
-                      labels: [for (final tab in _tabs) _tabLabel(tab)],
-                      onTabTap: _onTabTap,
-                      dragBehavior: tabDragBehavior,
-                      scrolled: innerBoxIsScrolled,
-                      collapsed: _wideHeaderCollapsed,
-                      user: user,
-                      useDesktopChrome: useDesktopChrome,
-                      showsGalleryControls: _showsIllustGallery(_selectedTab),
-                      followed: followed,
-                      muted: muted,
-                      selectedTabKey: _selectedTab,
-                      hairline: hairline,
-                      tabBarHeight: profileTabBarHeight(
-                        context,
-                        base: useDesktopChrome
-                            ? kDesktopPageHeaderHeight
-                            : 56.0,
-                      ),
-                      trailing: useDesktopChrome
-                          ? Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                DesktopGalleryControls(
-                                  visible: _showsIllustGallery(_selectedTab),
-                                ),
-                                overflowMenu,
-                                const SizedBox(width: ParfaitSpacing.xs),
-                              ],
-                            )
-                          : null,
-                    ),
-                  ),
-                ],
-                body: ParfaitTabBarView(
-                  controller: tabController,
-                  children: [
-                    for (final (index, tab) in _tabs.indexed)
-                      _SelectedTabScroll(
-                        selected: index == _selectedIndex,
-                        child: _buildTabBody(tab, user, statistics),
-                      ),
-                  ],
+          _buildNestedGallery(
+            context,
+            key: const ValueKey('profile-wide-scroll'),
+            tabController: tabController,
+            user: user,
+            statistics: statistics,
+            headerSliverBuilder: (context, innerBoxIsScrolled) => [
+              SliverToBoxAdapter(
+                child: WideProfileBannerHeader(
+                  user: user,
+                  bio: bio,
+                  stats: stats,
+                  primaryAction: primaryAction,
+                  shareButton: shareButton,
                 ),
               ),
-            ),
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: WideProfileTabsDelegate(
+                  controller: tabController,
+                  labels: [for (final tab in _tabs) _tabLabel(tab)],
+                  onTabTap: _onTabTap,
+                  dragBehavior: tabDragBehavior,
+                  scrolled: innerBoxIsScrolled,
+                  collapsed: _wideHeaderCollapsed,
+                  user: user,
+                  useDesktopChrome: useDesktopChrome,
+                  showsGalleryControls: _showsIllustGallery(_selectedTab),
+                  followed: followed,
+                  muted: muted,
+                  selectedTabKey: _selectedTab,
+                  hairline: hairline,
+                  tabBarHeight: profileTabBarHeight(
+                    context,
+                    base: useDesktopChrome ? kDesktopPageHeaderHeight : 56.0,
+                  ),
+                  trailing: useDesktopChrome
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            DesktopGalleryControls(
+                              visible: _showsIllustGallery(_selectedTab),
+                            ),
+                            overflowMenu,
+                            const SizedBox(width: ParfaitSpacing.xs),
+                          ],
+                        )
+                      : null,
+                ),
+              ),
+            ],
           ),
         ],
       ),

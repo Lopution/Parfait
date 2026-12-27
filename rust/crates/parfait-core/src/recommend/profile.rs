@@ -9,8 +9,8 @@ use super::models::{
     SoftDislikeTargetKind, TasteProfile, WorkSubtype,
 };
 use super::tags::{
-    build_tag_alias_map, is_generic_stop_tag, normalize_tag_key, tag_specificity_multiplier,
-    TagFoldTable,
+    build_tag_alias_map_indexed, is_generic_stop_tag, normalize_tag_key,
+    tag_specificity_multiplier, TagFoldTable,
 };
 
 pub const SIGNAL_HALF_LIFE_DAYS: f64 = 21.0;
@@ -104,7 +104,9 @@ pub fn build_taste_profile(
                     Some(fold) => fold.fold_key(&item.target_key),
                     None => normalize_tag_key(&item.target_key),
                 };
-                suppressed_tags.insert(key);
+                if !suppressed_tags.contains(key.as_ref()) {
+                    suppressed_tags.insert(key.into_owned());
+                }
             }
             ProfileSuppressionKind::Author => {
                 if let Ok(id) = item.target_key.parse::<i64>() {
@@ -141,7 +143,11 @@ pub fn build_taste_profile(
                 let decayed =
                     item.penalty * recency_decay_micros(age_micros, SOFT_DISLIKE_HALF_LIFE_DAYS);
                 if decayed > 0.05 {
-                    *disliked_tag_penalties.entry(key).or_insert(0.0) += decayed;
+                    if let Some(existing) = disliked_tag_penalties.get_mut(key.as_ref()) {
+                        *existing += decayed;
+                    } else {
+                        disliked_tag_penalties.insert(key.into_owned(), decayed);
+                    }
                 }
             }
             SoftDislikeTargetKind::Author => {
@@ -158,14 +164,24 @@ pub fn build_taste_profile(
         }
     }
 
-    // Track per-work document frequency for IDF dampening.
-    let mut work_tags: HashMap<i64, HashSet<String>> = HashMap::new();
-    let mut display_labels: HashMap<String, String> = HashMap::new();
-    for signal in signals {
+    // Single-pass tag folding + interning: tracks per-work document frequency,
+    // first-seen display labels, and deduplicated per-signal tag IDs using a
+    // single reused `seen` set across all signals.
+    let mut tag_to_id: HashMap<String, usize> = HashMap::new();
+    let mut id_to_tag: Vec<String> = Vec::new();
+    let mut display_labels_by_id: Vec<String> = Vec::new();
+    let mut work_tags: HashMap<i64, HashSet<usize>> = HashMap::new();
+    let mut flat_signal_tag_ids: Vec<usize> = Vec::new();
+    let mut signal_ranges: Vec<(usize, std::ops::Range<usize>)> = Vec::with_capacity(signals.len());
+    let mut seen_tags_in_signal: HashSet<usize> = HashSet::new();
+
+    for (signal_idx, signal) in signals.iter().enumerate() {
         if signal.weight <= 0.0 {
             continue;
         }
+        seen_tags_in_signal.clear();
         let set = work_tags.entry(signal.work_id).or_default();
+        let start = flat_signal_tag_ids.len();
         for raw in &signal.tags {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
@@ -175,42 +191,66 @@ pub fn build_taste_profile(
                 Some(fold) => fold.fold_key(trimmed),
                 None => normalize_tag_key(trimmed),
             };
-            display_labels.entry(key.clone()).or_insert_with(|| {
-                tag_fold
-                    .map(|fold| fold.display_for(&key, trimmed))
-                    .unwrap_or_else(|| trimmed.to_owned())
-            });
-            set.insert(key);
+            let id = if let Some(&existing_id) = tag_to_id.get(key.as_ref()) {
+                existing_id
+            } else {
+                let id = id_to_tag.len();
+                let owned = key.into_owned();
+                let display = tag_fold
+                    .map(|fold| fold.display_for(&owned, trimmed))
+                    .unwrap_or_else(|| trimmed.to_owned());
+                tag_to_id.insert(owned.clone(), id);
+                id_to_tag.push(owned);
+                display_labels_by_id.push(display);
+                id
+            };
+            set.insert(id);
+            if seen_tags_in_signal.insert(id) {
+                flat_signal_tag_ids.push(id);
+            }
         }
+        signal_ranges.push((signal_idx, start..flat_signal_tag_ids.len()));
     }
-    let mut df_map: HashMap<String, usize> = HashMap::new();
+
+    let num_tags = id_to_tag.len();
+    let mut df_by_id = vec![0usize; num_tags];
     for tags in work_tags.values() {
-        for tag in tags {
-            *df_map.entry(tag.clone()).or_insert(0) += 1;
+        for &tag_id in tags {
+            df_by_id[tag_id] += 1;
         }
     }
     let observed_work_count = work_tags.len();
 
+    let mut tag_allowed = Vec::with_capacity(num_tags);
+    let mut tag_specificity = Vec::with_capacity(num_tags);
+    for (id, tag) in id_to_tag.iter().enumerate() {
+        let allowed = !suppressed_tags.contains(tag) && !mutes.is_some_and(|m| m.is_tag_muted(tag));
+        tag_allowed.push(allowed);
+        let spec = if allowed {
+            tag_specificity_multiplier(tag, df_by_id[id], observed_work_count)
+        } else {
+            0.0
+        };
+        tag_specificity.push(spec);
+    }
+
     // Aggregate decayed weights overall and per prediction head.
-    let mut raw_tag_scores: HashMap<String, f64> = HashMap::new();
+    let mut raw_tag_scores = vec![0.0_f64; num_tags];
     let mut raw_author_scores: HashMap<i64, f64> = HashMap::new();
-    let mut raw_dwell_tags: HashMap<String, f64> = HashMap::new();
+    let mut raw_dwell_tags = vec![0.0_f64; num_tags];
     let mut raw_dwell_authors: HashMap<i64, f64> = HashMap::new();
-    let mut raw_bookmark_tags: HashMap<String, f64> = HashMap::new();
+    let mut raw_bookmark_tags = vec![0.0_f64; num_tags];
     let mut raw_bookmark_authors: HashMap<i64, f64> = HashMap::new();
-    let mut raw_download_tags: HashMap<String, f64> = HashMap::new();
+    let mut raw_download_tags = vec![0.0_f64; num_tags];
     let mut raw_download_authors: HashMap<i64, f64> = HashMap::new();
     let mut author_names: HashMap<i64, String> = HashMap::new();
     let mut work_seed_scores: HashMap<i64, f64> = HashMap::new();
     let mut work_subtypes: HashMap<i64, WorkSubtype> = HashMap::new();
     let mut work_authors: HashMap<i64, i64> = HashMap::new();
 
-    let mut positive_signal_count: usize = 0;
-    for signal in signals {
-        if signal.weight <= 0.0 {
-            continue;
-        }
-        positive_signal_count += 1;
+    let positive_signal_count = signal_ranges.len();
+    for (signal_idx, tag_range) in signal_ranges {
+        let signal = &signals[signal_idx];
         let age_micros = now_micros.saturating_sub(signal.occurred_at_micros);
         let decay = recency_decay_micros(age_micros, SIGNAL_HALF_LIFE_DAYS);
         let decayed = signal.weight * decay;
@@ -235,48 +275,29 @@ pub fn build_taste_profile(
             _ => 0.0,
         };
 
-        let mut seen_tags_in_signal = HashSet::new();
-        for raw in &signal.tags {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
+        for &tag_id in &flat_signal_tag_ids[tag_range] {
+            if !tag_allowed[tag_id] {
                 continue;
             }
-            let key = match tag_fold {
-                Some(fold) => fold.fold_key(trimmed),
-                None => normalize_tag_key(trimmed),
-            };
-            if !seen_tags_in_signal.insert(key.clone()) {
-                continue;
-            }
-            if suppressed_tags.contains(&key) {
-                continue;
-            }
-            if mutes.is_some_and(|m| m.is_tag_muted(&key)) {
-                continue;
-            }
-            let specificity = tag_specificity_multiplier(
-                &key,
-                df_map.get(&key).copied().unwrap_or(0),
-                observed_work_count,
-            );
+            let specificity = tag_specificity[tag_id];
             let contribution = decayed * specificity;
             if contribution > 0.001 {
-                *raw_tag_scores.entry(key.clone()).or_insert(0.0) += contribution;
+                raw_tag_scores[tag_id] += contribution;
             }
             let dwell_contrib = dwell_weight * specificity;
             if dwell_contrib > 0.001 {
-                *raw_dwell_tags.entry(key.clone()).or_insert(0.0) += dwell_contrib;
+                raw_dwell_tags[tag_id] += dwell_contrib;
             }
             if bookmark_weight > 0.0 {
                 let bookmark_contrib = bookmark_weight * specificity;
                 if bookmark_contrib > 0.001 {
-                    *raw_bookmark_tags.entry(key.clone()).or_insert(0.0) += bookmark_contrib;
+                    raw_bookmark_tags[tag_id] += bookmark_contrib;
                 }
             }
             if download_weight > 0.0 {
                 let download_contrib = download_weight * specificity;
                 if download_contrib > 0.001 {
-                    *raw_download_tags.entry(key).or_insert(0.0) += download_contrib;
+                    raw_download_tags[tag_id] += download_contrib;
                 }
             }
         }
@@ -313,16 +334,19 @@ pub fn build_taste_profile(
     }
 
     // Discover co-occurrence synonym aliases and fold raw tag scores.
-    let alias_to_canonical = build_tag_alias_map(&work_tags, &df_map, &raw_tag_scores);
-    let canonical_tag_scores = fold_canonical_tags(
+    let alias_to_canonical =
+        build_tag_alias_map_indexed(&work_tags, &id_to_tag, &df_by_id, &raw_tag_scores);
+    let canonical_tag_scores = fold_canonical_tags_indexed(
         &raw_tag_scores,
+        &id_to_tag,
         &alias_to_canonical,
         &suppressed_tags,
         mutes,
     );
     let dwell_evidence = normalize_head(
-        &fold_canonical_tags(
+        &fold_canonical_tags_indexed(
             &raw_dwell_tags,
+            &id_to_tag,
             &alias_to_canonical,
             &suppressed_tags,
             mutes,
@@ -330,8 +354,9 @@ pub fn build_taste_profile(
         &raw_dwell_authors,
     );
     let bookmark_evidence = normalize_head(
-        &fold_canonical_tags(
+        &fold_canonical_tags_indexed(
             &raw_bookmark_tags,
+            &id_to_tag,
             &alias_to_canonical,
             &suppressed_tags,
             mutes,
@@ -339,8 +364,9 @@ pub fn build_taste_profile(
         &raw_bookmark_authors,
     );
     let download_evidence = normalize_head(
-        &fold_canonical_tags(
+        &fold_canonical_tags_indexed(
             &raw_download_tags,
+            &id_to_tag,
             &alias_to_canonical,
             &suppressed_tags,
             mutes,
@@ -359,9 +385,9 @@ pub fn build_taste_profile(
         let norm = (score / max_tag_score).clamp(0.0, 1.0);
         tag_weights.insert(key.clone(), norm);
         if !is_generic_stop_tag(&key) {
-            let display_label = display_labels
+            let display_label = tag_to_id
                 .get(&key)
-                .cloned()
+                .map(|&id| display_labels_by_id[id].clone())
                 .unwrap_or_else(|| key.clone());
             top_tags.push(RankedTag {
                 canonical_key: key,
@@ -370,6 +396,8 @@ pub fn build_taste_profile(
             });
         }
     }
+
+    let df_map: HashMap<String, usize> = id_to_tag.into_iter().zip(df_by_id).collect();
 
     // Normalize top authors to (0, 1].
     let mut sorted_authors: Vec<(i64, f64)> = raw_author_scores.into_iter().collect();
@@ -448,14 +476,19 @@ pub fn build_taste_profile(
     }
 }
 
-fn fold_canonical_tags(
-    raw_scores: &HashMap<String, f64>,
+fn fold_canonical_tags_indexed(
+    raw_scores: &[f64],
+    id_to_tag: &[String],
     alias_to_canonical: &HashMap<String, String>,
     suppressed_tags: &HashSet<String>,
     mutes: Option<&MuteFilter>,
 ) -> HashMap<String, f64> {
-    let mut folded = HashMap::new();
-    for (key, &score) in raw_scores {
+    let mut folded: HashMap<String, f64> = HashMap::new();
+    for (id, &score) in raw_scores.iter().enumerate() {
+        if score == 0.0 {
+            continue;
+        }
+        let key = &id_to_tag[id];
         let root = alias_to_canonical.get(key).unwrap_or(key);
         if suppressed_tags.contains(root) {
             continue;
@@ -463,7 +496,11 @@ fn fold_canonical_tags(
         if mutes.is_some_and(|m| m.is_tag_muted(root)) {
             continue;
         }
-        *folded.entry(root.clone()).or_insert(0.0) += score;
+        if let Some(existing) = folded.get_mut(root.as_str()) {
+            *existing += score;
+        } else {
+            folded.insert(root.clone(), score);
+        }
     }
     folded
 }

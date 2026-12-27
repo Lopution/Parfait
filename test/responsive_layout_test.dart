@@ -10,9 +10,9 @@ import 'package:parfait/app/layout/card_columns.dart';
 import 'package:parfait/app/layout/sliver_width_builder.dart';
 import 'package:parfait/app/ui/theme/material_host_adapter.dart';
 import 'package:parfait/app/widgets/feed/feed_grid.dart';
-import 'package:parfait/app/widgets/skeleton/illust_grid_skeleton.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
+
 import 'helpers/view_size.dart';
 
 Future<void> _pumpLight(
@@ -133,7 +133,7 @@ void main() {
           overrides: [feedDensityProvider.overrideWithValue(density)],
         );
         final grid = tester.widget<SliverMasonryGrid>(
-          find.byType(SliverMasonryGrid),
+          find.bySubtype<SliverMasonryGrid>(),
         );
         final delegate =
             grid.gridDelegate
@@ -224,7 +224,7 @@ void main() {
   );
 
   testWidgets(
-    'FoldPosture.book splits IllustFeedGrid, IllustGridSkeleton, and SliverCardList around hingeBounds',
+    'FoldPosture.book splits IllustFeedGrid and SliverCardList around hingeBounds',
     (tester) async {
       for (final (width, hinge) in [
         (760.0, const Rect.fromLTWH(372, 0, 16, 700)),
@@ -289,14 +289,58 @@ void main() {
             reason: 'row-$i $rect crossed hinge $hinge at width $width',
           );
         }
-
-        await _pumpLight(
-          tester,
-          const Scaffold(body: IllustGridSkeleton(label: 'loading')),
-          mediaQuery: data,
-        );
-        expect(tester.takeException(), isNull);
       }
+    },
+  );
+
+  testWidgets(
+    'IllustFeedGrid survives partial first-visible-item ID replacement when scrolled (FEED-04)',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      var ids = List<int>.generate(40, (i) => i + 1);
+      late StateSetter setHostState;
+      await _pumpLight(
+        tester,
+        StatefulBuilder(
+          builder: (_, setState) {
+            setHostState = setState;
+            return Scaffold(
+              body: CustomScrollView(
+                controller: controller,
+                slivers: [
+                  IllustFeedGrid(
+                    itemCount: ids.length,
+                    itemIds: ids,
+                    itemBuilder: (_, i) => SizedBox(
+                      key: ValueKey('card-${ids[i]}'),
+                      height: 180 + (ids[i] % 3) * 40.0,
+                      child: Text('item-${ids[i]}'),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+      controller.jumpTo(900);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      // Replace only a subset of scrolled-window IDs while keeping later visible
+      // IDs intact so SliverMultiBoxAdaptor exercises in-place partial updates.
+      setHostState(() {
+        ids = [...ids];
+        for (var i = 4; i <= 10; i++) {
+          ids[i] = 1000 + i;
+        }
+      });
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      controller.jumpTo(960);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
     },
   );
 }

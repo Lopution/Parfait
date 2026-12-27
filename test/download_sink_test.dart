@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -35,49 +36,46 @@ void main() {
     },
   );
 
-  test(
-    'Desktop staged sinks deduplicate concurrent/sequential collisions and abort without committing',
-    () async {
-      final dir = testTempDir('desktop-sink-safety');
-      final factory = DesktopSafDocumentSinkFactory();
-      Future<SafDocumentSink> createStaged(String name) => factory.create(
-        treeUri: dir.path,
-        displayName: name,
-        mimeType: 'image/jpeg',
-        staged: true,
-      );
+  test('Desktop staged sinks deduplicate concurrent/sequential collisions and abort without committing', () async {
+    final dir = testTempDir('desktop-sink-safety');
+    final factory = DesktopSafDocumentSinkFactory();
+    Future<SafDocumentSink> createStaged(String name) => factory.create(
+      treeUri: dir.path,
+      displayName: name,
+      mimeType: 'image/jpeg',
+      staged: true,
+    );
 
-      // P1-6: SafDownloadSink.abort() must never invoke close() (commit) on a
-      // desktop staged sink — aborted bytes must vanish completely.
-      final abortedSink = _safSink(
-        await createStaged('aborted.jpg'),
-        staged: true,
-      );
-      await abortedSink.write(const [1, 2, 3, 4]);
-      await abortedSink.abort();
-      expect(dir.listSync(), isEmpty);
+    // P1-6: SafDownloadSink.abort() must never invoke close() (commit) on a
+    // desktop staged sink — aborted bytes must vanish completely.
+    final abortedSink = _safSink(
+      await createStaged('aborted.jpg'),
+      staged: true,
+    );
+    await abortedSink.write(const [1, 2, 3, 4]);
+    await abortedSink.abort();
+    expect(dir.listSync(), isEmpty);
 
-      // P0-1: two concurrent downloads with the same filename get distinct
-      // `.part` files and distinct committed files; a sequential third never
-      // overwrites the first.
-      final first = await createStaged('untitled.jpg');
-      final second = await createStaged('untitled.jpg');
-      await first.write(const [10, 11]);
-      await second.write(const [20, 21, 22]);
-      final uri1 = await (first as StagedSafDocument).commitStaged();
-      final uri2 = await (second as StagedSafDocument).commitStaged();
-      expect(uri1, isNot(uri2));
-      expect(await File.fromUri(Uri.parse(uri1)).readAsBytes(), [10, 11]);
-      expect(await File.fromUri(Uri.parse(uri2)).readAsBytes(), [20, 21, 22]);
+    // P0-1: two concurrent downloads with the same filename get distinct
+    // `.part` files and distinct committed files; a sequential third never
+    // overwrites the first.
+    final first = await createStaged('untitled.jpg');
+    final second = await createStaged('untitled.jpg');
+    await first.write(const [10, 11]);
+    await second.write(const [20, 21, 22]);
+    final uri1 = await (first as StagedSafDocument).commitStaged();
+    final uri2 = await (second as StagedSafDocument).commitStaged();
+    expect(uri1, isNot(uri2));
+    expect(await File.fromUri(Uri.parse(uri1)).readAsBytes(), [10, 11]);
+    expect(await File.fromUri(Uri.parse(uri2)).readAsBytes(), [20, 21, 22]);
 
-      final third = await createStaged('untitled.jpg');
-      await third.write(const [30]);
-      final uri3 = await (third as StagedSafDocument).commitStaged();
-      expect({uri1, uri2, uri3}, hasLength(3));
-      expect(await File.fromUri(Uri.parse(uri1)).readAsBytes(), [10, 11]);
-      expect(await File.fromUri(Uri.parse(uri3)).readAsBytes(), [30]);
-    },
-  );
+    final third = await createStaged('untitled.jpg');
+    await third.write(const [30]);
+    final uri3 = await (third as StagedSafDocument).commitStaged();
+    expect({uri1, uri2, uri3}, hasLength(3));
+    expect(await File.fromUri(Uri.parse(uri1)).readAsBytes(), [10, 11]);
+    expect(await File.fromUri(Uri.parse(uri3)).readAsBytes(), [30]);
+  });
 
   test('HttpDownloadTransport rejects non-443 HTTPS download ports', () async {
     final transport = HttpDownloadTransport(
@@ -125,6 +123,38 @@ void main() {
       expect(document.writes.last, [3]);
     },
   );
+
+  test('SAF coalescing writer reuses buffer sequentially and isolates re-entrant writes', () async {
+    final seen = <List<int>>[];
+    final firstGate = Completer<void>();
+    final firstStarted = Completer<void>();
+    final doc = _FakeSafDocument(
+      onWrite: (bytes) async {
+        seen.add(bytes);
+        if (seen.length == 1) {
+          firstStarted.complete();
+          await firstGate.future;
+        }
+      },
+    );
+    final sink = _safSink(doc);
+    final first = sink.write(List<int>.filled(downloadChannelWriteSize, 1));
+    await firstStarted.future;
+    final second = sink.write(List<int>.filled(downloadChannelWriteSize, 2));
+    firstGate.complete();
+    await Future.wait([first, second]);
+
+    expect(seen, hasLength(2));
+    expect(identical(seen[0], seen[1]), isFalse);
+    // second finishes before firstGate releases; neither buffer aliases.
+    expect(doc.writes[0].first, 2);
+    expect(doc.writes[1].first, 1);
+
+    await sink.write(List<int>.filled(downloadChannelWriteSize, 3));
+    expect(seen, hasLength(3));
+    expect(identical(seen[0], seen[2]), isTrue);
+    expect(doc.writes[2].first, 3);
+  });
 
   test('SAF abort discards buffered channel writes', () async {
     final document = _FakeSafDocument();
@@ -198,9 +228,8 @@ void main() {
     // A missing/foreign row is a null refusal from the session itself.
     final session = _FakeResumableSession()..next = null;
     expect(
-      await MediaStoreSinkFactory(
-        session,
-      ).resumeOwned(_anchor(ResumeAnchorKind.mediaStore, 'gone'), _owner),
+      await MediaStoreSinkFactory(session)
+          .resumeOwned(_anchor(ResumeAnchorKind.mediaStore, 'gone'), _owner),
       isNull,
     );
   });
@@ -225,9 +254,10 @@ void main() {
 }
 
 class _FakeSafDocument implements SafDocumentSink {
-  _FakeSafDocument({this.failClose = false});
+  _FakeSafDocument({this.failClose = false, this.onWrite});
 
   final bool failClose;
+  final Future<void> Function(List<int> bytes)? onWrite;
   @override
   final String uri = 'content://fake/saf/1';
   var closeCalls = 0;
@@ -236,6 +266,7 @@ class _FakeSafDocument implements SafDocumentSink {
 
   @override
   Future<void> write(List<int> bytes) async {
+    await onWrite?.call(bytes);
     writes.add(List<int>.from(bytes));
   }
 

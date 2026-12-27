@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../core/settings/theme_appearance_settings.dart';
 import '../../../l10n/context.dart';
 import '../../icons/app_icons.dart';
 import '../../icons/ui_icons.dart';
@@ -88,7 +89,11 @@ class ParfaitPageSearchBar extends StatefulWidget {
             },
           ),
         },
-        child: Focus(autofocus: true, canRequestFocus: true, child: child),
+        child: Focus(
+          autofocus: FormFactor.of(context) == FormFactor.pc,
+          canRequestFocus: true,
+          child: child,
+        ),
       ),
     );
   }
@@ -242,6 +247,10 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
           : (widget.searchInBar ? colors.divider : colors.specularBorder),
       width: focused ? 1.5 : 1.0,
     );
+    final isGlass =
+        !widget.searchInBar &&
+        LiquidGlassSurface.resolveEffectiveMode(context) !=
+            GlassMaterialMode.none;
     final Widget pill = widget.searchInBar
         ? ParfaitSurface(
             color: SurfaceScope.resolveSurface(
@@ -253,17 +262,25 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
             shadows: ParfaitElevation.none,
             child: pillContent,
           )
-        : LiquidGlassSurface(
-            borderRadius: ParfaitShape.pill,
-            opaqueColor: SurfaceScope.resolveSurface(
-              context,
-              level: SurfaceLevel.floating,
-            ),
-            borderSide: borderSide,
-            shadows: theme.isDark
-                ? ParfaitElevation.floatingDark
-                : ParfaitElevation.floatingLight,
+        : ParfaitGlassInteractive(
+            enabled: isGlass,
             child: pillContent,
+            builder: (_, pressed, child) => LiquidGlassSurface(
+              borderRadius: ParfaitShape.pill,
+              style: LiquidGlassStyle.pill(colors),
+              opaqueColor: SurfaceScope.resolveSurface(
+                context,
+                level: SurfaceLevel.floating,
+              ),
+              borderSide: borderSide,
+              shadows: isGlass
+                  ? ParfaitElevation.none
+                  : (theme.isDark
+                        ? ParfaitElevation.floatingDark
+                        : ParfaitElevation.floatingLight),
+              pressed: pressed,
+              child: child!,
+            ),
           );
 
     return Padding(

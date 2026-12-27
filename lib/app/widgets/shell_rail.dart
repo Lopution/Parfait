@@ -47,7 +47,6 @@ class ShellRail extends StatefulWidget {
     this.settingsSelected = false,
     this.onToggleTheme,
     this.themeMode,
-    this.isDarkMode,
     this.canToggle,
   });
 
@@ -69,7 +68,6 @@ class ShellRail extends StatefulWidget {
   final bool settingsSelected;
   final VoidCallback? onToggleTheme;
   final AppThemeMode? themeMode;
-  final bool? isDarkMode;
   final bool? canToggle;
 
   static const double width = 74;
@@ -170,7 +168,7 @@ class _ShellRailState extends State<ShellRail>
                               minWidth: targetWidth,
                               maxWidth: targetWidth,
                               fit: OverflowBoxFit.deferToChild,
-                              child: FadeTransition(
+                              child: DirectFadeTransition(
                                 opacity: _modeFade,
                                 alwaysIncludeSemantics: true,
                                 child: Padding(
@@ -234,14 +232,11 @@ class _ShellRailState extends State<ShellRail>
 
   ({IconData icon, String label}) _themeToggleInfo(BuildContext context) {
     final l10n = context.l10n;
-    final isDarkMode = widget.isDarkMode;
     final resolved =
         widget.themeMode ??
-        (isDarkMode == null
-            ? (ParfaitTheme.of(context).brightness == Brightness.dark
-                  ? AppThemeMode.dark
-                  : AppThemeMode.light)
-            : (isDarkMode ? AppThemeMode.dark : AppThemeMode.light));
+        (ParfaitTheme.of(context).brightness == Brightness.dark
+            ? AppThemeMode.dark
+            : AppThemeMode.light);
     final (icon, modeName) = switch (resolved) {
       AppThemeMode.light => (AppIcons.sun, l10n.light),
       AppThemeMode.dark => (AppIcons.moon, l10n.dark),
@@ -304,75 +299,79 @@ class _ShellRailState extends State<ShellRail>
       Widget? trailing,
       bool downloadBadge = false,
       required VoidCallback onTap,
-    }) => _RailEntry(
-      key: key,
-      selected: selected,
-      selectedSemantics: selectedSemantics,
-      onTap: onTap,
-      shape: ShellRail._itemShape,
-      child: expanded
-          ? SizedBox(
-              height: widget.form == FormFactor.pc ? 36 : ShellRail._rowHeight,
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: ShellRail._rowStartPadding,
-                  end: ShellRail._rowEndPadding,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      icon,
-                      size: ShellRail._iconSize,
-                      color: _iconColor(context, selected: selected),
-                    ),
-                    const SizedBox(width: ParfaitSpacing.md),
-                    Expanded(
-                      child: FitLabel(
-                        label,
-                        fit: rowFit ?? fit,
-                        textAlign: TextAlign.start,
-                        style: _panelLabelStyle(context, selected: selected),
-                      ),
-                    ),
-                    ?trailing,
-                  ],
-                ),
-              ),
-            )
-          : SizedBox(
-              width: ShellRail._itemWidth,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: ShellRail._itemMinHeight,
-                ),
+    }) {
+      final iconWidget = Icon(
+        icon,
+        size: ShellRail._iconSize,
+        color: _iconColor(context, selected: selected),
+      );
+      return _RailEntry(
+        key: key,
+        selected: selected,
+        selectedSemantics: selectedSemantics,
+        onTap: onTap,
+        shape: ShellRail._itemShape,
+        child: expanded
+            ? SizedBox(
+                height: widget.form == FormFactor.pc
+                    ? 36
+                    : ShellRail._rowHeight,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: ParfaitSpacing.sm,
-                    horizontal: ShellRail._compactHorizontalPadding,
+                  padding: const EdgeInsetsDirectional.only(
+                    start: ShellRail._rowStartPadding,
+                    end: ShellRail._rowEndPadding,
                   ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  child: Row(
                     children: [
-                      DownloadCountBadgeIcon(
-                        enabled: downloadBadge,
-                        child: Icon(
-                          icon,
-                          size: ShellRail._iconSize,
-                          color: _iconColor(context, selected: selected),
+                      iconWidget,
+                      const SizedBox(width: ParfaitSpacing.md),
+                      Expanded(
+                        child: FitLabel(
+                          label,
+                          fit: rowFit ?? fit,
+                          textAlign: TextAlign.start,
+                          style: _panelLabelStyle(context, selected: selected),
                         ),
                       ),
-                      const SizedBox(height: ParfaitSpacing.xs),
-                      FitLabel(
-                        label,
-                        fit: fit,
-                        style: _compactLabelStyle(context, selected: selected),
-                      ),
+                      ?trailing,
                     ],
                   ),
                 ),
+              )
+            : SizedBox(
+                width: ShellRail._itemWidth,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: ShellRail._itemMinHeight,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: ParfaitSpacing.sm,
+                      horizontal: ShellRail._compactHorizontalPadding,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        DownloadCountBadgeIcon(
+                          enabled: downloadBadge,
+                          child: iconWidget,
+                        ),
+                        const SizedBox(height: ParfaitSpacing.xs),
+                        FitLabel(
+                          label,
+                          fit: fit,
+                          style: _compactLabelStyle(
+                            context,
+                            selected: selected,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
-    );
+      );
+    }
 
     final rule = Padding(
       padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.md),

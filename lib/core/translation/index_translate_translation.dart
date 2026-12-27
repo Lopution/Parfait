@@ -15,10 +15,9 @@ class IndexTranslateTranslationTransport
     implements TranslationTransport {
   IndexTranslateTranslationTransport(
     this._client, {
-    required IndexTranslateModel model,
-    required bool enableThinking,
-  }) : _model = model,
-       _enableThinking = enableThinking;
+    required this._model,
+    required this._enableThinking,
+  });
 
   static final _endpoint = Uri.parse(
     'https://index-translate.bilibili.com/v1/chat/completions',

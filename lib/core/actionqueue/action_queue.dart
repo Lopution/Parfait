@@ -34,18 +34,19 @@ typedef ActionHandler = FutureOr<void> Function(StoredAction action);
 
 /// Notified whenever a queued row reaches a terminal [ActionStatus.failed]
 /// state (unknown handler type or [ActionQueue.maxAttempts] exhausted).
-typedef ActionPermanentFailureListener =
-    void Function(StoredAction action, Object error);
+typedef ActionPermanentFailureListener = void Function(
+  StoredAction action,
+  Object error,
+);
 
 final class ActionQueue {
   ActionQueue({
-    required ActionStore store,
+    required this._store,
     DateTime Function()? now,
     this.maxAttempts = 5,
     this.cooldown = const Duration(seconds: 30),
     this.rowBackoff = const Duration(seconds: 10),
-  }) : _store = store,
-       _now = now ?? DateTime.now;
+  }) : _now = now ?? DateTime.now;
 
   /// Row retries allowed before the action is marked failed and counted in
   /// [ActionTelemetry.dropped].

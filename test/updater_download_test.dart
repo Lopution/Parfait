@@ -14,6 +14,7 @@ import 'package:parfait/core/download/pixiv_download_transport.dart';
 import 'package:parfait/core/updater/update_download.dart';
 import 'package:parfait/core/updater/update_manifest.dart';
 import 'package:parfait/core/updater/update_service.dart';
+
 import 'helpers/updater_fakes.dart';
 import 'helpers/download_world.dart';
 import 'helpers/waits.dart';
@@ -142,9 +143,8 @@ void main() {
       3,
       4,
     ], expectedHash: List.filled(64, '0').join());
-    final result = await coordinatorOver(
-      _bytesTransport(const [1, 2, 3, 4]),
-    ).download(release);
+    final result = await coordinatorOver(_bytesTransport(const [1, 2, 3, 4]))
+        .download(release);
 
     expect(result.status, UpdateApplyStatus.failed);
     expect(result.errorCode, 'apk_hash_mismatch');
@@ -241,8 +241,7 @@ void main() {
       'downloadId': 'download_1',
       'version': '0.1.1',
       'versionCode': 2,
-      'assetUrl':
-          'https://github.com/Lopution/Parfait/releases/download/v0.1.1/app.apk',
+      'assetUrl': 'https://github.com/Lopution/Parfait/releases/download/v0.1.1/app.apk',
       'exactSize': 4,
       'sha256':
           '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
@@ -321,36 +320,32 @@ void main() {
     );
   }
 
-  test(
-    'first apply after a prior release cleans stale state and downloads on tap 1',
-    () async {
-      final prior = seedPrior(
-        '1_p0.apk',
-        const [9, 9, 9],
-        version: '0.1.0',
-        versionCode: 1,
-        assetUrl:
-            'https://github.com/Lopution/Parfait/releases/download/v0.1.0/parfait-v0.1.0-github-arm64-v8a.apk',
-      );
-      final store = MemoryUpdateDownloadStateStore()..value = prior;
-      const bytes = <int>[1, 2, 3, 4];
-      final platform = FakeUpdatePlatform();
-      final coordinator = coordinatorOver(
-        _bytesTransport(bytes),
-        platform: platform,
-        stateStore: store,
-      );
-      final result = await _service(
-        coordinator,
-        platform,
-      ).apply(_release(bytes), confirmed: true);
+  test('first apply after a prior release cleans stale state and downloads on tap 1', () async {
+    final prior = seedPrior(
+      '1_p0.apk',
+      const [9, 9, 9],
+      version: '0.1.0',
+      versionCode: 1,
+      assetUrl: 'https://github.com/Lopution/Parfait/releases/download/v0.1.0/parfait-v0.1.0-github-arm64-v8a.apk',
+    );
+    final store = MemoryUpdateDownloadStateStore()..value = prior;
+    const bytes = <int>[1, 2, 3, 4];
+    final platform = FakeUpdatePlatform();
+    final coordinator = coordinatorOver(
+      _bytesTransport(bytes),
+      platform: platform,
+      stateStore: store,
+    );
+    final result = await _service(
+      coordinator,
+      platform,
+    ).apply(_release(bytes), confirmed: true);
 
-      expect(result.status, UpdateApplyStatus.installStarted);
-      expect(File(prior.path).existsSync(), isFalse);
-      expect(platform.installCalls, 1);
-      expect((await store.read())?.version, '0.1.1');
-    },
-  );
+    expect(result.status, UpdateApplyStatus.installStarted);
+    expect(File(prior.path).existsSync(), isFalse);
+    expect(platform.installCalls, 1);
+    expect((await store.read())?.version, '0.1.1');
+  });
 
   test(
     'pruneInstalled deletes a leftover APK once that version is installed',
@@ -373,46 +368,39 @@ void main() {
     },
   );
 
-  test(
-    'strict updater transport with mirror prefix accepts wrapped CDN hops and rejects escape redirects',
-    () async {
-      const proxy = 'https://gh-proxy.org';
-      Future<DownloadResponse> openMirrored(List<ScriptedHop> hops) {
-        final transport = _ScriptedUpdaterTransport(hops, proxyPrefix: proxy);
-        addTearDown(transport.dispose);
-        return _openApk(transport);
-      }
+  test('strict updater transport with mirror prefix accepts wrapped CDN hops and rejects escape redirects', () async {
+    const proxy = 'https://gh-proxy.org';
+    Future<DownloadResponse> openMirrored(List<ScriptedHop> hops) {
+      final transport = _ScriptedUpdaterTransport(hops, proxyPrefix: proxy);
+      addTearDown(transport.dispose);
+      return _openApk(transport);
+    }
 
+    expect(
+      (await openMirrored([
+        ScriptedHop(
+          contentLength: 0,
+          statusCode: 302,
+          location:
+              '$proxy/https://release-assets.githubusercontent.com/github-production-release-asset/1/2?sig=abc',
+        ),
+        ScriptedHop(contentLength: 0, statusCode: 200),
+      ])).statusCode,
+      200,
+    );
+
+    for (final badLocation in const [
+      'https://evil.example/app.apk',
+      '$proxy/https://evil.example/app.apk',
+    ]) {
       expect(
-        (await openMirrored([
-          ScriptedHop(
-            contentLength: 0,
-            statusCode: 302,
-            location:
-                '$proxy/https://release-assets.githubusercontent.com/github-production-release-asset/1/2?sig=abc',
-          ),
-          ScriptedHop(contentLength: 0, statusCode: 200),
-        ])).statusCode,
-        200,
+        openMirrored([
+          ScriptedHop(contentLength: 0, statusCode: 302, location: badLocation),
+        ]),
+        throwsA(isA<DownloadTransportException>()),
       );
-
-      for (final badLocation in const [
-        'https://evil.example/app.apk',
-        '$proxy/https://evil.example/app.apk',
-      ]) {
-        expect(
-          openMirrored([
-            ScriptedHop(
-              contentLength: 0,
-              statusCode: 302,
-              location: badLocation,
-            ),
-          ]),
-          throwsA(isA<DownloadTransportException>()),
-        );
-      }
-    },
-  );
+    }
+  });
 }
 
 const _apkUrl =
@@ -494,9 +482,8 @@ class _BlockingTransport implements DownloadTransport {
     opened.complete();
     await Future.any([cancelToken.whenCancel, _released.future]);
     if (cancelToken.isCancelled) throw const DownloadCancelledException();
-    return _bytesTransport(
-      bytes!,
-    ).open(url, headers: headers, cancelToken: cancelToken);
+    return _bytesTransport(bytes!)
+        .open(url, headers: headers, cancelToken: cancelToken);
   }
 }
 

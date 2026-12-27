@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
@@ -162,6 +161,7 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
   final FeedTextWarmup _warmup = FeedTextWarmup();
 
   NovelLayout? _layout;
+  String? _layoutContentVersion;
 
   /// A committed-nowhere layout failure (budget overflow, deterministic
   /// engine error) — rendered as a retryable error state instead of an
@@ -1093,6 +1093,7 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
             _reader.updatePageCount(result.pages.length, page: restoredPage);
             _spread = spread;
             _layout = result;
+            _layoutContentVersion = widget.novel.contentVersion;
             _layoutError = null;
             // The column's first build starts at the anchor's line, rather
             // than showing the text's top for a frame first.
@@ -1153,6 +1154,11 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
     }
 
     try {
+      final currentLayout = _layout;
+      final needPreliminary =
+          currentLayout == null ||
+          currentLayout.isPreliminary ||
+          _layoutContentVersion != widget.novel.contentVersion;
       final result = await _layoutEngine.layoutDocumentCancellable(
         document: document,
         contentVersion: widget.novel.contentVersion,
@@ -1169,7 +1175,10 @@ class _NovelReaderState extends State<NovelReader> with WidgetsBindingObserver {
         budget: widget.budget,
         jumpLabel: context.l10n.novelJumpToPage,
         priorityAnchor: _liveAnchor ?? widget.initialAnchor,
-        onPreliminary: commitLayout,
+        // Cold-open, interrupted preliminary layouts, and content switches
+        // show preliminary pages promptly; live settings reflows on a complete
+        // layout of the same content skip a double rebuild/paint.
+        onPreliminary: needPreliminary ? commitLayout : null,
         preliminaryPrefixOnly: true,
       );
       commitLayout(result);

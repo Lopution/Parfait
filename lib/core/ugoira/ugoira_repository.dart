@@ -34,6 +34,7 @@ class UgoiraAsset {
   final SafeZipIndex index;
   final File file;
   final UgoiraLimits limits;
+  final Map<int, UgoiraFrameHeader> _validatedHeaders = {};
   bool _disposed = false;
 
   int get frameCount => metadata.frames.length;
@@ -46,14 +47,18 @@ class UgoiraAsset {
   Future<ui.Image> decodeFrame(int index, {int? targetWidth}) async {
     _ensureOpen();
     final bytes = await readFrameBytes(index);
-    return UgoiraFrameDecoder(
-      limits: limits,
-    ).decode(bytes, targetWidth: targetWidth);
+    return UgoiraFrameDecoder(limits: limits).decode(
+      bytes,
+      targetWidth: targetWidth,
+      cachedHeader: _validatedHeaders[index],
+      onHeaderValidated: (h) => _disposed ? null : _validatedHeaders[index] = h,
+    );
   }
 
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _validatedHeaders.clear();
     await index.dispose();
     try {
       if (await file.exists()) await file.delete();
@@ -74,13 +79,11 @@ class UgoiraAsset {
 /// shared policy rather than creating a second Ugoira-specific route.
 class UgoiraRepository {
   UgoiraRepository({
-    required PixivHttpClient client,
-    required DownloadTransport transport,
+    required this._client,
+    required this._transport,
     Future<Directory> Function()? temporaryDirectory,
     this.limits = const UgoiraLimits(),
-  }) : _client = client,
-       _transport = transport,
-       _temporaryDirectory =
+  }) : _temporaryDirectory =
            temporaryDirectory ?? AppStoragePaths.active.resolveTempDir;
 
   static int _tempFileSeq = 0;

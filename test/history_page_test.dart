@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:parfait/app/motion/removal.dart';
 import 'package:parfait/app/ui/ui.dart';
+import 'package:parfait/app/widgets/app_top_bar.dart';
+import 'package:parfait/app/widgets/parfait_large_title_header.dart';
 import 'package:parfait/app/widgets/entity_row.dart';
 import 'package:parfait/app/widgets/feed/feed_states.dart';
 import 'package:parfait/app/widgets/selectable_tile.dart';
@@ -54,9 +56,9 @@ void main() {
   testWidgets('each open reads afresh; open, the order holds; hidden, it '
       'catches up', (tester) async {
     setViewSize(tester, const Size(390, 844));
-    HistoryRecord seen(int id, int minute) => historyRecord(
-      id,
-    ).copyWith(lastViewedAt: DateTime.utc(2026, 9, 20, 10, minute));
+    HistoryRecord seen(int id, int minute) =>
+        historyRecord(id)
+            .copyWith(lastViewedAt: DateTime.utc(2026, 9, 20, 10, minute));
     late HistoryRepository history;
     late ProviderContainer container;
     await tester.runAsync(() async {
@@ -194,7 +196,17 @@ void main() {
     await tester.pump();
     expect(popped, isTrue);
     expect(_selectionTitle('已选 1 项'), findsNothing);
-    expect(find.text('历史记录'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ParfaitLargeTitleHeader),
+        matching: find.text('历史记录'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byType(AppTopBar), matching: find.text('历史记录')),
+      findsOneWidget,
+    );
     expect(find.text('work 1'), findsOneWidget);
   });
 
@@ -223,9 +235,8 @@ void main() {
       // 31 records a minute apart: the first page holds 31 down to 2.
       final history = await openHistoryRepository([
         for (var id = 1; id <= 31; id++)
-          historyRecord(
-            id,
-          ).copyWith(lastViewedAt: DateTime.utc(2026, 9, 20, 10, id)),
+          historyRecord(id)
+              .copyWith(lastViewedAt: DateTime.utc(2026, 9, 20, 10, id)),
       ]);
       final container = await makeHistoryWorld(history);
       final provider = historyFeedControllerProvider(
@@ -327,4 +338,43 @@ void main() {
     expect(find.byType(FeedEmpty), findsOneWidget);
     expect(find.text('登录'), findsOneWidget);
   });
+
+  testWidgets(
+    'ParfaitTopBar preserves revealed compact title when exiting selection mode while scrolled',
+    (tester) async {
+      await _seedPage(tester, [for (var i = 1; i <= 24; i++) historyRecord(i)]);
+
+      DirectAnimatedOpacity compactTitleOpacity() => tester.widget(
+        find.descendant(
+          of: find.byType(AppTopBar),
+          matching: find.byType(DirectAnimatedOpacity),
+        ),
+      );
+
+      expect(compactTitleOpacity().opacity, 0.0);
+
+      // Scroll past the 32dp reveal threshold.
+      await tester.drag(find.byType(Scrollable), const Offset(0, -240));
+      await tester.pumpAndSettle();
+      expect(compactTitleOpacity().opacity, 1.0);
+
+      // Enter selection mode (largeTitle: true -> false) while scrolled.
+      await tester.tap(find.widgetWithText(ParfaitButton, '管理'));
+      await tester.pumpAndSettle();
+      expect(_selectionTitle('已选 0 项'), findsOneWidget);
+
+      // Exit selection mode (largeTitle: false -> true): compact title stays revealed.
+      final popped = await tester.binding.handlePopRoute();
+      expect(popped, isTrue);
+      await tester.pump();
+      expect(compactTitleOpacity().opacity, 1.0);
+      await tester.pumpAndSettle();
+      expect(compactTitleOpacity().opacity, 1.0);
+
+      // Scrolling back to top (<= 20dp) hides the compact title again.
+      await tester.drag(find.byType(Scrollable), const Offset(0, 400));
+      await tester.pumpAndSettle();
+      expect(compactTitleOpacity().opacity, 0.0);
+    },
+  );
 }

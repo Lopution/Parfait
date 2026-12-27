@@ -13,10 +13,13 @@ import 'api/recommend.dart';
 import 'api/storage.dart';
 import 'api/transport.dart';
 import 'api/ugoira.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
+
 import 'frb_generated.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
@@ -313,6 +316,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DnsQuestionDto dco_decode_box_autoadd_dns_question_dto(dynamic raw);
 
   @protected
+  FeedRawSnapshotDto dco_decode_box_autoadd_feed_raw_snapshot_dto(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -404,6 +410,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double dco_decode_f_64(dynamic raw);
+
+  @protected
+  FeedRawSnapshotDto dco_decode_feed_raw_snapshot_dto(dynamic raw);
+
+  @protected
+  FeedReadRawOutcomeDto dco_decode_feed_read_raw_outcome_dto(dynamic raw);
+
+  @protected
+  FeedReadRawOutcomeKindDto dco_decode_feed_read_raw_outcome_kind_dto(
+    dynamic raw,
+  );
 
   @protected
   HttpsSvcParamDto dco_decode_https_svc_param_dto(dynamic raw);
@@ -509,6 +526,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<UgoiraZipEntryDto> dco_decode_list_ugoira_zip_entry_dto(dynamic raw);
 
   @protected
+  List<WatchLaterRowDto> dco_decode_list_watch_later_row_dto(dynamic raw);
+
+  @protected
   MediaFfiError dco_decode_media_ffi_error(dynamic raw);
 
   @protected
@@ -522,6 +542,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DnsQuestionDto? dco_decode_opt_box_autoadd_dns_question_dto(dynamic raw);
+
+  @protected
+  FeedRawSnapshotDto? dco_decode_opt_box_autoadd_feed_raw_snapshot_dto(
+    dynamic raw,
+  );
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
@@ -811,6 +836,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_usize(dynamic raw);
 
   @protected
+  WatchLaterRowDto dco_decode_watch_later_row_dto(dynamic raw);
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
@@ -1068,6 +1096,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  FeedRawSnapshotDto sse_decode_box_autoadd_feed_raw_snapshot_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -1179,6 +1212,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  FeedRawSnapshotDto sse_decode_feed_raw_snapshot_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FeedReadRawOutcomeDto sse_decode_feed_read_raw_outcome_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FeedReadRawOutcomeKindDto sse_decode_feed_read_raw_outcome_kind_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   HttpsSvcParamDto sse_decode_https_svc_param_dto(SseDeserializer deserializer);
@@ -1320,6 +1368,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<WatchLaterRowDto> sse_decode_list_watch_later_row_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   MediaFfiError sse_decode_media_ffi_error(SseDeserializer deserializer);
 
   @protected
@@ -1335,6 +1388,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DnsQuestionDto? sse_decode_opt_box_autoadd_dns_question_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FeedRawSnapshotDto? sse_decode_opt_box_autoadd_feed_raw_snapshot_dto(
     SseDeserializer deserializer,
   );
 
@@ -1724,6 +1782,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt sse_decode_usize(SseDeserializer deserializer);
 
   @protected
+  WatchLaterRowDto sse_decode_watch_later_row_dto(SseDeserializer deserializer);
+
+  @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
     SseSerializer serializer,
@@ -2024,6 +2085,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_feed_raw_snapshot_dto(
+    FeedRawSnapshotDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -2163,6 +2230,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_feed_raw_snapshot_dto(
+    FeedRawSnapshotDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_feed_read_raw_outcome_dto(
+    FeedReadRawOutcomeDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_feed_read_raw_outcome_kind_dto(
+    FeedReadRawOutcomeKindDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_https_svc_param_dto(
@@ -2339,6 +2424,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_watch_later_row_dto(
+    List<WatchLaterRowDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_media_ffi_error(MediaFfiError self, SseSerializer serializer);
 
   @protected
@@ -2356,6 +2447,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_dns_question_dto(
     DnsQuestionDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_feed_raw_snapshot_dto(
+    FeedRawSnapshotDto? self,
     SseSerializer serializer,
   );
 
@@ -2856,6 +2953,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_watch_later_row_dto(
+    WatchLaterRowDto self,
+    SseSerializer serializer,
+  );
 }
 
 // Section: wire_class

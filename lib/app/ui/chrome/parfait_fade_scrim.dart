@@ -102,95 +102,43 @@ class ParfaitEdgeFadeOverlay extends StatelessWidget {
         : base;
     final horizontal = axis == Axis.horizontal;
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final leftStrength = active && horizontal ? (rtl ? end : start) : 0.0;
-    final rightStrength = active && horizontal ? (rtl ? start : end) : 0.0;
-    final topStrength = active && !horizontal ? start : 0.0;
-    final bottomStrength = active && !horizontal ? end : 0.0;
+    final leading = active ? (horizontal && rtl ? end : start) : 0.0;
+    final trailing = active ? (horizontal && rtl ? start : end) : 0.0;
+    Widget edge(bool isStart, double strength) => Positioned(
+      left: !horizontal || isStart ? 0 : null,
+      right: !horizontal || !isStart ? 0 : null,
+      top: horizontal || isStart ? 0 : null,
+      bottom: horizontal || !isStart ? 0 : null,
+      width: horizontal ? fadeExtent : null,
+      height: horizontal ? null : fadeExtent,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: horizontal
+                  ? (isStart ? Alignment.centerLeft : Alignment.centerRight)
+                  : (isStart ? Alignment.topCenter : Alignment.bottomCenter),
+              end: horizontal
+                  ? (isStart ? Alignment.centerRight : Alignment.centerLeft)
+                  : (isStart ? Alignment.bottomCenter : Alignment.topCenter),
+              colors: [
+                effectiveBase.withValues(alpha: effectiveBase.a * strength),
+                effectiveBase.withValues(alpha: 0.0),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
     // Always keep Stack mounted around [child] so toggling edge fades never
     // reparents the scrollable or drops TextField focus.
     return Stack(
       fit: StackFit.passthrough,
       children: [
         child,
-        if (leftStrength > 0)
-          _edgeScrim(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            base: effectiveBase,
-            strength: leftStrength,
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: fadeExtent,
-          ),
-        if (rightStrength > 0)
-          _edgeScrim(
-            begin: Alignment.centerRight,
-            end: Alignment.centerLeft,
-            base: effectiveBase,
-            strength: rightStrength,
-            right: 0,
-            top: 0,
-            bottom: 0,
-            width: fadeExtent,
-          ),
-        if (topStrength > 0)
-          _edgeScrim(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            base: effectiveBase,
-            strength: topStrength,
-            left: 0,
-            right: 0,
-            top: 0,
-            height: fadeExtent,
-          ),
-        if (bottomStrength > 0)
-          _edgeScrim(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            base: effectiveBase,
-            strength: bottomStrength,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: fadeExtent,
-          ),
+        if (leading > 0) edge(true, leading),
+        if (trailing > 0) edge(false, trailing),
       ],
     );
   }
-
-  static Widget _edgeScrim({
-    required AlignmentGeometry begin,
-    required AlignmentGeometry end,
-    required Color base,
-    required double strength,
-    double? left,
-    double? right,
-    double? top,
-    double? bottom,
-    double? width,
-    double? height,
-  }) => Positioned(
-    left: left,
-    right: right,
-    top: top,
-    bottom: bottom,
-    width: width,
-    height: height,
-    child: IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: begin,
-            end: end,
-            colors: [
-              base.withValues(alpha: base.a * strength),
-              base.withValues(alpha: 0.0),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }

@@ -254,121 +254,116 @@ void main() {
       },
     );
 
-    test(
-      'tokenizeHistoryQuery matches Rust parfait-storage across CJK, ASCII, punctuation, quotes, whitespace, and token cap',
-      () async {
-        const twelve = 't1 t2 t3 t4 t5 t6 t7 t8 t9 t10 t11 t12';
-        for (final row in [
-          HistoryRecord(
-            accountId: 'a',
-            contentType: _illust,
-            contentId: 4001,
-            lastViewedAt: _at(1),
-            snapshot: const HistorySnapshot(
-              title: '「夜空」 "Starlight" \'Sky\' 100%_raw\\edge (v2)',
-              authorName: '花音 Kanon',
-              tagsText: 'ブルーアーカイブ\n碧蓝档案\n$twelve',
-            ),
+    test('tokenizeHistoryQuery matches Rust parfait-storage across CJK, ASCII, punctuation, quotes, whitespace, and token cap', () async {
+      const twelve = 't1 t2 t3 t4 t5 t6 t7 t8 t9 t10 t11 t12';
+      for (final row in [
+        HistoryRecord(
+          accountId: 'a',
+          contentType: _illust,
+          contentId: 4001,
+          lastViewedAt: _at(1),
+          snapshot: const HistorySnapshot(
+            title: '「夜空」 "Starlight" \'Sky\' 100%_raw\\edge (v2)',
+            authorName: '花音 Kanon',
+            tagsText: 'ブルーアーカイブ\n碧蓝档案\n$twelve',
           ),
-          HistoryRecord(
-            accountId: 'a',
-            contentType: _novel,
-            contentId: 4002,
-            lastViewedAt: _at(2),
-            snapshot: const HistorySnapshot(
-              title: 'Plain ASCII Tale',
-              authorName: 'Bob',
-              tagsText: 'alpha\nbeta',
-            ),
+        ),
+        HistoryRecord(
+          accountId: 'a',
+          contentType: _novel,
+          contentId: 4002,
+          lastViewedAt: _at(2),
+          snapshot: const HistorySnapshot(
+            title: 'Plain ASCII Tale',
+            authorName: 'Bob',
+            tagsText: 'alpha\nbeta',
           ),
-        ]) {
-          await repository.upsert(row);
-        }
+        ),
+      ]) {
+        await repository.upsert(row);
+      }
 
-        final db = await database.database;
-        Future<List<int>> rustIds(String raw) async {
-          final res =
-              await db.call({
-                    'op': 'history_page',
-                    'account_id': 'a',
-                    'query': raw,
-                    'limit': 50,
-                  })
-                  as Map<String, Object?>;
-          return [
-            for (final r
-                in (res['records']! as List).cast<Map<String, Object?>>())
-              (r['content_id']! as num).toInt(),
-          ];
-        }
-
-        const cases = <(String, List<String>, List<int>)>[
-          ('', [], [4002, 4001]),
-          ('   \t\n\u3000  ', [], [4002, 4001]),
-          ('花音\u3000碧蓝档案\tブルーアーカイブ', ['花音', '碧蓝档案', 'ブルーアーカイブ'], [4001]),
-          (
-            '  "Starlight"  \'Sky\'  (v2) ',
-            ['"Starlight"', "'Sky'", '(v2)'],
-            [4001],
-          ),
-          (r'100%_raw\edge 「夜空」', [r'100%_raw\edge', '「夜空」'], [4001]),
-          ('Alpha ALPHA\u3000beta', ['Alpha', 'beta'], [4002]),
-          // 12 matching tokens + 13th non-matching token -> ignored past cap.
-          (
-            't1 T1 t2 t3 t4 t5 t6 t7 t8 t9 t10 t11 t12 NOT_IN_ROW',
-            [
-              't1',
-              't2',
-              't3',
-              't4',
-              't5',
-              't6',
-              't7',
-              't8',
-              't9',
-              't10',
-              't11',
-              't12',
-            ],
-            [4001],
-          ),
-          // 11 matching tokens + 12th non-matching token -> filters row out.
-          (
-            't1 t2 t3 t4 t5 t6 t7 t8 t9 t10 t11 NOT_IN_ROW',
-            [
-              't1',
-              't2',
-              't3',
-              't4',
-              't5',
-              't6',
-              't7',
-              't8',
-              't9',
-              't10',
-              't11',
-              'NOT_IN_ROW',
-            ],
-            [],
-          ),
+      final db = await database.database;
+      Future<List<int>> rustIds(String raw) async {
+        final res = await db.call({
+          'op': 'history_page',
+          'account_id': 'a',
+          'query': raw,
+          'limit': 50,
+        }) as Map<String, Object?>;
+        return [
+          for (final r
+              in (res['records']! as List).cast<Map<String, Object?>>())
+            (r['content_id']! as num).toInt(),
         ];
+      }
 
-        for (final (raw, expectedTokens, expectedIds) in cases) {
-          final dartTokens = tokenizeHistoryQuery(raw);
-          expect(dartTokens, expectedTokens, reason: 'dart tokens for <$raw>');
-          // Direct raw query exercises Rust `tokenize_history_query(raw)`
-          // while normalized query passes Dart `tokenizeHistoryQuery(raw)`.
-          final rustRawIds = await rustIds(raw);
-          final dartNormIds = await rustIds(normalizeHistoryQuery(raw));
-          expect(rustRawIds, expectedIds, reason: 'rust raw query <$raw>');
-          expect(
-            dartNormIds,
-            rustRawIds,
-            reason: 'Dart vs Rust parity for <$raw>',
-          );
-        }
-      },
-    );
+      const cases = <(String, List<String>, List<int>)>[
+        ('', [], [4002, 4001]),
+        ('   \t\n\u3000  ', [], [4002, 4001]),
+        ('花音\u3000碧蓝档案\tブルーアーカイブ', ['花音', '碧蓝档案', 'ブルーアーカイブ'], [4001]),
+        (
+          '  "Starlight"  \'Sky\'  (v2) ',
+          ['"Starlight"', "'Sky'", '(v2)'],
+          [4001],
+        ),
+        (r'100%_raw\edge 「夜空」', [r'100%_raw\edge', '「夜空」'], [4001]),
+        ('Alpha ALPHA\u3000beta', ['Alpha', 'beta'], [4002]),
+        // 12 matching tokens + 13th non-matching token -> ignored past cap.
+        (
+          't1 T1 t2 t3 t4 t5 t6 t7 t8 t9 t10 t11 t12 NOT_IN_ROW',
+          [
+            't1',
+            't2',
+            't3',
+            't4',
+            't5',
+            't6',
+            't7',
+            't8',
+            't9',
+            't10',
+            't11',
+            't12',
+          ],
+          [4001],
+        ),
+        // 11 matching tokens + 12th non-matching token -> filters row out.
+        (
+          't1 t2 t3 t4 t5 t6 t7 t8 t9 t10 t11 NOT_IN_ROW',
+          [
+            't1',
+            't2',
+            't3',
+            't4',
+            't5',
+            't6',
+            't7',
+            't8',
+            't9',
+            't10',
+            't11',
+            'NOT_IN_ROW',
+          ],
+          [],
+        ),
+      ];
+
+      for (final (raw, expectedTokens, expectedIds) in cases) {
+        final dartTokens = tokenizeHistoryQuery(raw);
+        expect(dartTokens, expectedTokens, reason: 'dart tokens for <$raw>');
+        // Direct raw query exercises Rust `tokenize_history_query(raw)`
+        // while normalized query passes Dart `tokenizeHistoryQuery(raw)`.
+        final rustRawIds = await rustIds(raw);
+        final dartNormIds = await rustIds(normalizeHistoryQuery(raw));
+        expect(rustRawIds, expectedIds, reason: 'rust raw query <$raw>');
+        expect(
+          dartNormIds,
+          rustRawIds,
+          reason: 'Dart vs Rust parity for <$raw>',
+        );
+      }
+    });
 
     test('upserts, orders and isolates records by account', () async {
       await repository.upsert(_record('a', _illust, 1));
@@ -617,71 +612,68 @@ void main() {
       expect(await repository.pendingOutbox(accountId: 'b'), hasLength(1));
     });
 
-    test(
-      'mergeAll, deleteAll, v4 indexes, and search coalescing keep history fast and atomic',
-      () async {
-        final db = await database.database;
-        expect(
-          (await _explain(
-            db,
-            "SELECT id FROM history_records WHERE account_id = 'a' "
-            "AND content_type = 'novel' ORDER BY last_viewed_at DESC, id DESC LIMIT 30",
-          )).join(' '),
-          contains('history_records_type_order'),
-        );
-        expect(
-          (await _explain(
-            db,
-            "SELECT id FROM history_records WHERE account_id = 'a' "
-            'AND author_id = 42 ORDER BY last_viewed_at DESC, id DESC LIMIT 30',
-          )).join(' '),
-          contains('history_records_author'),
-        );
+    test('mergeAll, deleteAll, v4 indexes, and search coalescing keep history fast and atomic', () async {
+      final db = await database.database;
+      expect(
+        (await _explain(
+          db,
+          "SELECT id FROM history_records WHERE account_id = 'a' "
+          "AND content_type = 'novel' ORDER BY last_viewed_at DESC, id DESC LIMIT 30",
+        )).join(' '),
+        contains('history_records_type_order'),
+      );
+      expect(
+        (await _explain(
+          db,
+          "SELECT id FROM history_records WHERE account_id = 'a' "
+          'AND author_id = 42 ORDER BY last_viewed_at DESC, id DESC LIMIT 30',
+        )).join(' '),
+        contains('history_records_author'),
+      );
 
-        var changeEvents = 0;
-        final sub = repository.changes.listen((_) => changeEvents++);
-        addTearDown(sub.cancel);
+      var changeEvents = 0;
+      final sub = repository.changes.listen((_) => changeEvents++);
+      addTearDown(sub.cancel);
 
-        final t1 = DateTime.utc(2026, 9, 1);
-        final t2 = DateTime.utc(2026, 9, 2);
-        final t3 = DateTime.utc(2026, 9, 3);
-        await repository.upsert(_record('a', _illust, 1, viewedAt: t2));
-        await Future<void>.delayed(Duration.zero);
-        changeEvents = 0;
+      final t1 = DateTime.utc(2026, 9, 1);
+      final t2 = DateTime.utc(2026, 9, 2);
+      final t3 = DateTime.utc(2026, 9, 3);
+      await repository.upsert(_record('a', _illust, 1, viewedAt: t2));
+      await Future<void>.delayed(Duration.zero);
+      changeEvents = 0;
 
-        // Deduplicates duplicate identities, skips older row 1, writes 2 & 3 once.
-        final written = await repository.mergeAll('a', [
-          _record('a', _illust, 1, viewedAt: t1),
-          _record('a', _illust, 2, viewedAt: t1),
-          _record('a', _illust, 2, viewedAt: t3),
-          _record('a', _novel, 3, viewedAt: t2),
-        ]);
-        await Future<void>.delayed(Duration.zero);
-        expect(written, 2);
-        expect(changeEvents, 1);
-        expect((await findRow(2))!.lastViewedAt, t3);
+      // Deduplicates duplicate identities, skips older row 1, writes 2 & 3 once.
+      final written = await repository.mergeAll('a', [
+        _record('a', _illust, 1, viewedAt: t1),
+        _record('a', _illust, 2, viewedAt: t1),
+        _record('a', _illust, 2, viewedAt: t3),
+        _record('a', _novel, 3, viewedAt: t2),
+      ]);
+      await Future<void>.delayed(Duration.zero);
+      expect(written, 2);
+      expect(changeEvents, 1);
+      expect((await findRow(2))!.lastViewedAt, t3);
 
-        // Overlapping searches coalesce superseded unstarted queries.
-        final results = await Future.wait([
-          repository.page(accountId: 'a', query: 'title'),
-          repository.page(accountId: 'a', query: 'nonexistent-mid'),
-          repository.page(accountId: 'a', query: '3'),
-        ]);
-        expect(results[1].records.map((r) => r.contentId), [3]);
-        expect(results[2].records.map((r) => r.contentId), [3]);
+      // Overlapping searches coalesce superseded unstarted queries.
+      final results = await Future.wait([
+        repository.page(accountId: 'a', query: 'title'),
+        repository.page(accountId: 'a', query: 'nonexistent-mid'),
+        repository.page(accountId: 'a', query: '3'),
+      ]);
+      expect(results[1].records.map((r) => r.contentId), [3]);
+      expect(results[2].records.map((r) => r.contentId), [3]);
 
-        // deleteAll removes multiple rows in one transaction with one change event.
-        changeEvents = 0;
-        final deleted = await repository.deleteAll('a', const [
-          (contentType: _illust, contentId: 1),
-          (contentType: _illust, contentId: 2),
-        ]);
-        await Future<void>.delayed(Duration.zero);
-        expect(deleted, 2);
-        expect(changeEvents, 1);
-        expect(await repository.count(accountId: 'a'), 1);
-      },
-    );
+      // deleteAll removes multiple rows in one transaction with one change event.
+      changeEvents = 0;
+      final deleted = await repository.deleteAll('a', const [
+        (contentType: _illust, contentId: 1),
+        (contentType: _illust, contentId: 2),
+      ]);
+      await Future<void>.delayed(Duration.zero);
+      expect(deleted, 2);
+      expect(changeEvents, 1);
+      expect(await repository.count(accountId: 'a'), 1);
+    });
   });
 
   test(
@@ -714,13 +706,57 @@ void main() {
       );
       expect(record!.visibleDuration, const Duration(seconds: 11));
       expect(
-        (await world.repo.pendingOutbox(
-          accountId: 'a',
-        )).single.unsubmittedDuration,
+        (await world.repo.pendingOutbox(accountId: 'a'))
+            .single
+            .unsubmittedDuration,
         const Duration(seconds: 11),
       );
     },
   );
+
+  test('tracker skips redundant idle commit on finish unless snapshot or settings change', () async {
+    final world = await _openHistoryWorld('pixiv-history-idle-', _at);
+    var changeEvents = 0;
+    final sub = world.repo.changes.listen((_) => changeEvents++);
+    addTearDown(sub.cancel);
+    final clock = _ManualClock();
+    final tracker = HistoryTracker(
+      repository: world.repo,
+      accountId: 'a',
+      contentType: _illust,
+      contentId: 8,
+      snapshot: const HistorySnapshot(title: 'work', authorName: 'artist'),
+      localHistoryEnabled: true,
+      pixivHistoryEnabled: false,
+      clock: clock,
+    );
+
+    await tracker.start();
+    clock.advance(const Duration(seconds: 2));
+    await tracker.pauseAndCommit();
+    await tracker.finish();
+    await pumpEventQueue();
+    expect(changeEvents, 2);
+
+    final updated = HistoryTracker(
+      repository: world.repo,
+      accountId: 'a',
+      contentType: _illust,
+      contentId: 9,
+      snapshot: const HistorySnapshot(title: 'old', authorName: 'artist'),
+      localHistoryEnabled: true,
+      pixivHistoryEnabled: false,
+      clock: clock,
+    );
+    await updated.start();
+    await updated.pauseAndCommit();
+    updated.updateSnapshot(
+      const HistorySnapshot(title: 'new', authorName: 'artist'),
+    );
+    await updated.finish();
+    await pumpEventQueue();
+    expect(changeEvents, 5);
+  });
 }
 
 HistoryRecord _record(

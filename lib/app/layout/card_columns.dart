@@ -123,9 +123,20 @@ class SliverCardList extends StatefulWidget {
   State<SliverCardList> createState() => _SliverCardListState();
 }
 
-class _SliverCardListState extends State<SliverCardList> {
+class _SliverCardListState extends State<SliverCardList> with TickerModeWatch {
   final _warmup = FeedTextWindow();
   final _cards = FeedItemCache();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _warmup.setActive(tickersEnabled);
+  }
+
+  @override
+  void didChangeTickerMode(bool enabled) {
+    _warmup.setActive(enabled);
+  }
 
   @override
   void dispose() {

@@ -113,11 +113,15 @@ fn lifecycle_pragmas_memory_isolation_and_close() {
             let mode: String = conn.query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
             let sync: i64 = conn.query_row("PRAGMA synchronous", [], |r| r.get(0))?;
             let fk: i64 = conn.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
+            let temp_store: i64 = conn.query_row("PRAGMA temp_store", [], |r| r.get(0))?;
+            let cache_size: i64 = conn.query_row("PRAGMA cache_size", [], |r| r.get(0))?;
             let ver: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
             assert_eq!(busy, 5000);
             assert_eq!(mode.to_lowercase(), "wal");
             assert_eq!(sync, 1); // NORMAL
             assert_eq!(fk, 1);
+            assert_eq!(temp_store, 2); // MEMORY
+            assert_eq!(cache_size, -4000);
             assert_eq!(ver, 4);
             Ok(())
         })
@@ -754,6 +758,20 @@ fn history_pagination_search_outbox_corrupt_and_index_plans() {
         "{p_ident:?}"
     );
 
+    let p_account_content = store
+        .database()
+        .explain_query_plan(
+            "SELECT id FROM history_records WHERE account_id = ?1 AND content_id = ?2",
+            &[&"acc", &101i64],
+        )
+        .unwrap();
+    assert!(
+        p_account_content
+            .iter()
+            .any(|s| s.contains("history_records_account_content")),
+        "{p_account_content:?}"
+    );
+
     let p_outbox = store
         .database()
         .explain_query_plan(
@@ -945,6 +963,47 @@ fn feeds_watchlater_and_local_novels_contracts() {
     assert_eq!(novels.get(id1).unwrap().unwrap().title, "Chapter 1 Revised");
     assert_eq!(novels.delete(id2).unwrap(), 1);
     assert_eq!(novels.list().unwrap().len(), 1);
+
+    let p_list = novels
+        .database()
+        .explain_query_plan(
+            "SELECT id FROM local_novels ORDER BY imported_at DESC, id DESC",
+            &[],
+        )
+        .unwrap();
+    assert!(
+        p_list
+            .iter()
+            .any(|s| s.contains("local_novels_imported_order"))
+            && !p_list.iter().any(|s| s.contains("TEMP B-TREE")),
+        "{p_list:?}"
+    );
+    let p_novel = novels
+        .database()
+        .explain_query_plan(
+            "SELECT id FROM local_novels WHERE pixiv_novel_id = ?1 LIMIT 1",
+            &[&7001i64],
+        )
+        .unwrap();
+    assert!(
+        p_novel
+            .iter()
+            .any(|s| s.contains("local_novels_pixiv_novel")),
+        "{p_novel:?}"
+    );
+    let p_series = novels
+        .database()
+        .explain_query_plan(
+            "SELECT id FROM local_novels WHERE pixiv_novel_id IS NULL AND pixiv_series_id = ?1 LIMIT 1",
+            &[&900i64],
+        )
+        .unwrap();
+    assert!(
+        p_series
+            .iter()
+            .any(|s| s.contains("local_novels_pixiv_series")),
+        "{p_series:?}"
+    );
 }
 
 #[test]
@@ -1504,4 +1563,334 @@ fn storage_is_closed_stays_false_until_active_query_drops_and_bounds_wal() {
     holder.join().unwrap();
     closer.join().unwrap();
     assert!(db.is_closed());
+}
+
+#[test]
+fn recommendation_recent_index_and_legacy_v2_upgrade_avoid_temp_btree_and_enforce_caps() {
+    let dir = TempDirGuard::new("rec-index-upgrade");
+    let rec_path = dir.join("rec_legacy_v2.db");
+    {
+        let conn = Connection::open(&rec_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE rec_signal_events (
+                id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                account_id TEXT NOT NULL,
+                content_type TEXT NOT NULL,
+                work_subtype TEXT NOT NULL DEFAULT 'unknown',
+                work_id INTEGER NOT NULL,
+                author_id INTEGER NOT NULL DEFAULT 0,
+                author_name TEXT NOT NULL DEFAULT '',
+                signal_kind TEXT NOT NULL,
+                weight REAL NOT NULL,
+                tags_text TEXT,
+                occurred_at INTEGER NOT NULL
+            );
+            CREATE UNIQUE INDEX rec_signal_events_identity
+            ON rec_signal_events (account_id, content_type, work_id, signal_kind);
+            CREATE INDEX rec_signal_events_recent
+            ON rec_signal_events (account_id, content_type, occurred_at DESC);
+            CREATE TABLE rec_soft_dislikes (
+                account_id TEXT NOT NULL, content_type TEXT NOT NULL,
+                target_kind TEXT NOT NULL, target_key TEXT NOT NULL,
+                display_label TEXT NOT NULL DEFAULT '', penalty REAL NOT NULL,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY (account_id, content_type, target_kind, target_key)
+            );
+            CREATE TABLE rec_profile_suppressions (
+                account_id TEXT NOT NULL, content_type TEXT NOT NULL,
+                target_kind TEXT NOT NULL, target_key TEXT NOT NULL,
+                display_label TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+                PRIMARY KEY (account_id, content_type, target_kind, target_key)
+            );
+            CREATE TABLE rec_impressions (
+                account_id TEXT NOT NULL, content_type TEXT NOT NULL,
+                work_id INTEGER NOT NULL, author_id INTEGER NOT NULL DEFAULT 0,
+                tags_text TEXT, last_shown_at INTEGER NOT NULL,
+                show_count INTEGER NOT NULL DEFAULT 1,
+                PRIMARY KEY (account_id, content_type, work_id)
+            );
+            CREATE INDEX rec_impressions_lru
+            ON rec_impressions (account_id, content_type, last_shown_at DESC);
+            CREATE TABLE rec_seed_cache (
+                account_id TEXT NOT NULL, seed_work_id INTEGER NOT NULL,
+                fetched_at INTEGER NOT NULL, payload_json TEXT NOT NULL,
+                PRIMARY KEY (account_id, seed_work_id)
+            );
+            CREATE TABLE rec_account_meta (
+                account_id TEXT NOT NULL PRIMARY KEY,
+                bookmark_warmup_at INTEGER, last_rebuilt_at INTEGER
+            );
+            PRAGMA user_version = 2;",
+        )
+        .unwrap();
+    }
+
+    let store = RecommendationStore::open_file(&rec_path);
+    store.database().ensure_open().unwrap();
+    let plan = store
+        .database()
+        .explain_query_plan(
+            "SELECT id FROM rec_signal_events
+             WHERE account_id = ?1 AND content_type = ?2
+             ORDER BY occurred_at DESC, id DESC
+             LIMIT -1 OFFSET 2000",
+            &[&"u1", &"illust"],
+        )
+        .unwrap();
+    assert!(
+        plan.iter().any(|s| s.contains("rec_signal_events_recent"))
+            && !plan.iter().any(|s| s.contains("TEMP B-TREE")),
+        "expected covering rec_signal_events_recent without temp B-tree: {plan:?}"
+    );
+
+    // Exact cap enforcement via gated pruning: 2005 signals prune to exactly 2000.
+    let base_ts = 1_700_000_000_000_000i64;
+    let batch: Vec<_> = (1..=2005i64)
+        .map(|i| {
+            make_signal(
+                "u1",
+                i,
+                i,
+                RecommendationSignalKind::Bookmark,
+                3.0,
+                &["tag"],
+                base_ts + i,
+            )
+        })
+        .collect();
+    store.record_signals_batch(&batch).unwrap();
+    let loaded = store
+        .load_recent_signals("u1", RecommendationContentType::Illust, 2500)
+        .unwrap();
+    assert_eq!(loaded.len(), 2000);
+    assert_eq!(loaded[0].work_id, 2005);
+    assert_eq!(loaded[1999].work_id, 6);
+
+    // One more individual write still maintains exact 2000 cap.
+    store
+        .record_signal(&make_signal(
+            "u1",
+            2006,
+            2006,
+            RecommendationSignalKind::Bookmark,
+            3.0,
+            &["tag"],
+            base_ts + 2006,
+        ))
+        .unwrap();
+    let loaded_after = store
+        .load_recent_signals("u1", RecommendationContentType::Illust, 2500)
+        .unwrap();
+    assert_eq!(loaded_after.len(), 2000);
+    assert_eq!(loaded_after[0].work_id, 2006);
+    assert_eq!(loaded_after[1999].work_id, 7);
+}
+
+#[test]
+fn actions_ensure_indexes_upgrades_legacy_v1_without_version_bump_and_removes_temp_btrees() {
+    let dir = TempDirGuard::new("actions-ensure-indexes");
+    let actions_path = dir.join("actions.db");
+
+    // Seed an existing v1 database with only the legacy `aq_ready` index.
+    {
+        let conn = Connection::open(&actions_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE action_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner TEXT NOT NULL,
+                type TEXT NOT NULL,
+                dedupe_key TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                status TEXT NOT NULL CHECK (status IN ('pending','running','failed')),
+                attempt INTEGER NOT NULL DEFAULT 0,
+                next_attempt_at INTEGER,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX aq_ready
+            ON action_queue(owner, status, next_attempt_at);
+            PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    }
+
+    let store = ActionStore::open_file(&actions_path, None);
+    store.database().ensure_open().unwrap();
+    let ver: i32 = store
+        .database()
+        .with_conn(|c| Ok(c.query_row("PRAGMA user_version", [], |r| r.get(0))?))
+        .unwrap();
+    assert_eq!(ver, 1);
+
+    let next_ready_plan = store
+        .database()
+        .explain_query_plan(
+            "SELECT id, owner, type, dedupe_key, payload, status, attempt, next_attempt_at, created_at
+             FROM action_queue
+             WHERE owner = ?1 AND status = ?2 AND (next_attempt_at IS NULL OR next_attempt_at <= ?3)
+             ORDER BY id ASC
+             LIMIT 1",
+            &[&"u1", &"pending", &1_000i64],
+        )
+        .unwrap();
+    assert!(
+        next_ready_plan.iter().any(|s| s.contains("aq_ready_id"))
+            && !next_ready_plan.iter().any(|s| s.contains("TEMP B-TREE")),
+        "expected aq_ready_id without TEMP B-TREE for next_ready: {next_ready_plan:?}"
+    );
+
+    let list_for_plan = store
+        .database()
+        .explain_query_plan(
+            "SELECT id, owner, type, dedupe_key, payload, status, attempt, next_attempt_at, created_at
+             FROM action_queue
+             WHERE owner = ?1
+             ORDER BY id ASC",
+            &[&"u1"],
+        )
+        .unwrap();
+    assert!(
+        list_for_plan.iter().any(|s| s.contains("aq_owner_id"))
+            && !list_for_plan.iter().any(|s| s.contains("TEMP B-TREE")),
+        "expected aq_owner_id without TEMP B-TREE for list_for: {list_for_plan:?}"
+    );
+
+    let dedupe_plan = store
+        .database()
+        .explain_query_plan(
+            "DELETE FROM action_queue
+             WHERE owner = ?1 AND dedupe_key = ?2 AND status = ?3",
+            &[&"u1", &"k1", &"pending"],
+        )
+        .unwrap();
+    assert!(
+        dedupe_plan.iter().any(|s| s.contains("aq_dedupe")),
+        "expected aq_dedupe for delete_pending: {dedupe_plan:?}"
+    );
+
+    let recover_update_plan = store
+        .database()
+        .explain_query_plan(
+            "UPDATE action_queue SET status = ?1 WHERE status = 'running'",
+            &[&"pending"],
+        )
+        .unwrap();
+    assert!(
+        recover_update_plan.iter().any(|s| s.contains("aq_running")),
+        "expected partial index aq_running for recover_interrupted: {recover_update_plan:?}"
+    );
+
+    let next_pending_plan = store
+        .database()
+        .explain_query_plan(
+            "SELECT MIN(COALESCE(next_attempt_at, 0)) AS due
+             FROM action_queue
+             WHERE owner = ?1 AND status = ?2",
+            &[&"u1", &"pending"],
+        )
+        .unwrap();
+    assert!(
+        next_pending_plan
+            .iter()
+            .any(|s| s.contains("COVERING INDEX")),
+        "expected covering index for next_pending_at: {next_pending_plan:?}"
+    );
+}
+
+#[test]
+fn history_ensure_indexes_upgrades_outbox_order_without_version_bump_or_temp_btree() {
+    let dir = TempDirGuard::new("history-outbox-index");
+    let history_path = dir.join("history.db");
+
+    // Seed an existing v4 history.db with the old `(account_id, next_attempt_at, last_viewed_at)`
+    // index column order.
+    {
+        let conn = Connection::open(&history_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE history_records (
+                id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+                account_id TEXT NOT NULL,
+                content_type TEXT NOT NULL CHECK (content_type IN ('illust', 'novel')),
+                content_id INTEGER NOT NULL,
+                last_viewed_at INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                author_name TEXT NOT NULL,
+                author_id INTEGER,
+                cover_url TEXT,
+                content_version TEXT,
+                anchor_paragraph_id TEXT,
+                anchor_offset INTEGER,
+                visible_duration_ms INTEGER NOT NULL DEFAULT 0,
+                snapshot_version INTEGER NOT NULL DEFAULT 1,
+                tags_text TEXT
+            );
+            CREATE UNIQUE INDEX history_records_identity
+            ON history_records (account_id, content_type, content_id);
+            CREATE INDEX history_records_order
+            ON history_records (account_id, last_viewed_at DESC, id DESC);
+            CREATE INDEX history_records_type_order
+            ON history_records (account_id, content_type, last_viewed_at DESC, id DESC);
+            CREATE INDEX history_records_author
+            ON history_records (account_id, author_id, last_viewed_at DESC, id DESC);
+            CREATE TABLE pixiv_history_outbox (
+                account_id TEXT NOT NULL,
+                content_type TEXT NOT NULL CHECK (content_type = 'illust'),
+                content_id INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL DEFAULT 0,
+                last_viewed_at INTEGER NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                next_attempt_at INTEGER,
+                PRIMARY KEY (account_id, content_type, content_id)
+            );
+            CREATE INDEX pixiv_history_outbox_ready
+            ON pixiv_history_outbox (account_id, next_attempt_at, last_viewed_at);
+            PRAGMA user_version = 4;",
+        )
+        .unwrap();
+    }
+
+    let store = HistoryStore::open_file(&history_path);
+    store.database().ensure_open().unwrap();
+    let ver: i32 = store
+        .database()
+        .with_conn(|c| Ok(c.query_row("PRAGMA user_version", [], |r| r.get(0))?))
+        .unwrap();
+    assert_eq!(ver, 4);
+
+    let pending_plan = store
+        .database()
+        .explain_query_plan(
+            "SELECT account_id, content_type, content_id, duration_ms,
+                    last_viewed_at, attempts, next_attempt_at
+             FROM pixiv_history_outbox
+             WHERE account_id = ?1 AND (next_attempt_at IS NULL OR next_attempt_at <= ?2)
+             ORDER BY last_viewed_at ASC
+             LIMIT ?3",
+            &[&"u1", &1_000i64, &50i64],
+        )
+        .unwrap();
+    assert!(
+        pending_plan
+            .iter()
+            .any(|s| s.contains("pixiv_history_outbox_ready"))
+            && !pending_plan.iter().any(|s| s.contains("TEMP B-TREE")),
+        "expected pixiv_history_outbox_ready without TEMP B-TREE: {pending_plan:?}"
+    );
+
+    let hint_plan = store
+        .database()
+        .explain_query_plan(
+            "SELECT COUNT(*) AS cnt,
+                    COALESCE(SUM(CASE WHEN next_attempt_at IS NULL THEN 1 ELSE 0 END), 0) AS ready_cnt,
+                    MIN(next_attempt_at) AS next_at
+             FROM pixiv_history_outbox
+             WHERE account_id = ?1",
+            &[&"u1"],
+        )
+        .unwrap();
+    assert!(
+        hint_plan
+            .iter()
+            .any(|s| s.contains("COVERING INDEX pixiv_history_outbox_ready")),
+        "expected covering pixiv_history_outbox_ready for outbox_hint: {hint_plan:?}"
+    );
 }

@@ -4,7 +4,6 @@ import '../../app/icons/app_icons.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/widgets/feed/feed_grid.dart';
 import '../../app/widgets/feed/illust_card.dart';
-import '../../app/widgets/skeleton/illust_grid_skeleton.dart';
 import '../../core/entity/illust_store.dart';
 import '../../core/illust/ranking_feed_controller.dart';
 import '../../core/illust/ranking_repository.dart';
@@ -12,6 +11,7 @@ import '../../core/ranking/ranking_catalog.dart';
 import '../../l10n/context.dart';
 import 'ranking_mode_body.dart';
 import 'ranking_podium.dart';
+import 'ranking_podium_skeleton.dart';
 import 'ranking_tabs.dart';
 
 /// The illust ranking, a home branch root: [RankingTabs] over the illust
@@ -52,7 +52,7 @@ class RankingPage extends StatelessWidget {
         selectable: true,
         bottomNavSpacer: true,
         loadingBuilder: (context) =>
-            IllustGridSkeleton(label: context.l10n.contentLoading),
+            RankingPodiumSkeleton(label: context.l10n.contentLoading),
         sliversBuilder: (context, ref, feed, listId, controller) {
           final entities = ref.watch(illustStoreProvider).getAll(feed.ids);
           return [

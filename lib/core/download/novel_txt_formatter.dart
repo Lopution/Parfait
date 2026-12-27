@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -93,31 +94,86 @@ String _bodyOf(NovelEntity novel) {
   return [for (final p in novel.paragraphs) p.text].join('\n');
 }
 
-/// In-memory payload registry for queued `DownloadTarget.novelTxt` exports
-/// (keyed by synthetic request URL string so retries within the process reuse
-/// pre-assembled merged series or local TXT bytes; single Pixiv novels can
-/// also fall back to fetching from `NovelRepository`).
+/// Bounded in-memory LRU payload registry for queued `DownloadTarget.novelTxt`
+/// exports (keyed by synthetic request URL string so retries within the
+/// process reuse pre-assembled merged series or local TXT bytes without
+/// retaining unbounded text for the process lifetime).
 class NovelTxtPayloadStore {
-  final Map<String, String> _payloads = {};
+  static const int _maxEntries = 8;
+  static const int _maxTotalChars = 16 * 1024 * 1024;
+
+  final LinkedHashMap<String, String> _payloads = LinkedHashMap();
+  int _totalChars = 0;
 
   void put(Uri url, String text) {
-    _payloads[url.toString()] = text;
+    final key = url.toString();
+    final existing = _payloads.remove(key);
+    if (existing != null) _totalChars -= existing.length;
+    _payloads[key] = text;
+    _totalChars += text.length;
+    while (_payloads.length > 1 &&
+        (_payloads.length > _maxEntries || _totalChars > _maxTotalChars)) {
+      final oldestKey = _payloads.keys.first;
+      final oldest = _payloads.remove(oldestKey)!;
+      _totalChars -= oldest.length;
+    }
   }
 
-  String? get(Uri url) => _payloads[url.toString()];
+  String? get(Uri url) {
+    final key = url.toString();
+    final value = _payloads.remove(key);
+    if (value == null) return null;
+    _payloads[key] = value;
+    return value;
+  }
+}
+
+/// Result of paginating a Pixiv novel series' viewable chapters.
+typedef FetchedNovelSeries = ({
+  String? seriesTitle,
+  NovelSeriesDetail? detail,
+  List<NovelEntity> chapters,
+  int skipped,
+});
+
+/// Resolves the display title of a non-empty [fetched] novel series.
+String resolveNovelSeriesTitle(FetchedNovelSeries fetched) {
+  final first = fetched.chapters.first;
+  return (fetched.seriesTitle?.isNotEmpty ?? false)
+      ? fetched.seriesTitle!
+      : (first.seriesTitle ?? first.title);
+}
+
+/// Resolves display metadata and formats a non-empty [fetched] novel series
+/// as one merged UTF-8 `.txt` document.
+({String title, String author, int authorId, String text})
+formatFetchedNovelSeriesTxt(int seriesId, FetchedNovelSeries fetched) {
+  final detail = fetched.detail;
+  final first = fetched.chapters.first;
+  final title = resolveNovelSeriesTitle(fetched);
+  final detailUser = detail?.user;
+  final author = (detailUser != null && detailUser.name.isNotEmpty)
+      ? detailUser.name
+      : first.user.name;
+  final authorId = detailUser?.id ?? first.user.id;
+  return (
+    title: title,
+    author: author,
+    authorId: authorId,
+    text: formatPixivNovelSeriesTxt(
+      seriesTitle: title,
+      authorName: author,
+      authorId: authorId,
+      seriesId: seriesId,
+      chapters: fetched.chapters,
+      caption: detail?.caption,
+    ),
+  );
 }
 
 /// Paginates all chapters of [seriesId], skipping restricted or unavailable
 /// episodes while propagating cancellation, network, auth, and rate-limit errors.
-Future<
-  ({
-    String? seriesTitle,
-    NovelSeriesDetail? detail,
-    List<NovelEntity> chapters,
-    int skipped,
-  })
->
-fetchPixivNovelSeriesChapters({
+Future<FetchedNovelSeries> fetchPixivNovelSeriesChapters({
   required int seriesId,
   required Future<NovelSeriesPage> Function(
     int seriesId, {
@@ -209,37 +265,18 @@ Future<String> buildPixivNovelSeriesTxt({
   if (fetched.chapters.isEmpty) {
     throw const FormatException('novel series content is unavailable');
   }
-  final detail = fetched.detail;
-  final first = fetched.chapters.first;
-  final seriesTitle = (fetched.seriesTitle?.isNotEmpty ?? false)
-      ? fetched.seriesTitle!
-      : (first.seriesTitle ?? first.title);
-  final detailUser = detail?.user;
-  final authorName = (detailUser != null && detailUser.name.isNotEmpty)
-      ? detailUser.name
-      : first.user.name;
-  return formatPixivNovelSeriesTxt(
-    seriesTitle: seriesTitle,
-    authorName: authorName,
-    authorId: detailUser?.id ?? first.user.id,
-    seriesId: seriesId,
-    chapters: fetched.chapters,
-    caption: detail?.caption,
-  );
+  return formatFetchedNovelSeriesTxt(seriesId, fetched).text;
 }
 
 /// Executes [DownloadTarget.novelTxt] jobs inside [DownloadManager], writing
 /// UTF-8 `.txt` bytes in chunks to the owned [DownloadSink].
 class NovelTxtDownloadExecutor {
   NovelTxtDownloadExecutor({
-    required NovelTxtPayloadStore payloads,
-    Future<NovelEntity> Function(int novelId)? fetchNovelDetail,
-    Future<String> Function(int seriesId)? fetchSeriesTxt,
-    Future<String?> Function(int localId)? readLocalNovelTxt,
-  }) : _payloads = payloads,
-       _fetchNovelDetail = fetchNovelDetail,
-       _fetchSeriesTxt = fetchSeriesTxt,
-       _readLocalNovelTxt = readLocalNovelTxt;
+    required this._payloads,
+    this._fetchNovelDetail,
+    this._fetchSeriesTxt,
+    this._readLocalNovelTxt,
+  });
 
   static final _seriesUrlPattern = RegExp(r'^/novel/series_(\d+)\.txt$');
   static final _localUrlPattern = RegExp(r'^/novel/local_(\d+)\.txt$');

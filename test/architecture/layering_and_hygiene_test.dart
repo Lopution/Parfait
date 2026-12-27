@@ -53,9 +53,10 @@ const _allowListedWidgetFiles = <String>{};
 
 // ── File / library size & platform-probe ratchets ───────────────────────────
 
-const _maxLibFileLines = 800;
-const _maxLibLogicalLibraryLines = 1200;
-const _grandfatheredSlackLines = 20;
+const _maxLibFileLines = 1000;
+const _maxLibLogicalLibraryLines = 1400;
+const _grandfatheredPinSlackLines = 20;
+const _grandfatheredTightenSlackLines = 100;
 
 bool _isGeneratedLibFile(String path) =>
     path.startsWith('lib/l10n/app_localizations') ||
@@ -71,41 +72,29 @@ int _lineCount(String src) {
   return src.endsWith('\n') ? breaks : breaks + 1;
 }
 
-/// Legacy `lib/` files above [_maxLibFileLines] pinned at their current size
-/// plus 20-line slack. New files must stay `<= 800` lines; entries must be
-/// removed as files are modularized below 800 lines.
+/// Legacy `lib/` files above [_maxLibFileLines] pinned at their current cap.
+/// New files must stay `<= 1000` physical lines; entries must be removed once
+/// modularized below 1000 lines, or tightened after shrinking by > 100 lines.
 const _grandfatheredFileLineCaps = <String, int>{
-  'lib/app/motion/app_overlays.dart': 825,
   'lib/app/motion/hero_transition.dart': 1184,
   'lib/app/navigation/func_page.dart': 1443,
   'lib/app/pixiv_image.dart': 1281,
-  'lib/app/widgets/bookmark_switch_button.dart': 888,
-  'lib/app/widgets/comment_composer.dart': 870,
-  'lib/app/widgets/feed/illust_card.dart': 845,
-  'lib/app/widgets/ranking_category_sheet.dart': 906,
-  'lib/core/paging/paged_feed_controller.dart': 911,
-  'lib/core/search/search_models.dart': 916,
   'lib/features/illust/detail/illust_detail_pager_page.dart': 1040,
-  'lib/features/illust/detail/ugoira_viewer.dart': 940,
   'lib/features/illust/detail/widgets/page_image.dart': 1057,
   'lib/features/illust/viewer/image_viewer_page.dart': 1439,
   'lib/features/novel/novel_layout.dart': 1617,
   'lib/features/novel/novel_reader.dart': 1224,
   'lib/features/novel/novel_reader_stage.dart': 1094,
-  'lib/features/profile/profile_header_delegate.dart': 1115,
   'lib/features/profile/user_page.dart': 1082,
-  'lib/features/search/search_filter_sheet.dart': 833,
-  'lib/features/settings/settings_page.dart': 930,
 };
 
 /// Legacy `part`-based logical libraries above [_maxLibLogicalLibraryLines]
-/// pinned at their summed line count plus 20-line slack.
+/// pinned at their current cap.
 const _grandfatheredLibraryLineCaps = <String, int>{
   'lib/app/motion/hero_transition.dart': 1636,
   'lib/features/illust/viewer/image_viewer_page.dart': 2018,
   'lib/features/novel/novel_reader.dart': 1708,
   'lib/features/novel/novel_reader_stage.dart': 1777,
-  'lib/features/profile/user_page.dart': 1297,
 };
 
 final _partOfRegExp = RegExp(r'^\s*part\s+of\b', multiLine: true);
@@ -324,122 +313,116 @@ void main() {
       if (path != _self) path: src,
   };
 
-  test(
-    'lib import graph respects layering rules (allow-list must shrink to empty)',
-    () {
-      final edges = <String>{};
-      final exportEdges = <String>{};
-      final dataLayerFiles = <String>{};
-      final widgetFiles = <String>{};
+  test('lib import graph respects layering rules (allow-list must shrink to empty)', () {
+    final edges = <String>{};
+    final exportEdges = <String>{};
+    final dataLayerFiles = <String>{};
+    final widgetFiles = <String>{};
 
-      final sharedWidgetPattern = RegExp(
-        r'^\s*class\s+_(?:\w*)(?:Tail|Error|Empty|Card|Status|Placeholder)\b',
-        multiLine: true,
-      );
+    final sharedWidgetPattern = RegExp(
+      r'^\s*class\s+_(?:\w*)(?:Tail|Error|Empty|Card|Status|Placeholder)\b',
+      multiLine: true,
+    );
 
-      for (final MapEntry(key: f, value: src) in libSources.entries) {
-        for (final m in _importOrExportRegExp.allMatches(src)) {
-          final to = _resolveUri(f, m.group(1)!);
-          if (to != null && to.startsWith('lib/')) edges.add('$f -> $to');
-        }
-        for (final m in _exportRegExp.allMatches(src)) {
-          final to = _resolveUri(f, m.group(1)!);
-          if (to != null && to.startsWith('lib/')) {
-            exportEdges.add('$f -> $to');
-          }
-        }
-        for (final m in _partRegExp.allMatches(src)) {
-          final to = _resolveUri(f, m.group(1)!);
-          if (to != null && to.startsWith('lib/')) edges.add('$f -> $to');
-        }
-        if (f.startsWith('lib/features/')) {
-          if (RegExp(
-            r'(?:repository|_controller|_models)\.dart$',
-          ).hasMatch(f)) {
-            dataLayerFiles.add(f);
-          }
-          if (sharedWidgetPattern.hasMatch(src)) {
-            widgetFiles.add(f);
-          }
+    for (final MapEntry(key: f, value: src) in libSources.entries) {
+      for (final m in _importOrExportRegExp.allMatches(src)) {
+        final to = _resolveUri(f, m.group(1)!);
+        if (to != null && to.startsWith('lib/')) edges.add('$f -> $to');
+      }
+      for (final m in _exportRegExp.allMatches(src)) {
+        final to = _resolveUri(f, m.group(1)!);
+        if (to != null && to.startsWith('lib/')) {
+          exportEdges.add('$f -> $to');
         }
       }
-
-      final violations = <String>{};
-      final compileCouplingViolations = <String>{};
-      for (final e in edges) {
-        final parts = e.split(' -> ');
-        final from = parts[0];
-        final to = parts[1];
-        final fromLayer = _layerOf(from);
-        final toLayer = _layerOf(to);
-        if (fromLayer == 'core' &&
-            (toLayer == 'features' || toLayer == 'app')) {
-          violations.add(e);
-        } else if (fromLayer == 'features' && toLayer == 'features') {
-          if (_featureOf(from) != _featureOf(to)) violations.add(e);
-        } else if (fromLayer == 'app' && toLayer == 'features') {
-          if (!_appFeatureFacades.contains(from)) violations.add(e);
+      for (final m in _partRegExp.allMatches(src)) {
+        final to = _resolveUri(f, m.group(1)!);
+        if (to != null && to.startsWith('lib/')) edges.add('$f -> $to');
+      }
+      if (f.startsWith('lib/features/')) {
+        if (RegExp(r'(?:repository|_controller|_models)\.dart$').hasMatch(f)) {
+          dataLayerFiles.add(f);
         }
-
-        if (to == 'lib/app/navigation/routes.dart' &&
-            !_routesAllowedImporters.contains(from)) {
-          compileCouplingViolations.add('R6 $e');
-        }
-        if (to == 'lib/app/navigation/me_workspace_facade.dart' &&
-            !_meWorkspaceAllowedImporters.contains(from)) {
-          compileCouplingViolations.add('R3-scope $e');
-        }
-        if (to == 'lib/app/window/desktop_command_bar.dart' &&
-            !_commandBarAllowedImporters.contains(from)) {
-          compileCouplingViolations.add('R8 $e');
+        if (sharedWidgetPattern.hasMatch(src)) {
+          widgetFiles.add(f);
         }
       }
+    }
 
-      for (final e in exportEdges) {
-        final parts = e.split(' -> ');
-        if (parts[0] == 'lib/app/navigation/routes.dart' &&
-            _layerOf(parts[1]) == 'features') {
-          compileCouplingViolations.add('R7 $e');
-        }
+    final violations = <String>{};
+    final compileCouplingViolations = <String>{};
+    for (final e in edges) {
+      final parts = e.split(' -> ');
+      final from = parts[0];
+      final to = parts[1];
+      final fromLayer = _layerOf(from);
+      final toLayer = _layerOf(to);
+      if (fromLayer == 'core' && (toLayer == 'features' || toLayer == 'app')) {
+        violations.add(e);
+      } else if (fromLayer == 'features' && toLayer == 'features') {
+        if (_featureOf(from) != _featureOf(to)) violations.add(e);
+      } else if (fromLayer == 'app' && toLayer == 'features') {
+        if (!_appFeatureFacades.contains(from)) violations.add(e);
       }
 
-      final unlisted = violations.difference(_allowListedEdges);
-      final unlistedData = dataLayerFiles.difference(_allowListedDataFiles);
-      final unlistedWidgets = widgetFiles.difference(_allowListedWidgetFiles);
+      if (to == 'lib/app/navigation/routes.dart' &&
+          !_routesAllowedImporters.contains(from)) {
+        compileCouplingViolations.add('R6 $e');
+      }
+      if (to == 'lib/app/navigation/me_workspace_facade.dart' &&
+          !_meWorkspaceAllowedImporters.contains(from)) {
+        compileCouplingViolations.add('R3-scope $e');
+      }
+      if (to == 'lib/app/window/desktop_command_bar.dart' &&
+          !_commandBarAllowedImporters.contains(from)) {
+        compileCouplingViolations.add('R8 $e');
+      }
+    }
 
-      expect(
-        unlisted,
-        isEmpty,
-        reason:
-            'ARCH-01 layering violations — navigate through '
-            'lib/app/navigation/route_facade.dart, keep core free of '
-            'app/features:\n${unlisted.join('\n')}',
-      );
-      expect(
-        compileCouplingViolations,
-        isEmpty,
-        reason:
-            'ARCH-01 compile-graph decoupling violations (R6/R7/R8) — import '
-            'narrow facade/scope libraries instead of routes.dart or '
-            'desktop_command_bar.dart:\n'
-            '${compileCouplingViolations.join('\n')}',
-      );
-      expect(
-        unlistedData,
-        isEmpty,
-        reason:
-            'ARCH-02 data-layer files under features/ — move them to '
-            'lib/core/<domain>/:\n${unlistedData.join('\n')}',
-      );
-      expect(
-        unlistedWidgets,
-        isEmpty,
-        reason:
-            'ARCH-02 shared-component widgets in features/ — use or extend '
-            'the lib/app/widgets/ component:\n${unlistedWidgets.join('\n')}',
-      );
-    },
-  );
+    for (final e in exportEdges) {
+      final parts = e.split(' -> ');
+      if (parts[0] == 'lib/app/navigation/routes.dart' &&
+          _layerOf(parts[1]) == 'features') {
+        compileCouplingViolations.add('R7 $e');
+      }
+    }
+
+    final unlisted = violations.difference(_allowListedEdges);
+    final unlistedData = dataLayerFiles.difference(_allowListedDataFiles);
+    final unlistedWidgets = widgetFiles.difference(_allowListedWidgetFiles);
+
+    expect(
+      unlisted,
+      isEmpty,
+      reason:
+          'ARCH-01 layering violations — navigate through '
+          'lib/app/navigation/route_facade.dart, keep core free of '
+          'app/features:\n${unlisted.join('\n')}',
+    );
+    expect(
+      compileCouplingViolations,
+      isEmpty,
+      reason:
+          'ARCH-01 compile-graph decoupling violations (R6/R7/R8) — import '
+          'narrow facade/scope libraries instead of routes.dart or '
+          'desktop_command_bar.dart:\n'
+          '${compileCouplingViolations.join('\n')}',
+    );
+    expect(
+      unlistedData,
+      isEmpty,
+      reason:
+          'ARCH-02 data-layer files under features/ — move them to '
+          'lib/core/<domain>/:\n${unlistedData.join('\n')}',
+    );
+    expect(
+      unlistedWidgets,
+      isEmpty,
+      reason:
+          'ARCH-02 shared-component widgets in features/ — use or extend '
+          'the lib/app/widgets/ component:\n${unlistedWidgets.join('\n')}',
+    );
+  });
 
   test('test files stay under $_maxFileLines lines', () {
     final long = [
@@ -589,7 +572,7 @@ void main() {
     );
   });
 
-  test('lib file and logical-library size ratchet (800L / 1200L)', () {
+  test('lib file and logical-library size ratchet (1000L / 1400L)', () {
     void checkCaps({
       required Map<String, int> totals,
       required Map<String, int> caps,
@@ -607,8 +590,8 @@ void main() {
         for (final MapEntry(key: path, value: cap) in caps.entries)
           if ((totals[path] ?? 0) <= maxLines)
             '  $path (${totals[path] ?? 0} lines <= $maxLines; remove entry)'
-          else if (totals[path]! + _grandfatheredSlackLines < cap)
-            '  $path (${totals[path]} lines; lower cap from $cap to ${totals[path]! + _grandfatheredSlackLines})',
+          else if (totals[path]! + _grandfatheredTightenSlackLines < cap)
+            '  $path (${totals[path]} lines; lower cap from $cap to ${totals[path]! + _grandfatheredPinSlackLines})',
       ];
       expect(
         violations,

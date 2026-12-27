@@ -14,13 +14,14 @@ import '../../../../core/download/download_task.dart' show DownloadEvent;
 import '../../../../core/download/download_providers.dart';
 import '../../../../core/entity/illust_entity.dart';
 import '../../../../core/illust/illust_download_controller.dart';
+import '../../../../core/settings/theme_appearance_settings.dart';
 import '../../../../core/ugoira/ugoira_providers.dart';
 import '../../../../l10n/context.dart';
 
 /// The detail page's compact floating actions in thumb reach, centered at the
-/// bottom edge: download and bookmark on an opaque lifted capsule
-/// (`DETAIL-09`), avoiding backdrop blur overhead while sitting cleanly below
-/// the author card.
+/// bottom edge: download and bookmark on a floating capsule (`DETAIL-09`),
+/// rendered via liquid glass when enabled or an opaque lifted surface under
+/// `GlassMaterialMode.none`.
 class DetailActionBar extends StatefulWidget {
   const DetailActionBar({
     super.key,
@@ -104,38 +105,50 @@ class _DetailActionBarState extends State<DetailActionBar> {
   Widget _toolbar(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
-    return LiquidGlassSurface(
-      borderRadius: ParfaitShape.pill,
-      opaqueColor: colors.surfaces.floating,
-      shadows: theme.isDark
-          ? ParfaitElevation.floatingDark
-          : ParfaitElevation.floatingLight,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: ParfaitSpacing.sm,
-          vertical: ParfaitSpacing.xs,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DetailDownloadButton(
-              entity: widget.entity,
-              onPressed: widget.onDownload,
+    final isGlass =
+        LiquidGlassSurface.resolveEffectiveMode(context) !=
+        GlassMaterialMode.none;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: ParfaitSpacing.sm,
+        vertical: ParfaitSpacing.xs,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DetailDownloadButton(
+            entity: widget.entity,
+            onPressed: widget.onDownload,
+          ),
+          SizedBox(
+            height: ParfaitSpacing.xl,
+            child: ParfaitDivider.vertical(
+              width: ParfaitSpacing.sm,
+              thickness: 1,
+              color: colors.neutralHairline,
             ),
-            SizedBox(
-              height: ParfaitSpacing.xl,
-              child: ParfaitDivider.vertical(
-                width: ParfaitSpacing.sm,
-                thickness: 1,
-                color: colors.neutralHairline,
-              ),
-            ),
-            BookmarkSwitchButton(
-              illustId: widget.entity.id,
-              title: widget.entity.title,
-            ),
-          ],
-        ),
+          ),
+          BookmarkSwitchButton(
+            illustId: widget.entity.id,
+            title: widget.entity.title,
+          ),
+        ],
+      ),
+    );
+    return ParfaitGlassInteractive(
+      enabled: isGlass,
+      child: content,
+      builder: (_, pressed, child) => LiquidGlassSurface(
+        borderRadius: ParfaitShape.pill,
+        style: LiquidGlassStyle.pill(colors),
+        opaqueColor: colors.surfaces.floating,
+        shadows: isGlass
+            ? ParfaitElevation.none
+            : (theme.isDark
+                  ? ParfaitElevation.floatingDark
+                  : ParfaitElevation.floatingLight),
+        pressed: pressed,
+        child: child!,
       ),
     );
   }

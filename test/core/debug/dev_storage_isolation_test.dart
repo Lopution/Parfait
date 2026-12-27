@@ -226,235 +226,217 @@ void main() {
     },
   );
 
-  test(
-    'redactDevText and redactDevMap mask tokens, cookies, headers, params, and envelopes',
-    () {
-      const envelopeB64 =
-          'eyJ2ZXJzaW9uIjoyLCJwYXlsb2FkVHlwZSI6InBpeGl2LWFjY291bnQtdHJhbnNmZXIiLCJwYXlsb2FkIjp7fX0=';
-      const raw =
-          'GET https://app-api.pixiv.net/cb?code=secret_code&client_secret=cs_123&oauth_token=ot_456&baidu_secret=bs_789&status_code=200 '
-          'Authorization: Basic dXNlcjpwYXNz X-Api-Key: sk_secret_key '
-          'Cookie: a=1; PHPSESSID=secretcookie_val; theme=dark '
-          'env=$envelopeB64';
-      final redacted = redactDevText(raw);
-      for (final secret in [
-        'secret_code',
-        'cs_123',
-        'ot_456',
-        'bs_789',
-        'dXNlcjpwYXNz',
-        'sk_secret_key',
-        'secretcookie_val',
-        envelopeB64,
-      ]) {
-        expect(redacted, isNot(contains(secret)));
-      }
-      expect(redacted, contains('status_code=200'));
-      expect(redacted, contains(kRedactedPlaceholder));
+  test('redactDevText and redactDevMap mask tokens, cookies, headers, params, and envelopes', () {
+    const envelopeB64 =
+        'eyJ2ZXJzaW9uIjoyLCJwYXlsb2FkVHlwZSI6InBpeGl2LWFjY291bnQtdHJhbnNmZXIiLCJwYXlsb2FkIjp7fX0=';
+    const raw =
+        'GET https://app-api.pixiv.net/cb?code=secret_code&client_secret=cs_123&oauth_token=ot_456&baidu_secret=bs_789&status_code=200 '
+        'Authorization: Basic dXNlcjpwYXNz X-Api-Key: sk_secret_key '
+        'Cookie: a=1; PHPSESSID=secretcookie_val; theme=dark '
+        'env=$envelopeB64';
+    final redacted = redactDevText(raw);
+    for (final secret in [
+      'secret_code',
+      'cs_123',
+      'ot_456',
+      'bs_789',
+      'dXNlcjpwYXNz',
+      'sk_secret_key',
+      'secretcookie_val',
+      envelopeB64,
+    ]) {
+      expect(redacted, isNot(contains(secret)));
+    }
+    expect(redacted, contains('status_code=200'));
+    expect(redacted, contains(kRedactedPlaceholder));
 
-      final setCookieRedacted = redactDevText(
-        'Set-Cookie: PHPSESSID=setcookie_val; Path=/; HttpOnly',
-      );
-      expect(setCookieRedacted, isNot(contains('setcookie_val')));
-      expect(setCookieRedacted, contains(kRedactedPlaceholder));
+    final setCookieRedacted = redactDevText(
+      'Set-Cookie: PHPSESSID=setcookie_val; Path=/; HttpOnly',
+    );
+    expect(setCookieRedacted, isNot(contains('setcookie_val')));
+    expect(setCookieRedacted, contains(kRedactedPlaceholder));
 
-      final mapLogRedacted = redactDevText(
-        '{refresh_token: rt_secret, api-key=ak_secret, code-verifier=cv_secret, ok: true}',
-      );
-      for (final secret in const ['rt_secret', 'ak_secret', 'cv_secret']) {
-        expect(mapLogRedacted, isNot(contains(secret)));
-      }
-      expect(mapLogRedacted, contains('ok: true'));
+    final mapLogRedacted = redactDevText(
+      '{refresh_token: rt_secret, api-key=ak_secret, code-verifier=cv_secret, ok: true}',
+    );
+    for (final secret in const ['rt_secret', 'ak_secret', 'cv_secret']) {
+      expect(mapLogRedacted, isNot(contains(secret)));
+    }
+    expect(mapLogRedacted, contains('ok: true'));
 
-      final map = redactDevMap({
-        'accessToken': 'abc',
-        'refreshToken': 'def',
-        'code_verifier': 'pkce_secret',
-        'code': 'oauth_code_secret',
-        'PHPSESSID': 'sess_secret',
-        'cookie': 'PHPSESSID=xyz',
-        'Set-Cookie': 'a=b',
-        'transferEnvelope': {'cipher': 'secret'},
-        'nested': [
-          {'x-parfait-workbench-token': 'wb123', 'route': '/recommended'},
-        ],
-      });
-      final encoded = jsonEncode(map);
-      for (final secret in [
-        'abc',
-        'def',
-        'pkce_secret',
-        'oauth_code_secret',
-        'sess_secret',
-        'PHPSESSID=xyz',
-        'a=b',
-        'secret',
-        'wb123',
-      ]) {
-        expect(encoded, isNot(contains(secret)));
-      }
-      expect(encoded, contains('/recommended'));
-    },
-  );
+    final map = redactDevMap({
+      'accessToken': 'abc',
+      'refreshToken': 'def',
+      'code_verifier': 'pkce_secret',
+      'code': 'oauth_code_secret',
+      'PHPSESSID': 'sess_secret',
+      'cookie': 'PHPSESSID=xyz',
+      'Set-Cookie': 'a=b',
+      'transferEnvelope': {'cipher': 'secret'},
+      'nested': [
+        {'x-parfait-workbench-token': 'wb123', 'route': '/recommended'},
+      ],
+    });
+    final encoded = jsonEncode(map);
+    for (final secret in [
+      'abc',
+      'def',
+      'pkce_secret',
+      'oauth_code_secret',
+      'sess_secret',
+      'PHPSESSID=xyz',
+      'a=b',
+      'secret',
+      'wb123',
+    ]) {
+      expect(encoded, isNot(contains(secret)));
+    }
+    expect(encoded, contains('/recommended'));
+  });
 
-  test(
-    'resolveDesktopDevRootFromEnv resolves desktop roots without creating prod dirs',
-    () async {
-      final sandbox = testTempDir('parfait_env_root_');
+  test('resolveDesktopDevRootFromEnv resolves desktop roots without creating prod dirs', () async {
+    final sandbox = testTempDir('parfait_env_root_');
 
-      final winRoot = AppStoragePaths.resolveDesktopDevRootFromEnv(
-        {'APPDATA': r'C:\Users\dev\AppData\Roaming'},
-        isWindows: true,
-        isLinux: false,
-        isMacOS: false,
-      );
-      expect(
-        winRoot?.path,
-        r'C:\Users\dev\AppData\Roaming\io.github.lopution\parfait-dev\profiles',
-      );
+    final winRoot = AppStoragePaths.resolveDesktopDevRootFromEnv(
+      {'APPDATA': r'C:\Users\dev\AppData\Roaming'},
+      isWindows: true,
+      isLinux: false,
+      isMacOS: false,
+    );
+    expect(
+      winRoot?.path,
+      r'C:\Users\dev\AppData\Roaming\io.github.lopution\parfait-dev\profiles',
+    );
 
-      final linuxProdDir = Directory(
-        p.join(sandbox.path, 'io.github.lopution.parfait'),
-      );
-      final linuxRoot = AppStoragePaths.resolveDesktopDevRootFromEnv(
-        {'XDG_DATA_HOME': sandbox.path},
-        isWindows: false,
-        isLinux: true,
-        isMacOS: false,
-      );
-      expect(linuxRoot?.path, p.join(sandbox.path, 'parfait-dev', 'profiles'));
-      expect(linuxProdDir.existsSync(), isFalse);
+    final linuxProdDir = Directory(
+      p.join(sandbox.path, 'io.github.lopution.parfait'),
+    );
+    final linuxRoot = AppStoragePaths.resolveDesktopDevRootFromEnv(
+      {'XDG_DATA_HOME': sandbox.path},
+      isWindows: false,
+      isLinux: true,
+      isMacOS: false,
+    );
+    expect(linuxRoot?.path, p.join(sandbox.path, 'parfait-dev', 'profiles'));
+    expect(linuxProdDir.existsSync(), isFalse);
 
-      final macRoot = AppStoragePaths.resolveDesktopDevRootFromEnv(
-        {'HOME': '/Users/dev'},
-        isWindows: false,
-        isLinux: false,
-        isMacOS: true,
-      );
-      expect(
-        macRoot?.path,
-        '/Users/dev/Library/Application Support/parfait-dev/profiles',
-      );
-    },
-  );
+    final macRoot = AppStoragePaths.resolveDesktopDevRootFromEnv(
+      {'HOME': '/Users/dev'},
+      isWindows: false,
+      isLinux: false,
+      isMacOS: true,
+    );
+    expect(
+      macRoot?.path,
+      '/Users/dev/Library/Application Support/parfait-dev/profiles',
+    );
+  });
 
-  test(
-    'corrupt dev credential files fail without leaking plaintext tokens (ERR-06)',
-    () async {
-      final sandbox = testTempDir('parfait_corrupt_cred_');
+  test('corrupt dev credential files fail without leaking plaintext tokens (ERR-06)', () async {
+    final sandbox = testTempDir('parfait_corrupt_cred_');
 
-      final credDir = Directory(p.join(sandbox.path, 'credentials'));
-      final pixivDir = Directory(p.join(credDir.path, 'pixiv'))
-        ..createSync(recursive: true);
-      final encoded = base64UrlEncode(
-        utf8.encode('900001'),
-      ).replaceAll('=', '');
-      File(
-        p.join(pixivDir.path, '$encoded.json'),
-      ).writeAsStringSync('{"accessToken":"leaked_secret_token", broken');
-      File(
-        p.join(credDir.path, 'translation.json'),
-      ).writeAsStringSync('{"baiduSecret":"leaked_baidu_secret", broken');
+    final credDir = Directory(p.join(sandbox.path, 'credentials'));
+    final pixivDir = Directory(p.join(credDir.path, 'pixiv'))
+      ..createSync(recursive: true);
+    final encoded = base64UrlEncode(utf8.encode('900001')).replaceAll('=', '');
+    File(p.join(pixivDir.path, '$encoded.json'))
+        .writeAsStringSync('{"accessToken":"leaked_secret_token", broken');
+    File(p.join(credDir.path, 'translation.json'))
+        .writeAsStringSync('{"baiduSecret":"leaked_baidu_secret", broken');
 
-      final credStore = DevFileCredentialStore(credDir);
-      await expectLater(
-        credStore.read('900001'),
-        throwsA(
-          isA<CredentialStoreException>().having(
-            (e) => e.cause.toString(),
-            'cause',
-            isNot(contains('leaked_secret_token')),
-          ),
+    final credStore = DevFileCredentialStore(credDir);
+    await expectLater(
+      credStore.read('900001'),
+      throwsA(
+        isA<CredentialStoreException>().having(
+          (e) => e.cause.toString(),
+          'cause',
+          isNot(contains('leaked_secret_token')),
         ),
-      );
+      ),
+    );
 
-      final trStore = DevFileTranslationCredentialStore(credDir);
-      await expectLater(
-        trStore.readBaidu(),
-        throwsA(
-          isA<TranslationCredentialsStoreException>().having(
-            (e) => e.cause.toString(),
-            'cause',
-            isNot(contains('leaked_baidu_secret')),
-          ),
+    final trStore = DevFileTranslationCredentialStore(credDir);
+    await expectLater(
+      trStore.readBaidu(),
+      throwsA(
+        isA<TranslationCredentialsStoreException>().having(
+          (e) => e.cause.toString(),
+          'cause',
+          isNot(contains('leaked_baidu_secret')),
         ),
-      );
-    },
-  );
+      ),
+    );
+  });
 
-  test(
-    'dev Windows WebView2 blocks CookieManager and WebView resolution when uninitialized',
-    () async {
-      final sandbox = testTempDir('parfait_wv_block_');
-      final previous = AppStoragePaths.active;
-      final paths = AppStoragePaths.dev(sandbox, profileName: 'wv');
-      AppStoragePaths.setActive(paths);
+  test('dev Windows WebView2 blocks CookieManager and WebView resolution when uninitialized', () async {
+    final sandbox = testTempDir('parfait_wv_block_');
+    final previous = AppStoragePaths.active;
+    final paths = AppStoragePaths.dev(sandbox, profileName: 'wv');
+    AppStoragePaths.setActive(paths);
+    DevWebViewEnvironmentHolder.resetForTest();
+    addTearDown(() {
       DevWebViewEnvironmentHolder.resetForTest();
-      addTearDown(() {
-        DevWebViewEnvironmentHolder.resetForTest();
-        AppStoragePaths.setActive(previous);
-      });
+      AppStoragePaths.setActive(previous);
+    });
 
-      await expectLater(
-        DevWebViewEnvironmentHolder.prewarm(
-          paths,
-          (_) async => throw StateError('WebView2 missing'),
-          true,
-        ),
-        throwsStateError,
-      );
-      expect(DevWebViewEnvironmentHolder.initError, isA<StateError>());
-      expect(
-        DevWebViewEnvironmentHolder.isUnavailableInDevWindows(
-          isWindowsOverride: true,
-        ),
-        isTrue,
-      );
-      expect(
-        () => DevWebViewEnvironmentHolder.resolveForWebView(
-          isWindowsOverride: true,
-        ),
-        throwsStateError,
-      );
+    await expectLater(
+      DevWebViewEnvironmentHolder.prewarm(
+        paths,
+        (_) async => throw StateError('WebView2 missing'),
+        true,
+      ),
+      throwsStateError,
+    );
+    expect(DevWebViewEnvironmentHolder.initError, isA<StateError>());
+    expect(
+      DevWebViewEnvironmentHolder.isUnavailableInDevWindows(
+        isWindowsOverride: true,
+      ),
+      isTrue,
+    );
+    expect(
+      () => DevWebViewEnvironmentHolder.resolveForWebView(
+        isWindowsOverride: true,
+      ),
+      throwsStateError,
+    );
 
-      final trStore = DevFileTranslationCredentialStore(paths.credentialsDir!);
-      await expectLater(
-        retireLegacyTranslationData(trStore, isWindowsOverride: true),
-        throwsStateError,
-      );
+    final trStore = DevFileTranslationCredentialStore(paths.credentialsDir!);
+    await expectLater(
+      retireLegacyTranslationData(trStore, isWindowsOverride: true),
+      throwsStateError,
+    );
 
-      // Retry after failure succeeds, populates current/resolveForWebView,
-      // and passes the isolated dev webview2 userDataFolder.
-      String? capturedFolder;
-      final fakeEnv = WebViewEnvironment.fromPlatform(
-        platform: FakeInAppWebViewPlatform()
-            .createPlatformWebViewEnvironmentStatic(),
-      );
-      final resolved = await DevWebViewEnvironmentHolder.prewarm(paths, (
-        settings,
-      ) async {
-        capturedFolder = settings.userDataFolder;
-        return fakeEnv;
-      }, true);
-      expect(identical(resolved, fakeEnv), isTrue);
-      expect(identical(DevWebViewEnvironmentHolder.current, fakeEnv), isTrue);
-      expect(DevWebViewEnvironmentHolder.initError, isNull);
-      expect(
-        DevWebViewEnvironmentHolder.isUnavailableInDevWindows(
-          isWindowsOverride: true,
-        ),
-        isFalse,
-      );
-      expect(
-        identical(
-          DevWebViewEnvironmentHolder.resolveForWebView(
-            isWindowsOverride: true,
-          ),
-          fakeEnv,
-        ),
-        isTrue,
-      );
-      expect(capturedFolder, paths.webViewUserDataDir!.path);
-    },
-  );
+    // Retry after failure succeeds, populates current/resolveForWebView,
+    // and passes the isolated dev webview2 userDataFolder.
+    String? capturedFolder;
+    final fakeEnv = WebViewEnvironment.fromPlatform(
+      platform: FakeInAppWebViewPlatform()
+          .createPlatformWebViewEnvironmentStatic(),
+    );
+    final resolved = await DevWebViewEnvironmentHolder.prewarm(paths, (
+      settings,
+    ) async {
+      capturedFolder = settings.userDataFolder;
+      return fakeEnv;
+    }, true);
+    expect(identical(resolved, fakeEnv), isTrue);
+    expect(identical(DevWebViewEnvironmentHolder.current, fakeEnv), isTrue);
+    expect(DevWebViewEnvironmentHolder.initError, isNull);
+    expect(
+      DevWebViewEnvironmentHolder.isUnavailableInDevWindows(
+        isWindowsOverride: true,
+      ),
+      isFalse,
+    );
+    expect(
+      identical(
+        DevWebViewEnvironmentHolder.resolveForWebView(isWindowsOverride: true),
+        fakeEnv,
+      ),
+      isTrue,
+    );
+    expect(capturedFolder, paths.webViewUserDataDir!.path);
+  });
 }

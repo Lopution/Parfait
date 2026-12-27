@@ -109,6 +109,10 @@ class SecureTranslationCredentialStore implements TranslationCredentialStore {
   static const _legacyWebDeviceKey = '${_keyNamespace}doubao.tea_uuid';
 
   final FlutterSecureStorage _storage;
+  bool? _hasBaidu;
+  bool? _hasLlm;
+  int _baiduVersion = 0;
+  int _llmVersion = 0;
 
   @override
   Future<BaiduTranslationCredentials?> readBaidu() async {
@@ -120,8 +124,15 @@ class SecureTranslationCredentialStore implements TranslationCredentialStore {
 
   @override
   Future<void> writeBaidu(BaiduTranslationCredentials credentials) async {
+    final version = ++_baiduVersion;
+    _hasBaidu = null;
     await _write(_baiduAppIdKey, credentials.appId);
     await _write(_baiduSecretKey, credentials.secret);
+    if (version == _baiduVersion &&
+        credentials.appId.isNotEmpty &&
+        credentials.secret.isNotEmpty) {
+      _hasBaidu = true;
+    }
   }
 
   @override
@@ -138,6 +149,8 @@ class SecureTranslationCredentialStore implements TranslationCredentialStore {
 
   @override
   Future<void> writeLlm(LlmTranslationCredentials credentials) async {
+    final version = ++_llmVersion;
+    _hasLlm = null;
     await _write(_llmBaseUrlKey, credentials.baseUrl);
     await _write(_llmApiKeyKey, credentials.apiKey);
     final model = credentials.model;
@@ -146,13 +159,32 @@ class SecureTranslationCredentialStore implements TranslationCredentialStore {
     } else {
       await _write(_llmModelKey, model);
     }
+    if (version == _llmVersion &&
+        credentials.baseUrl.isNotEmpty &&
+        credentials.apiKey.isNotEmpty) {
+      _hasLlm = true;
+    }
   }
 
   @override
-  Future<bool> hasBaidu() => _hasKeys(const [_baiduAppIdKey, _baiduSecretKey]);
+  Future<bool> hasBaidu() {
+    if (_hasBaidu case final cached?) return Future<bool>.value(cached);
+    final version = _baiduVersion;
+    return _hasKeys(const [_baiduAppIdKey, _baiduSecretKey]).then((present) {
+      if (version == _baiduVersion) _hasBaidu = present;
+      return present;
+    });
+  }
 
   @override
-  Future<bool> hasLlm() => _hasKeys(const [_llmBaseUrlKey, _llmApiKeyKey]);
+  Future<bool> hasLlm() {
+    if (_hasLlm case final cached?) return Future<bool>.value(cached);
+    final version = _llmVersion;
+    return _hasKeys(const [_llmBaseUrlKey, _llmApiKeyKey]).then((present) {
+      if (version == _llmVersion) _hasLlm = present;
+      return present;
+    });
+  }
 
   Future<bool> _hasKeys(List<String> keys) async {
     try {
@@ -166,22 +198,39 @@ class SecureTranslationCredentialStore implements TranslationCredentialStore {
   }
 
   @override
-  Future<void> deleteBaidu() => _deleteKeys([_baiduAppIdKey, _baiduSecretKey]);
+  Future<void> deleteBaidu() async {
+    final version = ++_baiduVersion;
+    _hasBaidu = null;
+    await _deleteKeys([_baiduAppIdKey, _baiduSecretKey]);
+    if (version == _baiduVersion) _hasBaidu = false;
+  }
 
   @override
-  Future<void> deleteLlm() =>
-      _deleteKeys([_llmBaseUrlKey, _llmApiKeyKey, _llmModelKey]);
+  Future<void> deleteLlm() async {
+    final version = ++_llmVersion;
+    _hasLlm = null;
+    await _deleteKeys([_llmBaseUrlKey, _llmApiKeyKey, _llmModelKey]);
+    if (version == _llmVersion) _hasLlm = false;
+  }
 
   @override
-  Future<void> deleteAll() => _deleteKeys([
-    _baiduAppIdKey,
-    _baiduSecretKey,
-    _llmBaseUrlKey,
-    _llmApiKeyKey,
-    _llmModelKey,
-    _legacyWebCookieKey,
-    _legacyWebDeviceKey,
-  ]);
+  Future<void> deleteAll() async {
+    final baiduVersion = ++_baiduVersion;
+    final llmVersion = ++_llmVersion;
+    _hasBaidu = null;
+    _hasLlm = null;
+    await _deleteKeys([
+      _baiduAppIdKey,
+      _baiduSecretKey,
+      _llmBaseUrlKey,
+      _llmApiKeyKey,
+      _llmModelKey,
+      _legacyWebCookieKey,
+      _legacyWebDeviceKey,
+    ]);
+    if (baiduVersion == _baiduVersion) _hasBaidu = false;
+    if (llmVersion == _llmVersion) _hasLlm = false;
+  }
 
   @override
   Future<void> retireLegacyWebSession() =>

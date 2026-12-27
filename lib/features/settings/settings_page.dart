@@ -10,6 +10,7 @@ import '../../app/layout/content_widths.dart';
 import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/navigation/forward_history.dart';
 import '../../app/widgets/app_top_bar.dart';
+import '../../app/widgets/parfait_large_title_header.dart';
 import '../../app/widgets/feed/feed_states.dart';
 import '../../app/widgets/master_detail_workspace.dart';
 import '../../app/widgets/settings/settings_anchor.dart';
@@ -19,6 +20,8 @@ import '../../app/widgets/settings_load_error.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
 import '../../app/ui/ui.dart';
 import '../../core/auth/account_store.dart';
+import '../../core/download/download_destination.dart';
+import '../../core/download/naming_rule.dart';
 import '../../core/translation/translation_service.dart';
 import '../../core/mute/mute_store.dart';
 import '../../core/navigation/route_observer.dart';
@@ -153,15 +156,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final next = GoRouter.maybeOf(context);
     if (identical(next, _router)) return;
     if (_router != null) {
-      ForwardHistoryStack.ofRouter(
-        _router!,
-      ).unregisterSettingsDetailSync(_openInDetailPane);
+      ForwardHistoryStack.ofRouter(_router!)
+          .unregisterSettingsDetailSync(_openInDetailPane);
     }
     _router = next;
     if (next != null) {
-      ForwardHistoryStack.ofRouter(
-        next,
-      ).registerSettingsDetailSync(_openInDetailPane);
+      ForwardHistoryStack.ofRouter(next)
+          .registerSettingsDetailSync(_openInDetailPane);
     }
   }
 
@@ -222,9 +223,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   @override
   void dispose() {
     if (_router != null) {
-      ForwardHistoryStack.ofRouter(
-        _router!,
-      ).unregisterSettingsDetailSync(_openInDetailPane);
+      ForwardHistoryStack.ofRouter(_router!)
+          .unregisterSettingsDetailSync(_openInDetailPane);
     }
     _draftRegistry.dispose();
     _query.dispose();
@@ -484,32 +484,54 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(settingsProvider);
+    final slice = ref.watch(
+      settingsProvider.select((async) {
+        final s = async.value;
+        return (
+          hasError: async.hasError,
+          error: async.hasError ? async.error : null,
+          summary: s == null
+              ? null
+              : (
+                  themeCode: s.themeCode,
+                  languageTag: s.languageTag,
+                  translationProvider: s.translationProvider,
+                  reduceMotion: s.reduceMotion,
+                  animationSpeed: s.animationSpeed,
+                  networkMode: s.networkMode,
+                  namingPreset: s.namingRule.preset,
+                  downloadDestination: s.downloadDestination,
+                ),
+        );
+      }),
+    );
     final query = _query.text;
     final masterDetail = MasterDetailWorkspace.canDisplay(context);
+    final showLargeTitle =
+        !masterDetail && slice.summary != null && query.trim().isEmpty;
     if (masterDetail && _pendingRevealSelected && query.trim().isEmpty) {
       _scheduleRevealSelected();
     }
 
     final Widget body = KeyedSubtree(
       key: _indexBodyKey,
-      child: settings.when(
-        loading: () => const FeedLoading(),
-        error: (error, _) => SettingsLoadError(
-          error: error,
-          onRetry: () => ref.read(settingsProvider.notifier).reload(),
-        ),
-        data: (resolvedSettings) => _buildSettingsIndexList(
-          context,
-          ref,
-          settings: resolvedSettings,
-          query: query,
-          selectedPage: masterDetail ? _selectedPage : null,
-          selectedTileKey: masterDetail ? _selectedTileKey : null,
-          showChevron: !masterDetail,
-          onSelectLocation: masterDetail ? _openInDetailPane : null,
-        ),
-      ),
+      child: slice.hasError
+          ? SettingsLoadError(
+              error: slice.error!,
+              onRetry: () => ref.read(settingsProvider.notifier).reload(),
+            )
+          : slice.summary == null
+          ? const FeedLoading()
+          : _buildSettingsIndexList(
+              context,
+              ref,
+              summary: slice.summary!,
+              query: query,
+              selectedPage: masterDetail ? _selectedPage : null,
+              selectedTileKey: masterDetail ? _selectedTileKey : null,
+              showChevron: !masterDetail,
+              onSelectLocation: masterDetail ? _openInDetailPane : null,
+            ),
     );
 
     if (!masterDetail) {
@@ -524,7 +546,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           appBar: AppTopBar(
             backgroundColor: paperSurface,
             contentWidth: ContentWidths.settings,
-            largeTitle: true,
+            largeTitle: showLargeTitle,
+            scrollableLargeTitle: true,
             title: Text(context.l10n.settingsTitle),
           ),
           floatingSearchBar: _buildSearchField(
@@ -593,10 +616,21 @@ const settingsPageIcons = <SettingsPageRef, IconData>{
   SettingsPageRef.about: AppIcons.info,
 };
 
+typedef _SettingsIndexSummary = ({
+  int themeCode,
+  String languageTag,
+  TranslationProvider translationProvider,
+  bool reduceMotion,
+  AnimationSpeed animationSpeed,
+  NetworkMode networkMode,
+  NamingPreset namingPreset,
+  DownloadDestination downloadDestination,
+});
+
 Widget _buildSettingsIndexList(
   BuildContext context,
   WidgetRef ref, {
-  required AppSettings settings,
+  required _SettingsIndexSummary summary,
   required String query,
   SettingsPageRef? selectedPage,
   GlobalKey? selectedTileKey,
@@ -614,15 +648,19 @@ Widget _buildSettingsIndexList(
   final trimmedQuery = query.trim();
   final List<Widget> items;
   if (trimmedQuery.isEmpty) {
-    items = _indexGroups(
-      context,
-      ref,
-      settings,
-      selectedPage: selectedPage,
-      selectedTileKey: selectedTileKey,
-      showChevron: showChevron,
-      openLocation: openLocation,
-    );
+    items = [
+      if (selectedPage == null)
+        ParfaitLargeTitleHeader(title: Text(context.l10n.settingsTitle)),
+      ..._indexGroups(
+        context,
+        ref,
+        summary,
+        selectedPage: selectedPage,
+        selectedTileKey: selectedTileKey,
+        showChevron: showChevron,
+        openLocation: openLocation,
+      ),
+    ];
   } else {
     final results = searchSettings(context.l10n, query);
     items = results.isEmpty
@@ -683,7 +721,7 @@ Widget _buildSettingsIndexList(
 List<Widget> _indexGroups(
   BuildContext context,
   WidgetRef ref,
-  AppSettings settings, {
+  _SettingsIndexSummary summary, {
   SettingsPageRef? selectedPage,
   GlobalKey? selectedTileKey,
   bool showChevron = true,
@@ -730,7 +768,7 @@ List<Widget> _indexGroups(
                 selectedIcon: page == SettingsPageRef.about
                     ? AppIcons.infoFilled
                     : null,
-                subtitle: _pageSummary(context, ref, settings, page),
+                subtitle: _pageSummary(context, ref, summary, page),
                 selected: selectedPage == page,
                 showChevron: showChevron,
                 onTap: () => openLocation(page.path),
@@ -748,13 +786,14 @@ List<Widget> _indexGroups(
 Widget _pageSummary(
   BuildContext context,
   WidgetRef ref,
-  AppSettings settings,
+  _SettingsIndexSummary settings,
   SettingsPageRef page,
 ) {
   final l10n = context.l10n;
   return switch (page) {
     SettingsPageRef.account => Text(
-      ref.watch(accountStoreProvider).value?.current?.name ?? l10n.signedOut,
+      ref.watch(accountStoreProvider.select((a) => a.value?.current?.name)) ??
+          l10n.signedOut,
     ),
     SettingsPageRef.theme => Text(themeModeLabel(context, settings.themeCode)),
     SettingsPageRef.language => Text(languageDisplayName(settings.languageTag)),
@@ -780,7 +819,7 @@ Widget _pageSummary(
       networkModeLabel(context, settings.networkMode),
     ),
     SettingsPageRef.download => Text(
-      '${namingPresetLabel(context, settings.namingRule.preset)}\n'
+      '${namingPresetLabel(context, settings.namingPreset)}\n'
       '${downloadDestinationLabel(context, settings.downloadDestination)}',
     ),
     SettingsPageRef.backup => Text(l10n.backupHint),

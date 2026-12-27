@@ -96,15 +96,17 @@ abstract interface class RawDownloadSinkFactory {
 }
 
 /// Minimum payload sent for a platform-channel download write.
-const downloadChannelWriteSize = 256 * 1024;
+/// Sized at 128 KiB to stay below Dart VM's 256 KiB old-gen allocation cliff.
+const downloadChannelWriteSize = 128 * 1024;
 
 class _CoalescingChannelWriter {
   _CoalescingChannelWriter(this._write);
 
   final Future<void> Function(List<int> bytes) _write;
-  final BytesBuilder _pending = BytesBuilder(copy: false);
+  Uint8List? _buffer;
   var _pendingLength = 0;
   var _flushedLength = 0;
+  var _flushing = false, _discarded = false;
 
   /// Bytes the platform layer acknowledged. This is the only count a
   /// `Range` header may skip — buffered bytes are not yet durable.
@@ -113,32 +115,48 @@ class _CoalescingChannelWriter {
   Future<void> write(List<int> bytes) async {
     var offset = 0;
     while (offset < bytes.length) {
+      final buf = _buffer ??= Uint8List(downloadChannelWriteSize);
       final capacity = downloadChannelWriteSize - _pendingLength;
       final remaining = bytes.length - offset;
       final count = remaining < capacity ? remaining : capacity;
-      _pending.add(bytes.sublist(offset, offset + count));
+      buf.setRange(_pendingLength, _pendingLength + count, bytes, offset);
       _pendingLength += count;
       offset += count;
 
       if (_pendingLength == downloadChannelWriteSize) {
-        final chunk = _pending.takeBytes();
+        final canReuse = !_flushing;
+        _buffer = null;
         _pendingLength = 0;
-        await _write(chunk);
-        _flushedLength += chunk.length;
+        if (canReuse) _flushing = true;
+        try {
+          await _write(buf);
+          _flushedLength += buf.length;
+        } finally {
+          if (canReuse) {
+            _flushing = false;
+            if (!_discarded) _buffer ??= buf;
+          }
+        }
       }
     }
   }
 
   Future<void> flush() async {
-    if (_pendingLength == 0) return;
-    final chunk = _pending.takeBytes();
+    final buf = _buffer;
+    if (buf == null || _pendingLength == 0) return;
+    final length = _pendingLength;
+    _buffer = null;
     _pendingLength = 0;
+    final chunk = length == buf.length
+        ? buf
+        : Uint8List.sublistView(buf, 0, length);
     await _write(chunk);
-    _flushedLength += chunk.length;
+    _flushedLength += length;
   }
 
   void discard() {
-    _pending.takeBytes();
+    _discarded = true;
+    _buffer = null;
     _pendingLength = 0;
   }
 }
@@ -297,9 +315,8 @@ class MediaStoreSinkFactory
 
 class _MediaStoreSink
     implements DownloadSink, DownloadSinkOutputMetadata, ResumableDownloadSink {
-  _MediaStoreSink(MediaStoreHandle handle, {int seededBytes = 0})
+  _MediaStoreSink(MediaStoreHandle handle, {this._seededBytes = 0})
     : _handle = handle,
-      _seededBytes = seededBytes,
       _writer = _CoalescingChannelWriter(handle.write);
 
   final MediaStoreHandle _handle;
@@ -471,11 +488,9 @@ class SafDownloadSink implements DownloadSink, ResumableDownloadSink {
   SafDownloadSink(
     SafDocumentSink doc, {
     required this.owner,
-    bool staged = false,
-    int seededBytes = 0,
+    this._staged = false,
+    this._seededBytes = 0,
   }) : _doc = doc,
-       _staged = staged,
-       _seededBytes = seededBytes,
        _writer = _CoalescingChannelWriter(doc.write);
 
   final SafDocumentSink _doc;
@@ -555,11 +570,7 @@ class DestinationAwareSinkFactory
         ResumableDownloadSinkFactory,
         RecoverableDownloadSinkFactory,
         RawDownloadSinkFactory {
-  DestinationAwareSinkFactory({
-    required MediaStoreSinkFactory mediaStore,
-    required SafDocumentSinkFactory saf,
-  }) : _mediaStore = mediaStore,
-       _saf = saf;
+  DestinationAwareSinkFactory({required this._mediaStore, required this._saf});
 
   final MediaStoreSinkFactory _mediaStore;
   final SafDocumentSinkFactory _saf;

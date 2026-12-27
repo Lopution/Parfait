@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:parfait/app/format/app_format.dart';
 import 'package:parfait/app/format/content_locale.dart';
 import 'package:parfait/core/format/byte_size.dart';
+
 import 'helpers/localized_app.dart';
 
 void main() {

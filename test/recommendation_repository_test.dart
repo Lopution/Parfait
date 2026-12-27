@@ -118,100 +118,91 @@ void main() {
     },
   );
 
-  test(
-    'raw seed cache caches empty hits, expires after TTL and respects clearEphemeralCaches',
-    () async {
-      final entity = parseIllust(illustJson(501));
-      await repo.writeSeedCache(
+  test('raw seed cache caches empty hits, expires after TTL and respects clearEphemeralCaches', () async {
+    final entity = parseIllust(illustJson(501));
+    await repo.writeSeedCache(
+      accountId: 'acc1',
+      seedWorkId: 10,
+      illusts: [entity],
+    );
+    await repo.writeSeedCache(
+      accountId: 'acc1',
+      seedWorkId: 11,
+      illusts: const [],
+    );
+
+    final hit = await repo.readSeedCache(accountId: 'acc1', seedWorkId: 10);
+    final emptyHit = await repo.readSeedCache(
+      accountId: 'acc1',
+      seedWorkId: 11,
+    );
+    expect(hit?.single.id, 501);
+    expect(emptyHit, isEmpty);
+
+    // Advance beyond 6h TTL -> cache miss.
+    currentNow = currentNow.add(const Duration(hours: 7));
+    expect(await repo.readSeedCache(accountId: 'acc1', seedWorkId: 10), isNull);
+
+    // Durable soft dislikes survive clearEphemeralCaches.
+    await repo.addSoftDislikeForWork(accountId: 'acc1', entity: entity);
+    await repo.markBookmarkWarmup('acc1');
+    await repo.clearEphemeralCaches('acc1');
+    expect((await repo.readAccountMeta('acc1')).bookmarkWarmupAt, isNull);
+    expect(await repo.loadDislikedWorkIds(accountId: 'acc1'), {501});
+  });
+
+  test('rebuildFromLocalSources ingests history (with null authorId) and watch later', () async {
+    final historyDb = HistoryDatabase();
+    final historyRepo = HistoryRepository(
+      database: historyDb,
+      now: () => currentNow,
+    );
+    final watchLaterDb = WatchLaterDatabase();
+    final watchLaterRepo = WatchLaterRepository(
+      database: watchLaterDb,
+      now: () => currentNow,
+    );
+    addTearDown(() async {
+      historyRepo.dispose();
+      await historyDb.close();
+      await watchLaterDb.close();
+    });
+
+    await historyRepo.upsert(
+      HistoryRecord(
         accountId: 'acc1',
-        seedWorkId: 10,
-        illusts: [entity],
-      );
-      await repo.writeSeedCache(
-        accountId: 'acc1',
-        seedWorkId: 11,
-        illusts: const [],
-      );
-
-      final hit = await repo.readSeedCache(accountId: 'acc1', seedWorkId: 10);
-      final emptyHit = await repo.readSeedCache(
-        accountId: 'acc1',
-        seedWorkId: 11,
-      );
-      expect(hit?.single.id, 501);
-      expect(emptyHit, isEmpty);
-
-      // Advance beyond 6h TTL -> cache miss.
-      currentNow = currentNow.add(const Duration(hours: 7));
-      expect(
-        await repo.readSeedCache(accountId: 'acc1', seedWorkId: 10),
-        isNull,
-      );
-
-      // Durable soft dislikes survive clearEphemeralCaches.
-      await repo.addSoftDislikeForWork(accountId: 'acc1', entity: entity);
-      await repo.markBookmarkWarmup('acc1');
-      await repo.clearEphemeralCaches('acc1');
-      expect((await repo.readAccountMeta('acc1')).bookmarkWarmupAt, isNull);
-      expect(await repo.loadDislikedWorkIds(accountId: 'acc1'), {501});
-    },
-  );
-
-  test(
-    'rebuildFromLocalSources ingests history (with null authorId) and watch later',
-    () async {
-      final historyDb = HistoryDatabase();
-      final historyRepo = HistoryRepository(
-        database: historyDb,
-        now: () => currentNow,
-      );
-      final watchLaterDb = WatchLaterDatabase();
-      final watchLaterRepo = WatchLaterRepository(
-        database: watchLaterDb,
-        now: () => currentNow,
-      );
-      addTearDown(() async {
-        historyRepo.dispose();
-        await historyDb.close();
-        await watchLaterDb.close();
-      });
-
-      await historyRepo.upsert(
-        HistoryRecord(
-          accountId: 'acc1',
-          contentType: HistoryContentType.illust,
-          contentId: 700,
-          lastViewedAt: currentNow,
-          visibleDuration: const Duration(seconds: 15),
-          snapshot: const HistorySnapshot(
-            title: 'Legacy',
-            authorName: 'Old',
-            authorId: null,
-            tagsText: '風景\nscenery',
-          ),
+        contentType: HistoryContentType.illust,
+        contentId: 700,
+        lastViewedAt: currentNow,
+        visibleDuration: const Duration(seconds: 15),
+        snapshot: const HistorySnapshot(
+          title: 'Legacy',
+          authorName: 'Old',
+          authorId: null,
+          tagsText: '風景\nscenery',
         ),
-      );
-      await watchLaterRepo.add(
-        'acc1',
-        parseIllust(illustJson(701, type: 'manga')),
-      );
+      ),
+    );
+    await watchLaterRepo.add(
+      'acc1',
+      parseIllust(illustJson(701, type: 'manga')),
+    );
 
-      final count = await repo.rebuildFromLocalSources(
-        accountId: 'acc1',
-        historyRepository: historyRepo,
-        watchLaterRepository: watchLaterRepo,
-      );
-      expect(count, 2);
-      final signals = await repo.loadRecentSignals(accountId: 'acc1');
-      expect(
-        signals.map((s) => (s.workId, s.authorId, s.workSubtype)),
-        containsAll([
-          (700, 0, WorkSubtype.unknown),
-          (701, 99, WorkSubtype.manga),
-        ]),
-      );
-    },
-  );
+    final count = await repo.rebuildFromLocalSources(
+      accountId: 'acc1',
+      historyRepository: historyRepo,
+      watchLaterRepository: watchLaterRepo,
+    );
+    expect(count, 2);
+    final signals = await repo.loadRecentSignals(accountId: 'acc1');
+    expect(
+      signals.map((s) => (s.workId, s.authorId, s.workSubtype)),
+      containsAll([
+        (700, 0, WorkSubtype.unknown),
+        (701, 99, WorkSubtype.manga),
+      ]),
+    );
+  });
 
   test(
     'BackupEnvelope round-trips recommendation data and handles legacy files',
@@ -261,32 +252,29 @@ void main() {
     },
   );
 
-  test(
-    'clearAccountData stamps cooldown meta and removeSignalsForWork clears live + warmup bookmarks',
-    () async {
-      await repo.recordSignalsBatch([
-        signal(801, RecommendationSignalKind.bookmarkWarmup, 2.2, 'tagA'),
-        signal(801, RecommendationSignalKind.bookmark, 5.0, 'tagA'),
-      ]);
-      await repo.removeSignalsForWork(
-        accountId: 'acc1',
-        contentType: RecommendationContentType.illust,
-        workId: 801,
-        signalKinds: const [
-          RecommendationSignalKind.bookmark,
-          RecommendationSignalKind.bookmarkWarmup,
-        ],
-      );
-      expect(await repo.loadRecentSignals(accountId: 'acc1'), isEmpty);
+  test('clearAccountData stamps cooldown meta and removeSignalsForWork clears live + warmup bookmarks', () async {
+    await repo.recordSignalsBatch([
+      signal(801, RecommendationSignalKind.bookmarkWarmup, 2.2, 'tagA'),
+      signal(801, RecommendationSignalKind.bookmark, 5.0, 'tagA'),
+    ]);
+    await repo.removeSignalsForWork(
+      accountId: 'acc1',
+      contentType: RecommendationContentType.illust,
+      workId: 801,
+      signalKinds: const [
+        RecommendationSignalKind.bookmark,
+        RecommendationSignalKind.bookmarkWarmup,
+      ],
+    );
+    expect(await repo.loadRecentSignals(accountId: 'acc1'), isEmpty);
 
-      await repo.recordSignal(
-        signal(802, RecommendationSignalKind.dwell, 2.0, 'tagB'),
-      );
-      await repo.clearAccountData('acc1');
-      expect(await repo.loadRecentSignals(accountId: 'acc1'), isEmpty);
-      final meta = await repo.readAccountMeta('acc1');
-      expect(meta.lastRebuiltAt, isNotNull);
-      expect(meta.bookmarkWarmupAt, isNotNull);
-    },
-  );
+    await repo.recordSignal(
+      signal(802, RecommendationSignalKind.dwell, 2.0, 'tagB'),
+    );
+    await repo.clearAccountData('acc1');
+    expect(await repo.loadRecentSignals(accountId: 'acc1'), isEmpty);
+    final meta = await repo.readAccountMeta('acc1');
+    expect(meta.lastRebuiltAt, isNotNull);
+    expect(meta.bookmarkWarmupAt, isNotNull);
+  });
 }

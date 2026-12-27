@@ -14,17 +14,12 @@ final class RankingCatalog<M extends RankingCategory> {
   RankingCatalog._({
     required this.defaults,
     required this.fallback,
-    required M? Function(String apiValue) fromApiValue,
-    required List<ArrangedEntry>? Function(AppSettings) saved,
-    required String? Function(AppSettings) lastViewed,
-    required Future<void> Function(SettingsController, List<ArrangedEntry>?)
-    writeArrangement,
-    required Future<void> Function(SettingsController, String) writeLastViewed,
-  }) : _fromApiValue = fromApiValue,
-       _saved = saved,
-       _lastViewed = lastViewed,
-       _writeArrangement = writeArrangement,
-       _writeLastViewed = writeLastViewed;
+    required this._fromApiValue,
+    required this._saved,
+    required this._lastViewed,
+    required this._writeArrangement,
+    required this._writeLastViewed,
+  });
 
   final Arrangement<M> defaults;
 

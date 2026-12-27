@@ -25,14 +25,12 @@ abstract final class DesktopSensitiveClipboardMethods {
 /// persisted so [sweepExpired] can clear stale payloads across restarts.
 class FlutterTransferClipboard implements ExpirableTransferClipboard {
   FlutterTransferClipboard({
-    SharedPreferencesAsync? preferences,
+    this._preferences,
     DateTime Function()? now,
-    MethodChannel sensitiveChannel = const MethodChannel(
+    this._sensitiveChannel = const MethodChannel(
       DesktopSensitiveClipboardMethods.channel,
     ),
-  }) : _preferences = preferences,
-       _now = now ?? DateTime.now,
-       _sensitiveChannel = sensitiveChannel;
+  }) : _now = now ?? DateTime.now;
 
   final SharedPreferencesAsync? _preferences;
   final DateTime Function() _now;

@@ -39,7 +39,9 @@ class IllustSeriesPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final provider = illustSeriesFeedProvider(seriesId);
-    final detail = ref.watch(illustSeriesStoreProvider)[seriesId];
+    final detail = ref.watch(
+      illustSeriesStoreProvider.select((s) => s[seriesId]),
+    );
     return SeriesPageScaffold(
       provider: provider,
       controller: () => ref.read(provider.notifier),

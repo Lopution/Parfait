@@ -150,7 +150,7 @@ class _DetailPageCounterState extends State<DetailPageCounter>
           ignoring: !_visible,
           child: ExcludeSemantics(
             excluding: !_visible,
-            child: FadeTransition(
+            child: DirectFadeTransition(
               opacity: _fade,
               // ExcludeSemantics owns the hidden state, so the label is
               // there from the first frame of the fade-in.

@@ -110,17 +110,18 @@ class _PageScrubberState extends State<_PageScrubber> {
                     duration: previewDuration,
                     switchInCurve: previewCurve,
                     switchOutCurve: previewCurve,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      alwaysIncludeSemantics: true,
-                      child: ScaleTransition(
-                        scale: animation.drive(
-                          Tween<double>(begin: 0.92, end: 1.0),
+                    transitionBuilder: (child, animation) =>
+                        DirectFadeTransition(
+                          opacity: animation,
+                          alwaysIncludeSemantics: true,
+                          child: ScaleTransition(
+                            scale: animation.drive(
+                              Tween<double>(begin: 0.92, end: 1.0),
+                            ),
+                            alignment: Alignment.bottomCenter,
+                            child: child,
+                          ),
                         ),
-                        alignment: Alignment.bottomCenter,
-                        child: child,
-                      ),
-                    ),
                     child: previewPage == null
                         ? const SizedBox.shrink(
                             key: ValueKey('scrubber-preview-empty'),
@@ -562,10 +563,10 @@ class _ViewerInfoPanelSlotState extends State<_ViewerInfoPanelSlot>
                 return Align(
                   alignment: AlignmentDirectional.centerStart,
                   widthFactor: t,
-                  child: Opacity(
+                  child: DirectOpacity(
                     opacity: t,
                     alwaysIncludeSemantics: true,
-                    child: child,
+                    child: child!,
                   ),
                 );
               },

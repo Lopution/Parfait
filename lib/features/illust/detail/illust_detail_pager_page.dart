@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 
 import '../../../app/ui/ui.dart';
+
 import 'package:flutter/gestures.dart'
     show
         Drag,
@@ -291,8 +292,17 @@ class _IllustDetailPagerPageState extends ConsumerState<IllustDetailPagerPage>
   /// own build (a route push rebuilds the feed under the pager), and a
   /// synchronous setState here would mark a mid-build element dirty.
   bool _reseatScheduled = false;
+  List<int>? _indexedIds;
+  Map<int, int>? _idToIndex;
+
+  int? _indexOfId(List<int> ids, int id) => (identical(_indexedIds, ids)
+      ? _idToIndex
+      : (_idToIndex = {
+          for (var i = 0; i < (_indexedIds = ids).length; i++) ids[i]: i,
+        }))?[id];
 
   void _onSourceChanged() {
+    _indexedIds = _idToIndex = null;
     if (!mounted) return;
     // The grid publishes update() from inside its own build (a route push
     // rebuilds the feed under the pager) — a synchronous setState there
@@ -433,11 +443,8 @@ class _IllustDetailPagerPageState extends ConsumerState<IllustDetailPagerPage>
         onPageChanged: _onPageChanged,
         // A feed page landing mid-paging can shift the list: built pages
         // move with their work instead of rebuilding as another one.
-        findChildIndexCallback: (key) {
-          if (key is! ValueKey<int>) return null;
-          final index = widget.source.ids.indexOf(key.value);
-          return index < 0 ? null : index;
-        },
+        findChildIndexCallback: (key) =>
+            key is ValueKey<int> ? _indexOfId(ids, key.value) : null,
         itemBuilder: (context, index) {
           final landing = ids[index] == _initialId;
           final slot = _PagerSlot(
@@ -602,7 +609,7 @@ class _PagerEdgeNavButton extends StatelessWidget {
             excluding: !visible,
             child: IgnorePointer(
               ignoring: !visible,
-              child: AnimatedOpacity(
+              child: DirectAnimatedOpacity(
                 opacity: visible ? 1 : 0,
                 duration: MotionTokens.resolve(context, MotionTokens.chrome),
                 child: ParfaitButton.iconCircle(
@@ -797,13 +804,16 @@ class _PagerSlotState extends State<_PagerSlot>
       builder: (context, child) {
         final isCurrent = widget.index == widget.current.value;
         final active = widget.illustId == widget.activeId.value;
-        return ExcludeFocus(
-          excluding: !active,
-          child: HeroMode(
-            enabled: isCurrent,
-            child: LiquidGlassSuppressionScope(
-              suppressed: !isCurrent,
-              child: DetailPageActivity(active: active, child: child!),
+        return ExcludeSemantics(
+          excluding: !isCurrent,
+          child: ExcludeFocus(
+            excluding: !active,
+            child: HeroMode(
+              enabled: isCurrent,
+              child: LiquidGlassSuppressionScope(
+                suppressed: !isCurrent,
+                child: DetailPageActivity(active: active, child: child!),
+              ),
             ),
           ),
         );
@@ -820,7 +830,7 @@ class _PagerSlotState extends State<_PagerSlot>
         if (fade != null)
           IgnorePointer(
             child: ExcludeSemantics(
-              child: FadeTransition(
+              child: DirectFadeTransition(
                 key: ValueKey('pager-stand-in-${widget.illustId}'),
                 opacity: fade,
                 child: _SlotStandIn(illustId: widget.illustId),

@@ -24,7 +24,12 @@ class MeHistoryCoverSlot extends ParentDataWidget<MeHistoryCoverSlotData> {
     final data = renderObject.parentData! as MeHistoryCoverSlotData;
     if (data.paintPriority != paintPriority) {
       data.paintPriority = paintPriority;
-      renderObject.parent?.markNeedsPaint();
+      final parent = renderObject.parent;
+      if (parent is RenderMeHistoryCoverRow) {
+        parent.markPaintOrderDirty();
+      } else {
+        parent?.markNeedsPaint();
+      }
     }
   }
 
@@ -73,12 +78,10 @@ class RenderMeHistoryCoverRow extends RenderBox
         ContainerRenderObjectMixin<RenderBox, MeHistoryCoverSlotData>,
         RenderBoxContainerDefaultsMixin<RenderBox, MeHistoryCoverSlotData> {
   RenderMeHistoryCoverRow({
-    required double coverSize,
-    required double gap,
-    required TextDirection textDirection,
-  }) : _coverSize = coverSize,
-       _gap = gap,
-       _textDirection = textDirection;
+    required this._coverSize,
+    required this._gap,
+    required this._textDirection,
+  });
 
   double _coverSize;
   set coverSize(double value) {
@@ -151,26 +154,81 @@ class RenderMeHistoryCoverRow extends RenderBox
     }
   }
 
+  final _paintOrder = <RenderBox>[];
+  bool _paintOrderDirty = true;
+
+  void markPaintOrderDirty() {
+    _paintOrderDirty = true;
+    markNeedsPaint();
+  }
+
+  void _invalidatePaintOrder() {
+    _paintOrderDirty = true;
+    _paintOrder.clear();
+  }
+
+  @override
+  void insert(RenderBox child, {RenderBox? after}) {
+    super.insert(child, after: after);
+    _invalidatePaintOrder();
+  }
+
+  @override
+  void remove(RenderBox child) {
+    super.remove(child);
+    _invalidatePaintOrder();
+  }
+
+  @override
+  void removeAll() {
+    super.removeAll();
+    _invalidatePaintOrder();
+  }
+
+  @override
+  void move(RenderBox child, {RenderBox? after}) {
+    super.move(child, after: after);
+    _invalidatePaintOrder();
+  }
+
+  @override
+  void dispose() {
+    _paintOrder.clear();
+    super.dispose();
+  }
+
   List<RenderBox> _paintOrderedChildren() {
-    final ordered = <RenderBox>[];
+    if (!_paintOrderDirty) return _paintOrder;
+    _paintOrder.clear();
     var child = firstChild;
     while (child != null) {
-      ordered.add(child);
+      _paintOrder.add(child);
       child = (child.parentData! as MeHistoryCoverSlotData).nextSibling;
     }
-    final indexed = ordered.indexed.toList()
-      ..sort((a, b) {
-        final pa = (a.$2.parentData! as MeHistoryCoverSlotData).paintPriority;
-        final pb = (b.$2.parentData! as MeHistoryCoverSlotData).paintPriority;
-        final byPriority = pa.compareTo(pb);
-        return byPriority != 0 ? byPriority : a.$1.compareTo(b.$1);
-      });
-    return [for (final (_, box) in indexed) box];
+    // Stable insertion sort by paintPriority: zero intermediate allocations
+    // and preserves widget/semantics order on equal priority.
+    for (var i = 1; i < _paintOrder.length; i++) {
+      final box = _paintOrder[i];
+      final priority =
+          (box.parentData! as MeHistoryCoverSlotData).paintPriority;
+      var j = i - 1;
+      while (j >= 0 &&
+          (_paintOrder[j].parentData! as MeHistoryCoverSlotData).paintPriority >
+              priority) {
+        _paintOrder[j + 1] = _paintOrder[j];
+        j--;
+      }
+      _paintOrder[j + 1] = box;
+    }
+    _paintOrderDirty = false;
+    return _paintOrder;
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    for (final child in _paintOrderedChildren()) {
+    final ordered = _paintOrderedChildren();
+    for (var i = 0; i < ordered.length; i++) {
+      final child = ordered[i];
       final data = child.parentData! as MeHistoryCoverSlotData;
       context.paintChild(child, data.offset + offset);
     }
@@ -178,7 +236,9 @@ class RenderMeHistoryCoverRow extends RenderBox
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    for (final child in _paintOrderedChildren().reversed) {
+    final ordered = _paintOrderedChildren();
+    for (var i = ordered.length - 1; i >= 0; i--) {
+      final child = ordered[i];
       final data = child.parentData! as MeHistoryCoverSlotData;
       final hit = result.addWithPaintOffset(
         offset: data.offset,

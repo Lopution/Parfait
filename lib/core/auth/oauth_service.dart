@@ -75,10 +75,9 @@ class OAuthService {
     Uri? authorizeEndpoint,
     Duration sessionTtl = defaultSessionTtl,
     Duration exchangeTimeout = defaultExchangeTimeout,
-    String languageTag = 'zh-CN',
+    this._languageTag = 'zh-CN',
   }) : client = client ?? http.Client(),
        _ownsClient = client == null,
-       _languageTag = languageTag,
        _exchangeTimeout = exchangeTimeout,
        _nativePolicy =
            client is PixivPolicyHttpClient &&

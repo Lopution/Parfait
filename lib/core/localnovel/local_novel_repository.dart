@@ -81,21 +81,149 @@ class LocalNovelTooLargeException implements Exception {
       'LocalNovelTooLargeException(${kind.name}: $actual > $limit)';
 }
 
-(String, LocalNovelEncoding, int) _decodeAndCountLocalNovel(Uint8List bytes) {
-  final (text, encoding) = decodeLocalNovelText(bytes);
-  var count = 1;
-  for (var i = 0; i < text.length; i++) {
-    if (text.codeUnitAt(i) == 0x0A) count += 1;
+(LocalNovelEncoding, int, String) _decodeAndWriteLocalNovelBytes(
+  ({
+    Uint8List bytes,
+    String targetDirPath,
+    String fileName,
+    int maxChars,
+    int maxParagraphs,
+  })
+  input,
+) {
+  final (text, encoding) = decodeLocalNovelText(input.bytes);
+  final (charCount, destPath) = _validateAndWriteText(
+    text,
+    targetDirPath: input.targetDirPath,
+    fileName: input.fileName,
+    maxChars: input.maxChars,
+    maxParagraphs: input.maxParagraphs,
+  );
+  return (encoding, charCount, destPath);
+}
+
+(LocalNovelEncoding, int, String) _importLocalNovelFileToPath(
+  ({
+    String sourcePath,
+    String targetDirPath,
+    int maxBytes,
+    int maxChars,
+    int maxParagraphs,
+  })
+  input,
+) {
+  final bytes = File(input.sourcePath).readAsBytesSync();
+  if (bytes.length > input.maxBytes) {
+    throw DocumentTooLargeException(input.maxBytes);
   }
-  return (text, encoding, count);
+  return _decodeAndWriteLocalNovelBytes((
+    bytes: bytes,
+    targetDirPath: input.targetDirPath,
+    fileName: path.basename(input.sourcePath),
+    maxChars: input.maxChars,
+    maxParagraphs: input.maxParagraphs,
+  ));
+}
+
+(int, String) _normalizeAndWriteLocalNovel(
+  ({
+    String text,
+    String? destPath,
+    String? targetDirPath,
+    String? fileName,
+    int maxChars,
+    int maxParagraphs,
+  })
+  input,
+) {
+  final normalized = input.text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  return _validateAndWriteText(
+    normalized,
+    destPath: input.destPath,
+    targetDirPath: input.targetDirPath,
+    fileName: input.fileName,
+    maxChars: input.maxChars,
+    maxParagraphs: input.maxParagraphs,
+  );
+}
+
+String _titleOfFileName(String fileName) {
+  final base = path.basename(fileName);
+  final dot = base.lastIndexOf('.');
+  return dot > 0 ? base.substring(0, dot) : base;
+}
+
+File _createUniqueFileSync(String dirPath, String fileName) {
+  Directory(dirPath).createSync(recursive: true);
+  var stem = _titleOfFileName(fileName)
+      .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+  if (stem.isEmpty) stem = 'novel';
+  for (var suffix = 0; ; suffix++) {
+    final candidate = File(
+      path.join(dirPath, suffix == 0 ? '$stem.txt' : '$stem-$suffix.txt'),
+    );
+    try {
+      candidate.createSync(exclusive: true);
+      return candidate;
+    } on PathExistsException {
+      continue;
+    }
+  }
+}
+
+(int, String) _validateAndWriteText(
+  String text, {
+  String? destPath,
+  String? targetDirPath,
+  String? fileName,
+  required int maxChars,
+  required int maxParagraphs,
+}) {
+  if (text.length > maxChars) {
+    throw LocalNovelTooLargeException(
+      kind: LocalNovelLimitKind.chars,
+      actual: text.length,
+      limit: maxChars,
+    );
+  }
+  var paragraphs = 1;
+  for (var i = 0; i < text.length; i++) {
+    if (text.codeUnitAt(i) == 0x0A) paragraphs += 1;
+  }
+  if (paragraphs > maxParagraphs) {
+    throw LocalNovelTooLargeException(
+      kind: LocalNovelLimitKind.paragraphs,
+      actual: paragraphs,
+      limit: maxParagraphs,
+    );
+  }
+  final File dest;
+  if (destPath != null) {
+    dest = File(destPath);
+    dest.parent.createSync(recursive: true);
+  } else {
+    dest = _createUniqueFileSync(targetDirPath!, fileName!);
+  }
+  try {
+    dest.writeAsStringSync(text, flush: true);
+  } on Object {
+    if (destPath == null) {
+      try {
+        dest.deleteSync();
+      } on Object {
+        // Best-effort cleanup of the newly created placeholder file.
+      }
+    }
+    rethrow;
+  }
+  return (text.length, dest.path);
 }
 
 class LocalNovelRepository {
   LocalNovelRepository({
-    required LocalNovelDatabase database,
-    DataWorker worker = const InlineDataWorker(),
-  }) : _database = database,
-       _worker = worker;
+    required this._database,
+    this._worker = const InlineDataWorker(),
+  });
 
   final LocalNovelDatabase _database;
   final DataWorker _worker;
@@ -129,40 +257,60 @@ class LocalNovelRepository {
     if (bytes.length > maxImportBytes) {
       throw const DocumentTooLargeException(maxImportBytes);
     }
-    final (text, encoding, paragraphs) = await _worker.run(
-      _decodeAndCountLocalNovel,
-      bytes,
-      label: 'local_novel.decode',
+    return _importWithWorker(
+      fileName: fileName,
+      write: () => _worker.run(_decodeAndWriteLocalNovelBytes, (
+        bytes: bytes,
+        targetDirPath: targetDir.path,
+        fileName: fileName,
+        maxChars: maxImportChars,
+        maxParagraphs: maxImportParagraphs,
+      ), label: 'local_novel.decode_write'),
     );
-    if (text.length > maxImportChars) {
-      throw LocalNovelTooLargeException(
-        kind: LocalNovelLimitKind.chars,
-        actual: text.length,
-        limit: maxImportChars,
-      );
-    }
-    if (paragraphs > maxImportParagraphs) {
-      throw LocalNovelTooLargeException(
-        kind: LocalNovelLimitKind.paragraphs,
-        actual: paragraphs,
-        limit: maxImportParagraphs,
-      );
-    }
-    await targetDir.create(recursive: true);
-    final file = await _createUniqueFile(targetDir, fileName);
+  }
 
+  /// Imports a TXT file directly from [sourcePath] inside [_worker] so neither
+  /// raw file bytes nor the decoded string bounce through the UI isolate.
+  Future<LocalNovel> importFile({
+    required String sourcePath,
+    required Directory targetDir,
+  }) async {
+    final stat = await File(sourcePath).stat();
+    if (stat.type != FileSystemEntityType.file) {
+      throw FileSystemException('Not a regular file', sourcePath);
+    }
+    if (stat.size > maxImportBytes) {
+      throw const DocumentTooLargeException(maxImportBytes);
+    }
+    return _importWithWorker(
+      fileName: path.basename(sourcePath),
+      write: () => _worker.run(_importLocalNovelFileToPath, (
+        sourcePath: sourcePath,
+        targetDirPath: targetDir.path,
+        maxBytes: maxImportBytes,
+        maxChars: maxImportChars,
+        maxParagraphs: maxImportParagraphs,
+      ), label: 'local_novel.import_file'),
+    );
+  }
+
+  Future<LocalNovel> _importWithWorker({
+    required String fileName,
+    required Future<(LocalNovelEncoding, int, String)> Function() write,
+  }) async {
     final importedAt = DateTime.now();
+    final (encoding, charCount, filePath) = await write();
+    final file = File(filePath);
     final int id;
     try {
-      await file.writeAsString(text, flush: true);
       final db = await _database.database;
       id =
           ((await db.call({
                     'op': 'local_novels_insert',
-                    'title': _titleOf(fileName),
+                    'title': _titleOfFileName(fileName),
                     'author': null,
-                    'path': file.path,
-                    'char_count': text.length,
+                    'path': filePath,
+                    'char_count': charCount,
                     'imported_at_ms': importedAt.millisecondsSinceEpoch,
                     'read_offset': null,
                     'encoding': encoding.name,
@@ -182,9 +330,9 @@ class LocalNovelRepository {
     }
     return LocalNovel(
       id: id,
-      title: _titleOf(fileName),
-      path: file.path,
-      charCount: text.length,
+      title: _titleOfFileName(fileName),
+      path: filePath,
+      charCount: charCount,
       importedAt: importedAt,
       encoding: encoding,
     );
@@ -246,26 +394,6 @@ class LocalNovelRepository {
     int? pixivSeriesId,
     String? pixivSeriesTitle,
   }) async {
-    final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-    if (normalized.length > maxImportChars) {
-      throw LocalNovelTooLargeException(
-        kind: LocalNovelLimitKind.chars,
-        actual: normalized.length,
-        limit: maxImportChars,
-      );
-    }
-    var paragraphs = 1;
-    for (var i = 0; i < normalized.length; i++) {
-      if (normalized.codeUnitAt(i) == 0x0A) paragraphs += 1;
-    }
-    if (paragraphs > maxImportParagraphs) {
-      throw LocalNovelTooLargeException(
-        kind: LocalNovelLimitKind.paragraphs,
-        actual: paragraphs,
-        limit: maxImportParagraphs,
-      );
-    }
-    await targetDir.create(recursive: true);
     final db = await _database.database;
     LocalNovel? existing;
     if (pixivNovelId != null) {
@@ -283,16 +411,21 @@ class LocalNovelRepository {
     }
     final importedAt = DateTime.now();
     if (existing != null) {
-      final file = File(existing.path);
-      await file.parent.create(recursive: true);
-      await file.writeAsString(normalized, flush: true);
-      final clampedOffset = existing.readOffset?.clamp(0, normalized.length);
+      final (charCount, _) = await _worker.run(_normalizeAndWriteLocalNovel, (
+        text: text,
+        destPath: existing.path,
+        targetDirPath: null,
+        fileName: null,
+        maxChars: maxImportChars,
+        maxParagraphs: maxImportParagraphs,
+      ), label: 'local_novel.normalize_write');
+      final clampedOffset = existing.readOffset?.clamp(0, charCount);
       await db.call({
         'op': 'local_novels_update_pixiv',
         'id': existing.id,
         'title': title,
         'author': author,
-        'char_count': normalized.length,
+        'char_count': charCount,
         'imported_at_ms': importedAt.millisecondsSinceEpoch,
         'read_offset': clampedOffset,
         'encoding': LocalNovelEncoding.utf8.name,
@@ -305,7 +438,7 @@ class LocalNovelRepository {
         title: title,
         author: author,
         path: existing.path,
-        charCount: normalized.length,
+        charCount: charCount,
         importedAt: importedAt,
         encoding: LocalNovelEncoding.utf8,
         readOffset: clampedOffset,
@@ -314,17 +447,28 @@ class LocalNovelRepository {
         pixivSeriesTitle: pixivSeriesTitle,
       );
     }
-    final file = await _createUniqueFile(targetDir, '$title.txt');
+    final (charCount, filePath) = await _worker.run(
+      _normalizeAndWriteLocalNovel,
+      (
+        text: text,
+        destPath: null,
+        targetDirPath: targetDir.path,
+        fileName: '$title.txt',
+        maxChars: maxImportChars,
+        maxParagraphs: maxImportParagraphs,
+      ),
+      label: 'local_novel.normalize_write',
+    );
+    final file = File(filePath);
     final int id;
     try {
-      await file.writeAsString(normalized, flush: true);
       id =
           ((await db.call({
                     'op': 'local_novels_insert',
                     'title': title,
                     'author': author,
-                    'path': file.path,
-                    'char_count': normalized.length,
+                    'path': filePath,
+                    'char_count': charCount,
                     'imported_at_ms': importedAt.millisecondsSinceEpoch,
                     'read_offset': null,
                     'encoding': LocalNovelEncoding.utf8.name,
@@ -346,8 +490,8 @@ class LocalNovelRepository {
       id: id,
       title: title,
       author: author,
-      path: file.path,
-      charCount: normalized.length,
+      path: filePath,
+      charCount: charCount,
       importedAt: importedAt,
       encoding: LocalNovelEncoding.utf8,
       pixivNovelId: pixivNovelId,
@@ -372,27 +516,6 @@ class LocalNovelRepository {
       'id': id,
       'offset': offset,
     });
-  }
-
-  Future<File> _createUniqueFile(Directory dir, String fileName) async {
-    var stem = _titleOf(fileName).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-    if (stem.isEmpty) stem = 'novel';
-    for (var suffix = 0; ; suffix++) {
-      final candidate = File(
-        path.join(dir.path, suffix == 0 ? '$stem.txt' : '$stem-$suffix.txt'),
-      );
-      try {
-        return await candidate.create(exclusive: true);
-      } on PathExistsException {
-        continue;
-      }
-    }
-  }
-
-  static String _titleOf(String fileName) {
-    final base = path.basename(fileName);
-    final dot = base.lastIndexOf('.');
-    return dot > 0 ? base.substring(0, dot) : base;
   }
 
   LocalNovel _fromWire(Map<String, Object?> row) => LocalNovel(

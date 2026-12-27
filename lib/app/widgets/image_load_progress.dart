@@ -104,6 +104,7 @@ class _ImageLoadProgressOverlayState extends State<ImageLoadProgressOverlay> {
     return IgnorePointer(
       child: AnimatedSwitcher(
         duration: MotionTokens.resolve(context, MotionTokens.stateFade),
+        transitionBuilder: DirectFadeTransition.builder,
         child: _visible
             ? Center(
                 child: ValueListenableBuilder(

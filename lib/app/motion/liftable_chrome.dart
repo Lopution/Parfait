@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../navigation/route_animation.dart';
+import '../ui/glass/liquid_glass_layers.dart'
+    show LiquidGlassFadeLayer, LiquidGlassPaneLayer;
 import '../ui/tokens/parfait_shape.dart';
 
 export 'hero_chrome.dart' show HeroChrome;
@@ -86,10 +88,14 @@ mixin _RouteRegisteredState<W extends StatefulWidget, S extends State<W>>
 
   Expando<Set<S>> get routeRegistry;
 
+  bool get bypassRouteRegistration => false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final route = RouteAnimationScope.routeOf(context);
+    final route = bypassRouteRegistration
+        ? null
+        : RouteAnimationScope.routeOf(context);
     if (identical(route, _route)) return;
     _unregister();
     _route = route;
@@ -211,23 +217,35 @@ class _RenderLiftableShadow extends RenderProxyBox with _LiftedRenderMixin {
 }
 
 /// Marks a bar whose lifted copy stands in during a Hero flight. When
-/// [floating] is true, its own [RepaintBoundary] (or its exact capsule bounds
-/// clipped to [floatingBorderRadius] when GPU glass is active) is captured so
-/// artwork glides cleanly behind the rounded capsule instead of being sliced
-/// by a full-width opaque strip.
+/// [floating] is true, its own [RepaintBoundary] (or live [floatingBuilder]
+/// copy when GPU liquid glass is active, or its exact capsule bounds clipped to
+/// [floatingBorderRadius] as fallback) stands in so artwork glides cleanly
+/// behind the rounded capsule instead of being sliced by an opaque strip.
 class LiftableBar extends StatefulWidget {
   const LiftableBar({
     super.key,
     this.floating = false,
     this.floatingBorderRadius,
     this.floatingShadows = const <BoxShadow>[],
+    this.floatingBuilder,
     required this.child,
   });
 
   final bool floating;
   final BorderRadius? floatingBorderRadius;
   final List<BoxShadow> floatingShadows;
+
+  /// Optional lightweight inert builder mounted live inside `_HeroShuttleFrame`
+  /// when glass is active so floating glass bars refract live artwork and
+  /// backdrop throughout both Push and Pop with zero `toImageSync` snapshot.
+  final WidgetBuilder? floatingBuilder;
   final Widget child;
+
+  /// Prevents descendant [LiftableBar] widgets (such as a lifted floating copy
+  /// mounted inside a Hero overlay) from registering with route lift state or
+  /// hiding themselves while the flight runs.
+  static Widget bypass({required Widget child}) =>
+      _LiftableBarBypassScope(child: child);
 
   static final _byRoute = Expando<Set<_LiftableBarState>>();
 
@@ -244,7 +262,9 @@ class LiftableBar extends StatefulWidget {
 
   static bool _containsBackdropFilter(Layer? root) {
     if (root == null) return false;
-    if (root is BackdropFilterLayer) return true;
+    if (root is BackdropFilterLayer || root is LiquidGlassPaneLayer) {
+      return true;
+    }
     if (root is ContainerLayer) {
       for (
         var child = root.firstChild;
@@ -275,29 +295,71 @@ class LiftableBar extends StatefulWidget {
     return EdgeInsets.fromLTRB(left, top, right, bottom);
   }
 
+  static bool _isHiddenBar(RenderObject ro) {
+    for (RenderObject? node = ro.parent; node != null; node = node.parent) {
+      if (node is RenderOffstage && node.offstage) return true;
+      if (node is RenderOpacity && node.opacity == 0.0) return true;
+      if (node is RenderAnimatedOpacity && node.opacity.value == 0.0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static Iterable<
+    ({_LiftableBarState state, RenderRepaintBoundary ro, Rect rect})
+  >
+  _floatingBarsOf(List<Route<dynamic>> routes) sync* {
+    for (final route in routes) {
+      for (final state in _byRoute[route] ?? const <_LiftableBarState>{}) {
+        if (!state.widget.floating) continue;
+        final ro = state._boundaryKey.currentContext?.findRenderObject();
+        if (ro is! RenderRepaintBoundary ||
+            !ro.attached ||
+            !ro.hasSize ||
+            ro.size.width < 1 ||
+            ro.size.height < 1 ||
+            _isHiddenBar(ro)) {
+          continue;
+        }
+        final rect = MatrixUtils.transformRect(
+          ro.getTransformTo(null),
+          Offset.zero & ro.size,
+        );
+        yield (state: state, ro: ro, rect: rect);
+      }
+    }
+  }
+
+  /// Screen-space bounds and live [floatingBuilder] of the active visible
+  /// floating bar on [routes], used to mount a live-glass copy above the Hero
+  /// shuttle. Returns null when the bar is hidden or scrolled off [screenSize].
+  static ({Rect rect, WidgetBuilder builder})? describeFloatingLiveIn(
+    List<Route<dynamic>> routes, {
+    required Size screenSize,
+  }) {
+    final screen = Offset.zero & screenSize;
+    for (final bar in _floatingBarsOf(routes)) {
+      final builder = bar.state.widget.floatingBuilder;
+      if (builder == null) continue;
+      final visible = bar.rect.intersect(screen);
+      if (visible.width < 1 || visible.height < 1) continue;
+      return (rect: bar.rect, builder: builder);
+    }
+    return null;
+  }
+
   /// Screen-space geometry and decoration metadata of the active floating bar
   /// on [routes], used when active `BackdropFilterLayer` glass must be sampled
   /// from the already-composited screen layer and clipped to the capsule shape.
   static ({Rect rect, BorderRadius? borderRadius, List<BoxShadow> shadows})?
   describeFloatingIn(List<Route<dynamic>> routes) {
-    for (final route in routes) {
-      for (final state in _byRoute[route] ?? const <_LiftableBarState>{}) {
-        if (!state.widget.floating) continue;
-        final ro = state._boundaryKey.currentContext?.findRenderObject();
-        if (ro is! RenderRepaintBoundary || !ro.attached || !ro.hasSize) {
-          continue;
-        }
-        if (ro.size.width < 1 || ro.size.height < 1) continue;
-        final rect = MatrixUtils.transformRect(
-          ro.getTransformTo(null),
-          Offset.zero & ro.size,
-        );
-        return (
-          rect: rect,
-          borderRadius: state.widget.floatingBorderRadius,
-          shadows: state.widget.floatingShadows,
-        );
-      }
+    for (final bar in _floatingBarsOf(routes)) {
+      return (
+        rect: bar.rect,
+        borderRadius: bar.state.widget.floatingBorderRadius,
+        shadows: bar.state.widget.floatingShadows,
+      );
     }
     return null;
   }
@@ -320,7 +382,12 @@ class LiftableBar extends StatefulWidget {
     required double dpr,
     required ui.Image Function(Rect screenRect) captureScreenRect,
   }) {
-    final isolated = captureFloatingIn(routes, band, dpr);
+    final isolated = captureFloatingIn(
+      routes,
+      band,
+      dpr,
+      screenSize: screenSize,
+    );
     if (isolated != null) {
       return (
         rect: isolated.rect,
@@ -392,49 +459,37 @@ class LiftableBar extends StatefulWidget {
   static ({Rect rect, ui.Image image})? captureFloatingIn(
     List<Route<dynamic>> routes,
     Rect band,
-    double pixelRatio,
-  ) {
-    for (final route in routes) {
-      for (final state in _byRoute[route] ?? const <_LiftableBarState>{}) {
-        if (!state.widget.floating) continue;
-        final ro = state._boundaryKey.currentContext?.findRenderObject();
-        if (ro is! RenderRepaintBoundary || !ro.attached || !ro.hasSize) {
-          continue;
-        }
-        if (ro.size.width < 1 || ro.size.height < 1) continue;
-        // RenderRepaintBoundary.layer is @protected; read the already-composited
-        // layer directly so bar capture never triggers a repaint.
-        // ignore: invalid_use_of_protected_member
-        final layer = ro.layer;
-        if (layer is! OffsetLayer) continue;
-        // Isolated RepaintBoundary capture of an active BackdropFilterLayer
-        // has no backdrop behind it and would paint black edges; fall back to
-        // the clipped capsule screen capture in _LiftedBars instead.
-        if (_containsBackdropFilter(layer)) continue;
-        try {
-          final pad = _shadowOutset(state.widget.floatingShadows);
-          final localBounds = Rect.fromLTRB(
-            -pad.left,
-            -pad.top,
-            ro.size.width + pad.right,
-            ro.size.height + pad.bottom,
-          );
-          final image = layer.toImageSync(localBounds, pixelRatio: pixelRatio);
-          final surfaceRect = MatrixUtils.transformRect(
-            ro.getTransformTo(null),
-            Offset.zero & ro.size,
-          );
-          final rect = Rect.fromLTRB(
-            surfaceRect.left - pad.left,
-            surfaceRect.top - pad.top,
-            surfaceRect.right + pad.right,
-            surfaceRect.bottom + pad.bottom,
-          );
-          return (rect: rect, image: image);
-        } catch (_) {
-          continue;
-        }
+    double pixelRatio, {
+    Size? screenSize,
+  }) {
+    final screen = screenSize == null ? null : Offset.zero & screenSize;
+    for (final (:state, :ro, :rect) in _floatingBarsOf(routes)) {
+      if (screen != null) {
+        final visible = rect.intersect(screen);
+        if (visible.width < 1 || visible.height < 1) continue;
       }
+      // Read the already-composited layer directly without triggering repaint.
+      // ignore: invalid_use_of_protected_member
+      final layer = ro.layer;
+      if (layer is! OffsetLayer || _containsBackdropFilter(layer)) continue;
+      try {
+        final pad = _shadowOutset(state.widget.floatingShadows);
+        final localBounds = Rect.fromLTRB(
+          -pad.left,
+          -pad.top,
+          ro.size.width + pad.right,
+          ro.size.height + pad.bottom,
+        );
+        return (
+          rect: Rect.fromLTRB(
+            rect.left - pad.left,
+            rect.top - pad.top,
+            rect.right + pad.right,
+            rect.bottom + pad.bottom,
+          ),
+          image: layer.toImageSync(localBounds, pixelRatio: pixelRatio),
+        );
+      } catch (_) {}
     }
     return null;
   }
@@ -449,6 +504,10 @@ class _LiftableBarState extends State<LiftableBar>
 
   @override
   Expando<Set<_LiftableBarState>> get routeRegistry => LiftableBar._byRoute;
+
+  @override
+  bool get bypassRouteRegistration =>
+      _LiftableBarBypassScope.isActiveOf(context);
 
   @override
   Widget build(BuildContext context) {
@@ -491,8 +550,7 @@ class _LiftableBarBox extends SingleChildRenderObjectWidget {
 }
 
 class _RenderLiftableBar extends RenderProxyBox with _LiftedRenderMixin {
-  _RenderLiftableBar(Route<dynamic>? route, {required bool floating})
-    : _floating = floating {
+  _RenderLiftableBar(Route<dynamic>? route, {required this._floating}) {
     _route = route;
   }
 
@@ -510,6 +568,177 @@ class _RenderLiftableBar extends RenderProxyBox with _LiftedRenderMixin {
   void paint(PaintingContext context, Offset offset) {
     _paintedHeldOff = LiftableShadow.heldOff(_route, floating: _floating);
     if (!_paintedHeldOff) super.paint(context, offset);
+  }
+}
+
+class _LiftableBarBypassScope extends InheritedWidget {
+  const _LiftableBarBypassScope({required super.child});
+
+  static bool isActiveOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_LiftableBarBypassScope>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(_LiftableBarBypassScope oldWidget) => false;
+}
+
+/// Live floating-bar overlay widget mounted inside `_HeroShuttleFrame` above
+/// the flying Hero artwork so floating glass bars refract live backdrop and
+/// artwork throughout both Push and Pop with zero bitmap snapshot.
+class LiftedFloatingGlass extends SingleChildRenderObjectWidget {
+  const LiftedFloatingGlass({
+    super.key,
+    required this.rect,
+    required this.slideDistance,
+    required this.shown,
+    required super.child,
+  });
+
+  final Rect rect;
+  final double slideDistance;
+  final double shown;
+
+  @override
+  RenderLiftedFloatingGlass createRenderObject(BuildContext context) =>
+      RenderLiftedFloatingGlass(
+        rect: rect,
+        slideDistance: slideDistance,
+        shown: shown,
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderLiftedFloatingGlass renderObject,
+  ) {
+    renderObject
+      ..rect = rect
+      ..slideDistance = slideDistance
+      ..shown = shown;
+  }
+}
+
+class RenderLiftedFloatingGlass extends RenderProxyBox {
+  RenderLiftedFloatingGlass({
+    required this._rect,
+    required this._slideDistance,
+    required this._shown,
+  });
+
+  final _transform = LayerHandle<TransformLayer>();
+  final _fade = LayerHandle<LiquidGlassFadeLayer>();
+
+  Rect _rect;
+  set rect(Rect value) {
+    if (value == _rect) return;
+    final sizeChanged = value.size != _rect.size;
+    _rect = value;
+    if (sizeChanged) {
+      markNeedsLayout();
+    } else {
+      markNeedsPaint();
+    }
+  }
+
+  double _slideDistance;
+  set slideDistance(double value) {
+    if (value == _slideDistance) return;
+    _slideDistance = value;
+    markNeedsPaint();
+  }
+
+  double _shown;
+  set shown(double value) {
+    if (value == _shown) return;
+    _shown = value;
+    markNeedsPaint();
+  }
+
+  /// Syncs [shown] from `_RenderHeroShuttle.paint` before `context.paintChild`.
+  void setShownForPaint(double value) => _shown = value;
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+    child?.layout(BoxConstraints.tight(_rect.size), parentUsesSize: false);
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) => false;
+
+  @override
+  void dispose() {
+    _transform.layer = null;
+    _fade.layer = null;
+    super.dispose();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final c = child;
+    final shown = _shown.clamp(0.0, 1.0);
+    final alpha = ui.Color.getAlphaFromOpacity(shown * shown);
+    if (c == null || _rect.isEmpty || alpha <= 0) {
+      _transform.layer = null;
+      _fade.layer = null;
+      return;
+    }
+    final screenOrigin = localToGlobal(Offset.zero);
+    final dx = _rect.left - screenOrigin.dx;
+    final dy = _rect.top - screenOrigin.dy + (1 - shown) * _slideDistance;
+    _transform.layer = context.pushTransform(
+      true,
+      offset,
+      Matrix4.translationValues(dx, dy, 0),
+      (ctx, innerOffset) {
+        if (alpha >= 255) {
+          _fade.layer = null;
+          ctx.paintChild(c, innerOffset);
+          return;
+        }
+        final layer = _fade.layer ??= LiquidGlassFadeLayer();
+        layer
+          ..alpha = alpha
+          ..offset = innerOffset;
+        ctx.pushLayer(
+          layer,
+          (fadeCtx, fadeOffset) => fadeCtx.paintChild(c, fadeOffset),
+          Offset.zero,
+        );
+      },
+      oldLayer: _transform.layer,
+    );
+    _applyFlightHold(_transform.layer, shown);
+  }
+
+  /// Holds the lifted glass slot across `[restTop, restTop + slideDistance]`
+  /// throughout Push and Pop so translating the floating dock vertically
+  /// reuses one atlas while keeping live FlClash glass refraction.
+  void _applyFlightHold(Layer? root, double shown) {
+    if (root == null) return;
+    if (root is LiquidGlassPaneLayer) {
+      root
+        ..hold = Rect.fromLTRB(
+          root.rect.left,
+          root.rect.top - (1 - shown) * _slideDistance - 0.5,
+          root.rect.right,
+          root.rect.bottom + shown * _slideDistance + 0.5,
+        )
+        ..steadyFrost = true;
+      return;
+    }
+    if (root is ContainerLayer) {
+      for (
+        var child = root.firstChild;
+        child != null;
+        child = child.nextSibling
+      ) {
+        _applyFlightHold(child, shown);
+      }
+    }
   }
 }
 

@@ -12,7 +12,7 @@ import '../../ui/tokens/parfait_shape.dart';
 /// semantics node labelled [label]. Reduced motion keeps it static.
 ///
 /// Nested inside another FuncSkeleton (a page skeleton embedding
-/// `IllustGridSkeleton`) it renders [child] as-is: the outer one already
+/// a section skeleton) it renders [child] as-is: the outer one already
 /// owns the tone, the shimmer and the semantics node, so the tree keeps
 /// exactly one controller and one announcement.
 class FuncSkeleton extends StatefulWidget {
@@ -196,9 +196,8 @@ class _SkeletonTone extends InheritedWidget {
   /// Shimmer progress, null when motion is off.
   final Animation<double>? sweep;
 
-  /// Calibrates bone base and shimmer crest tones so placeholders stay soft
-  /// yet clearly legible on both page canvas (`surface`) and elevated cards
-  /// (`surfaceContainer`) in light and dark themes.
+  /// Aligns bones directly to `surfaces.inset` with a subtle shimmer crest in
+  /// both light and dark modes so placeholders match unloaded card slots.
   static ({Color color, Color highlight}) resolve(BuildContext context) {
     final ParfaitColorTokens colors = ParfaitTheme.colorsOf(context);
     final inset = SurfaceScope.resolveSurface(
@@ -207,25 +206,18 @@ class _SkeletonTone extends InheritedWidget {
     );
     if (colors.brightness == Brightness.dark) {
       return (
-        color: Color.alphaBlend(
-          colors.textPrimary.withValues(alpha: 0.05),
-          inset,
-        ),
+        color: inset,
         highlight: Color.alphaBlend(
-          colors.textPrimary.withValues(alpha: 0.13),
+          colors.textPrimary.withValues(alpha: 0.08),
           inset,
         ),
       );
     }
-    final base = Color.alphaBlend(
-      colors.textPrimary.withValues(alpha: 0.06),
-      inset,
-    );
     return (
-      color: base,
+      color: inset,
       highlight: Color.alphaBlend(
-        colors.surfaces.group.withValues(alpha: 0.48),
-        base,
+        colors.surfaces.group.withValues(alpha: 0.56),
+        inset,
       ),
     );
   }

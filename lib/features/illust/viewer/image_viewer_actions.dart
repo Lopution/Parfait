@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
@@ -8,6 +9,7 @@ import '../../../app/format/app_format.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import '../../../app/motion/motion_tokens.dart';
+import '../../../app/navigation/viewer_session.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/artwork_controls.dart';
 import '../../../app/widgets/bookmark_switch_button.dart';
@@ -45,7 +47,6 @@ List<DisplayAction> buildImageViewerContextActions(
           listen: false,
         ).read(bookmarkStoreProvider)[bookmarkKey];
   final bookmarked = bookmarkEntry?.shown ?? false;
-  final unsettled = bookmarkEntry?.isUnsettled ?? false;
 
   return [
     if (entity != null && bookmarkKey != null) ...[
@@ -57,13 +58,11 @@ List<DisplayAction> buildImageViewerContextActions(
       DisplayAction(
         icon: AppIcons.edit,
         label: l10n.bookmarkEditTitle,
-        enabled: !unsettled,
+        enabled: !(bookmarkEntry?.isUnsettled ?? false),
         onSelected: () => unawaited(
           showBookmarkEditSheet(context, bookmarkKey, title: entity.title),
         ),
       ),
-    ],
-    if (entity != null)
       DisplayAction(
         icon: AppIcons.save,
         label: l10n.viewerSavePage,
@@ -72,13 +71,12 @@ List<DisplayAction> buildImageViewerContextActions(
             saveState != IllustPageSaveState.exist,
         onSelected: onSavePage,
       ),
-    if (entity != null && pageCount > 1)
-      DisplayAction(
-        icon: AppIcons.downloading,
-        label: l10n.downloadAll,
-        onSelected: onDownloadAll,
-      ),
-    if (entity != null) ...[
+      if (pageCount > 1)
+        DisplayAction(
+          icon: AppIcons.downloading,
+          label: l10n.downloadAll,
+          onSelected: onDownloadAll,
+        ),
       if (isDesktopImageClipboardSupported)
         DisplayAction(
           icon: AppIcons.copy,
@@ -116,7 +114,7 @@ List<DisplayAction> buildImageViewerContextActions(
     ),
     DisplayAction(
       icon: UiIcons.arrowBack,
-      label: context.l10n.backButtonTooltip,
+      label: l10n.backButtonTooltip,
       onSelected: onBack,
     ),
   ];
@@ -202,24 +200,39 @@ void clampViewerZoomTranslation(
 ) {
   final scale = matrix.getMaxScaleOnAxis();
   final fitted = fittedViewerImageRect(viewport, aspectRatio);
-  final scaledWidth = fitted.width * scale;
-  final scaledHeight = fitted.height * scale;
-  final tx = scaledWidth <= viewport.width
-      ? (viewport.width - scaledWidth) / 2 - fitted.left * scale
-      : matrix
-            .entry(0, 3)
-            .clamp(viewport.width - fitted.right * scale, -fitted.left * scale);
-  final ty = scaledHeight <= viewport.height
-      ? (viewport.height - scaledHeight) / 2 - fitted.top * scale
-      : matrix
-            .entry(1, 3)
-            .clamp(
-              viewport.height - fitted.bottom * scale,
-              -fitted.top * scale,
-            );
+  final tx = _clampZoomAxis(
+    matrix.entry(0, 3),
+    fitted.left,
+    fitted.right,
+    fitted.width,
+    viewport.width,
+    scale,
+  );
+  final ty = _clampZoomAxis(
+    matrix.entry(1, 3),
+    fitted.top,
+    fitted.bottom,
+    fitted.height,
+    viewport.height,
+    scale,
+  );
   matrix
     ..setEntry(0, 3, tx)
     ..setEntry(1, 3, ty);
+}
+
+double _clampZoomAxis(
+  double current,
+  double minEdge,
+  double maxEdge,
+  double extent,
+  double viewport,
+  double scale,
+) {
+  final scaled = extent * scale;
+  return scaled <= viewport
+      ? (viewport - scaled) / 2 - minEdge * scale
+      : current.clamp(viewport - maxEdge * scale, -minEdge * scale);
 }
 
 /// Whether a vertical drag [dy] on a zoomed page starts at the matching image
@@ -288,11 +301,71 @@ Widget buildImageViewerInfoSheet(
   );
 }
 
+/// Keeps preview until zoomed past its native/8 MP-capped width (`IMG-03`).
+bool shouldPromoteViewerFullDecode(
+  BuildContext context,
+  IllustEntity? entity,
+  int page,
+  double scale,
+  Size stageSize,
+) {
+  final w = entity?.pageWidthAt(page) ?? 0;
+  if (entity == null || w <= 0) return true;
+  final h = entity.pageHeightAt(page);
+  final pw = viewerPreviewDecodeWidth(context, listen: false);
+  final cap = h > 0 && w * h > 8000000 ? math.sqrt(8e6 * w / h).floor() : pw;
+  final eff = math.min(pw, cap);
+  if (w <= eff) return false;
+  final mq = context.getInheritedWidgetOfExactType<MediaQuery>()?.data;
+  final dpr = mq?.devicePixelRatio ?? View.maybeOf(context)?.devicePixelRatio;
+  final fitted = fittedViewerImageRect(stageSize, h > 0 ? w / h : null);
+  return fitted.width * (dpr ?? 1.0) * scale > eff;
+}
+
+/// Scopes DragToDismiss fade onto each chrome bar (no full-screen layer).
+class ViewerHudOpacity extends InheritedWidget {
+  const ViewerHudOpacity({
+    super.key,
+    required this.opacity,
+    required super.child,
+  });
+  final double opacity;
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ViewerHudOpacity>()?.opacity ??
+      1.0;
+  @override
+  bool updateShouldNotify(ViewerHudOpacity old) => opacity != old.opacity;
+}
+
 enum ViewerChromeEdge { top, bottom }
+
+Widget _viewerChromeVisibility(
+  BuildContext context, {
+  required bool visible,
+  required Widget child,
+}) => ExcludeFocus(
+  excluding: !visible,
+  child: ExcludeSemantics(
+    excluding: !visible,
+    child: IgnorePointer(
+      ignoring: !visible,
+      child: DirectAnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        alwaysIncludeSemantics: true,
+        duration: MotionTokens.resolve(context, MotionTokens.chrome),
+        child: DirectOpacity(
+          opacity: ViewerHudOpacity.of(context),
+          alwaysIncludeSemantics: true,
+          child: child,
+        ),
+      ),
+    ),
+  ),
+);
 
 /// One chrome bar (top or bottom). Hidden chrome stays mounted so the tree
 /// never races semantics flushes mid-hide.
-class ViewerChromeEdgeBar extends StatefulWidget {
+class ViewerChromeEdgeBar extends StatelessWidget {
   const ViewerChromeEdgeBar({
     super.key,
     required this.visible,
@@ -305,77 +378,21 @@ class ViewerChromeEdgeBar extends StatefulWidget {
   final Widget child;
 
   @override
-  State<ViewerChromeEdgeBar> createState() => _ViewerChromeEdgeBarState();
-}
-
-class _ViewerChromeEdgeBarState extends State<ViewerChromeEdgeBar>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      value: widget.visible ? 1 : 0,
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _controller.duration = MotionTokens.resolve(context, MotionTokens.chrome);
-  }
-
-  @override
-  void didUpdateWidget(covariant ViewerChromeEdgeBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.visible != widget.visible) {
-      if (widget.visible) {
-        _controller.forward();
-      } else {
-        _controller.reverse();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Positioned(
-      top: widget.edge == ViewerChromeEdge.top ? 0 : null,
-      bottom: widget.edge == ViewerChromeEdge.bottom ? 0 : null,
-      left: 0,
-      right: 0,
-      child: ExcludeFocus(
-        excluding: !widget.visible,
-        child: ExcludeSemantics(
-          excluding: !widget.visible,
-          child: IgnorePointer(
-            ignoring: !widget.visible,
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, child) => Opacity(
-                opacity: _controller.value,
-                alwaysIncludeSemantics: true,
-                child: child,
-              ),
-              child: ArtworkControls(
-                glyph: ParfaitTheme.colorsOf(context).onImageControl,
-                halo: const Color(0xFF000000),
-                child: widget.child,
-              ),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => Positioned(
+    top: edge == ViewerChromeEdge.top ? 0 : null,
+    bottom: edge == ViewerChromeEdge.bottom ? 0 : null,
+    left: 0,
+    right: 0,
+    child: _viewerChromeVisibility(
+      context,
+      visible: visible,
+      child: ArtworkControls(
+        glyph: ParfaitTheme.colorsOf(context).onImageControl,
+        halo: const Color(0xFF000000),
+        child: child,
       ),
-    );
-  }
+    ),
+  );
 }
 
 class ViewerPageNavButton extends StatelessWidget {
@@ -404,30 +421,18 @@ class ViewerPageNavButton extends StatelessWidget {
       top: 0,
       bottom: 0,
       child: Center(
-        child: ExcludeFocus(
-          excluding: !visible,
-          child: ExcludeSemantics(
-            excluding: !visible,
-            child: IgnorePointer(
-              ignoring: !visible,
-              child: AnimatedOpacity(
-                opacity: visible ? 1 : 0,
-                alwaysIncludeSemantics: true,
-                duration: MotionTokens.resolve(context, MotionTokens.chrome),
-                child: ParfaitSurface(
-                  color: const Color(0x8A000000),
-                  borderRadius: ParfaitShape.pill,
-                  clipContent: true,
-                  child: ParfaitButton.iconCircle(
-                    foregroundColor: ParfaitTheme.colorsOf(
-                      context,
-                    ).onImageControl,
-                    tooltip: tooltip,
-                    onPressed: onPressed,
-                    icon: icon,
-                  ),
-                ),
-              ),
+        child: _viewerChromeVisibility(
+          context,
+          visible: visible,
+          child: ParfaitSurface(
+            color: const Color(0x8A000000),
+            borderRadius: ParfaitShape.pill,
+            clipContent: true,
+            child: ParfaitButton.iconCircle(
+              foregroundColor: ParfaitTheme.colorsOf(context).onImageControl,
+              tooltip: tooltip,
+              onPressed: onPressed,
+              icon: icon,
             ),
           ),
         ),

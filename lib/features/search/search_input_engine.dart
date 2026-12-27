@@ -98,13 +98,16 @@ class SearchInputEngineParts {
   final Widget body;
 }
 
-typedef SearchInputEngineBuilder =
-    Widget Function(BuildContext context, SearchInputEngineParts parts);
+typedef SearchInputEngineBuilder = Widget Function(
+  BuildContext context,
+  SearchInputEngineParts parts,
+);
 
 class SearchInputEngineState extends ConsumerState<SearchInputEngine>
     with SingleTickerProviderStateMixin {
   late final ParfaitTabController _tabController;
   late final SearchKeywordController _textController;
+  late final ValueNotifier<Object> _bodyKey;
   late final FocusNode _focusNode;
   late int _selectedIndex;
 
@@ -133,6 +136,7 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
         selection: TextSelection.collapsed(offset: initial.length),
       )
       ..addListener(_complete);
+    _bodyKey = ValueNotifier(_computeBodyKey(_textController.value));
     _focusNode = FocusNode();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -149,6 +153,7 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
       ..removeListener(_onTabChanged)
       ..dispose();
     _textController.dispose();
+    _bodyKey.dispose();
     _focusNode.dispose();
     super.dispose();
   }
@@ -224,17 +229,29 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
     });
   }
 
+  Object _computeBodyKey(TextEditingValue value) {
+    final text = value.text;
+    if (text.trim().isEmpty) return true;
+    if (searchShortcutFor(text, type) case final shortcut?) return shortcut;
+    if (type == SearchResultType.user) return false;
+    final range = keywordAtCaret(value);
+    final blank =
+        range == null || completionQueryOf(range.textInside(text)).isEmpty;
+    return (blank, blank ? '' : otherKeywords(text, range).join('\x00'));
+  }
+
   /// Asks autocomplete for the keyword at the caret whenever the text or
   /// the caret moves to another one. An id or a link opens directly; tag
   /// suggestions for it would only fill the list with noise.
   void _complete() {
+    final value = _textController.value;
+    _bodyKey.value = _computeBodyKey(value);
     if (type == SearchResultType.user) {
       if (ref.read(searchAutocompleteProvider).keyword.isNotEmpty) {
         ref.read(searchAutocompleteProvider.notifier).update('');
       }
       return;
     }
-    final value = _textController.value;
     final range = keywordAtCaret(value);
     final query = range == null || searchShortcutFor(value.text, type) != null
         ? ''
@@ -371,10 +388,10 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
                   context.l10n.searchUserFiltersUnavailable,
                 ),
         ),
-        body: ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _textController,
-          builder: (context, value, _) => _SearchInputBody(
-            value: value,
+        body: ValueListenableBuilder<Object>(
+          valueListenable: _bodyKey,
+          builder: (context, _, _) => _SearchInputBody(
+            controller: _textController,
             type: type,
             onSearch: _search,
             onFill: _fill,
@@ -401,7 +418,7 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
 /// a space for the next keyword.
 class _SearchInputBody extends ConsumerWidget {
   const _SearchInputBody({
-    required this.value,
+    required this.controller,
     required this.type,
     required this.onSearch,
     required this.onFill,
@@ -412,7 +429,7 @@ class _SearchInputBody extends ConsumerWidget {
     this.shrinkWrap = false,
   });
 
-  final TextEditingValue value;
+  final TextEditingController controller;
   final SearchResultType type;
   final ValueChanged<String> onSearch;
   final ValueChanged<String> onFill;
@@ -430,6 +447,7 @@ class _SearchInputBody extends ConsumerWidget {
     // Watched before any return: the autocomplete state lives only while
     // the page listens.
     final state = ref.watch(searchAutocompleteProvider);
+    final value = controller.value;
     final text = value.text;
     if (text.trim().isEmpty) {
       return _SearchStart(
@@ -440,14 +458,13 @@ class _SearchInputBody extends ConsumerWidget {
         shrinkWrap: shrinkWrap,
       );
     }
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final shortcut = searchShortcutFor(text, type);
     if (shortcut != null) {
       return ListView(
         shrinkWrap: shrinkWrap,
         padding: EdgeInsets.only(
           top: ParfaitSpacing.sm,
-          bottom: ParfaitSpacing.sm + bottomInset,
+          bottom: ParfaitSpacing.sm + MediaQuery.viewInsetsOf(context).bottom,
         ),
         children: [
           ParfaitRow(
@@ -470,11 +487,12 @@ class _SearchInputBody extends ConsumerWidget {
     final operatorBar = SearchOperatorBar(
       onInsertOr: onInsertOr,
       onInsertExclude: () {
-        final trimmed = text.trimRight();
+        final current = controller.value.text;
+        final trimmed = current.trimRight();
         final next = trimmed.isEmpty
             ? '-'
             : trimmed.endsWith('-')
-            ? text
+            ? current
             : '$trimmed -';
         onComplete(
           TextEditingValue(
@@ -502,20 +520,28 @@ class _SearchInputBody extends ConsumerWidget {
         Flexible(fit: shrinkWrap ? FlexFit.loose : FlexFit.tight, child: child),
       ],
     );
-    Widget centered(Widget child) => Padding(
-      padding: EdgeInsets.only(
-        top: shrinkWrap ? ParfaitSpacing.xl : 0,
-        bottom: (shrinkWrap ? ParfaitSpacing.xl : 0) + bottomInset,
+    Widget centered(Widget child) => Builder(
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          top: shrinkWrap ? ParfaitSpacing.xl : 0,
+          bottom:
+              (shrinkWrap ? ParfaitSpacing.xl : 0) +
+              MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Center(heightFactor: shrinkWrap ? 1 : null, child: child),
       ),
-      child: Center(heightFactor: shrinkWrap ? 1 : null, child: child),
     );
     if (state.loading) {
       return wrapWithOperators(
         shrinkWrap
             ? centered(const ParfaitSpinner())
-            : Padding(
-                padding: EdgeInsets.only(bottom: bottomInset),
-                child: const FeedLoading(),
+            : Builder(
+                builder: (context) => Padding(
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                  child: const FeedLoading(),
+                ),
               ),
       );
     }
@@ -527,32 +553,39 @@ class _SearchInputBody extends ConsumerWidget {
             ? RetryOnNetworkRestore(
                 error: state.error!,
                 onRetry: retry,
-                child: Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    ParfaitSpacing.lg,
-                    ParfaitSpacing.sm,
-                    ParfaitSpacing.sm,
-                    ParfaitSpacing.sm + bottomInset,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(context.l10n.searchLoadFailed)),
-                      ParfaitButton.quiet(
-                        onPressed: retry,
-                        child: Text(context.l10n.searchRetry),
-                      ),
-                    ],
+                child: Builder(
+                  builder: (context) => Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      ParfaitSpacing.lg,
+                      ParfaitSpacing.sm,
+                      ParfaitSpacing.sm,
+                      ParfaitSpacing.sm +
+                          MediaQuery.viewInsetsOf(context).bottom,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(context.l10n.searchLoadFailed)),
+                        ParfaitButton.quiet(
+                          onPressed: retry,
+                          child: Text(context.l10n.searchRetry),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               )
-            : Padding(
-                padding: EdgeInsets.only(bottom: bottomInset),
-                child: FeedError(
-                  title: context.l10n.searchLoadFailed,
-                  error: state.error!,
-                  retryLabel: context.l10n.searchRetry,
-                  onRetry: retry,
-                  scrollable: false,
+            : Builder(
+                builder: (context) => Padding(
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                  child: FeedError(
+                    title: context.l10n.searchLoadFailed,
+                    error: state.error!,
+                    retryLabel: context.l10n.searchRetry,
+                    onRetry: retry,
+                    scrollable: false,
+                  ),
                 ),
               ),
       );
@@ -567,25 +600,39 @@ class _SearchInputBody extends ConsumerWidget {
         centered(Text(context.l10n.searchNoSuggestions)),
       );
     }
-    void complete(String suggestion, {bool exclude = false}) => onComplete(
-      replaceKeyword(
-        value,
-        keyword,
-        suggestion,
-        thenSeparate: true,
-        exclude: exclude,
-      ),
-    );
+    void complete(String s, {bool exclude = false, bool submit = false}) {
+      final live = controller.value;
+      if (keywordAtCaret(live) case final range?) {
+        final next = replaceKeyword(
+          live,
+          range,
+          s,
+          thenSeparate: !submit,
+          exclude: exclude,
+        );
+        submit ? onSearch(next.text.trim()) : onComplete(next);
+      }
+    }
+
     // No dividers: rows of one list, like M3's search view.
     return wrapWithOperators(
       ListView.builder(
         shrinkWrap: shrinkWrap,
-        padding: EdgeInsets.only(
-          top: ParfaitSpacing.sm,
-          bottom: ParfaitSpacing.sm + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        itemCount: suggestions.length,
+        padding: const EdgeInsets.only(top: ParfaitSpacing.sm),
+        itemCount: suggestions.length + 1,
+        semanticChildCount: suggestions.length,
         itemBuilder: (context, index) {
+          if (index == suggestions.length) {
+            return ExcludeSemantics(
+              child: Builder(
+                builder: (context) => SizedBox(
+                  height:
+                      ParfaitSpacing.sm +
+                      MediaQuery.viewInsetsOf(context).bottom,
+                ),
+              ),
+            );
+          }
           final suggestion = suggestions[index];
           return Semantics(
             onLongPressHint: context.l10n.searchSuggestionFill,
@@ -595,9 +642,7 @@ class _SearchInputBody extends ConsumerWidget {
               subtitle: suggestion.translatedName == null
                   ? null
                   : Text(suggestion.keyword),
-              onTap: () => onSearch(
-                replaceKeyword(value, keyword, suggestion.keyword).text.trim(),
-              ),
+              onTap: () => complete(suggestion.keyword, submit: true),
               onLongPress: () {
                 AppHaptics.longPress();
                 complete(suggestion.keyword);
@@ -688,9 +733,7 @@ class _SearchStart extends ConsumerWidget {
 
     return ListView(
       shrinkWrap: shrinkWrap,
-      padding: EdgeInsets.only(
-        bottom: ParfaitSpacing.xl + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.zero,
       children: [
         if (history.isNotEmpty) ...[
           SearchSectionHeader(
@@ -760,6 +803,11 @@ class _SearchStart extends ConsumerWidget {
             ),
           ),
         ],
+        Builder(
+          builder: (context) => SizedBox(
+            height: ParfaitSpacing.xl + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+        ),
       ],
     );
   }

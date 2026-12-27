@@ -42,125 +42,119 @@ Map<String, int> _offscreen(WidgetTester tester) =>
     _countOffscreenLayers(tester.binding.renderViews.first.debugLayer!);
 
 void main() {
-  test(
-    'ParfaitColorEngine enforces WCAG AA & tinted chroma cap across full matrix',
-    () {
-      final modes = [
-        (brightness: Brightness.light, pureBlack: false),
-        (brightness: Brightness.dark, pureBlack: false),
-        (brightness: Brightness.dark, pureBlack: true),
-      ];
-      void expectRatio(Color fg, Color bg, double min, String r) => expect(
-        ParfaitColorEngine.contrastRatio(fg, bg),
-        greaterThanOrEqualTo(min),
-        reason: r,
-      );
-      for (final palette in ParfaitPaletteSeeds.presets) {
-        for (final style in ThemeColorStyle.values) {
-          for (final mode in modes) {
-            final tokens = ParfaitColorEngine.resolve(
-              brightness: mode.brightness,
-              pureBlack: mode.pureBlack,
-              accentPalette: palette,
-              colorStyle: style,
-            );
-            final tag = '$palette/$style/${mode.brightness}/${mode.pureBlack}';
-            expectRatio(tokens.onAccent, tokens.accentFill, 4.6, '$tag fill');
-            for (final s in [tokens.surfaces, tokens.elevatedSurfaces]) {
-              for (final bg in [s.pageGallery, s.pageGrouped, s.group]) {
-                expectRatio(tokens.accentText, bg, 4.6, '$tag text contrast');
-                expectRatio(tokens.accentGraphic, bg, 3.1, '$tag graphic');
-                if (style == ThemeColorStyle.tinted) {
-                  expect(
-                    Hct.fromInt(bg.toARGB32()).chroma,
-                    lessThanOrEqualTo(kParfaitTintedSurfaceMaxChroma),
-                    reason: '$tag tinted surface chroma',
-                  );
-                }
+  test('ParfaitColorEngine enforces WCAG AA & tinted chroma cap across full matrix', () {
+    final modes = [
+      (brightness: Brightness.light, pureBlack: false),
+      (brightness: Brightness.dark, pureBlack: false),
+      (brightness: Brightness.dark, pureBlack: true),
+    ];
+    void expectRatio(Color fg, Color bg, double min, String r) => expect(
+      ParfaitColorEngine.contrastRatio(fg, bg),
+      greaterThanOrEqualTo(min),
+      reason: r,
+    );
+    for (final palette in ParfaitPaletteSeeds.presets) {
+      for (final style in ThemeColorStyle.values) {
+        for (final mode in modes) {
+          final tokens = ParfaitColorEngine.resolve(
+            brightness: mode.brightness,
+            pureBlack: mode.pureBlack,
+            accentPalette: palette,
+            colorStyle: style,
+          );
+          final tag = '$palette/$style/${mode.brightness}/${mode.pureBlack}';
+          expectRatio(tokens.onAccent, tokens.accentFill, 4.6, '$tag fill');
+          for (final s in [tokens.surfaces, tokens.elevatedSurfaces]) {
+            for (final bg in [s.pageGallery, s.pageGrouped, s.group]) {
+              expectRatio(tokens.accentText, bg, 4.6, '$tag text contrast');
+              expectRatio(tokens.accentGraphic, bg, 3.1, '$tag graphic');
+              if (style == ThemeColorStyle.tinted) {
+                expect(
+                  Hct.fromInt(bg.toARGB32()).chroma,
+                  lessThanOrEqualTo(kParfaitTintedSurfaceMaxChroma),
+                  reason: '$tag tinted surface chroma',
+                );
               }
             }
-            if (mode.brightness == Brightness.dark) {
-              expect(
-                tokens.elevatedSurfaces.group.computeLuminance(),
-                greaterThan(tokens.surfaces.group.computeLuminance()),
-                reason: '$tag dark elevated +1 lift',
-              );
-            }
-            for (final p in [
-              tokens.networkProbeSuccess,
-              tokens.networkProbeWarning,
-              tokens.networkProbeError,
-              tokens.networkProbeEch,
-              tokens.networkProbeNoSni,
-              tokens.networkProbeNeutral,
-            ]) {
-              expectRatio(p.foreground, p.background, 4.5, '$tag probe badge');
-            }
+          }
+          if (mode.brightness == Brightness.dark) {
+            expect(
+              tokens.elevatedSurfaces.group.computeLuminance(),
+              greaterThan(tokens.surfaces.group.computeLuminance()),
+              reason: '$tag dark elevated +1 lift',
+            );
+          }
+          for (final p in [
+            tokens.networkProbeSuccess,
+            tokens.networkProbeWarning,
+            tokens.networkProbeError,
+            tokens.networkProbeEch,
+            tokens.networkProbeNoSni,
+            tokens.networkProbeNeutral,
+          ]) {
+            expectRatio(p.foreground, p.background, 4.5, '$tag probe badge');
           }
         }
       }
-      // Scheme A token ladder & ui.dart exports.
-      const r6 = BorderRadius.all(Radius.circular(6));
-      expect((ParfaitShape.badge, ParfaitShape.cover), (r6, r6));
-      expect(
-        ParfaitShape.coverCompact,
-        const BorderRadius.all(Radius.circular(4)),
-      );
-      expect(ParfaitShape.artwork, const BorderRadius.all(Radius.circular(12)));
-      final s = (
-        ParfaitSpacing.lgPlus,
-        ParfaitSpacing.xl,
-        ParfaitSpacing.xxl,
-        ParfaitSpacing.xxxl,
-        ParfaitSpacing.dialogPadding,
-      );
-      expect(s, (20, 24, 32, 48, const EdgeInsets.all(24)));
-      final base = ParfaitThemeData.resolve(brightness: Brightness.light);
-      expect(base.typography.bodyMedium.tabular.fontFeatures, isNotEmpty);
-      expect(
-        parfaitThemeForCustomSurface(
-          base: base,
-          brightness: Brightness.dark,
-          background: const Color(0xFF101010),
-          foreground: const Color(0xFFEEEEEE),
-          secondary: const Color(0xFFAAAAAA),
-        ).brightness,
-        Brightness.dark,
-      );
-    },
-  );
+    }
+    // Scheme A token ladder & ui.dart exports.
+    const r6 = BorderRadius.all(Radius.circular(6));
+    expect((ParfaitShape.badge, ParfaitShape.cover), (r6, r6));
+    expect(
+      ParfaitShape.coverCompact,
+      const BorderRadius.all(Radius.circular(4)),
+    );
+    expect(ParfaitShape.artwork, const BorderRadius.all(Radius.circular(12)));
+    final s = (
+      ParfaitSpacing.lgPlus,
+      ParfaitSpacing.xl,
+      ParfaitSpacing.xxl,
+      ParfaitSpacing.xxxl,
+      ParfaitSpacing.dialogPadding,
+    );
+    expect(s, (20, 24, 32, 48, const EdgeInsets.all(24)));
+    final base = ParfaitThemeData.resolve(brightness: Brightness.light);
+    expect(base.typography.bodyMedium.tabular.fontFeatures, isNotEmpty);
+    expect(
+      parfaitThemeForCustomSurface(
+        base: base,
+        brightness: Brightness.dark,
+        background: const Color(0xFF101010),
+        foreground: const Color(0xFFEEEEEE),
+        secondary: const Color(0xFFAAAAAA),
+      ).brightness,
+      Brightness.dark,
+    );
+  });
 
-  test(
-    'ThemeAppearanceSettings round-trips through JSON and defaults cleanly on legacy payloads',
-    () {
-      const custom = ThemeAppearanceSettings(
-        accentPalette: AccentPalette.custom,
-        customAccentArgb: 0xFF3388FF,
-        colorStyle: ThemeColorStyle.tinted,
-        glassMode: GlassMaterialMode.standard,
-        tabTransition: TabTransitionStyle.fade,
-      );
-      final decoded = ThemeAppearanceSettings.fromJson(custom.toJsonFields());
-      expect(decoded, custom);
-      expect(
-        ThemeAppearanceSettings.fromJson(const <String, dynamic>{}),
-        ThemeAppearanceSettings.defaults,
-      );
+  test('ThemeAppearanceSettings round-trips through JSON and defaults cleanly on legacy payloads', () {
+    const custom = ThemeAppearanceSettings(
+      accentPalette: AccentPalette.custom,
+      customAccentArgb: 0xFF3388FF,
+      colorStyle: ThemeColorStyle.tinted,
+      glassMode: GlassMaterialMode.standard,
+      tabTransition: TabTransitionStyle.fade,
+    );
+    final decoded = ThemeAppearanceSettings.fromJson(custom.toJsonFields());
+    expect(decoded, custom);
+    expect(
+      ThemeAppearanceSettings.fromJson(const <String, dynamic>{}),
+      ThemeAppearanceSettings.defaults,
+    );
 
-      final settings = AppSettings.defaults().copyWith(appearance: custom);
-      final persisted = AppSettings.fromJson(settings.toJson());
-      expect(persisted.appearance, custom);
-      final legacy = AppSettings.fromJson(
-        Map<String, dynamic>.of(settings.toJson())
-          ..remove('accentPalette')
-          ..remove('customAccentArgb')
-          ..remove('themeColorStyle')
-          ..remove('glassMaterialMode')
-          ..remove('tabTransitionStyle'),
-      );
-      expect(legacy.appearance, ThemeAppearanceSettings.defaults);
-    },
-  );
+    final settings = AppSettings.defaults().copyWith(appearance: custom);
+    final persisted = AppSettings.fromJson(settings.toJson());
+    expect(persisted.appearance, custom);
+    final legacy = AppSettings.fromJson(
+      Map<String, dynamic>.of(settings.toJson())
+        ..remove('accentPalette')
+        ..remove('customAccentArgb')
+        ..remove('themeColorStyle')
+        ..remove('glassMaterialMode')
+        ..remove('tabTransitionStyle'),
+    );
+    expect(legacy.appearance, ThemeAppearanceSettings.defaults);
+  });
 
   testWidgets('ParfaitThemeScope synchronizes dark subtree inside light host', (
     tester,
@@ -275,6 +269,17 @@ void main() {
         ),
       );
       expect(find.byType(ParfaitTextField), findsOneWidget);
+      expect(find.text('Search'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ParfaitTextField),
+          matching: find.byType(FadeTransition),
+        ),
+        findsNothing,
+      );
+      await tester.enterText(find.byType(EditableText), 'pixiv');
+      await tester.pump();
+      expect(find.text('Search'), findsNothing);
       expect(resolved.length, 2);
       expect(resolved.first.label, isNotEmpty);
       expect(resolved.last.label, 'Translate');
@@ -456,6 +461,30 @@ void main() {
       expect(focus.hasFocus, isTrue);
       expect(controller.selection.baseOffset, 0);
       expect(controller.selection.extentOffset, 'sakura'.length);
+
+      focus.unfocus();
+      await tester.pumpWidget(
+        WindowEnvironmentOverride(
+          targetPlatform: TargetPlatform.android,
+          child: localizedApp(
+            theme: replicaTheme(Brightness.light),
+            home: Builder(
+              builder: (c) => ParfaitPageSearchBar.shortcutHost(
+                context: c,
+                focusNode: focus,
+                controller: controller,
+                child: const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final f = find.descendant(
+        of: find.byType(Actions),
+        matching: find.byType(Focus),
+      );
+      expect(tester.widget<Focus>(f.first).autofocus, isFalse);
     },
   );
 
@@ -705,25 +734,18 @@ void main() {
         ),
       );
 
-      for (final (mode, reduceMotion, suppressed, backdropMatcher, checkClip)
-          in [
-            (GlassMaterialMode.none, false, false, equals(0), true),
-            (
-              GlassMaterialMode.standard,
-              false,
-              false,
-              inInclusiveRange(1, 3),
-              true,
-            ),
-            (
-              GlassMaterialMode.standard,
-              true,
-              false,
-              inInclusiveRange(1, 3),
-              true,
-            ),
-            (GlassMaterialMode.standard, false, true, equals(0), false),
-          ]) {
+      for (final (mode, reduceMotion, suppressed, glassMatcher, checkClip) in [
+        (GlassMaterialMode.none, false, false, equals(0), true),
+        (
+          GlassMaterialMode.standard,
+          false,
+          false,
+          inInclusiveRange(1, 3),
+          true,
+        ),
+        (GlassMaterialMode.standard, true, false, inInclusiveRange(1, 3), true),
+        (GlassMaterialMode.standard, false, true, equals(0), false),
+      ]) {
         await tester.pumpWidget(
           harness(
             mode: mode,
@@ -733,7 +755,10 @@ void main() {
         );
         await tester.pump();
         final counts = _offscreen(tester);
-        expect(counts['backdrop'] ?? 0, backdropMatcher);
+        // Zero BackdropFilterLayer across all modes prevents Impeller's
+        // full-screen 4x MSAA offscreen readback.
+        expect(counts['backdrop'] ?? 0, 0);
+        expect(counts['glassPane'] ?? 0, glassMatcher);
         if (checkClip) expect(counts['saveLayerClip'] ?? 0, 0);
       }
 
@@ -781,36 +806,31 @@ void main() {
           ),
         ),
       );
-      bool hasGlassSheen() => tester
-          .widgetList<DecoratedBox>(
+      Iterable<Decoration> glassDecorations() => tester
+          .widgetList(
             find.descendant(
               of: find.byType(LiquidGlassSurface),
-              matching: find.byType(DecoratedBox),
+              matching: find.byWidgetPredicate((_) => true),
             ),
           )
-          .any(
-            (b) =>
-                b.decoration is ShapeDecoration &&
-                (b.decoration as ShapeDecoration).gradient != null,
-          );
+          .expand((w) => w.toDiagnosticsNode().getProperties())
+          .map((p) => p.value)
+          .whereType<Decoration>();
+      bool hasGlassSheen() => glassDecorations().any(
+        (d) => d is ShapeDecoration && d.gradient != null,
+      );
+      List<BoxDecoration> boxShadows() => glassDecorations()
+          .whereType<BoxDecoration>()
+          .where((d) => d.boxShadow?.isNotEmpty ?? false)
+          .toList();
       await tester.pumpWidget(mountedHarness(GlassMaterialMode.none));
+      expect(boxShadows().single.borderRadius, ParfaitShape.pill);
       await tester.pumpWidget(mountedHarness(GlassMaterialMode.standard));
       await tester.pump();
-      expect(_offscreen(tester)['backdrop'] ?? 0, 1);
+      expect(_offscreen(tester)['backdrop'] ?? 0, 0);
+      expect(_offscreen(tester)['glassPane'] ?? 0, 1);
       expect(hasGlassSheen(), isFalse);
-      final shadowDecorations = tester
-          .widgetList<DecoratedBox>(
-            find.descendant(
-              of: find.byType(LiquidGlassSurface),
-              matching: find.byType(DecoratedBox),
-            ),
-          )
-          .map((box) => box.decoration)
-          .whereType<BoxDecoration>()
-          .where((d) => d.boxShadow != null && d.boxShadow!.isNotEmpty)
-          .toList();
-      expect(shadowDecorations, hasLength(1));
-      expect(shadowDecorations.single.borderRadius, ParfaitShape.pill);
+      expect(boxShadows(), isEmpty);
       expect(
         LiquidGlassSurface.resolveEffectiveMode(glassCtx),
         GlassMaterialMode.standard,
@@ -1346,31 +1366,36 @@ void main() {
   );
 
   testWidgets(
-    'ParfaitTopBar keeps height stable with continuous t and ScrollEdgeFade resets on metrics shrink',
+    'ParfaitTopBar keeps 48dp height with hysteresis reveal and resets on shrink/toggle',
     (tester) async {
       final topScroll = ScrollController();
       final itemCount = ValueNotifier<int>(40);
+      final largeTitle = ValueNotifier<bool>(true);
       addTearDown(() {
         topScroll.dispose();
         itemCount.dispose();
+        largeTitle.dispose();
       });
       await tester.pumpWidget(
         _lightApp(
-          ParfaitScaffold(
-            appBar: const ParfaitTopBar(
-              largeTitle: true,
-              leading: ParfaitBackButton(),
-              title: Text('Settings'),
-            ),
-            body: ScrollEdgeFade(
-              axis: Axis.vertical,
-              child: ValueListenableBuilder<int>(
-                valueListenable: itemCount,
-                builder: (_, count, _) => ListView.builder(
-                  controller: topScroll,
-                  itemCount: count,
-                  itemExtent: 60,
-                  itemBuilder: (_, i) => Text('Row $i'),
+          ValueListenableBuilder<bool>(
+            valueListenable: largeTitle,
+            builder: (_, isLarge, _) => ParfaitScaffold(
+              appBar: ParfaitTopBar(
+                largeTitle: isLarge,
+                leading: const ParfaitBackButton(),
+                title: const Text('Settings'),
+              ),
+              body: ScrollEdgeFade(
+                axis: Axis.vertical,
+                child: ValueListenableBuilder<int>(
+                  valueListenable: itemCount,
+                  builder: (_, count, _) => ListView.builder(
+                    controller: topScroll,
+                    itemCount: count,
+                    itemExtent: 60,
+                    itemBuilder: (_, i) => Text('Row $i'),
+                  ),
                 ),
               ),
             ),
@@ -1378,36 +1403,37 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      Finder anc<T extends Widget>(int i) => find
-          .ancestor(of: find.text('Settings').at(i), matching: find.byType(T))
-          .first;
-      double op(int i) => tester.widget<Opacity>(anc<Opacity>(i)).opacity;
-      final h0 = tester.getSize(find.byType(ParfaitTopBar)).height;
+      DirectAnimatedOpacity titleFade() => tester.widget<DirectAnimatedOpacity>(
+        find.ancestor(
+          of: find.text('Settings'),
+          matching: find.byType(DirectAnimatedOpacity),
+        ),
+      );
+      expect(tester.getSize(find.byType(ParfaitTopBar)).height, 48.0);
       final fade = tester.state<ScrollEdgeFadeState>(
         find.byType(ScrollEdgeFade),
       );
-      expect(fade.fadeStrengths, (0.0, 1.0));
-      topScroll.jumpTo(15.0);
-      await tester.pump();
-      expect(tester.getSize(find.byType(ParfaitTopBar)).height, h0);
-      expect(op(0), closeTo(15.0 / 44.0, 0.02));
-      expect(op(1), closeTo(1.0 - 15.0 / 44.0, 0.02));
-      final midScale = tester
-          .widget<Transform>(anc<Transform>(1))
-          .transform
-          .storage[0];
-      expect(midScale, inExclusiveRange(20.0 / 24.0, 1.0));
-      expect(fade.fadeStrengths.$1, closeTo(15.0 / 24.0, 0.02));
-      topScroll.jumpTo(60.0);
-      await tester.pump();
-      expect(tester.getSize(find.byType(ParfaitTopBar)).height, h0);
-      expect(op(0), 1.0);
-      expect(fade.fadeStrengths, (1.0, 1.0));
+      expect((fade.fadeStrengths, titleFade().opacity), ((0.0, 1.0), 0.0));
+      topScroll.jumpTo(24.0);
+      await tester.pumpAndSettle();
+      expect(titleFade().opacity, 0.0);
+      topScroll.jumpTo(40.0);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(ParfaitTopBar)).height, 48.0);
+      expect(titleFade().opacity, 1.0);
+      topScroll.jumpTo(24.0);
+      await tester.pumpAndSettle();
+      expect(titleFade().opacity, 1.0); // stays revealed in hysteresis band
       itemCount.value = 2;
-      await tester.pump();
-      await tester.pump();
-      expect(op(0), 0.0);
-      expect(fade.fadeStrengths, (0.0, 0.0));
+      await tester.pumpAndSettle();
+      expect((fade.fadeStrengths, titleFade().opacity), ((0.0, 0.0), 0.0));
+      itemCount.value = 40;
+      await tester.pumpAndSettle();
+      topScroll.jumpTo(40.0);
+      await tester.pumpAndSettle();
+      largeTitle.value = false;
+      await tester.pumpAndSettle();
+      expect(find.byType(DirectAnimatedOpacity), findsNothing);
     },
   );
 }
@@ -1436,6 +1462,7 @@ Map<String, int> _countOffscreenLayers(Layer root) {
   void visit(Layer layer) {
     final kind = switch (layer) {
       BackdropFilterLayer() => 'backdrop',
+      LiquidGlassPaneLayer() => 'glassPane',
       ShaderMaskLayer() => 'shaderMask',
       ClipRectLayer(clipBehavior: Clip.antiAliasWithSaveLayer) ||
       ClipRRectLayer(clipBehavior: Clip.antiAliasWithSaveLayer) ||

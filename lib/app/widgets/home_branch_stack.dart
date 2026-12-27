@@ -15,7 +15,6 @@ import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../ui/ui.dart';
 import '../motion/motion_tokens.dart';
-import '../motion/page_transitions.dart' show CappedSnapshotWidget;
 import '../motion/scroll_hide.dart';
 import '../motion/still_work.dart';
 import '../motion/swipe_paging.dart';
@@ -65,8 +64,6 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   late final _switch = AnimationController(vsync: this, value: 1);
   late final _navVisibility = AnimationController(vsync: this, value: 1);
   late final _railOpen = AnimationController(vsync: this);
-  final _switchSnapshot = SnapshotController(),
-      _idleSnapshot = SnapshotController();
   final _reTap = ReTapChannel(), _scrollHide = ScrollHideTracker();
   final _navBarVisibleExtent = ValueNotifier(0.0),
       _railExtent = ValueNotifier(0.0);
@@ -91,6 +88,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       _outFade = kAlwaysCompleteAnimation;
   DesktopRailSection _lastRailSection = DesktopRailSection.none;
   late final ProviderContainer _container;
+  bool _autoHideChrome = true;
 
   bool get _hasSwipe =>
       _swipe.value != null || _swipeLo != null || _swipeHi != null;
@@ -103,6 +101,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     _mounted.add(_current);
     scheduleStillWork();
     _container = ProviderScope.containerOf(context, listen: false);
+    _autoHideChrome = ref.read(autoHideFloatingChromeProvider);
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -190,9 +189,8 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       _returnBranch = null;
       _lastRailSection = DesktopRailSection.none;
       if (router != null) {
-        ForwardHistoryStack.ofRouter(
-          router,
-        ).suppressOrDiscardForward('settings', locationPrefix: '/settings/');
+        ForwardHistoryStack.ofRouter(router)
+            .suppressOrDiscardForward('settings', locationPrefix: '/settings/');
       }
       scheduleMicrotask(() => mounted ? widget.shell.goBranch(target) : null);
       return;
@@ -230,16 +228,14 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     if (identical(next, _watchedRouter)) return;
     if (_watchedRouter case final prev?) {
       prev.routerDelegate.removeListener(_onRouterChanged);
-      ForwardHistoryStack.ofRouter(
-        prev,
-      ).unregisterHomeDestinationSelector(_selectHomeDestination);
+      ForwardHistoryStack.ofRouter(prev)
+          .unregisterHomeDestinationSelector(_selectHomeDestination);
     }
     _watchedRouter = next;
     if (next != null) {
       next.routerDelegate.addListener(_onRouterChanged);
-      ForwardHistoryStack.ofRouter(
-        next,
-      ).registerHomeDestinationSelector(_selectHomeDestination);
+      ForwardHistoryStack.ofRouter(next)
+          .registerHomeDestinationSelector(_selectHomeDestination);
     }
   }
 
@@ -280,29 +276,15 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     final duration = _switchDuration(context, rail: _hasRail(context));
     if (duration == Duration.zero) {
       _outgoing = null;
-      _switchSnapshot.allowSnapshotting = false;
       _switch.value = 1;
       return;
     }
-    // Reset before deferring so rapid back-to-back switches never inherit a
-    // live `allowSnapshotting == true` from an interrupted switch on frame 0.
-    _switchSnapshot.allowSnapshotting = false;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          generation != _switchGeneration ||
-          _outgoing == null ||
-          !_switch.isAnimating) {
-        return;
-      }
-      _switchSnapshot.allowSnapshotting = true;
-    });
     final releaseSemantics = AppRootPipelineOwner.holdSemantics();
     _switch
       ..duration = duration
       ..forward(from: 0).whenCompleteOrCancel(() {
         releaseSemantics();
         if (!mounted || generation != _switchGeneration) return;
-        _switchSnapshot.allowSnapshotting = false;
         setState(() => _outgoing = null);
       });
   }
@@ -316,8 +298,6 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     _reTap.dispose();
     _swipe.dispose();
     _switch.dispose();
-    _switchSnapshot.dispose();
-    _idleSnapshot.dispose();
     _navVisibility.dispose();
     _navBarVisibleExtent.dispose();
     _railOpen.dispose();
@@ -477,9 +457,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       mounted ? slideChrome(context, _navVisibility, hidden: false) : null;
 
   bool _onBranchRootScroll(ScrollNotification notification) {
-    if (_touchExploration || !ref.read(autoHideFloatingChromeProvider)) {
-      return false;
-    }
+    if (_touchExploration || !_autoHideChrome) return false;
     final hide = _scrollHide.update(
       notification,
       _navVisibility,
@@ -586,15 +564,15 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 
   Widget _buildBranch(int i) {
     final swiping = i == _swipeLo || i == _swipeHi;
-    return _swipeSlide(
-      i,
-      Offstage(
-        offstage: i != _current && i != _outgoing && !swiping,
-        child: TickerMode(
+    return Offstage(
+      offstage: i != _current && i != _outgoing && !swiping,
+      child: _swipeSlide(
+        i,
+        TickerMode(
           enabled: i == _current || swiping,
           child: HeroMode(
             enabled: i == _current,
-            child: FadeTransition(
+            child: DirectFadeTransition(
               opacity: _animOf(i, _inFade, _outFade, kAlwaysCompleteAnimation),
               child: IgnorePointer(
                 ignoring: i != _current,
@@ -605,11 +583,8 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
                     child: SlideTransition(
                       position: _animOf(i, _inSlide, _outSlide, _still),
                       child: LiquidGlassSuppressionScope(
-                        suppressed: i == _outgoing,
-                        child: CappedSnapshotWidget(
-                          controller: i == _outgoing
-                              ? _switchSnapshot
-                              : _idleSnapshot,
+                        suppressed: i == _outgoing || swiping,
+                        child: RepaintBoundary(
                           child: _mounted.contains(i)
                               ? HomeShellBranchScope(
                                   branchIndex: i,
@@ -632,8 +607,11 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
   @override
   Widget build(BuildContext context) {
     ref.listen<bool>(autoHideFloatingChromeProvider, (_, hide) {
-      if (!hide) _scrollHide.reset();
-      if (!hide) _revealBottomBar();
+      _autoHideChrome = hide;
+      if (!hide) {
+        _scrollHide.reset();
+        _revealBottomBar();
+      }
     });
     final arrangement = ref.watch(homeArrangementProvider);
     final order = [...arrangement.shown, ...arrangement.hidden];
@@ -693,47 +671,52 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
         : FuncBottomNav.restingExtentOf(context);
     final tabTransition = ref.watch(tabTransitionStyleProvider);
     _syncSwitchAnimations(rail, order, tabTransition);
-    // Always mount LiquidGlassHost so glass toggles never remount branches.
+    final Widget stackContent = Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.hardEdge,
+      children: [
+        RepaintBoundary(
+          child: SwipePagerScope(
+            canPage: _canSwipeTo,
+            child: swipeGestures(
+              allowsPointer: _swipeAllowed,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (var i = 0; i < widget.children.length; i++)
+                    _buildBranch(i),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (!rail)
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: FuncShellBottomNav(
+              destinations: arrangement.shown,
+              currentBranch: _current,
+              onSelected: _select,
+              scrollVisibility: _navVisibility,
+              visibleExtent: _navBarVisibleExtent,
+              onLensScrub: _onLensScrub,
+              onLensScrubEnd: _onLensScrubEnd,
+            ),
+          ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: OfflineStatusPill(currentBranch: _current),
+        ),
+      ],
+    );
+    // Reuse root AppChrome's LiquidGlassHost when mounted; isolated tests
+    // without AppChrome keep a stable fallback host so glass toggles never
+    // remount branches.
     final strip = NotificationListener<ScrollNotification>(
       onNotification: trackStillScroll,
-      child: LiquidGlassHost(
-        child: Stack(
-          fit: StackFit.expand,
-          clipBehavior: Clip.hardEdge,
-          children: [
-            SwipePagerScope(
-              canPage: _canSwipeTo,
-              child: swipeGestures(
-                allowsPointer: _swipeAllowed,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    for (var i = 0; i < widget.children.length; i++)
-                      _buildBranch(i),
-                  ],
-                ),
-              ),
-            ),
-            if (!rail)
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: FuncShellBottomNav(
-                  destinations: arrangement.shown,
-                  currentBranch: _current,
-                  onSelected: _select,
-                  scrollVisibility: _navVisibility,
-                  visibleExtent: _navBarVisibleExtent,
-                  onLensScrub: _onLensScrub,
-                  onLensScrubEnd: _onLensScrubEnd,
-                ),
-              ),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: OfflineStatusPill(currentBranch: _current),
-            ),
-          ],
-        ),
-      ),
+      child: LiquidGlassHost.hasAncestor(context)
+          ? stackContent
+          : LiquidGlassHost(child: stackContent),
     );
     return AnimatedBuilder(
       animation: _railOpen,
