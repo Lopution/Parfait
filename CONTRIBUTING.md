@@ -23,6 +23,7 @@ The app is written in Flutter with Riverpod for state. Direct access in mainland
 - Flutter **3.50.4** (stable), the version CI uses
 - Rust through [rustup](https://rustup.rs/); `rust-toolchain.toml` pins the toolchain and the Android targets, so `rustup toolchain install` in the repository root is enough
 - Android SDK with the NDK version Flutter selects, and JDK 17
+- On Linux hosts running `flutter test` or `flutter build linux`: `clang`, `pkg-config`, `libgtk-3-dev`, `libx11-dev`, and `libxi-dev` (required by `cnativeapi`'s native build hook)
 
 ## Build and run
 

@@ -16,8 +16,6 @@ import 'package:parfait/core/platform/desktop_tray.dart';
 import 'package:parfait/core/platform/desktop_window_channel.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/l10n/app_localizations_delegates.dart';
-import 'package:screen_retriever/screen_retriever.dart';
-import 'package:window_manager/window_manager.dart';
 
 import 'helpers/fake_settings.dart';
 
@@ -76,13 +74,7 @@ void main() {
       'prepareDesktopWindow skips setPosition on Wayland and clamps size',
       () async {
         final adapter = _FakeDesktopWindowAdapter(
-          primaryDisplay: const Display(
-            id: 'dp-1',
-            name: 'Primary',
-            size: Size(1200, 900),
-            visiblePosition: Offset.zero,
-            visibleSize: Size(1200, 900),
-          ),
+          primaryWorkArea: const Rect.fromLTWH(0, 0, 1200, 900),
         );
         final host = _FakeDesktopWindowHost(
           initial: const DesktopWindowPlatformMetrics(
@@ -118,13 +110,7 @@ void main() {
 
     test('prepareDesktopWindow reads persisted geometry via createSharedPreferences by default', () async {
       final adapter = _FakeDesktopWindowAdapter(
-        primaryDisplay: const Display(
-          id: 'dp-1',
-          name: 'Primary',
-          size: Size(1440, 900),
-          visiblePosition: Offset.zero,
-          visibleSize: Size(1440, 900),
-        ),
+        primaryWorkArea: const Rect.fromLTWH(0, 0, 1440, 900),
       );
       final host = _FakeDesktopWindowHost(
         initial: const DesktopWindowPlatformMetrics(
@@ -667,16 +653,8 @@ class _FakeDesktopWindowAdapter implements DesktopWindowAdapter {
     this.minimized = false,
     this.fullScreen = false,
     this.throwOnGetPosition = false,
-    Display? primaryDisplay,
-  }) : _primaryDisplay =
-           primaryDisplay ??
-           const Display(
-             id: 'primary',
-             name: 'Primary',
-             size: Size(1920, 1080),
-             visiblePosition: Offset.zero,
-             visibleSize: Size(1920, 1080),
-           );
+    this.primaryWorkArea = const Rect.fromLTWH(0, 0, 1920, 1080),
+  });
 
   Size size;
   Offset position;
@@ -684,7 +662,7 @@ class _FakeDesktopWindowAdapter implements DesktopWindowAdapter {
   bool minimized;
   bool fullScreen;
   final bool throwOnGetPosition;
-  final Display _primaryDisplay;
+  final Rect primaryWorkArea;
 
   final List<String> calls = <String>[];
   void Function(String event)? onEvent;
@@ -769,16 +747,16 @@ class _FakeDesktopWindowAdapter implements DesktopWindowAdapter {
   }
 
   @override
-  Future<Display> getPrimaryDisplay() async => _primaryDisplay;
+  Future<Rect?> getPrimaryDisplayWorkArea() async => primaryWorkArea;
 
   @override
-  Future<List<Display>> getAllDisplays() async => [_primaryDisplay];
+  Future<List<Rect>> getAllDisplayWorkAreas() async => [primaryWorkArea];
 
   @override
-  void addListener(WindowListener listener) {}
+  void addListener(DesktopWindowListener listener) {}
 
   @override
-  void removeListener(WindowListener listener) {}
+  void removeListener(DesktopWindowListener listener) {}
 }
 
 class _FakeDesktopWindowHost implements DesktopWindowHost {
