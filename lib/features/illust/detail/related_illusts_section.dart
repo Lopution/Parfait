@@ -146,6 +146,7 @@ class _RelatedIllustsSliversState extends ConsumerState<RelatedIllustsSlivers> {
           warmTexts: (context, index) =>
               IllustCard.warmTexts(context, illusts[index]),
           items: illusts,
+          exactIllustExtent: true,
           itemDeps: illustId,
           itemBuilder: (context, index) => IllustCard(
             entity: illusts[index],

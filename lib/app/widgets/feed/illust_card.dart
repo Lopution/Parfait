@@ -585,7 +585,7 @@ class _IllustCardBody extends StatelessWidget {
   Widget _title(BuildContext context, FeedCardEnv? env, double width) {
     final r = card.rank;
     final s = r == null ? 0.0 : MediaQuery.textScalerOf(context).scale(1);
-    final stack = r != null && width < (r <= 3 ? 164 + 44 * s : 140 + 28 * s);
+    final stack = r != null && illustCardRankStacks(r, width, s);
     final label = r == null ? null : EntityRankLabel(r);
     Widget line(String text, TextStyle style) => Text(
       text,
@@ -593,6 +593,7 @@ class _IllustCardBody extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: style,
+      strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
     );
     final lines = Column(
       crossAxisAlignment: CrossAxisAlignment.start,

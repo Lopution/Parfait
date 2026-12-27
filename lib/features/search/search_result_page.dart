@@ -530,6 +530,7 @@ class _WorkSearchFeed extends ConsumerWidget {
         warmTexts: (context, index) =>
             IllustCard.warmTexts(context, entities[index]),
         items: entities,
+        exactIllustExtent: true,
         itemDeps: query.cacheKey,
         itemBuilder: (context, index) => IllustCard(
           entity: entities[index],

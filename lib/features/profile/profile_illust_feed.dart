@@ -67,6 +67,7 @@ class ProfileIllustFeed extends StatelessWidget {
         warmTexts: (context, index) =>
             IllustCard.warmTexts(context, visibleEntities[index]),
         items: visibleEntities,
+        exactIllustExtent: true,
         itemDeps: heroScope,
         itemBuilder: (context, index) =>
             IllustCard(entity: visibleEntities[index], heroScope: heroScope),

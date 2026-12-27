@@ -134,6 +134,7 @@ impl TransferEnvelope {
         STANDARD.encode(json.as_bytes())
     }
 
+    #[optimize(size)]
     pub fn parse(encoded: &str) -> Result<Self, TransferError> {
         if encoded.is_empty() || encoded.len() > MAX_ENCODED_LENGTH {
             return Err(TransferError::Corrupt);
