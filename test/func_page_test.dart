@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:parfait/app/motion/motion_tokens.dart';
+import 'package:parfait/app/motion/page_transitions.dart'
+    show PixelSnappedOffsetAnimation, snapFractionalAxis;
 import 'package:parfait/app/navigation/frozen_while_hidden.dart';
 import 'package:parfait/app/navigation/func_page.dart';
 import 'package:parfait/app/navigation/home_shell_metrics.dart';
@@ -661,6 +663,30 @@ void main() {
       );
     },
   );
+
+  test('snapFractionalAxis and PixelSnappedOffsetAnimation lock offsets to integer physical pixels without half-pixel seams', () {
+    expect(snapFractionalAxis(0.0, 1440), 0.0);
+    final snapped = snapFractionalAxis(0.3412, 1440);
+    expect(snapped * 1440, (0.3412 * 1440).floorToDouble());
+    expect(snapFractionalAxis(0.5, 0), 0.5);
+    // Adjacent positive/negative half-pixel pages keep an exact 1.0W stride.
+    final right = snapFractionalAxis(0.5 / 1440, 1440);
+    final left = snapFractionalAxis(0.5 / 1440 - 1.0, 1440);
+    expect(right - left, closeTo(1.0, 1e-12));
+
+    final raw = ValueNotifier<Offset>(const Offset(0.3412, 0.0157));
+    addTearDown(raw.dispose);
+    final anim = Animation<Offset>.fromValueListenable(raw);
+    final pixelSnapped = PixelSnappedOffsetAnimation(
+      anim,
+      widthPx: 1440,
+      heightPx: 3136,
+    );
+    expect(pixelSnapped.value.dx * 1440, (0.3412 * 1440).floorToDouble());
+    expect(pixelSnapped.value.dy * 3136, (0.0157 * 3136).floorToDouble());
+    raw.value = Offset.zero;
+    expect(pixelSnapped.value, Offset.zero);
+  });
 }
 
 class _LayoutCountProbe extends SingleChildRenderObjectWidget {

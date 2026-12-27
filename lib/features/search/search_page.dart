@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/haptics/app_haptics.dart';
+import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/layout/sliver_width_builder.dart';
 import '../../app/motion/state_fade.dart';
 import '../../app/navigation/home_shell_metrics.dart';
@@ -215,7 +216,7 @@ class _TrendingTab extends ConsumerWidget {
     final scrollView = SmoothWheelScroll(
       key: scrollKey,
       controller: scrollController,
-      builder: (context, controller, physics) => CustomScrollView(
+      builder: (context, controller, physics) => DeferredCacheScrollView(
         key: PageStorageKey('search-home-${type.name}'),
         restorationId: 'search-home-${type.name}',
         controller: controller,

@@ -285,8 +285,7 @@ class _RenderDockLensComposite extends RenderBox
   RSuperellipse? _cachedLensShape;
   Path? _cachedOutsidePath;
 
-  ui.Image? _cachedStrip;
-  (Size, double, int)? _cachedStripKey;
+  final _strips = <bool, (Object, ui.Image)>{};
   bool _stripDisabled = false;
 
   bool _showLens;
@@ -321,7 +320,7 @@ class _RenderDockLensComposite extends RenderBox
     _magnify = magnify;
     _contentVersion = contentVersion;
     _dpr = dpr;
-    if (stripInvalid) _clearStrip();
+    if (stripInvalid) _clearStrips();
     if (compositingChanged) markNeedsCompositingBitsUpdate();
     markNeedsPaint();
   }
@@ -371,10 +370,11 @@ class _RenderDockLensComposite extends RenderBox
     if (resting != null) visitor(resting);
   }
 
-  void _clearStrip() {
-    _cachedStrip?.dispose();
-    _cachedStrip = null;
-    _cachedStripKey = null;
+  void _clearStrips() {
+    for (final (_, img) in _strips.values) {
+      img.dispose();
+    }
+    _strips.clear();
     _stripDisabled = false;
   }
 
@@ -385,29 +385,29 @@ class _RenderDockLensComposite extends RenderBox
 
   @override
   void detach() {
-    _clearStrip();
+    _clearStrips();
     super.detach();
   }
 
   @override
   void dispose() {
     _clearLayers();
-    _clearStrip();
+    _clearStrips();
     super.dispose();
   }
 
-  (ui.Image, double)? _ensureStripSnapshot(RenderBox active) {
-    if (_stripDisabled) return null;
-    final captureDpr = _dpr.clamp(1.0, 2.0);
-    final key = (size, captureDpr, _contentVersion);
-    if (_cachedStrip != null && _cachedStripKey == key) {
-      return (_cachedStrip!, captureDpr);
+  (ui.Image, double)? _ensureStrip(bool resting, RenderBox child) {
+    if (_stripDisabled || size.isEmpty) return null;
+    final dpr = _dpr.clamp(1.0, 2.0);
+    final key = (size, dpr, _contentVersion);
+    if (_strips[resting] case (final k, final img) when k == key) {
+      return (img, dpr);
     }
-    _clearStrip();
+    _strips.remove(resting)?.$2.dispose();
     final layer = OffsetLayer();
     try {
       final ctx = PaintingContext(layer, Offset.zero & size);
-      ctx.paintChild(active, Offset.zero);
+      ctx.paintChild(child, Offset.zero);
       // Matches Flutter's RenderSnapshotWidget before calling toImageSync.
       // ignore: invalid_use_of_protected_member
       ctx.stopRecordingIfNeeded();
@@ -415,28 +415,37 @@ class _RenderDockLensComposite extends RenderBox
         _stripDisabled = true;
         return null;
       }
-      final image = layer.toImageSync(
-        Offset.zero & size,
-        pixelRatio: captureDpr,
-      );
-      _cachedStrip = image;
-      _cachedStripKey = key;
-      return (image, captureDpr);
+      final img = layer.toImageSync(Offset.zero & size, pixelRatio: dpr);
+      _strips[resting] = (key, img);
+      return (img, dpr);
     } finally {
       layer.dispose();
     }
   }
+
+  void _drawStrip(Canvas canvas, ui.Image strip, double dpr, Offset offset) =>
+      canvas.drawImageRect(
+        strip,
+        Rect.fromLTWH(
+          0,
+          0,
+          math.min(strip.width.toDouble(), size.width * dpr),
+          math.min(strip.height.toDouble(), size.height * dpr),
+        ),
+        offset & size,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
 
   @override
   void paint(PaintingContext context, Offset offset) {
     final resting = _resting;
     final active = _active;
     final lens = _lensRect;
-    if (!_showLens ||
-        active == null ||
-        size.isEmpty ||
-        lens.width <= 0 ||
-        lens.height <= 0) {
+    if (size.isEmpty) {
+      _clearLayers();
+      return;
+    }
+    if (!_showLens || active == null || lens.width <= 0 || lens.height <= 0) {
       _clearLayers();
       if (resting != null) context.paintChild(resting, offset);
       return;
@@ -460,12 +469,20 @@ class _RenderDockLensComposite extends RenderBox
         ..addRSuperellipse(lensShape);
     }
     if (resting != null) {
+      final restingCaptured = _ensureStrip(true, resting);
       _outsideClip.layer = context.pushClipPath(
         needsCompositing,
         offset,
         _cachedOuterBounds!,
         _cachedOutsidePath!,
-        (ctx, off) => ctx.paintChild(resting, off),
+        (ctx, off) => restingCaptured != null
+            ? _drawStrip(
+                ctx.canvas,
+                restingCaptured.$1,
+                restingCaptured.$2,
+                off,
+              )
+            : ctx.paintChild(resting, off),
         oldLayer: _outsideClip.layer,
       );
     } else {
@@ -473,7 +490,7 @@ class _RenderDockLensComposite extends RenderBox
     }
 
     final magnify = _magnify.clamp(1.0, 1.25);
-    final captured = magnify > 1.002 ? _ensureStripSnapshot(active) : null;
+    final captured = _ensureStrip(false, active);
     _insideClip.layer = context.pushClipRSuperellipse(
       needsCompositing,
       offset,
@@ -484,22 +501,11 @@ class _RenderDockLensComposite extends RenderBox
           final (strip, captureDpr) = captured;
           final canvas = innerContext.canvas;
           final pivot = innerOffset + lens.center;
-          final src = Rect.fromLTWH(
-            0,
-            0,
-            math.min(strip.width.toDouble(), size.width * captureDpr),
-            math.min(strip.height.toDouble(), size.height * captureDpr),
-          );
           canvas.save();
           canvas.translate(pivot.dx, pivot.dy);
           canvas.scale(magnify, magnify);
           canvas.translate(-pivot.dx, -pivot.dy);
-          canvas.drawImageRect(
-            strip,
-            src,
-            innerOffset & size,
-            Paint()..filterQuality = FilterQuality.medium,
-          );
+          _drawStrip(canvas, strip, captureDpr, innerOffset);
           canvas.restore();
           return;
         }

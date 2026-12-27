@@ -655,7 +655,9 @@ List<Widget> buildIllustDetailMetaSlivers(
     (RelatedIllustsSlivers(illustId: illustId), false),
   ])
     TickerPartition(
-      child: readable ? DetailArticleTextWidth(child: section) : section,
+      child: readable
+          ? DetailArticleTextWidth(child: section)
+          : SelectionContainer.disabled(child: section),
     ),
   SliverToBoxAdapter(
     child: SizedBox(
