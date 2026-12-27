@@ -792,7 +792,13 @@ pub fn storage_watch_later_add_sync(
     added_at_ms: i64,
     payload_json: String,
 ) -> Result<(), StorageFfiError> {
-    watch_later_add_inner(&db.inner, &account_id, illust_id, added_at_ms, &payload_json)
+    watch_later_add_inner(
+        &db.inner,
+        &account_id,
+        illust_id,
+        added_at_ms,
+        &payload_json,
+    )
 }
 
 pub async fn storage_watch_later_add_async(

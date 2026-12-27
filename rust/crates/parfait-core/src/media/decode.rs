@@ -31,8 +31,7 @@ pub fn decode_frame_to_rgba(
 ) -> Result<DecodedRgbaFrame, MediaError> {
     let mut rgba = Vec::new();
     let mut decode_scratch = Vec::new();
-    let (width, height) =
-        decode_frame_into_rgba(bytes, limits, &mut rgba, &mut decode_scratch)?;
+    let (width, height) = decode_frame_into_rgba(bytes, limits, &mut rgba, &mut decode_scratch)?;
     Ok(DecodedRgbaFrame {
         width,
         height,
@@ -60,12 +59,8 @@ pub(crate) fn decode_frame_into_rgba(
     }
 
     let (width, height) = match header.format {
-        UgoiraImageFormat::Jpeg => {
-            decode_jpeg_into_rgba(bytes, limits, rgba_out, decode_scratch)?
-        }
-        UgoiraImageFormat::Png => {
-            decode_png_into_rgba(bytes, limits, rgba_out, decode_scratch)?
-        }
+        UgoiraImageFormat::Jpeg => decode_jpeg_into_rgba(bytes, limits, rgba_out, decode_scratch)?,
+        UgoiraImageFormat::Png => decode_png_into_rgba(bytes, limits, rgba_out, decode_scratch)?,
         other @ (UgoiraImageFormat::Webp | UgoiraImageFormat::Gif) => {
             return Err(MediaError::UnsupportedEncodedFormat(other));
         }
@@ -94,10 +89,9 @@ fn decode_jpeg_into_rgba(
 ) -> Result<(u32, u32), MediaError> {
     let max_dim = (limits.max_frame_dimension as usize).min(usize::from(u16::MAX));
     // Always request `ColorSpace::RGB` up front before `decode_headers()`:
-    // zune-jpeg handles YCbCr, Adobe APP14 RGB, CMYK, and YCCK cleanly into
-    // `ColorSpace::RGB` (while 1-ch grayscale still auto-selects `Luma`), then
-    // we expand to opaque RGBA8 below without relying on post-header options
-    // swaps or 4-channel RGBA stride paths.
+    // zune-jpeg handles YCbCr, Adobe APP14 RGB, CMYK, YCCK, and 1-ch grayscale
+    // cleanly into `ColorSpace::RGB`, then we expand to opaque RGBA8 below
+    // without relying on post-header options swaps or 4-channel RGBA strides.
     let options = DecoderOptions::default()
         .jpeg_set_out_colorspace(ColorSpace::RGB)
         .set_max_width(max_dim)

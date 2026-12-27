@@ -14,11 +14,11 @@ use std::io::{Seek, SeekFrom};
 use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 #[cfg(not(unix))]
 use std::sync::Mutex;
 #[cfg(unix)]
 use std::sync::RwLock;
-use std::sync::Arc;
 
 use flate2::read::DeflateDecoder;
 
@@ -197,9 +197,7 @@ impl UgoiraArchiveHandle {
                 .write()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             #[cfg(not(unix))]
-            let mut guard = lock
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut guard = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             guard.take();
         }
     }
@@ -241,17 +239,14 @@ impl UgoiraArchiveHandle {
                 let compressed = {
                     #[cfg(unix)]
                     {
-                        let guard = lock
-                            .read()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        let guard = lock.read().unwrap_or_else(|poisoned| poisoned.into_inner());
                         let file = guard.as_ref().ok_or(UgoiraArchiveError::Disposed)?;
                         read_file_slice_at(file, entry.data_offset, compressed_len)?
                     }
                     #[cfg(not(unix))]
                     {
-                        let mut guard = lock
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        let mut guard =
+                            lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                         let file = guard.as_mut().ok_or(UgoiraArchiveError::Disposed)?;
                         read_file_slice(file, entry.data_offset, compressed_len)?
                     }
