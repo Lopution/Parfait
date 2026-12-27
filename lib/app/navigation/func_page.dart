@@ -143,12 +143,12 @@ class _FuncPageRoute<T> extends PageRoute<T> {
     curve: Curves.easeOutCubic,
     reverseCurve: Curves.easeInCubic,
   );
-  late final Animation<double> _linearSlideIn = _GestureLinearAnimation(
+  late final Animation<double> _linearSlideIn = GestureLinearAnimation(
     parent: animation!,
     curved: _slideIn,
     isDragging: () => _popGestureInProgress,
   );
-  late final Animation<double> _linearSlideAside = _GestureLinearAnimation(
+  late final Animation<double> _linearSlideAside = GestureLinearAnimation(
     parent: secondaryAnimation!,
     curved: _slideAside,
     isDragging: () => _popGestureInProgress,
@@ -245,12 +245,14 @@ class _FuncPageRoute<T> extends PageRoute<T> {
   /// Combines [_backdropFade] with interactive drag transparency so dragging
   /// a shared-element detail route reveals the underlying page smoothly and
   /// hands off to reverse playback without snapping opaque.
-  late final Animation<double> _interactiveBackdropFade = _CombinedAnimation(
-    _backdropFade,
-    _canvasBackdropFactor,
-    _backdropFade,
-    () => (_backdropFade.value * _canvasBackdropFactor.value).clamp(0.0, 1.0),
-  );
+  late final Animation<double> _interactiveBackdropFade =
+      CombinedRouteAnimation(
+        _backdropFade,
+        _canvasBackdropFactor,
+        _backdropFade,
+        () =>
+            (_backdropFade.value * _canvasBackdropFactor.value).clamp(0.0, 1.0),
+      );
 
   /// A shared-element page's content: over its background, or over the
   /// page below without one. When [_backdrop] is true, content stays at 0
@@ -264,14 +266,14 @@ class _FuncPageRoute<T> extends PageRoute<T> {
         )
       : TurnCurve.drive(
           controller!,
-          curve: const _Primed(MotionTokens.sharedElementFadeIn),
+          curve: const PrimedCurve(MotionTokens.sharedElementFadeIn),
           reverseCurve: Curves.easeInOutCubic,
         );
 
   /// Layer opacity for [_sharedElementStage]: `1.0` when the foreground veil
   /// fades content, `1/255` strictly on takeoff frame 0 (`t == 0`), and `0`
   /// across `t ∈ (0, 0.3]` (zero full-screen `OpacityLayer` during flight).
-  late final Animation<double> _contentLayerOpacity = _CombinedAnimation(
+  late final Animation<double> _contentLayerOpacity = CombinedRouteAnimation(
     controller!,
     _canvasBackdropFactor,
     _contentFade,
@@ -280,7 +282,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
         : _backdrop &&
               controller!.status == AnimationStatus.forward &&
               controller!.value == 0.0
-        ? _Primed._faintest
+        ? PrimedCurve.faintest
         : _contentFade.value.clamp(0.0, 1.0),
   );
 
@@ -296,11 +298,11 @@ class _FuncPageRoute<T> extends PageRoute<T> {
   /// transparent for the first 30% (135ms) of the Hero flight.
   late final Animation<double> _boundedOverlayFade = TurnCurve.drive(
     controller!,
-    curve: const _Primed(Curves.easeOutCubic),
+    curve: const PrimedCurve(Curves.easeOutCubic),
     reverseCurve: Curves.easeInCubic,
   );
 
-  late final Animation<double> _heroPageCoverOpacity = _CombinedAnimation(
+  late final Animation<double> _heroPageCoverOpacity = CombinedRouteAnimation(
     controller!,
     _canvasBackdropFactor,
     _boundedOverlayFade,
@@ -703,25 +705,6 @@ class _FuncPageRoute<T> extends PageRoute<T> {
   }
 }
 
-/// Switches between the curved route animation and linear 1:1 tracking while
-/// an interactive iOS edge swipe-back is active.
-class _GestureLinearAnimation extends Animation<double>
-    with AnimationWithParentMixin<double> {
-  _GestureLinearAnimation({
-    required this.parent,
-    required this.curved,
-    required this.isDragging,
-  });
-
-  @override
-  final Animation<double> parent;
-  final Animation<double> curved;
-  final ValueGetter<bool> isDragging;
-
-  @override
-  double get value => isDragging() ? parent.value : curved.value;
-}
-
 const double _kIosBackEdgeWidth = 24.0;
 const double _kSharedIosBackEdgeWidth = 48.0;
 const double _kSharedTopPullHeight = 72.0;
@@ -759,45 +742,6 @@ class _CanvasDragState {
     scale: ui.lerpDouble(a.scale, b.scale, t) ?? 1.0,
     progress: ui.lerpDouble(a.progress, b.progress, t) ?? 0.0,
   );
-}
-
-class _CombinedAnimation extends Animation<double>
-    with
-        AnimationLazyListenerMixin,
-        AnimationLocalListenersMixin,
-        AnimationLocalStatusListenersMixin {
-  _CombinedAnimation(
-    this._first,
-    this._second,
-    this._statusListenable,
-    this._evaluate, [
-    this._statusOf,
-  ]);
-
-  final Listenable _first, _second;
-  final Animation<double> _statusListenable;
-  final double Function() _evaluate;
-  final AnimationStatus Function()? _statusOf;
-
-  @override
-  void didStartListening() {
-    _first.addListener(notifyListeners);
-    _second.addListener(notifyListeners);
-    _statusListenable.addStatusListener(notifyStatusListeners);
-  }
-
-  @override
-  void didStopListening() {
-    _first.removeListener(notifyListeners);
-    _second.removeListener(notifyListeners);
-    _statusListenable.removeStatusListener(notifyStatusListeners);
-  }
-
-  @override
-  AnimationStatus get status => _statusOf?.call() ?? _statusListenable.status;
-
-  @override
-  double get value => _evaluate();
 }
 
 class _IosEdgeBackDetector<T> extends StatefulWidget {
@@ -1445,16 +1389,4 @@ bool underSharedElement(Route<dynamic> route) {
   return above != null &&
       above._page.sharedElement &&
       !above.animation!.isDismissed;
-}
-
-/// [curve], floored at `1/255` so translucent shared-element routes (viewer
-/// stage, wide bounded overlay) paint on frame 0 instead of deferring their
-/// first raster pass into the Hero flight.
-class _Primed extends Curve {
-  const _Primed(this.curve);
-  final Curve curve;
-  static const _faintest = 1 / 255;
-
-  @override
-  double transformInternal(double t) => math.max(curve.transform(t), _faintest);
 }
