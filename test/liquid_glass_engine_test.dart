@@ -39,68 +39,62 @@ List<T> _layersOf<T extends Layer>(WidgetTester tester) {
 void main() {
   tearDown(LiquidGlassDebug.reset);
 
-  test(
-    'LiquidGlassStyle.toStandard, uCurves geometry, and liquidGlassInner fast path',
-    () {
-      final light = ParfaitThemeData.resolve(
-        brightness: Brightness.light,
-      ).colors;
-      final dark = ParfaitThemeData.resolve(brightness: Brightness.dark).colors;
+  test('LiquidGlassStyle.toStandard, uCurves geometry, and liquidGlassInner fast path', () {
+    final light = ParfaitThemeData.resolve(brightness: Brightness.light).colors;
+    final dark = ParfaitThemeData.resolve(brightness: Brightness.dark).colors;
 
-      final pillStd = LiquidGlassStyle.pill(light).toStandard();
-      expect(pillStd.haze, 0);
-      expect(pillStd.hazeBlur, 0);
-      expect(pillStd.blur, 15.6);
-      expect(pillStd.dispersion, 0);
+    final pillStd = LiquidGlassStyle.pill(light).toStandard();
+    expect(pillStd.haze, 0);
+    expect(pillStd.hazeBlur, 0);
+    expect(pillStd.blur, 15.6);
+    expect(pillStd.dispersion, 0);
 
-      final lensStd = LiquidGlassStyle.lens(dark).toStandard();
-      expect(lensStd.dispersion, 0);
-      expect(lensStd.refraction, lessThan(0));
-      expect(lensStd.brightness, 1.33);
-      expect(lensStd.rimBlur, 1.5);
-      expect(lensStd.endShade, 0.045);
+    final lensStd = LiquidGlassStyle.lens(dark).toStandard();
+    expect(lensStd.dispersion, 0);
+    expect(lensStd.refraction, lessThan(0));
+    expect(lensStd.brightness, 1.33);
+    expect(lensStd.rimBlur, 1.5);
+    expect(lensStd.endShade, 0.045);
 
-      expect(darkGlassTint(dark), isNot(dark.surfaces.group));
-      expect(glassMenuShadows(dark).single.blurRadius, 29);
+    expect(darkGlassTint(dark), isNot(dark.surfaces.group));
+    expect(glassMenuShadows(dark).single.blurRadius, 29);
 
-      final curves = liquidGlassCornerCurves(
-        const Size(240, 56),
-        ParfaitShape.card,
-      );
-      expect(curves, hasLength(48));
-      expect(curves.first, greaterThanOrEqualTo(2.0));
-      expect(superellipseOctant(100, 0).n, 0);
+    final curves = liquidGlassCornerCurves(
+      const Size(240, 56),
+      ParfaitShape.card,
+    );
+    expect(curves, hasLength(48));
+    expect(curves.first, greaterThanOrEqualTo(2.0));
+    expect(superellipseOctant(100, 0).n, 0);
 
-      final regular = LiquidGlassStyle.regular(light);
-      final inner = liquidGlassInner(
+    final regular = LiquidGlassStyle.regular(light);
+    final inner = liquidGlassInner(
+      const Rect.fromLTWH(0, 0, 200, 120),
+      16,
+      const Size(200, 120),
+      regular,
+      shine: false,
+    );
+    expect(inner.isEmpty, isFalse);
+    expect(
+      liquidGlassInner(
         const Rect.fromLTWH(0, 0, 200, 120),
         16,
         const Size(200, 120),
-        regular,
+        lensStd,
         shine: false,
-      );
-      expect(inner.isEmpty, isFalse);
-      expect(
-        liquidGlassInner(
-          const Rect.fromLTWH(0, 0, 200, 120),
-          16,
-          const Size(200, 120),
-          lensStd,
-          shine: false,
-        ),
-        Rect.zero,
-      );
-    },
-  );
+      ),
+      Rect.zero,
+    );
+  });
 
   testWidgets(
     'LiquidGlassHost handles multi-level capture, LiquidGlassGroup exclusion, hold/steadyFrost, stale cleanup, and enabled bypass',
     (tester) async {
       await tester.runAsync(LiquidGlassProgram.warmUp);
       expect(LiquidGlassProgram.current, isNotNull);
-      final colors = ParfaitThemeData.resolve(
-        brightness: Brightness.light,
-      ).colors;
+      final colors = ParfaitThemeData.resolve(brightness: Brightness.light)
+          .colors;
       final style = LiquidGlassStyle.regular(colors);
       final groupToken = Object();
 
@@ -195,9 +189,8 @@ void main() {
     (tester) async {
       final opacity = AnimationController(vsync: tester, value: 1.0);
       addTearDown(opacity.dispose);
-      final colors = ParfaitThemeData.resolve(
-        brightness: Brightness.light,
-      ).colors;
+      final colors = ParfaitThemeData.resolve(brightness: Brightness.light)
+          .colors;
 
       await tester.pumpWidget(
         localizedApp(
@@ -386,9 +379,8 @@ void main() {
       expect(underBareBackdropGroup, isFalse);
       expect(find.byType(LiquidGlassHost), findsOneWidget);
 
-      final colors = ParfaitThemeData.resolve(
-        brightness: Brightness.light,
-      ).colors;
+      final colors = ParfaitThemeData.resolve(brightness: Brightness.light)
+          .colors;
       final zeroDiagonalShear = Matrix4.identity()
         ..setEntry(0, 0, 0.0)
         ..setEntry(0, 1, 1.0);
@@ -493,9 +485,8 @@ void main() {
     'LiquidGlassCaptureBoundary reuses atlas and contrast across route slides, recaptures on inner change, and preserves overlay capture above',
     (tester) async {
       await tester.runAsync(LiquidGlassProgram.warmUp);
-      final colors = ParfaitThemeData.resolve(
-        brightness: Brightness.light,
-      ).colors;
+      final colors = ParfaitThemeData.resolve(brightness: Brightness.light)
+          .colors;
       final style = LiquidGlassStyle.pill(colors);
       final slideX = ValueNotifier<double>(0);
       final bgColor = ValueNotifier<Color>(const Color(0xFF224466));
@@ -638,9 +629,8 @@ void main() {
     'LiquidGlass press glow ticks repaint without rebuilding child or recomputing static look',
     (tester) async {
       await tester.runAsync(LiquidGlassProgram.warmUp);
-      final colors = ParfaitThemeData.resolve(
-        brightness: Brightness.light,
-      ).colors;
+      final colors = ParfaitThemeData.resolve(brightness: Brightness.light)
+          .colors;
       var childBuilds = 0;
 
       Widget buildGlass(bool pressed) => localizedApp(

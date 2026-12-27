@@ -249,9 +249,8 @@ void main() {
         '5_Road_3of12_p0.png',
       );
       expect(
-        _customRule(
-          '{title}.canary',
-        ).resolve(illustId: 5, pageIndex: 0, extension: 'jpg', title: 'art'),
+        _customRule('{title}.canary')
+            .resolve(illustId: 5, pageIndex: 0, extension: 'jpg', title: 'art'),
         'art.canary.jpg',
       );
     });
@@ -314,174 +313,157 @@ void main() {
       },
     );
 
-    test(
-      'download_subfolders sanitizes hazards, resolves hierarchy, and clamps MediaStore path',
-      () {
-        expect(sanitizeSubdirectorySegment('  CON  '), '_CON');
-        expect(sanitizeSubdirectorySegment('..'), 'work');
-        expect(sanitizeSubdirectorySegment('a/b\\c:d*e'), 'a_b_c_d_e');
-        expect(
-          () => validateSubdirectories(['ok', '../escape']),
-          throwsFormatException,
-        );
-        expect(() => validateSubdirectories(['NUL']), throwsFormatException);
-        expect(
-          resolveWorkSubdirectories(
-            mode: DownloadSubfolderMode.byArtistAndSeries,
-            multiPageSubfolder: true,
-            illustId: 88,
-            pageCount: 3,
-            artist: 'Art/ist',
-            authorId: 9,
-            seriesTitle: 'Saga:1',
-            seriesId: 4,
-          ),
-          ['Art_ist', 'Saga_1', '88'],
-        );
-        final longPath = mediaStoreRelativePathFor(
-          DownloadDestination.customAlbum('MyAlbum'),
-          subdirectories: ['a' * 64, 'b' * 64, 'c' * 64],
-        );
-        expect(longPath, isNotNull);
-        expect(longPath!.length, lessThanOrEqualTo(128));
-      },
-    );
+    test('download_subfolders sanitizes hazards, resolves hierarchy, and clamps MediaStore path', () {
+      expect(sanitizeSubdirectorySegment('  CON  '), '_CON');
+      expect(sanitizeSubdirectorySegment('..'), 'work');
+      expect(sanitizeSubdirectorySegment('a/b\\c:d*e'), 'a_b_c_d_e');
+      expect(
+        () => validateSubdirectories(['ok', '../escape']),
+        throwsFormatException,
+      );
+      expect(() => validateSubdirectories(['NUL']), throwsFormatException);
+      expect(
+        resolveWorkSubdirectories(
+          mode: DownloadSubfolderMode.byArtistAndSeries,
+          multiPageSubfolder: true,
+          illustId: 88,
+          pageCount: 3,
+          artist: 'Art/ist',
+          authorId: 9,
+          seriesTitle: 'Saga:1',
+          seriesId: 4,
+        ),
+        ['Art_ist', 'Saga_1', '88'],
+      );
+      final longPath = mediaStoreRelativePathFor(
+        DownloadDestination.customAlbum('MyAlbum'),
+        subdirectories: ['a' * 64, 'b' * 64, 'c' * 64],
+      );
+      expect(longPath, isNotNull);
+      expect(longPath!.length, lessThanOrEqualTo(128));
+    });
 
-    test(
-      'IllustDownloadCoordinator resolves series metadata, subfolders, and caption routing',
-      () async {
-        final sinks = MemorySinkFactory();
-        final transport = FakeTransport()
-          ..responses.add(
-            ScriptedResponse(
-              contentLength: 2,
-              chunks: const [
-                [1, 2],
-              ],
+    test('IllustDownloadCoordinator resolves series metadata, subfolders, and caption routing', () async {
+      final sinks = MemorySinkFactory();
+      final transport = FakeTransport()
+        ..responses.add(
+          ScriptedResponse(
+            contentLength: 2,
+            chunks: const [
+              [1, 2],
+            ],
+          ),
+        );
+      final manager = DownloadManager(
+        transport: transport,
+        sinkFactory: sinks,
+        submissionContext: () => const DownloadSubmissionContext(
+          accountId: 'acc',
+          destination: DownloadDestination.builtin,
+        ),
+      );
+      addTearDown(manager.dispose);
+      final exporter = _exporter(sinks);
+      var contextCalls = 0;
+      final coordinator = IllustDownloadCoordinator(
+        manager,
+        captionExporter: exporter,
+        readSubfolderMode: () => DownloadSubfolderMode.byArtistAndSeries,
+        readMultiPageSubfolder: () => true,
+        readPadPageNumbers: () => true,
+        resolveSeriesContext: (illustId) async {
+          contextCalls++;
+          return IllustSeriesContextResult(
+            detail: const IllustSeriesEntity(
+              id: 50,
+              title: 'Chronicle',
+              userId: 9,
+              userName: 'Maker',
+              caption: '',
+              coverUrl: null,
+              workCount: 12,
+              watchlistAdded: null,
+              isConcluded: null,
             ),
+            context: const IllustSeriesContext(seriesId: 50, contentOrder: 3),
           );
-        final manager = DownloadManager(
-          transport: transport,
-          sinkFactory: sinks,
-          submissionContext: () => const DownloadSubmissionContext(
-            accountId: 'acc',
-            destination: DownloadDestination.builtin,
-          ),
-        );
-        addTearDown(manager.dispose);
-        final exporter = _exporter(sinks);
-        var contextCalls = 0;
-        final coordinator = IllustDownloadCoordinator(
-          manager,
-          captionExporter: exporter,
-          readSubfolderMode: () => DownloadSubfolderMode.byArtistAndSeries,
-          readMultiPageSubfolder: () => true,
-          readPadPageNumbers: () => true,
-          resolveSeriesContext: (illustId) async {
-            contextCalls++;
-            return IllustSeriesContextResult(
-              detail: const IllustSeriesEntity(
-                id: 50,
-                title: 'Chronicle',
-                userId: 9,
-                userName: 'Maker',
-                caption: '',
-                coverUrl: null,
-                workCount: 12,
-                watchlistAdded: null,
-                isConcluded: null,
-              ),
-              context: const IllustSeriesContext(seriesId: 50, contentOrder: 3),
-            );
-          },
-        );
-        final work = parseIllust({
-          ...illustJson(77, pageCount: 12),
-          'user': {
-            'id': 9,
-            'name': 'Maker',
-            'account': 'maker',
-            'profile_image_urls': {'medium': 'https://i.pximg.net/u/9.jpg'},
-          },
-          'series': {'id': 50, 'title': 'Chronicle'},
-        });
-        final snapshot = await coordinator.downloadPage(
-          work: work,
-          pageIndex: 1,
-          url: Uri.parse('https://i.pximg.net/77_p1.jpg'),
-          namingRule: const NamingRule(
-            preset: NamingPreset.custom,
-            template: '{series}_{series_order}of{chapters}_p{page1}.{ext}',
-          ),
-        );
-        expect(contextCalls, 1);
-        expect(snapshot.displayName, 'Chronicle_03of12_p02.jpg');
-        expect(snapshot.submission?.subdirectories, [
-          'Maker',
-          'Chronicle',
-          '77',
-        ]);
-        expect(sinks.rawSubdirectories, [
-          ['Maker', 'Chronicle', '77'],
-        ]);
-        expect(sinks.rawNames, ['Chronicle_03of12_p01.txt']);
+        },
+      );
+      final work = parseIllust({
+        ...illustJson(77, pageCount: 12),
+        'user': {
+          'id': 9,
+          'name': 'Maker',
+          'account': 'maker',
+          'profile_image_urls': {'medium': 'https://i.pximg.net/u/9.jpg'},
+        },
+        'series': {'id': 50, 'title': 'Chronicle'},
+      });
+      final snapshot = await coordinator.downloadPage(
+        work: work,
+        pageIndex: 1,
+        url: Uri.parse('https://i.pximg.net/77_p1.jpg'),
+        namingRule: const NamingRule(
+          preset: NamingPreset.custom,
+          template: '{series}_{series_order}of{chapters}_p{page1}.{ext}',
+        ),
+      );
+      expect(contextCalls, 1);
+      expect(snapshot.displayName, 'Chronicle_03of12_p02.jpg');
+      expect(snapshot.submission?.subdirectories, ['Maker', 'Chronicle', '77']);
+      expect(sinks.rawSubdirectories, [
+        ['Maker', 'Chronicle', '77'],
+      ]);
+      expect(sinks.rawNames, ['Chronicle_03of12_p01.txt']);
 
-        // Bulk author download uses warm metadata only (no per-work context fetches).
-        final reqs = coordinator.authorWorksRequests([
-          work.copyWith(
-            pageCount: 1,
-            metaSinglePageOriginalUrl: 'https://i.pximg.net/77_p0.jpg',
-          ),
-        ]);
-        expect(contextCalls, 1);
-        expect(reqs.single.subdirectories, ['Maker', 'Chronicle']);
-      },
-    );
+      // Bulk author download uses warm metadata only (no per-work context fetches).
+      final reqs = coordinator.authorWorksRequests([
+        work.copyWith(
+          pageCount: 1,
+          metaSinglePageOriginalUrl: 'https://i.pximg.net/77_p0.jpg',
+        ),
+      ]);
+      expect(contextCalls, 1);
+      expect(reqs.single.subdirectories, ['Maker', 'Chronicle']);
+    });
 
-    test(
-      'iOS Photo Library skips caption sidecar instead of cancelling the download batch',
-      () async {
-        // Reliability P1 45dffd1c: PHPhotoLibrary rejects text/plain sidecars;
-        // captionExporterProvider on iOS must never attempt a raw .txt export.
-        final rejectingRaw = _FailingRawFactory();
-        final container = ProviderContainer.test(
-          overrides: [
-            platformCapsProvider.overrideWithValue(
-              const PlatformCaps(isIOS: true),
-            ),
-            downloadCaptionProvider.overrideWithValue(true),
-            downloadSinkFactoryProvider.overrideWithValue(
-              _MediaOnlySinkFactory(rejectingRaw),
-            ),
-          ],
-        );
-        final exporter = container.read(captionExporterProvider);
-        final work = parseIllust(illustJson(91, caption: 'iOS caption'));
-        await exporter?.export(
-          illust: work,
-          submission: _submission(destination: DownloadDestination.builtin),
-          pageZeroName: '91_p0.jpg',
-        );
-        expect(rejectingRaw.sink.aborted, isFalse);
-        expect(
-          captionFits(
-            DownloadDestination.builtin,
-            isAndroid: false,
-            isIOS: true,
+    test('iOS Photo Library skips caption sidecar instead of cancelling the download batch', () async {
+      // Reliability P1 45dffd1c: PHPhotoLibrary rejects text/plain sidecars;
+      // captionExporterProvider on iOS must never attempt a raw .txt export.
+      final rejectingRaw = _FailingRawFactory();
+      final container = ProviderContainer.test(
+        overrides: [
+          platformCapsProvider.overrideWithValue(
+            const PlatformCaps(isIOS: true),
           ),
-          isFalse,
-        );
-        expect(
-          captionFits(DownloadDestination.builtin, isAndroid: false),
-          isTrue,
-        );
-        const iosSession = IosPhotoLibraryMediaStoreSession();
-        await expectLater(
-          () => iosSession.begin(displayName: '91.txt', mimeType: 'text/plain'),
-          throwsUnsupportedError,
-        );
-      },
-    );
+          downloadCaptionProvider.overrideWithValue(true),
+          downloadSinkFactoryProvider.overrideWithValue(
+            _MediaOnlySinkFactory(rejectingRaw),
+          ),
+        ],
+      );
+      final exporter = container.read(captionExporterProvider);
+      final work = parseIllust(illustJson(91, caption: 'iOS caption'));
+      await exporter?.export(
+        illust: work,
+        submission: _submission(destination: DownloadDestination.builtin),
+        pageZeroName: '91_p0.jpg',
+      );
+      expect(rejectingRaw.sink.aborted, isFalse);
+      expect(
+        captionFits(DownloadDestination.builtin, isAndroid: false, isIOS: true),
+        isFalse,
+      );
+      expect(
+        captionFits(DownloadDestination.builtin, isAndroid: false),
+        isTrue,
+      );
+      const iosSession = IosPhotoLibraryMediaStoreSession();
+      await expectLater(
+        () => iosSession.begin(displayName: '91.txt', mimeType: 'text/plain'),
+        throwsUnsupportedError,
+      );
+    });
   });
 }
 

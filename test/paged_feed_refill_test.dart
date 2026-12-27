@@ -308,55 +308,49 @@ void main() {
     },
   );
 
-  test(
-    'PagedFeedState.copyWith keeps errors when omitted and clears them on explicit null',
-    () {
-      const err1 = ApiHttpError(500, 'initial');
-      const err2 = ApiHttpError(503, 'more');
-      const base = PagedFeedState(initialError: err1, loadMoreError: err2);
-      final kept = base.copyWith(ids: const [1]);
-      expect(kept.initialError, same(err1));
-      expect(kept.loadMoreError, same(err2));
-      final cleared = kept.copyWith(initialError: null, loadMoreError: null);
-      expect(cleared.initialError, isNull);
-      expect(cleared.loadMoreError, isNull);
-    },
-  );
+  test('PagedFeedState.copyWith keeps errors when omitted and clears them on explicit null', () {
+    const err1 = ApiHttpError(500, 'initial');
+    const err2 = ApiHttpError(503, 'more');
+    const base = PagedFeedState(initialError: err1, loadMoreError: err2);
+    final kept = base.copyWith(ids: const [1]);
+    expect(kept.initialError, same(err1));
+    expect(kept.loadMoreError, same(err2));
+    final cleared = kept.copyWith(initialError: null, loadMoreError: null);
+    expect(cleared.initialError, isNull);
+    expect(cleared.loadMoreError, isNull);
+  });
 
-  test(
-    'hide mode narrows loaded IDs in memory on mute add and refetches on unmute',
-    () async {
-      final script = _RefillScript(
-        filterMinVisible: 1,
-        filterMaxRefillPages: 1,
-        pages: [
-          _page([_visible(1), _visible(2), _visible(3)], nextCursor: 'c2'),
-          _page([_visible(1), _visible(2), _visible(3)], nextCursor: null),
-        ],
-      );
-      final container = await _container(blockR18: false, hideMuted: true);
-      container.read(illustStoreProvider).mergeAll([
-        _visible(1),
-        _visible(2),
-        _visible(3),
-      ]);
-      final provider = _refillFeedProvider(script);
-      expect((await container.read(provider.future)).ids, [1, 2, 3]);
-      expect(script.fetchedCursors, [null]);
+  test('hide mode narrows loaded IDs in memory on mute add and refetches on unmute', () async {
+    final script = _RefillScript(
+      filterMinVisible: 1,
+      filterMaxRefillPages: 1,
+      pages: [
+        _page([_visible(1), _visible(2), _visible(3)], nextCursor: 'c2'),
+        _page([_visible(1), _visible(2), _visible(3)], nextCursor: null),
+      ],
+    );
+    final container = await _container(blockR18: false, hideMuted: true);
+    container.read(illustStoreProvider).mergeAll([
+      _visible(1),
+      _visible(2),
+      _visible(3),
+    ]);
+    final provider = _refillFeedProvider(script);
+    expect((await container.read(provider.future)).ids, [1, 2, 3]);
+    expect(script.fetchedCursors, [null]);
 
-      // Adding a mute filters loaded IDs without refetching or losing cursor.
-      container.read(muteStoreProvider.notifier).state = const MuteState(
-        works: {2: MutedWork(illustId: 2)},
-      );
-      final narrowed = container.read(provider).requireValue;
-      expect(narrowed.ids, [1, 3]);
-      expect(script.fetchedCursors, [null]);
-      expect(container.read(provider.notifier).nextCursor, 'c2');
+    // Adding a mute filters loaded IDs without refetching or losing cursor.
+    container.read(muteStoreProvider.notifier).state = const MuteState(
+      works: {2: MutedWork(illustId: 2)},
+    );
+    final narrowed = container.read(provider).requireValue;
+    expect(narrowed.ids, [1, 3]);
+    expect(script.fetchedCursors, [null]);
+    expect(container.read(provider.notifier).nextCursor, 'c2');
 
-      // Removing a mute invalidates so previously hidden works can reappear.
-      container.read(muteStoreProvider.notifier).state = const MuteState();
-      expect((await container.read(provider.future)).ids, [1, 2, 3]);
-      expect(script.fetchedCursors, [null, null]);
-    },
-  );
+    // Removing a mute invalidates so previously hidden works can reappear.
+    container.read(muteStoreProvider.notifier).state = const MuteState();
+    expect((await container.read(provider.future)).ids, [1, 2, 3]);
+    expect(script.fetchedCursors, [null, null]);
+  });
 }

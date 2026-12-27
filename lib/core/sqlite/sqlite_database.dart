@@ -63,9 +63,8 @@ Never throwMappedStorageError(native.StorageFfiError error) {
 
 /// Live connection handle wrapping one `NativeStorageDb` instance.
 class SqliteConnection {
-  SqliteConnection(this._handle, {required bool useSync})
-    : _useSync = useSync,
-      _bypassGate = false,
+  SqliteConnection(this._handle, {required this._useSync})
+    : _bypassGate = false,
       _gateState = _SerialGate();
 
   SqliteConnection._scoped(this._handle, this._useSync, this._gateState)
@@ -125,14 +124,11 @@ class SqliteConnection {
     final cols = values.keys.toList(growable: false);
     final placeholders = List.filled(cols.length, '?').join(', ');
     final args = [for (final k in cols) values[k]];
-    final res =
-        await call({
-              'op': 'raw_exec_params',
-              'sql':
-                  'INSERT INTO $table (${cols.join(', ')}) VALUES ($placeholders)',
-              'params_json': jsonEncode(args),
-            })
-            as Map<String, Object?>;
+    final res = await call({
+      'op': 'raw_exec_params',
+      'sql': 'INSERT INTO $table (${cols.join(', ')}) VALUES ($placeholders)',
+      'params_json': jsonEncode(args),
+    }) as Map<String, Object?>;
     return (res['rowid']! as num).toInt();
   }
 
@@ -142,14 +138,12 @@ class SqliteConnection {
     String sql, [
     List<Object?>? arguments,
   ]) async {
-    final decoded =
-        await call({
-              'op': 'raw_query',
-              'sql': sql,
-              if (arguments != null && arguments.isNotEmpty)
-                'params_json': jsonEncode(arguments),
-            })
-            as List<Object?>;
+    final decoded = await call({
+      'op': 'raw_query',
+      'sql': sql,
+      if (arguments != null && arguments.isNotEmpty)
+        'params_json': jsonEncode(arguments),
+    }) as List<Object?>;
     return [for (final row in decoded) (row! as Map<String, Object?>)];
   }
 
@@ -197,27 +191,19 @@ class _SerialGate {
 /// closes (`SQLITE-01`, `SQLITE-02`).
 class SqliteDatabase {
   SqliteDatabase({
-    required native.StorageDbKindDto kind,
+    required this._kind,
     required String databaseName,
     required int schemaVersion,
     String? closedMessage,
-    String? databasePath,
+    this._databasePath,
     @visibleForTesting bool? useInMemoryByDefault,
     @visibleForTesting bool? useSyncBridge,
     @visibleForTesting Future<String> Function()? resolveDatabasesDir,
-    @visibleForTesting
-    Future<native.NativeStorageDb> Function(
-      native.StorageDbKindDto kind,
-      String? path,
-    )?
-    openHandle,
-    @visibleForTesting
-    Future<void> Function(SqliteConnection conn)? onConfigure,
+    @visibleForTesting this._openHandle,
+    @visibleForTesting this._onConfigure,
   }) : assert(schemaVersion >= 1),
-       _kind = kind,
        _databaseName = databaseName,
        _closedMessage = closedMessage ?? '$databaseName is closed',
-       _databasePath = databasePath,
        _useInMemoryByDefault =
            useInMemoryByDefault ??
            (Platform.environment['FLUTTER_TEST'] == 'true'),
@@ -228,9 +214,7 @@ class SqliteDatabase {
                ) ==
                SqliteExecutionMode.syncInProcess),
        _resolveDatabasesDir =
-           resolveDatabasesDir ?? AppStoragePaths.resolveDefaultDatabasesDir,
-       _openHandle = openHandle,
-       _onConfigure = onConfigure;
+           resolveDatabasesDir ?? AppStoragePaths.resolveDefaultDatabasesDir;
 
   final native.StorageDbKindDto _kind;
   final String _databaseName;

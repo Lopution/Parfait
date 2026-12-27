@@ -50,11 +50,10 @@ class RawFeedSnapshot {
 /// CRUD, expiry and per-account LRU eviction for feed snapshots.
 class FeedSnapshotStore {
   FeedSnapshotStore({
-    required FeedDatabase database,
+    required this._database,
     DateTime Function()? now,
     this.maxEntriesPerAccount = 64,
-  }) : _database = database,
-       _now = now ?? DateTime.now;
+  }) : _now = now ?? DateTime.now;
 
   static const maxAge = Duration(hours: 24);
 

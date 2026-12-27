@@ -77,9 +77,8 @@ Widget searchRangeErrorReveal(BuildContext context, String? text) => Reveal(
             liveRegion: true,
             child: Text(
               text,
-              style: ParfaitTheme.typographyOf(context).bodySmall.copyWith(
-                color: ParfaitTheme.colorsOf(context).danger,
-              ),
+              style: ParfaitTheme.typographyOf(context).bodySmall
+                  .copyWith(color: ParfaitTheme.colorsOf(context).danger),
             ),
           ),
         ),

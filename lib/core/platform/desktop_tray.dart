@@ -65,8 +65,8 @@ abstract class TrayPort {
 /// MethodChannel-backed [TrayPort] talking to Win32 / NSStatusBar / AppIndicator.
 class MethodChannelTrayPort implements TrayPort {
   MethodChannelTrayPort({
-    MethodChannel channel = const MethodChannel(kTrayChannelName),
-  }) : _channel = channel {
+    this._channel = const MethodChannel(kTrayChannelName),
+  }) {
     _channel.setMethodCallHandler(_handleIncomingCall);
   }
 

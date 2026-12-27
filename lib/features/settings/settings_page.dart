@@ -156,15 +156,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final next = GoRouter.maybeOf(context);
     if (identical(next, _router)) return;
     if (_router != null) {
-      ForwardHistoryStack.ofRouter(
-        _router!,
-      ).unregisterSettingsDetailSync(_openInDetailPane);
+      ForwardHistoryStack.ofRouter(_router!)
+          .unregisterSettingsDetailSync(_openInDetailPane);
     }
     _router = next;
     if (next != null) {
-      ForwardHistoryStack.ofRouter(
-        next,
-      ).registerSettingsDetailSync(_openInDetailPane);
+      ForwardHistoryStack.ofRouter(next)
+          .registerSettingsDetailSync(_openInDetailPane);
     }
   }
 
@@ -225,9 +223,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   @override
   void dispose() {
     if (_router != null) {
-      ForwardHistoryStack.ofRouter(
-        _router!,
-      ).unregisterSettingsDetailSync(_openInDetailPane);
+      ForwardHistoryStack.ofRouter(_router!)
+          .unregisterSettingsDetailSync(_openInDetailPane);
     }
     _draftRegistry.dispose();
     _query.dispose();

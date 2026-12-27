@@ -314,9 +314,8 @@ class DesktopCommandAccountPopover extends ConsumerWidget {
             DesktopWorkspaceTabsController.active?.selectTab(0);
             final currentUri = liveRouterUri(router);
             if (currentUri.path == settingsAccountPath) {
-              ForwardHistoryStack.ofRouter(
-                router,
-              ).syncSettingsDetail(settingsAccountPath);
+              ForwardHistoryStack.ofRouter(router)
+                  .syncSettingsDetail(settingsAccountPath);
             } else {
               router.go(settingsAccountPath);
             }

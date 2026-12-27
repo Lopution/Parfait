@@ -274,38 +274,35 @@ void main() {
       ..createSync(recursive: true)
       ..writeAsStringSync('x');
 
-    test(
-      'the old image files, their index and the widget snapshot go, nothing else',
-      () async {
-        touch(temp, 'parfait_images/abc123.jpg');
-        final index = [
-          touch(support, 'parfait_images.db'),
-          touch(support, 'parfait_images.db-journal'),
-          touch(support, 'parfait_images.json'),
-        ];
-        touch(support, 'widget_snapshot/images/1.jpg');
-        final kept = [
-          touch(temp, '$imageCacheDirectoryName/ab/abc123'),
-          touch(temp, 'share.png'),
-          touch(support, 'logs/crash.log'),
-        ];
-        final deleted = await deleteLegacyImageCache(
-          temp: temp,
-          support: support,
-        );
-        expect(deleted, [
-          p.join(temp.path, 'parfait_images'),
-          for (final f in index) f.path,
-          p.join(support.path, 'widget_snapshot'),
-        ]);
-        expect(
-          Directory(p.join(temp.path, 'parfait_images')).existsSync(),
-          isFalse,
-        );
-        expect(index.where((f) => f.existsSync()), isEmpty);
-        expect(kept.where((f) => !f.existsSync()), isEmpty);
-      },
-    );
+    test('the old image files, their index and the widget snapshot go, nothing else', () async {
+      touch(temp, 'parfait_images/abc123.jpg');
+      final index = [
+        touch(support, 'parfait_images.db'),
+        touch(support, 'parfait_images.db-journal'),
+        touch(support, 'parfait_images.json'),
+      ];
+      touch(support, 'widget_snapshot/images/1.jpg');
+      final kept = [
+        touch(temp, '$imageCacheDirectoryName/ab/abc123'),
+        touch(temp, 'share.png'),
+        touch(support, 'logs/crash.log'),
+      ];
+      final deleted = await deleteLegacyImageCache(
+        temp: temp,
+        support: support,
+      );
+      expect(deleted, [
+        p.join(temp.path, 'parfait_images'),
+        for (final f in index) f.path,
+        p.join(support.path, 'widget_snapshot'),
+      ]);
+      expect(
+        Directory(p.join(temp.path, 'parfait_images')).existsSync(),
+        isFalse,
+      );
+      expect(index.where((f) => f.existsSync()), isEmpty);
+      expect(kept.where((f) => !f.existsSync()), isEmpty);
+    });
 
     test('a launch with nothing left deletes nothing', () async {
       expect(
@@ -332,63 +329,60 @@ void main() {
     expect(await file.readAsBytes(), expected);
   });
 
-  test(
-    'openDeferred async scan keeps active store tmp files and avoids double-counting concurrent lookups',
-    () async {
-      final dir = _freshDir();
-      const urlA = 'https://i.pximg.net/deferred-a.jpg';
-      const urlB = 'https://i.pximg.net/deferred-b.jpg';
-      final bytesA = _bytes(3, 512), bytesB = _bytes(9, 768);
+  test('openDeferred async scan keeps active store tmp files and avoids double-counting concurrent lookups', () async {
+    final dir = _freshDir();
+    const urlA = 'https://i.pximg.net/deferred-a.jpg';
+    const urlB = 'https://i.pximg.net/deferred-b.jpg';
+    final bytesA = _bytes(3, 512), bytesB = _bytes(9, 768);
 
-      final seedCache = _openCache(dir);
-      await _store(seedCache, urlA, [bytesA]);
-      final staleTmp = File('${dir.path}/${_keyFor(seedCache, urlB)}.tmp-0');
-      await staleTmp.writeAsBytes(_bytes(1, 64));
+    final seedCache = _openCache(dir);
+    await _store(seedCache, urlA, [bytesA]);
+    final staleTmp = File('${dir.path}/${_keyFor(seedCache, urlB)}.tmp-0');
+    await staleTmp.writeAsBytes(_bytes(1, 64));
 
-      final releaseTail = Completer<void>();
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(() => server.close(force: true));
-      unawaited(
-        server.forEach((req) async {
-          req.response
-            ..statusCode = 200
-            ..contentLength = bytesB.length
-            ..add(bytesB.sublist(0, 256));
-          await req.response.flush();
-          await releaseTail.future;
-          req.response.add(bytesB.sublist(256));
-          await req.response.close();
-        }),
-      );
+    final releaseTail = Completer<void>();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    unawaited(
+      server.forEach((req) async {
+        req.response
+          ..statusCode = 200
+          ..contentLength = bytesB.length
+          ..add(bytesB.sublist(0, 256));
+        await req.response.flush();
+        await releaseTail.future;
+        req.response.add(bytesB.sublist(256));
+        await req.response.close();
+      }),
+    );
 
-      final cache = _openCache(dir, {
-        'deferredCacheScan': true,
-        'devLoopbackOrigin': 'http://127.0.0.1:${server.port}',
-      });
-      final storeFuture = native.ParfaitImagePipelineBridge.fetch(
-        pipeline: cache,
-        url: urlB,
-        foreground: true,
-      );
-      await pollUntil(
-        () => dir.listSync().any(
-          (f) => f.path.contains('.tmp') && f.path != staleTmp.path,
-        ),
-      );
+    final cache = _openCache(dir, {
+      'deferredCacheScan': true,
+      'devLoopbackOrigin': 'http://127.0.0.1:${server.port}',
+    });
+    final storeFuture = native.ParfaitImagePipelineBridge.fetch(
+      pipeline: cache,
+      url: urlB,
+      foreground: true,
+    );
+    await pollUntil(
+      () => dir.listSync().any(
+        (f) => f.path.contains('.tmp') && f.path != staleTmp.path,
+      ),
+    );
 
-      final (hit1, hit2, _) = await (
-        pipelineAsync(cache, 'peek_cached', {'url': urlA}),
-        pipelineAsync(cache, 'peek_cached', {'url': urlA}),
-        pipelineAsync(cache, 'wait_cache_ready'),
-      ).wait;
-      expect(hit1['bytes'], bytesA.length);
-      expect(hit2['bytes'], bytesA.length);
-      expect(await staleTmp.exists(), isFalse);
+    final (hit1, hit2, _) = await (
+      pipelineAsync(cache, 'peek_cached', {'url': urlA}),
+      pipelineAsync(cache, 'peek_cached', {'url': urlA}),
+      pipelineAsync(cache, 'wait_cache_ready'),
+    ).wait;
+    expect(hit1['bytes'], bytesA.length);
+    expect(hit2['bytes'], bytesA.length);
+    expect(await staleTmp.exists(), isFalse);
 
-      releaseTail.complete();
-      expect(await File((await storeFuture).path).readAsBytes(), bytesB);
-      expect(pipelineStats(cache).entryCount, 2);
-      expect(pipelineStats(cache).totalBytes, bytesA.length + bytesB.length);
-    },
-  );
+    releaseTail.complete();
+    expect(await File((await storeFuture).path).readAsBytes(), bytesB);
+    expect(pipelineStats(cache).entryCount, 2);
+    expect(pipelineStats(cache).totalBytes, bytesA.length + bytesB.length);
+  });
 }

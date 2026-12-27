@@ -9,8 +9,8 @@ publish_to: 'none'
 version: 1.2.1+7
 
 environment:
-  sdk: ^3.11.0
-  flutter: '>=3.47.8'
+  sdk: ^3.14.0
+  flutter: '>=3.50.0'
 
 dependencies:
   charset: ^2.0.1

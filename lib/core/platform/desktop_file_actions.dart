@@ -73,8 +73,8 @@ abstract class DesktopFileActions {
 /// MethodChannel-backed [DesktopFileActions] talking to Win32 / AppKit / GIO.
 class MethodChannelDesktopFileActions implements DesktopFileActions {
   const MethodChannelDesktopFileActions({
-    MethodChannel channel = const MethodChannel(kDesktopFileActionsChannelName),
-  }) : _channel = channel;
+    this._channel = const MethodChannel(kDesktopFileActionsChannelName),
+  });
 
   final MethodChannel _channel;
 

@@ -550,8 +550,7 @@ class _LiftableBarBox extends SingleChildRenderObjectWidget {
 }
 
 class _RenderLiftableBar extends RenderProxyBox with _LiftedRenderMixin {
-  _RenderLiftableBar(Route<dynamic>? route, {required bool floating})
-    : _floating = floating {
+  _RenderLiftableBar(Route<dynamic>? route, {required this._floating}) {
     _route = route;
   }
 
@@ -621,12 +620,10 @@ class LiftedFloatingGlass extends SingleChildRenderObjectWidget {
 
 class RenderLiftedFloatingGlass extends RenderProxyBox {
   RenderLiftedFloatingGlass({
-    required Rect rect,
-    required double slideDistance,
-    required double shown,
-  }) : _rect = rect,
-       _slideDistance = slideDistance,
-       _shown = shown;
+    required this._rect,
+    required this._slideDistance,
+    required this._shown,
+  });
 
   final _transform = LayerHandle<TransformLayer>();
   final _fade = LayerHandle<LiquidGlassFadeLayer>();

@@ -56,9 +56,9 @@ void main() {
   testWidgets('each open reads afresh; open, the order holds; hidden, it '
       'catches up', (tester) async {
     setViewSize(tester, const Size(390, 844));
-    HistoryRecord seen(int id, int minute) => historyRecord(
-      id,
-    ).copyWith(lastViewedAt: DateTime.utc(2026, 9, 20, 10, minute));
+    HistoryRecord seen(int id, int minute) =>
+        historyRecord(id)
+            .copyWith(lastViewedAt: DateTime.utc(2026, 9, 20, 10, minute));
     late HistoryRepository history;
     late ProviderContainer container;
     await tester.runAsync(() async {
@@ -235,9 +235,8 @@ void main() {
       // 31 records a minute apart: the first page holds 31 down to 2.
       final history = await openHistoryRepository([
         for (var id = 1; id <= 31; id++)
-          historyRecord(
-            id,
-          ).copyWith(lastViewedAt: DateTime.utc(2026, 9, 20, 10, id)),
+          historyRecord(id)
+              .copyWith(lastViewedAt: DateTime.utc(2026, 9, 20, 10, id)),
       ]);
       final container = await makeHistoryWorld(history);
       final provider = historyFeedControllerProvider(

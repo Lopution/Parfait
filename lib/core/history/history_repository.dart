@@ -16,11 +16,8 @@ export 'pixiv_history_remote.dart';
 /// Typed CRUD boundary for the compact history schema backed by
 /// `parfait-storage` (`history.db`).
 class HistoryRepository {
-  HistoryRepository({
-    required HistoryDatabase database,
-    DateTime Function()? now,
-  }) : _database = database,
-       _now = now ?? DateTime.now;
+  HistoryRepository({required this._database, DateTime Function()? now})
+    : _now = now ?? DateTime.now;
 
   static const defaultPageSize = 30;
   static const pixivMinimumDuration = Duration(seconds: 10);
@@ -137,19 +134,15 @@ class HistoryRepository {
     required int limit,
   }) async {
     final db = await _database.database;
-    final res =
-        await db.call({
-              'op': 'history_page',
-              'account_id': accountId,
-              'content_type': contentType?.storageValue,
-              'query': tokens.isEmpty ? null : tokens.join(' '),
-              'after_viewed_at_micros': after?.viewedAt
-                  .toUtc()
-                  .microsecondsSinceEpoch,
-              'after_row_id': after?.rowId,
-              'limit': limit,
-            })
-            as Map<String, Object?>;
+    final res = await db.call({
+      'op': 'history_page',
+      'account_id': accountId,
+      'content_type': contentType?.storageValue,
+      'query': tokens.isEmpty ? null : tokens.join(' '),
+      'after_viewed_at_micros': after?.viewedAt.toUtc().microsecondsSinceEpoch,
+      'after_row_id': after?.rowId,
+      'limit': limit,
+    }) as Map<String, Object?>;
     final rawRecords = res['records']! as List<Object?>;
     return HistoryPageResult(
       records: [
@@ -167,9 +160,10 @@ class HistoryRepository {
   Future<List<HistoryRecord>> all({required String accountId}) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final rows =
-        await db.call({'op': 'history_all', 'account_id': accountId})
-            as List<Object?>;
+    final rows = await db.call({
+      'op': 'history_all',
+      'account_id': accountId,
+    }) as List<Object?>;
     return [
       for (final row in rows) _recordFromWire(row! as Map<String, Object?>),
     ];
@@ -183,14 +177,12 @@ class HistoryRepository {
     _validateAccount(accountId);
     _validateContentId(contentId);
     final db = await _database.database;
-    final row =
-        await db.call({
-              'op': 'history_find',
-              'account_id': accountId,
-              'content_type': contentType.storageValue,
-              'content_id': contentId,
-            })
-            as Map<String, Object?>?;
+    final row = await db.call({
+      'op': 'history_find',
+      'account_id': accountId,
+      'content_type': contentType.storageValue,
+      'content_id': contentId,
+    }) as Map<String, Object?>?;
     return row == null ? null : _recordFromWire(row);
   }
 
@@ -200,13 +192,11 @@ class HistoryRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final res =
-        await db.call({
-              'op': 'history_count',
-              'account_id': accountId,
-              'content_type': contentType?.storageValue,
-            })
-            as num;
+    final res = await db.call({
+      'op': 'history_count',
+      'account_id': accountId,
+      'content_type': contentType?.storageValue,
+    }) as num;
     return res.toInt();
   }
 
@@ -218,15 +208,12 @@ class HistoryRepository {
     _validateAccount(accountId);
     _validateContentId(contentId);
     final db = await _database.database;
-    final deleted =
-        (await db.call({
-                  'op': 'history_delete',
-                  'account_id': accountId,
-                  'content_type': contentType.storageValue,
-                  'content_id': contentId,
-                })
-                as num)
-            .toInt();
+    final deleted = (await db.call({
+      'op': 'history_delete',
+      'account_id': accountId,
+      'content_type': contentType.storageValue,
+      'content_id': contentId,
+    }) as num).toInt();
     if (deleted > 0) _changed();
     return deleted;
   }
@@ -245,20 +232,17 @@ class HistoryRepository {
     }
     if (unique.isEmpty) return 0;
     final db = await _database.database;
-    final total =
-        (await db.call({
-                  'op': 'history_delete_all',
-                  'account_id': accountId,
-                  'keys': [
-                    for (final k in unique)
-                      {
-                        'content_type': k.contentType.storageValue,
-                        'content_id': k.contentId,
-                      },
-                  ],
-                })
-                as num)
-            .toInt();
+    final total = (await db.call({
+      'op': 'history_delete_all',
+      'account_id': accountId,
+      'keys': [
+        for (final k in unique)
+          {
+            'content_type': k.contentType.storageValue,
+            'content_id': k.contentId,
+          },
+      ],
+    }) as num).toInt();
     if (total > 0) _changed();
     return total;
   }
@@ -276,14 +260,11 @@ class HistoryRepository {
     }
     if (records.isEmpty) return 0;
     final db = await _database.database;
-    final written =
-        (await db.call({
-                  'op': 'history_merge_all',
-                  'account_id': accountId,
-                  'records': [for (final r in records) _recordToWire(r)],
-                })
-                as num)
-            .toInt();
+    final written = (await db.call({
+      'op': 'history_merge_all',
+      'account_id': accountId,
+      'records': [for (final r in records) _recordToWire(r)],
+    }) as num).toInt();
     if (written > 0) _changed();
     return written;
   }
@@ -380,14 +361,12 @@ class HistoryRepository {
   }) async {
     _validateAccount(accountId);
     final db = await _database.database;
-    final ids =
-        await db.call({
-              'op': 'history_recent_content_ids',
-              'account_id': accountId,
-              'content_type': contentType.storageValue,
-              'since_micros': since.toUtc().microsecondsSinceEpoch,
-            })
-            as List<Object?>;
+    final ids = await db.call({
+      'op': 'history_recent_content_ids',
+      'account_id': accountId,
+      'content_type': contentType.storageValue,
+      'since_micros': since.toUtc().microsecondsSinceEpoch,
+    }) as List<Object?>;
     return {for (final id in ids) (id! as num).toInt()};
   }
 
@@ -402,14 +381,12 @@ class HistoryRepository {
     }
     final timestamp = (now ?? _now()).toUtc().microsecondsSinceEpoch;
     final db = await _database.database;
-    final rows =
-        await db.call({
-              'op': 'history_pending_outbox',
-              'account_id': accountId,
-              'now_micros': timestamp,
-              'limit': limit,
-            })
-            as List<Object?>;
+    final rows = await db.call({
+      'op': 'history_pending_outbox',
+      'account_id': accountId,
+      'now_micros': timestamp,
+      'limit': limit,
+    }) as List<Object?>;
     return [
       for (final row in rows) _outboxFromWire(row! as Map<String, Object?>),
     ];
@@ -513,9 +490,10 @@ class HistoryRepository {
   Future<void> _refreshOutboxHint(String accountId, {required int gen}) async {
     if (gen != _outboxMutationGen) return;
     final db = await _database.database;
-    final row =
-        await db.call({'op': 'history_outbox_hint', 'account_id': accountId})
-            as Map<String, Object?>;
+    final row = await db.call({
+      'op': 'history_outbox_hint',
+      'account_id': accountId,
+    }) as Map<String, Object?>;
     if (gen != _outboxMutationGen) return;
     if (((row['count'] as num?)?.toInt() ?? 0) == 0) {
       _markOutboxEmpty(accountId);

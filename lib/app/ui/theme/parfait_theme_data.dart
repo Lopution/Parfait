@@ -138,8 +138,9 @@ class ParfaitThemeData {
   );
 }
 
-typedef ParfaitThemeFallbackLookup =
-    ParfaitThemeData? Function(BuildContext context);
+typedef ParfaitThemeFallbackLookup = ParfaitThemeData? Function(
+  BuildContext context,
+);
 
 /// Root & scoped [InheritedModel] & [InheritedTheme] exposing [ParfaitThemeData]
 /// with zero per-frame lerp overhead (discrete switches cross-fade via `ThemeCrossFade`).

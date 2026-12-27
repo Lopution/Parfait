@@ -204,144 +204,148 @@ void main() {
     );
   });
 
-  testWidgets('ParfaitSheet handles scroll handoff, detents and reduced motion', (
-    tester,
-  ) async {
-    setViewSize(tester, _page);
-    Future<void> pumpSheetHost({
-      required Widget child,
-      bool isScrollControlled = false,
-      bool disableAnimations = false,
-      bool showDragHandle = false,
-      double bottomSafe = 0,
-    }) => tester.pumpWidget(
-      MediaQuery(
-        data: MediaQueryData(
-          size: _page,
-          disableAnimations: disableAnimations,
-          viewPadding: EdgeInsets.only(bottom: bottomSafe),
-          padding: EdgeInsets.only(bottom: bottomSafe),
-        ),
-        child: MaterialApp(
-          scrollBehavior: const FuncScrollBehavior(),
-          home: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showAppBottomSheet<void>(
-                context: context,
-                isScrollControlled: isScrollControlled,
-                showDragHandle: showDragHandle,
-                builder: (_) => child,
+  testWidgets(
+    'ParfaitSheet handles scroll handoff, detents and reduced motion',
+    (tester) async {
+      setViewSize(tester, _page);
+      Future<void> pumpSheetHost({
+        required Widget child,
+        bool isScrollControlled = false,
+        bool disableAnimations = false,
+        bool showDragHandle = false,
+        double bottomSafe = 0,
+      }) => tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(
+            size: _page,
+            disableAnimations: disableAnimations,
+            viewPadding: EdgeInsets.only(bottom: bottomSafe),
+            padding: EdgeInsets.only(bottom: bottomSafe),
+          ),
+          child: MaterialApp(
+            scrollBehavior: const FuncScrollBehavior(),
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showAppBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: isScrollControlled,
+                  showDragHandle: showDragHandle,
+                  builder: (_) => child,
+                ),
+                child: const Text('open-sheet'),
               ),
-              child: const Text('open-sheet'),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    Future<void> dragSettle(Finder target, Offset offset) async {
-      await tester.drag(target, offset);
-      await tester.pumpAndSettle();
-    }
+      Future<void> dragSettle(Finder target, Offset offset) async {
+        await tester.drag(target, offset);
+        await tester.pumpAndSettle();
+      }
 
-    // Scroll down, return to top, then drag downward to close the sheet.
-    await pumpSheetHost(
-      child: ListView.builder(
-        itemCount: 30,
-        itemBuilder: (_, i) => ListTile(title: Text('item $i')),
-      ),
-    );
-    await tester.tapText('open-sheet');
-    await dragSettle(find.text('item 1'), const Offset(0, -180));
-    expect(find.byType(ParfaitSheet), findsOneWidget);
-    await dragSettle(find.text('item 4'), const Offset(0, 600));
-    if (find.byType(ParfaitSheet).evaluate().isNotEmpty) {
-      await dragSettle(find.text('item 1'), const Offset(0, 350));
-    }
-    expect(find.byType(ParfaitSheet), findsNothing);
-
-    // Reduced motion opens immediately with floating superellipse chrome for
-    // compact (non-scroll-controlled) sheets.
-    await pumpSheetHost(
-      isScrollControlled: false,
-      disableAnimations: true,
-      child: const SizedBox(height: 160, child: Text('reduced-sheet')),
-    );
-    await tester.tap(find.text('open-sheet'));
-    await tester.pump();
-    expect(find.text('reduced-sheet'), findsOneWidget);
-    expect(find.byType(ParfaitSheet), findsOneWidget);
-    final sheetClips = find.descendant(
-      of: find.byType(ParfaitSheet),
-      matching: find.byType(ClipRSuperellipse),
-    );
-    expect(sheetClips, findsWidgets);
-    final sheetRect = tester.getRect(sheetClips.first);
-    expect(sheetRect.left, greaterThan(0));
-    expect(sheetRect.right, lessThan(_page.width));
-    expect(sheetRect.bottom, lessThan(_page.height));
-    Navigator.of(tester.element(find.text('reduced-sheet'))).pop();
-    await tester.pumpAndSettle();
-
-    // Tall form sheets (`isScrollControlled: true`) dock flush to bottom edge
-    // with zero 12dp floating margin and rubber-band upward pulls < 28dp.
-    await pumpSheetHost(
-      isScrollControlled: true,
-      bottomSafe: 34,
-      child: const SizedBox(height: 240, child: Text('docked-form-sheet')),
-    );
-    await tester.tapText('open-sheet');
-    expect(find.text('docked-form-sheet'), findsOneWidget);
-    final dockedClips = find.descendant(
-      of: find.byType(ParfaitSheet),
-      matching: find.byType(ClipRSuperellipse),
-    );
-    final dockedRect = tester.getRect(dockedClips.first);
-    expect(dockedRect.left, closeTo(0, 0.5));
-    expect(dockedRect.right, closeTo(_page.width, 0.5));
-    expect(dockedRect.bottom, closeTo(_page.height, 0.5));
-    final overpullGesture = await tester.startGesture(
-      tester.getCenter(find.text('docked-form-sheet')),
-    );
-    await overpullGesture.moveBy(const Offset(0, -24));
-    await overpullGesture.moveBy(const Offset(0, -160));
-    await tester.pump();
-    final pulledRect = tester.getRect(dockedClips.first);
-    expect(dockedRect.top - pulledRect.top, greaterThan(0));
-    expect(dockedRect.top - pulledRect.top, lessThan(28.0));
-    await overpullGesture.up();
-    await tester.pumpAndSettle();
-    expect(tester.getRect(dockedClips.first).top, closeTo(dockedRect.top, 0.5));
-    Navigator.of(tester.element(find.text('docked-form-sheet'))).pop();
-    await tester.pumpAndSettle();
-
-    // Safe-area drag-handle expansion preserves child state and vetoed pop recovers.
-    var mounts = 0;
-    await pumpSheetHost(
-      showDragHandle: true,
-      bottomSafe: 34,
-      child: PopScope(
-        canPop: false,
-        child: StatefulBuilder(
-          builder: (context, _) {
-            mounts++;
-            return const SizedBox(height: 600, child: Text('safe-sheet'));
-          },
+      // Scroll down, return to top, then drag downward to close the sheet.
+      await pumpSheetHost(
+        child: ListView.builder(
+          itemCount: 30,
+          itemBuilder: (_, i) => ListTile(title: Text('item $i')),
         ),
-      ),
-    );
-    await tester.tapText('open-sheet');
-    final safeSheet = find.text('safe-sheet');
-    final startTop = tester.getTopLeft(safeSheet).dy;
-    await dragSettle(safeSheet, const Offset(0, -220));
-    expect(mounts, 1);
-    expect(tester.getTopLeft(safeSheet).dy, lessThan(startTop));
-    await dragSettle(safeSheet, const Offset(0, 600));
-    expect(safeSheet, findsOneWidget);
-    final afterVeto = tester.getTopLeft(safeSheet).dy;
-    await dragSettle(safeSheet, const Offset(0, -220));
-    expect(tester.getTopLeft(safeSheet).dy, lessThan(afterVeto));
-  });
+      );
+      await tester.tapText('open-sheet');
+      await dragSettle(find.text('item 1'), const Offset(0, -180));
+      expect(find.byType(ParfaitSheet), findsOneWidget);
+      await dragSettle(find.text('item 4'), const Offset(0, 600));
+      if (find.byType(ParfaitSheet).evaluate().isNotEmpty) {
+        await dragSettle(find.text('item 1'), const Offset(0, 350));
+      }
+      expect(find.byType(ParfaitSheet), findsNothing);
+
+      // Reduced motion opens immediately with floating superellipse chrome for
+      // compact (non-scroll-controlled) sheets.
+      await pumpSheetHost(
+        isScrollControlled: false,
+        disableAnimations: true,
+        child: const SizedBox(height: 160, child: Text('reduced-sheet')),
+      );
+      await tester.tap(find.text('open-sheet'));
+      await tester.pump();
+      expect(find.text('reduced-sheet'), findsOneWidget);
+      expect(find.byType(ParfaitSheet), findsOneWidget);
+      final sheetClips = find.descendant(
+        of: find.byType(ParfaitSheet),
+        matching: find.byType(ClipRSuperellipse),
+      );
+      expect(sheetClips, findsWidgets);
+      final sheetRect = tester.getRect(sheetClips.first);
+      expect(sheetRect.left, greaterThan(0));
+      expect(sheetRect.right, lessThan(_page.width));
+      expect(sheetRect.bottom, lessThan(_page.height));
+      Navigator.of(tester.element(find.text('reduced-sheet'))).pop();
+      await tester.pumpAndSettle();
+
+      // Tall form sheets (`isScrollControlled: true`) dock flush to bottom edge
+      // with zero 12dp floating margin and rubber-band upward pulls < 28dp.
+      await pumpSheetHost(
+        isScrollControlled: true,
+        bottomSafe: 34,
+        child: const SizedBox(height: 240, child: Text('docked-form-sheet')),
+      );
+      await tester.tapText('open-sheet');
+      expect(find.text('docked-form-sheet'), findsOneWidget);
+      final dockedClips = find.descendant(
+        of: find.byType(ParfaitSheet),
+        matching: find.byType(ClipRSuperellipse),
+      );
+      final dockedRect = tester.getRect(dockedClips.first);
+      expect(dockedRect.left, closeTo(0, 0.5));
+      expect(dockedRect.right, closeTo(_page.width, 0.5));
+      expect(dockedRect.bottom, closeTo(_page.height, 0.5));
+      final overpullGesture = await tester.startGesture(
+        tester.getCenter(find.text('docked-form-sheet')),
+      );
+      await overpullGesture.moveBy(const Offset(0, -24));
+      await overpullGesture.moveBy(const Offset(0, -160));
+      await tester.pump();
+      final pulledRect = tester.getRect(dockedClips.first);
+      expect(dockedRect.top - pulledRect.top, greaterThan(0));
+      expect(dockedRect.top - pulledRect.top, lessThan(28.0));
+      await overpullGesture.up();
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(dockedClips.first).top,
+        closeTo(dockedRect.top, 0.5),
+      );
+      Navigator.of(tester.element(find.text('docked-form-sheet'))).pop();
+      await tester.pumpAndSettle();
+
+      // Safe-area drag-handle expansion preserves child state and vetoed pop recovers.
+      var mounts = 0;
+      await pumpSheetHost(
+        showDragHandle: true,
+        bottomSafe: 34,
+        child: PopScope(
+          canPop: false,
+          child: StatefulBuilder(
+            builder: (context, _) {
+              mounts++;
+              return const SizedBox(height: 600, child: Text('safe-sheet'));
+            },
+          ),
+        ),
+      );
+      await tester.tapText('open-sheet');
+      final safeSheet = find.text('safe-sheet');
+      final startTop = tester.getTopLeft(safeSheet).dy;
+      await dragSettle(safeSheet, const Offset(0, -220));
+      expect(mounts, 1);
+      expect(tester.getTopLeft(safeSheet).dy, lessThan(startTop));
+      await dragSettle(safeSheet, const Offset(0, 600));
+      expect(safeSheet, findsOneWidget);
+      final afterVeto = tester.getTopLeft(safeSheet).dy;
+      await dragSettle(safeSheet, const Offset(0, -220));
+      expect(tester.getTopLeft(safeSheet).dy, lessThan(afterVeto));
+    },
+  );
 
   testWidgets(
     'ParfaitSurface, ParfaitCalendar, AppAccordion, and AppProgressBar work without forui',
@@ -450,9 +454,8 @@ void main() {
                   onPressed: () => showAppAdaptiveDialog<void>(
                     context: context,
                     builder: (dialogCtx) {
-                      childBottomInset = MediaQuery.viewInsetsOf(
-                        dialogCtx,
-                      ).bottom;
+                      childBottomInset = MediaQuery.viewInsetsOf(dialogCtx)
+                          .bottom;
                       return const SizedBox(
                         height: 120,
                         child: Text('adaptive-body'),
@@ -680,9 +683,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(sheet.expandProgress, 1.0);
 
-      final scrollPos = Scrollable.of(
-        tester.element(find.text('row 0')),
-      ).position;
+      final scrollPos = Scrollable.of(tester.element(find.text('row 0')))
+          .position;
       scrollPos.jumpTo(scrollPos.maxScrollExtent);
       await tester.pump();
 
@@ -746,9 +748,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('OptC'), findsOneWidget);
 
-      final scrollPos = Scrollable.of(
-        tester.element(find.text('OptA')),
-      ).position;
+      final scrollPos = Scrollable.of(tester.element(find.text('OptA')))
+          .position;
       expect(scrollPos.maxScrollExtent, 0.0);
 
       final drag = await tester.startGesture(
@@ -795,9 +796,8 @@ void main() {
       );
       await tester.tap(find.text('LongTrigger'));
       await tester.pumpAndSettle();
-      final longPos = Scrollable.of(
-        tester.element(find.text('LongOpt0')),
-      ).position;
+      final longPos = Scrollable.of(tester.element(find.text('LongOpt0')))
+          .position;
       expect(longPos.maxScrollExtent, greaterThan(0));
       await tester.drag(find.text('LongOpt2'), const Offset(0, -140));
       await tester.pumpAndSettle();

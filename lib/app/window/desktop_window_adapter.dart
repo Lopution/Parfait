@@ -15,14 +15,13 @@ bool get desktopWindowSupported =>
         defaultTargetPlatform == TargetPlatform.macOS);
 
 /// Callback persisting desktop window geometry.
-typedef SaveWindowGeometryCallback =
-    Future<void> Function({
-      double? width,
-      double? height,
-      double? x,
-      double? y,
-      required bool maximized,
-    });
+typedef SaveWindowGeometryCallback = Future<void> Function({
+  double? width,
+  double? height,
+  double? x,
+  double? y,
+  required bool maximized,
+});
 
 /// Boundary over OS windowing and screen geometry plugins so tests can
 /// simulate Wayland errors, close races, and multi-monitor disconnects.
@@ -101,9 +100,8 @@ class WindowManagerAdapter implements DesktopWindowAdapter {
       // COM plugins after CoUninitialize(). Ask the runner to post
       // DestroyWindow onto the live Win32 message queue instead.
       try {
-        await const MethodChannel(
-          kDesktopWindowChannelName,
-        ).invokeMethod<void>('destroy');
+        await const MethodChannel(kDesktopWindowChannelName)
+            .invokeMethod<void>('destroy');
         return;
       } on MissingPluginException {
         // Headless tests or runners without the native destroy hook.
@@ -113,9 +111,8 @@ class WindowManagerAdapter implements DesktopWindowAdapter {
       // macOS keeps Dock residency (`applicationShouldTerminateAfterLastWindowClosed`
       // returns false), so an explicit quit calls NSApp.terminate(nil).
       try {
-        await const MethodChannel(
-          kDesktopWindowChannelName,
-        ).invokeMethod<void>('terminate');
+        await const MethodChannel(kDesktopWindowChannelName)
+            .invokeMethod<void>('terminate');
         return;
       } on MissingPluginException {
         // Headless tests or runners without the native terminate hook.

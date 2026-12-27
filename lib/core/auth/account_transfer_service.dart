@@ -43,10 +43,9 @@ abstract interface class TransferCredentialVerifier {
 /// credential is then checked against the same authoritative profile endpoint.
 class PixivTransferCredentialVerifier implements TransferCredentialVerifier {
   PixivTransferCredentialVerifier({
-    required PixivHttpClient apiClient,
-    required OAuthService oauthService,
-  }) : _apiClient = apiClient,
-       _oauthService = oauthService;
+    required this._apiClient,
+    required this._oauthService,
+  });
 
   final PixivHttpClient _apiClient;
   final OAuthService _oauthService;
@@ -232,14 +231,11 @@ class TransferImportResult {
 /// and the existing atomic account-store write boundary.
 class AccountTransferService {
   AccountTransferService({
-    required AccountStore accountStore,
-    required CredentialStore credentialStore,
-    required TransferCredentialVerifier verifier,
-    required TransferClipboard clipboard,
-  }) : _accountStore = accountStore,
-       _credentialStore = credentialStore,
-       _verifier = verifier,
-       _clipboard = clipboard;
+    required this._accountStore,
+    required this._credentialStore,
+    required this._verifier,
+    required this._clipboard,
+  });
 
   final AccountStore _accountStore;
   final CredentialStore _credentialStore;

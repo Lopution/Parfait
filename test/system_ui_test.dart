@@ -329,56 +329,53 @@ void main() {
     },
   );
 
-  test(
-    'Oplus immersive policy queries channel once, keeps bottom overlay for 120Hz, and drops stale races',
-    () async {
-      TestWidgetsFlutterBinding.ensureInitialized();
-      PlatformCaps.debugSystemOverride = const PlatformCaps(isAndroid: true);
+  test('Oplus immersive policy queries channel once, keeps bottom overlay for 120Hz, and drops stale races', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    PlatformCaps.debugSystemOverride = const PlatformCaps(isAndroid: true);
+    debugResetDisplayPolicyCache();
+    addTearDown(() {
+      PlatformCaps.debugSystemOverride = null;
       debugResetDisplayPolicyCache();
-      addTearDown(() {
-        PlatformCaps.debugSystemOverride = null;
-        debugResetDisplayPolicyCache();
-      });
+    });
 
-      final calls = <(String, Object?)>[];
-      mockMethodChannel(SystemChannels.platform, (call) async {
-        if (call.method == 'SystemChrome.setEnabledSystemUIMode' ||
-            call.method == 'SystemChrome.setEnabledSystemUIOverlays') {
-          calls.add((call.method, call.arguments));
-        }
-        return null;
-      });
+    final calls = <(String, Object?)>[];
+    mockMethodChannel(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemChrome.setEnabledSystemUIMode' ||
+          call.method == 'SystemChrome.setEnabledSystemUIOverlays') {
+        calls.add((call.method, call.arguments));
+      }
+      return null;
+    });
 
-      var policyQueries = 0;
-      Completer<bool>? pendingReply;
-      mockMethodChannel(const MethodChannel('parfait/display_policy'), (
-        call,
-      ) async {
-        expect(call.method, 'keepBottomOverlayForImmersive');
-        policyQueries++;
-        final c = pendingReply;
-        if (c != null) return c.future;
-        return true;
-      });
+    var policyQueries = 0;
+    Completer<bool>? pendingReply;
+    mockMethodChannel(const MethodChannel('parfait/display_policy'), (
+      call,
+    ) async {
+      expect(call.method, 'keepBottomOverlayForImmersive');
+      policyQueries++;
+      final c = pendingReply;
+      if (c != null) return c.future;
+      return true;
+    });
 
-      // Race: immersiveSticky waits on the channel while edgeToEdge supersedes it.
-      pendingReply = Completer<bool>();
-      final staleImmersive = setSystemUiMode(SystemUiMode.immersiveSticky);
-      await setSystemUiMode(SystemUiMode.edgeToEdge);
-      pendingReply.complete(true);
-      pendingReply = null;
-      await staleImmersive;
-      expect(calls, [
-        ('SystemChrome.setEnabledSystemUIMode', 'SystemUiMode.edgeToEdge'),
-      ]);
+    // Race: immersiveSticky waits on the channel while edgeToEdge supersedes it.
+    pendingReply = Completer<bool>();
+    final staleImmersive = setSystemUiMode(SystemUiMode.immersiveSticky);
+    await setSystemUiMode(SystemUiMode.edgeToEdge);
+    pendingReply.complete(true);
+    pendingReply = null;
+    await staleImmersive;
+    expect(calls, [
+      ('SystemChrome.setEnabledSystemUIMode', 'SystemUiMode.edgeToEdge'),
+    ]);
 
-      // Cached policy now maps immersiveSticky -> manual([bottom]) without re-querying.
-      await setSystemUiMode(SystemUiMode.immersiveSticky);
-      expect(policyQueries, 1);
-      expect(calls.last.$1, 'SystemChrome.setEnabledSystemUIOverlays');
-      expect(calls.last.$2, ['SystemUiOverlay.bottom']);
-    },
-  );
+    // Cached policy now maps immersiveSticky -> manual([bottom]) without re-querying.
+    await setSystemUiMode(SystemUiMode.immersiveSticky);
+    expect(policyQueries, 1);
+    expect(calls.last.$1, 'SystemChrome.setEnabledSystemUIOverlays');
+    expect(calls.last.$2, ['SystemUiOverlay.bottom']);
+  });
 }
 
 class _NoopReaderProgressBinding implements ReaderProgressBinding {

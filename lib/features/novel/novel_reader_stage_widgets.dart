@@ -124,9 +124,10 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                       Text(
                         '${preview + 1}/$pageCount · $pct%',
                         textAlign: TextAlign.end,
-                        style: ParfaitTheme.of(
-                          ctx,
-                        ).typography.bodyMedium.tabular,
+                        style: ParfaitTheme.of(ctx)
+                            .typography
+                            .bodyMedium
+                            .tabular,
                       ),
                     ],
                   ),
@@ -379,9 +380,8 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
     final bg = novelReaderPalette(theme).background;
     final p = novelReaderPalette(NovelReaderTheme.paper).background!;
     final n = novelReaderPalette(NovelReaderTheme.night).background!;
-    final c = ParfaitTheme.colorsOf(
-      context,
-    ).textPrimary.withValues(alpha: 0.25);
+    final c = ParfaitTheme.colorsOf(context).textPrimary
+        .withValues(alpha: 0.25);
     return SizedBox.square(
       dimension: ParfaitSpacing.md,
       child: DecoratedBox(

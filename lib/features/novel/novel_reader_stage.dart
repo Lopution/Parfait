@@ -523,9 +523,8 @@ class _NovelReaderStageState extends ConsumerState<NovelReaderStage>
       // On iOS keep interactive edge swipe-back active while chrome is open.
       canPop:
           !_chromeVisible ||
-          PlatformCaps.fromTargetPlatform(
-            windowSpec.targetPlatform,
-          ).usesEdgeBackSwipe ||
+          PlatformCaps.fromTargetPlatform(windowSpec.targetPlatform)
+              .usesEdgeBackSwipe ||
           pinsImmersiveChromeForAccessibility(context),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {

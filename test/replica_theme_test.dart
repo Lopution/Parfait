@@ -18,6 +18,7 @@ import 'package:parfait/app/ui/tokens/parfait_color_engine.dart';
 import 'package:parfait/app/ui/tokens/parfait_typography.dart';
 import 'package:parfait/app/widgets/ambient_wash.dart';
 import 'package:parfait/core/settings/theme_appearance_settings.dart';
+
 import 'helpers/platform_channels.dart';
 import 'support/contrast.dart';
 
@@ -181,36 +182,33 @@ void main() {
     },
   );
 
-  test(
-    'pure black dark mode uses pitch black canvas with >= 4.5:1 contrast across tiers',
-    () {
-      final theme = replicaTheme(Brightness.dark, pureBlack: true);
-      final scheme = theme.colorScheme;
-      final parfait = _parfait(theme);
-      expect(scheme.surface, const Color(0xFF000000));
-      expect(scheme.surfaceContainerLowest, const Color(0xFF000000));
-      expect(parfait.colors.surfaces.pageGallery, const Color(0xFF000000));
-      final elevated = [
-        scheme.surface,
-        scheme.surfaceContainerLow,
-        scheme.surfaceContainer,
-        scheme.surfaceContainerHigh,
-        scheme.surfaceContainerHighest,
-      ];
-      for (var i = 1; i < elevated.length; i++) {
-        expect(
-          elevated[i].computeLuminance(),
-          greaterThan(elevated[i - 1].computeLuminance()),
-        );
-      }
-      for (final background in _surfaces(scheme)) {
-        _expectNeutral(background);
-        _expectContrast(scheme.onSurface, background);
-        _expectContrast(scheme.onSurfaceVariant, background);
-        _expectContrast(scheme.primary, background);
-      }
-    },
-  );
+  test('pure black dark mode uses pitch black canvas with >= 4.5:1 contrast across tiers', () {
+    final theme = replicaTheme(Brightness.dark, pureBlack: true);
+    final scheme = theme.colorScheme;
+    final parfait = _parfait(theme);
+    expect(scheme.surface, const Color(0xFF000000));
+    expect(scheme.surfaceContainerLowest, const Color(0xFF000000));
+    expect(parfait.colors.surfaces.pageGallery, const Color(0xFF000000));
+    final elevated = [
+      scheme.surface,
+      scheme.surfaceContainerLow,
+      scheme.surfaceContainer,
+      scheme.surfaceContainerHigh,
+      scheme.surfaceContainerHighest,
+    ];
+    for (var i = 1; i < elevated.length; i++) {
+      expect(
+        elevated[i].computeLuminance(),
+        greaterThan(elevated[i - 1].computeLuminance()),
+      );
+    }
+    for (final background in _surfaces(scheme)) {
+      _expectNeutral(background);
+      _expectContrast(scheme.onSurface, background);
+      _expectContrast(scheme.onSurfaceVariant, background);
+      _expectContrast(scheme.primary, background);
+    }
+  });
 
   testWidgets('a disabled switch that is on takes no accent', (tester) async {
     for (final brightness in Brightness.values) {
@@ -243,56 +241,53 @@ void main() {
     }
   });
 
-  test(
-    'ParfaitColorEngine covers floating/inset/insetDeep, calibrates hints, and drops Android/Linux Roboto',
-    () {
-      for (final brightness in Brightness.values) {
-        for (final palette in const [
-          AccentPalette.sakura,
-          AccentPalette.emerald,
-          AccentPalette.amber,
-          AccentPalette.monochrome,
+  test('ParfaitColorEngine covers floating/inset/insetDeep, calibrates hints, and drops Android/Linux Roboto', () {
+    for (final brightness in Brightness.values) {
+      for (final palette in const [
+        AccentPalette.sakura,
+        AccentPalette.emerald,
+        AccentPalette.amber,
+        AccentPalette.monochrome,
+      ]) {
+        final tokens = ParfaitColorEngine.resolve(
+          brightness: brightness,
+          accentPalette: palette,
+        );
+        for (final bg in [
+          tokens.surfaces.floating,
+          tokens.surfaces.inset,
+          tokens.surfaces.insetDeep,
+          if (brightness == Brightness.dark) ...[
+            tokens.elevatedSurfaces.floating,
+            tokens.elevatedSurfaces.inset,
+            tokens.elevatedSurfaces.insetDeep,
+          ],
         ]) {
-          final tokens = ParfaitColorEngine.resolve(
-            brightness: brightness,
-            accentPalette: palette,
-          );
-          for (final bg in [
-            tokens.surfaces.floating,
-            tokens.surfaces.inset,
-            tokens.surfaces.insetDeep,
-            if (brightness == Brightness.dark) ...[
-              tokens.elevatedSurfaces.floating,
-              tokens.elevatedSurfaces.inset,
-              tokens.elevatedSurfaces.insetDeep,
-            ],
-          ]) {
-            _expectContrast(
-              tokens.accentText,
-              bg,
-              reason: '$brightness/$palette accentText on $bg',
-            );
-          }
           _expectContrast(
-            Color.alphaBlend(tokens.textTertiary, tokens.surfaces.inset),
-            tokens.surfaces.inset,
-            reason: '$brightness hint legibility on inset',
+            tokens.accentText,
+            bg,
+            reason: '$brightness/$palette accentText on $bg',
           );
         }
-      }
-      for (final platform in const [
-        TargetPlatform.android,
-        TargetPlatform.linux,
-      ]) {
-        final typo = ParfaitTypography.resolve(
-          textPrimary: const Color(0xFF16181D),
-          textSecondary: const Color(0xFF5A606E),
-          platform: platform,
+        _expectContrast(
+          Color.alphaBlend(tokens.textTertiary, tokens.surfaces.inset),
+          tokens.surfaces.inset,
+          reason: '$brightness hint legibility on inset',
         );
-        expect(typo.bodyMedium.fontFamily, isNull);
       }
-    },
-  );
+    }
+    for (final platform in const [
+      TargetPlatform.android,
+      TargetPlatform.linux,
+    ]) {
+      final typo = ParfaitTypography.resolve(
+        textPrimary: const Color(0xFF16181D),
+        textSecondary: const Color(0xFF5A606E),
+        platform: platform,
+      );
+      expect(typo.bodyMedium.fontFamily, isNull);
+    }
+  });
 
   testWidgets(
     'ParfaitBannerCard honors custom palette and calibrated dark inverse surface',
@@ -327,9 +322,9 @@ void main() {
         final actionColor = DefaultTextStyle.of(
           tester.element(find.text('Undo')),
         ).style.color!;
-        final msgColor = DefaultTextStyle.of(
-          tester.element(find.text('Saved')),
-        ).style.color!;
+        final msgColor = DefaultTextStyle.of(tester.element(find.text('Saved')))
+            .style
+            .color!;
         expect(
           bg.computeLuminance(),
           brightness == Brightness.dark ? greaterThan(0.7) : lessThan(0.1),
@@ -459,112 +454,103 @@ void main() {
   });
 
   group('Platform typography and token consistency', () {
-    test(
-      'replicaTheme preserves neutral hairlines and platform typography without bundled fonts',
-      () {
-        final dynamicScheme = ColorScheme.fromSeed(
-          seedColor: const Color(0xFF006D77),
-          brightness: Brightness.light,
+    test('replicaTheme preserves neutral hairlines and platform typography without bundled fonts', () {
+      final dynamicScheme = ColorScheme.fromSeed(
+        seedColor: const Color(0xFF006D77),
+        brightness: Brightness.light,
+      );
+      for (final (brightness, scheme) in [
+        (Brightness.light, null),
+        (Brightness.dark, null),
+        (Brightness.light, dynamicScheme),
+      ]) {
+        final material = replicaTheme(brightness, systemColors: scheme);
+        final parfait = _parfait(material);
+
+        expect(material.brightness, brightness);
+        expect(material.splashFactory, NoSplash.splashFactory);
+        expect(parfait.colors.neutralHairline.a, greaterThan(0));
+        expect(material.textTheme.bodyMedium?.fontFamily, isNot('system-ui'));
+        expect(
+          material.textTheme.bodyMedium?.fontFamily,
+          isNot('packages/forui/Inter'),
         );
-        for (final (brightness, scheme) in [
-          (Brightness.light, null),
-          (Brightness.dark, null),
-          (Brightness.light, dynamicScheme),
-        ]) {
-          final material = replicaTheme(brightness, systemColors: scheme);
-          final parfait = _parfait(material);
+      }
+    });
 
-          expect(material.brightness, brightness);
-          expect(material.splashFactory, NoSplash.splashFactory);
-          expect(parfait.colors.neutralHairline.a, greaterThan(0));
-          expect(material.textTheme.bodyMedium?.fontFamily, isNot('system-ui'));
-          expect(
-            material.textTheme.bodyMedium?.fontFamily,
-            isNot('packages/forui/Inter'),
-          );
-        }
-      },
-    );
-
-    test(
-      'platformFontFamilyFallback resolves Windows and Linux locale chains without touching mobile or macOS',
-      () {
-        for (final platform in [
-          TargetPlatform.android,
-          TargetPlatform.iOS,
-          TargetPlatform.macOS,
+    test('platformFontFamilyFallback resolves Windows and Linux locale chains without touching mobile or macOS', () {
+      for (final platform in [
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+        TargetPlatform.macOS,
+      ]) {
+        for (final locale in const [
+          Locale('zh', 'CN'),
+          Locale('ja', 'JP'),
+          Locale('en', 'US'),
+          null,
         ]) {
-          for (final locale in const [
-            Locale('zh', 'CN'),
-            Locale('ja', 'JP'),
-            Locale('en', 'US'),
-            null,
-          ]) {
-            expect(
-              platformFontFamilyFallback(platform, locale: locale),
-              isNull,
-            );
-          }
+          expect(platformFontFamilyFallback(platform, locale: locale), isNull);
         }
+      }
 
-        for (final (platform, locale, first, second) in const [
-          (
-            TargetPlatform.windows,
-            Locale('zh', 'CN'),
-            'Microsoft YaHei UI',
-            'Yu Gothic UI',
-          ),
-          (
-            TargetPlatform.windows,
-            Locale('ja', 'JP'),
-            'Yu Gothic UI',
-            'Microsoft YaHei UI',
-          ),
-          (
-            TargetPlatform.linux,
-            Locale('zh', 'CN'),
-            'Noto Sans CJK SC',
-            'Noto Sans CJK JP',
-          ),
-          (
-            TargetPlatform.linux,
-            Locale('ja', 'JP'),
-            'Noto Sans CJK JP',
-            'Noto Sans CJK SC',
-          ),
-        ]) {
-          final chain = platformFontFamilyFallback(platform, locale: locale)!;
-          expect(chain.indexOf(first), lessThan(chain.indexOf(second)));
-        }
-        final winZh = platformFontFamilyFallback(
+      for (final (platform, locale, first, second) in const [
+        (
           TargetPlatform.windows,
-          locale: const Locale('zh', 'CN'),
-        )!;
-        expect(winZh, isNot(contains('SimSun')));
+          Locale('zh', 'CN'),
+          'Microsoft YaHei UI',
+          'Yu Gothic UI',
+        ),
+        (
+          TargetPlatform.windows,
+          Locale('ja', 'JP'),
+          'Yu Gothic UI',
+          'Microsoft YaHei UI',
+        ),
+        (
+          TargetPlatform.linux,
+          Locale('zh', 'CN'),
+          'Noto Sans CJK SC',
+          'Noto Sans CJK JP',
+        ),
+        (
+          TargetPlatform.linux,
+          Locale('ja', 'JP'),
+          'Noto Sans CJK JP',
+          'Noto Sans CJK SC',
+        ),
+      ]) {
+        final chain = platformFontFamilyFallback(platform, locale: locale)!;
+        expect(chain.indexOf(first), lessThan(chain.indexOf(second)));
+      }
+      final winZh = platformFontFamilyFallback(
+        TargetPlatform.windows,
+        locale: const Locale('zh', 'CN'),
+      )!;
+      expect(winZh, isNot(contains('SimSun')));
 
-        final winTheme = replicaTheme(
-          Brightness.light,
-          platform: TargetPlatform.windows,
-          locale: const Locale('zh', 'CN'),
-        );
-        final parfait = _parfait(winTheme);
-        expect(winTheme.textTheme.bodyMedium?.fontFamily, 'Segoe UI');
-        expect(winTheme.textTheme.bodyMedium?.fontFamilyFallback, winZh);
-        expect(parfait.typography.bodyMedium.fontFamily, 'Segoe UI');
-        expect(parfait.typography.bodyMedium.fontFamilyFallback, winZh);
-        expect(parfait.typography.titleMedium.fontFamily, 'Segoe UI');
+      final winTheme = replicaTheme(
+        Brightness.light,
+        platform: TargetPlatform.windows,
+        locale: const Locale('zh', 'CN'),
+      );
+      final parfait = _parfait(winTheme);
+      expect(winTheme.textTheme.bodyMedium?.fontFamily, 'Segoe UI');
+      expect(winTheme.textTheme.bodyMedium?.fontFamilyFallback, winZh);
+      expect(parfait.typography.bodyMedium.fontFamily, 'Segoe UI');
+      expect(parfait.typography.bodyMedium.fontFamilyFallback, winZh);
+      expect(parfait.typography.titleMedium.fontFamily, 'Segoe UI');
 
-        // Explicit fallback override (e.g. layout test harness) always wins.
-        const custom = ['TestFallback'];
-        final overridden = replicaTheme(
-          Brightness.light,
-          platform: TargetPlatform.linux,
-          locale: const Locale('zh', 'CN'),
-          fontFamilyFallback: custom,
-        );
-        expect(overridden.textTheme.bodyMedium?.fontFamilyFallback, custom);
-      },
-    );
+      // Explicit fallback override (e.g. layout test harness) always wins.
+      const custom = ['TestFallback'];
+      final overridden = replicaTheme(
+        Brightness.light,
+        platform: TargetPlatform.linux,
+        locale: const Locale('zh', 'CN'),
+        fontFamilyFallback: custom,
+      );
+      expect(overridden.textTheme.bodyMedium?.fontFamilyFallback, custom);
+    });
     test(
       'CJK type scale orders headlineSmall above titleLarge across themes',
       () {

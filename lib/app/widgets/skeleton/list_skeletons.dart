@@ -357,9 +357,8 @@ class _CoverRowBones extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final typo = ParfaitTheme.typographyOf(context);
-    final titleStyle = DefaultTextStyle.of(
-      context,
-    ).style.copyWith(fontWeight: FontWeight.w600);
+    final titleStyle = DefaultTextStyle.of(context).style
+        .copyWith(fontWeight: FontWeight.w600);
     return Padding(
       padding: padding,
       child: Row(

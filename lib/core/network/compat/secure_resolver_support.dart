@@ -225,8 +225,7 @@ final class _HttpClientPolicyOverride implements PolicyTransportOverride {
 }
 
 final class _DelegatePolicyOverride implements PolicyTransportOverride {
-  _DelegatePolicyOverride(this._send, {void Function()? close})
-    : _close = close;
+  _DelegatePolicyOverride(this._send, {this._close});
 
   final Future<http.StreamedResponse> Function(
     PixivDestination destination,

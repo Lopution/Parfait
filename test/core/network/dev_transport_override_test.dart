@@ -180,63 +180,58 @@ void main() {
     timeout: const Timeout(Duration(minutes: 2)),
   );
 
-  test(
-    'transportOverride honors cancelSignal on executeRequest and executeContinuedFetch',
-    () async {
-      final stalled = Completer<http.StreamedResponse>();
-      var exhaustedCalls = 0;
-      final policy = NetworkAccessPolicy(
-        mode: NetworkMode.directOnly,
-        registry: PixivDestinationRegistry(
-          extraImageHosts: const {'i.pixiv.re'},
-        ),
-        transportOverride: _HoldingOverride((_) => stalled.future),
-      )..onImageHostExhausted = (_) => exhaustedCalls++;
-      addTearDown(policy.dispose);
+  test('transportOverride honors cancelSignal on executeRequest and executeContinuedFetch', () async {
+    final stalled = Completer<http.StreamedResponse>();
+    var exhaustedCalls = 0;
+    final policy = NetworkAccessPolicy(
+      mode: NetworkMode.directOnly,
+      registry: PixivDestinationRegistry(extraImageHosts: const {'i.pixiv.re'}),
+      transportOverride: _HoldingOverride((_) => stalled.future),
+    )..onImageHostExhausted = (_) => exhaustedCalls++;
+    addTearDown(policy.dispose);
 
-      final dest = policy.registry.require(
-        Uri.parse('https://i.pixiv.re/img-original/img/1.png'),
-        PixivDestinationPurpose.image,
-      );
+    final dest = policy.registry.require(
+      Uri.parse('https://i.pixiv.re/img-original/img/1.png'),
+      PixivDestinationPurpose.image,
+    );
 
-      final reqCancel = CancelToken();
-      final reqFuture = policy.executeRequest(
-        destination: dest,
-        request: http.Request('GET', dest.uri),
-        cancelSignal: reqCancel,
-      );
-      reqCancel.cancel();
-      await expectLater(
-        reqFuture,
-        throwsA(
-          isA<NetworkFailureException>().having(
-            (e) => e.kind,
-            'kind',
-            NetworkFailureKind.cancelled,
-          ),
+    final reqCancel = CancelToken();
+    final reqFuture = policy.executeRequest(
+      destination: dest,
+      request: http.Request('GET', dest.uri),
+      cancelSignal: reqCancel,
+    );
+    reqCancel.cancel();
+    await expectLater(
+      reqFuture,
+      throwsA(
+        isA<NetworkFailureException>().having(
+          (e) => e.kind,
+          'kind',
+          NetworkFailureKind.cancelled,
         ),
-      );
+      ),
+    );
 
-      final contCancel = CancelToken();
-      final contFuture = policy.executeContinuedFetch(
-        destination: dest,
-        headers: const {},
-        cancelSignal: contCancel,
-      );
-      contCancel.cancel();
-      await expectLater(
-        contFuture,
-        throwsA(
-          isA<NetworkFailureException>().having(
-            (e) => e.kind,
-            'kind',
-            NetworkFailureKind.cancelled,
-          ),
+    final contCancel = CancelToken();
+    final contFuture = policy.executeContinuedFetch(
+      destination: dest,
+      headers: const {},
+      cancelSignal: contCancel,
+    );
+    contCancel.cancel();
+    await expectLater(
+      contFuture,
+      throwsA(
+        isA<NetworkFailureException>().having(
+          (e) => e.kind,
+          'kind',
+          NetworkFailureKind.cancelled,
         ),
-      );
-      expect(exhaustedCalls, 0);
-    },
-  );
+      ),
+    );
+    expect(exhaustedCalls, 0);
+  });
 }
 
 final class _HoldingOverride implements PolicyTransportOverride {

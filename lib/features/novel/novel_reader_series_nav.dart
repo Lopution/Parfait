@@ -285,9 +285,8 @@ class _NovelSeriesBarState extends ConsumerState<NovelSeriesBar> {
           textAlign: TextAlign.center,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: ParfaitTheme.of(context).typography.bodySmall.copyWith(
-            color: ParfaitTheme.colorsOf(context).textSecondary,
-          ),
+          style: ParfaitTheme.of(context).typography.bodySmall
+              .copyWith(color: ParfaitTheme.colorsOf(context).textSecondary),
         ),
         trailing: ParfaitButton.quiet(
           onPressed: () => ref.invalidate(novelSeriesNavProvider(_navKey)),

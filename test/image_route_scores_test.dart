@@ -148,14 +148,12 @@ void main() {
   test('a snapshot seeds the next visit to the network', () {
     final network = _Network(_unicom)..load(30);
     network.scores.noteRanges(_seed, served: false);
-    final stored =
-        jsonDecode(
-              jsonEncode({
-                for (final e in network.scores.snapshot().entries)
-                  e.key: e.value.toJson(),
-              }),
-            )
-            as Map<String, Object?>;
+    final stored = jsonDecode(
+      jsonEncode({
+        for (final e in network.scores.snapshot().entries)
+          e.key: e.value.toJson(),
+      }),
+    ) as Map<String, Object?>;
 
     final next = ImageRouteScores(
       seed: {

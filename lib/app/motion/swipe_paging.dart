@@ -149,9 +149,8 @@ mixin SwipePaging<T extends StatefulWidget> on State<T>, TickerProvider {
     bool Function(double dx)? yieldsTo,
     bool Function()? allowsPointer,
   }) {
-    final multitouch = ScrollConfiguration.of(
-      context,
-    ).getMultitouchDragStrategy(context);
+    final multitouch = ScrollConfiguration.of(context)
+        .getMultitouchDragStrategy(context);
     return RawGestureDetector(
       behavior: HitTestBehavior.translucent,
       gestures: {

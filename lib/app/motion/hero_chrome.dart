@@ -236,13 +236,11 @@ class _DirectAnimatedOpacityState
 
   @override
   void forEachTween(TweenVisitor<dynamic> visitor) {
-    _opacity =
-        visitor(
-              _opacity,
-              widget.opacity,
-              (v) => Tween<double>(begin: v as double),
-            )
-            as Tween<double>?;
+    _opacity = visitor(
+      _opacity,
+      widget.opacity,
+      (v) => Tween<double>(begin: v as double),
+    ) as Tween<double>?;
   }
 
   @override

@@ -82,9 +82,9 @@ class IllustCard extends StatefulWidget {
         warmLine(context, entity.user.name, _authorStyle(context)),
       ];
 
-  static TextStyle _titleStyle(BuildContext context) => ParfaitTheme.of(
-    context,
-  ).typography.labelLarge.copyWith(fontWeight: FontWeight.bold);
+  static TextStyle _titleStyle(BuildContext context) =>
+      ParfaitTheme.of(context).typography.labelLarge
+          .copyWith(fontWeight: FontWeight.bold);
 
   static TextStyle _authorStyle(BuildContext context) =>
       ParfaitTheme.of(context).typography.bodySmall;
@@ -784,9 +784,8 @@ class _HoverLayerState extends State<_HoverLayer> {
     final border = _hovered && !widget.muted
         ? (ParfaitTheme.of(context).isDark
               ? const Color(0x4DFFFFFF)
-              : ParfaitTheme.colorsOf(
-                  context,
-                ).textPrimary.withValues(alpha: 0.24))
+              : ParfaitTheme.colorsOf(context).textPrimary
+                    .withValues(alpha: 0.24))
         : null;
     return ScrollAwareHoverRegion(
       cursor: SystemMouseCursors.click,

@@ -17,8 +17,7 @@ import 'route_memory.dart';
 /// seeded preference on failure exactly like a learned one, so a wrong hint
 /// is self-correcting rather than sticky.
 class RouteKindStore implements RouteKindMemory {
-  RouteKindStore({required SharedPreferencesAsync preferences})
-    : _preferences = preferences;
+  RouteKindStore({required this._preferences});
 
   static const storageKey = PreferenceKeys.routeKinds;
 

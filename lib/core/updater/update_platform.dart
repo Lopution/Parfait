@@ -77,11 +77,13 @@ class MethodChannelUpdatePlatform implements UpdatePlatform {
     required List<int> message,
     required List<int> signature,
   }) async {
-    final value = await _channel
-        .invokeMethod<Object?>('verifyManifestSignature', <String, Object?>{
-          'message': Uint8List.fromList(message),
-          'signature': Uint8List.fromList(signature),
-        });
+    final value = await _channel.invokeMethod<Object?>(
+      'verifyManifestSignature',
+      <String, Object?>{
+        'message': Uint8List.fromList(message),
+        'signature': Uint8List.fromList(signature),
+      },
+    );
     if (value is! Map) {
       throw const UpdatePlatformException('signature_result_malformed');
     }

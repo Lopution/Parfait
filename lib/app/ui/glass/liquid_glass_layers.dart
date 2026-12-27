@@ -669,8 +669,10 @@ class LiquidGlassFade extends SingleChildRenderObjectWidget {
 }
 
 class _RenderLiquidGlassFade extends RenderProxyBox {
-  _RenderLiquidGlassFade(this._opacity, {required bool alwaysIncludeSemantics})
-    : _alwaysIncludeSemantics = alwaysIncludeSemantics;
+  _RenderLiquidGlassFade(
+    this._opacity, {
+    required this._alwaysIncludeSemantics,
+  });
 
   final _layer = LayerHandle<LiquidGlassFadeLayer>();
 
@@ -876,8 +878,7 @@ class LiquidGlassCaptureBoundary extends SingleChildRenderObjectWidget {
 }
 
 class _RenderLiquidGlassCaptureBoundary extends RenderProxyBox {
-  _RenderLiquidGlassCaptureBoundary({required bool enabled})
-    : _enabled = enabled;
+  _RenderLiquidGlassCaptureBoundary({required this._enabled});
 
   final _layer = LayerHandle<LiquidGlassBoundaryLayer>();
 

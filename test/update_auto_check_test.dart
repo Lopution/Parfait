@@ -3,6 +3,7 @@ import 'package:parfait/core/settings/preference_keys.dart';
 import 'package:parfait/core/updater/update_auto_check.dart';
 import 'package:parfait/core/updater/update_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'helpers/test_preferences.dart';
 import 'helpers/updater_fakes.dart';
 

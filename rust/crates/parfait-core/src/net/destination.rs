@@ -237,7 +237,7 @@ pub fn is_public_network_ip(ip: IpAddr) -> bool {
                 return false;
             }
             let [a, b, c, _] = v4.octets();
-            if a == 0
+            !(a == 0
                 || a == 10
                 || a == 127
                 || (a == 100 && (64..=127).contains(&b))
@@ -246,25 +246,17 @@ pub fn is_public_network_ip(ip: IpAddr) -> bool {
                 || (a == 192 && matches!(b, 0 | 2 | 168))
                 || (a == 198 && matches!(b, 18 | 19 | 51))
                 || (a == 203 && b == 0 && c == 113)
-                || a >= 224
-            {
-                return false;
-            }
-            true
+                || a >= 224)
         }
         IpAddr::V6(v6) => {
             if v6.is_loopback() || v6.is_unicast_link_local() || v6.is_multicast() {
                 return false;
             }
             let bytes = v6.octets();
-            if bytes.iter().all(|&b| b == 0)
+            !(bytes.iter().all(|&b| b == 0)
                 || (bytes[0] & 0xfe) == 0xfc
                 || (bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8)
-                || v6.to_ipv4_mapped().is_some()
-            {
-                return false;
-            }
-            true
+                || v6.to_ipv4_mapped().is_some())
         }
     }
 }

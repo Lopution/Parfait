@@ -154,9 +154,8 @@ void main() {
           user: user,
           capabilities: capabilities,
         ).copyWith(
-          values: ProfileValues.fromUser(
-            user,
-          ).copyWith(displayName: 'New name', comment: 'New bio'),
+          values: ProfileValues.fromUser(user)
+              .copyWith(displayName: 'New name', comment: 'New bio'),
           avatar: _imageSelection(
             '/private/profile-avatar.png',
             width: 320,

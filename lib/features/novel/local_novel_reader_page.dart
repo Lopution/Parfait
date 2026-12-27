@@ -176,9 +176,8 @@ class _LocalNovelInfoSheet extends StatelessWidget {
           children: [
             Text(
               novel.title,
-              style: ParfaitTheme.of(context).typography.titleLarge.copyWith(
-                color: ParfaitTheme.colorsOf(context).textPrimary,
-              ),
+              style: ParfaitTheme.of(context).typography.titleLarge
+                  .copyWith(color: ParfaitTheme.colorsOf(context).textPrimary),
             ),
             // No author row when the import recorded none — local TXT
             // imports never carry one today, so the row is conditional.

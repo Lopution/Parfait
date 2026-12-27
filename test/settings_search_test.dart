@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:parfait/app/ui/ui.dart';
 
 import 'package:flutter/foundation.dart'
@@ -129,9 +130,8 @@ void main() {
       const Account(id: '100', userId: 100, name: 'tester'),
     ], currentId: '100');
     await seedSettings(
-      baseTestSettings(
-        languageTag: 'zh-CN',
-      ).copyWith(translateIndex: TranslationProvider.indexTranslate.code),
+      baseTestSettings(languageTag: 'zh-CN')
+          .copyWith(translateIndex: TranslationProvider.indexTranslate.code),
     );
     PackageInfo.setMockInitialValues(
       appName: 'Parfait',

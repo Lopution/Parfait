@@ -35,6 +35,11 @@ Arrangement<_Item> _resolve(List<ArrangedEntry>? saved) =>
     Arrangement.resolve(_defaults, saved, _lookup);
 
 void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await loadLayoutFonts();
+  });
+
   group('arrangement', () {
     test('null is the default; the saved order and visibility win', () {
       expect(_resolve(null), same(_defaults));
@@ -223,7 +228,6 @@ void main() {
   testWidgets(
     'showRankingCategorySheet keeps 3 columns and stays above the footer divider across locales at 1280x800',
     (tester) async {
-      await loadLayoutFonts();
       setViewSize(tester, const Size(1280, 800));
       await seedSettings(AppSettings.defaults());
 
@@ -382,7 +386,6 @@ void main() {
 
       // RankingDateBar exposes direct date picking alongside back-to-latest
       // and wraps cleanly at 2.0x text scale on 360dp phones.
-      await loadLayoutFonts();
       setViewSize(tester, const Size(360, 800));
       tester.platformDispatcher.textScaleFactorTestValue = 2.0;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

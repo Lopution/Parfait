@@ -132,9 +132,8 @@ class NovelIllustration extends ConsumerWidget {
           Text(
             text,
             textAlign: TextAlign.center,
-            style: ParfaitTheme.of(
-              context,
-            ).typography.bodyMedium.copyWith(color: faint),
+            style: ParfaitTheme.of(context).typography.bodyMedium
+                .copyWith(color: faint),
           ),
           ?action,
         ],

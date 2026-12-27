@@ -282,9 +282,9 @@ class UgoiraErrorOverlay extends StatelessWidget {
                         errorCategoryText(context, categorizeError(error)),
                         style: ParfaitTheme.of(context).typography.bodySmall
                             .copyWith(
-                              color: ParfaitTheme.colorsOf(
-                                context,
-                              ).onImageControl.withAlpha(204),
+                              color: ParfaitTheme.colorsOf(context)
+                                  .onImageControl
+                                  .withAlpha(204),
                             ),
                       ),
                     FailureReport(action: failure.message, error: error),

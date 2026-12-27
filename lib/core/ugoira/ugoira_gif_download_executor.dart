@@ -62,11 +62,9 @@ class _SingleGifEncodeLock {
 /// GIF encoding isolates to one.
 class UgoiraGifDownloadExecutor {
   UgoiraGifDownloadExecutor({
-    required UgoiraRepository Function() readRepository,
-    UgoiraGifEncoder Function(UgoiraLimits limits)? Function()?
-    readEncoderFactory,
-  }) : _readRepository = readRepository,
-       _readEncoderFactory = readEncoderFactory;
+    required this._readRepository,
+    this._readEncoderFactory,
+  });
 
   final UgoiraRepository Function() _readRepository;
   final UgoiraGifEncoder Function(UgoiraLimits limits)? Function()?

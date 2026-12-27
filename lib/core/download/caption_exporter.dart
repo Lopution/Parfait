@@ -28,14 +28,11 @@ bool captionFits(
 /// (account, illust, destination) so repeated submissions write once.
 class CaptionExporter {
   CaptionExporter({
-    required RawDownloadSinkFactory sinkFactory,
-    required SharedPreferencesAsync preferences,
-    required bool isAndroid,
-    bool isIOS = false,
-  }) : _sinkFactory = sinkFactory,
-       _preferences = preferences,
-       _isAndroid = isAndroid,
-       _isIOS = isIOS;
+    required this._sinkFactory,
+    required this._preferences,
+    required this._isAndroid,
+    this._isIOS = false,
+  });
 
   final RawDownloadSinkFactory _sinkFactory;
   final SharedPreferencesAsync _preferences;

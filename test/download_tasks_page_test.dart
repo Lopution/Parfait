@@ -26,6 +26,7 @@ import 'helpers/localized_app.dart';
 import 'helpers/recording_haptics.dart';
 import 'helpers/prompt_host.dart';
 import 'helpers/waits.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 
@@ -328,9 +329,8 @@ void main() {
       expect(manager.tasks.first.id, finished.id);
       await tester.pump();
       expect(_taskRow(finished.id), findsOneWidget);
-      PromptHost.of(
-        tester.element(find.byType(DownloadTasksPage)),
-      ).hideCurrent();
+      PromptHost.of(tester.element(find.byType(DownloadTasksPage)))
+          .hideCurrent();
       await tester.pump(const Duration(milliseconds: 300));
 
       // Batch cancel on the running task still goes through the confirm

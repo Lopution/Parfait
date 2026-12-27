@@ -379,47 +379,44 @@ void main() {
     expect(entry(), isNull);
   });
 
-  test(
-    'permanent replay failure rolls back queued bookmark and follow so taps and snapshots recover',
-    () async {
-      final world = await _makeWorld();
-      world.fixture.failures['illust'] = http.ClientException('offline');
-      world.fixture.failures['follow'] = http.ClientException('offline');
+  test('permanent replay failure rolls back queued bookmark and follow so taps and snapshots recover', () async {
+    final world = await _makeWorld();
+    world.fixture.failures['illust'] = http.ClientException('offline');
+    world.fixture.failures['follow'] = http.ClientException('offline');
 
-      await world.container.read(bookmarkActionsProvider).toggle(_illustKey);
-      await world.container.read(followActionsProvider).toggle(42);
-      expect(
-        world.container.read(bookmarkStoreProvider)[_illustKey]!.isQueued,
-        isTrue,
-      );
-      expect(world.container.read(followStoreProvider)[42]!.isQueued, isTrue);
+    await world.container.read(bookmarkActionsProvider).toggle(_illustKey);
+    await world.container.read(followActionsProvider).toggle(42);
+    expect(
+      world.container.read(bookmarkStoreProvider)[_illustKey]!.isQueued,
+      isTrue,
+    );
+    expect(world.container.read(followStoreProvider)[42]!.isQueued, isTrue);
 
-      world.fixture.failures.clear();
-      world.fixture.statuses['illust'] = 403;
-      world.fixture.statuses['follow'] = 403;
-      await exhaustReplayAttempts(world.container, world.store);
+    world.fixture.failures.clear();
+    world.fixture.statuses['illust'] = 403;
+    world.fixture.statuses['follow'] = 403;
+    await exhaustReplayAttempts(world.container, world.store);
 
-      final bm = world.container.read(bookmarkStoreProvider)[_illustKey]!;
-      final fl = world.container.read(followStoreProvider)[42]!;
-      expect(bm.isUnsettled, isFalse);
-      expect(bm.shown, isFalse);
-      expect(bm.status, MutationStatus.failed);
-      expect(fl.isUnsettled, isFalse);
-      expect(fl.shown, isFalse);
-      expect(fl.status, MutationStatus.failed);
-      expect(world.container.read(actionQueueProvider).telemetry.dropped, 2);
+    final bm = world.container.read(bookmarkStoreProvider)[_illustKey]!;
+    final fl = world.container.read(followStoreProvider)[42]!;
+    expect(bm.isUnsettled, isFalse);
+    expect(bm.shown, isFalse);
+    expect(bm.status, MutationStatus.failed);
+    expect(fl.isUnsettled, isFalse);
+    expect(fl.shown, isFalse);
+    expect(fl.status, MutationStatus.failed);
+    expect(world.container.read(actionQueueProvider).telemetry.dropped, 2);
 
-      world.fixture.statuses.clear();
-      world.container
-          .read(bookmarkStoreProvider.notifier)
-          .observeRemote(_illustKey, bookmarked: false);
-      await world.container.read(bookmarkActionsProvider).toggle(_illustKey);
-      await world.container.read(followActionsProvider).toggle(42);
-      expect(
-        world.container.read(bookmarkStoreProvider)[_illustKey]!.bookmarked,
-        isTrue,
-      );
-      expect(world.container.read(followStoreProvider)[42]!.followed, isTrue);
-    },
-  );
+    world.fixture.statuses.clear();
+    world.container
+        .read(bookmarkStoreProvider.notifier)
+        .observeRemote(_illustKey, bookmarked: false);
+    await world.container.read(bookmarkActionsProvider).toggle(_illustKey);
+    await world.container.read(followActionsProvider).toggle(42);
+    expect(
+      world.container.read(bookmarkStoreProvider)[_illustKey]!.bookmarked,
+      isTrue,
+    );
+    expect(world.container.read(followStoreProvider)[42]!.followed, isTrue);
+  });
 }

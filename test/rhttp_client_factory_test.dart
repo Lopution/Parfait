@@ -260,31 +260,28 @@ void main() {
       );
     });
 
-    test(
-      'live network policy fails loudly before ParfaitTransport.init even when ParfaitNative is initialized',
-      () async {
-        expect(native.ParfaitNative.isInitialized, isTrue);
-        expect(native.ParfaitTransport.isLiveEnabled, isFalse);
-        final policy = NetworkAccessPolicy(dohEndpoints: const []);
-        addTearDown(policy.dispose);
-        final destination = policy.registry.require(
-          Uri.parse('https://app-api.pixiv.net/v1/illust/detail'),
-          PixivDestinationPurpose.appApi,
-        );
-        await expectLater(
-          () => policy.executeRequest(
-            destination: destination,
-            request: http.Request('GET', destination.uri),
+    test('live network policy fails loudly before ParfaitTransport.init even when ParfaitNative is initialized', () async {
+      expect(native.ParfaitNative.isInitialized, isTrue);
+      expect(native.ParfaitTransport.isLiveEnabled, isFalse);
+      final policy = NetworkAccessPolicy(dohEndpoints: const []);
+      addTearDown(policy.dispose);
+      final destination = policy.registry.require(
+        Uri.parse('https://app-api.pixiv.net/v1/illust/detail'),
+        PixivDestinationPurpose.appApi,
+      );
+      await expectLater(
+        () => policy.executeRequest(
+          destination: destination,
+          request: http.Request('GET', destination.uri),
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('ParfaitTransport.init() has not been called'),
           ),
-          throwsA(
-            isA<StateError>().having(
-              (e) => e.message,
-              'message',
-              contains('ParfaitTransport.init() has not been called'),
-            ),
-          ),
-        );
-      },
-    );
+        ),
+      );
+    });
   });
 }

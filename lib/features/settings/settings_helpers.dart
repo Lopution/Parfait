@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -76,9 +75,8 @@ class _SettingsNarrowBodyState extends State<_SettingsNarrowBody> {
     final embedded = SettingsDetailScope.maybeOf(context) != null;
     final paperColor = settingsPageSurface(context);
     final platform = FormFactor.targetPlatformOf(context);
-    final innerBehavior = ScrollConfiguration.of(
-      context,
-    ).copyWith(scrollbars: false);
+    final innerBehavior = ScrollConfiguration.of(context)
+        .copyWith(scrollbars: false);
     Widget body = Align(
       alignment: embedded ? AlignmentDirectional.topStart : Alignment.topCenter,
       child: ConstrainedBox(

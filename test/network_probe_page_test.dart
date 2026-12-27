@@ -16,6 +16,7 @@ import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/features/settings/network_probe_page.dart';
 import 'package:parfait/features/settings/network_settings_page.dart';
+
 import 'helpers/fake_settings.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/prompt_host.dart';
@@ -79,9 +80,9 @@ void main() {
     final okText = find.text('可访问');
     expect(
       tester.widget<Text>(okText).style?.color,
-      ParfaitTheme.colorsOf(
-        tester.element(okText),
-      ).networkProbeSuccess.foreground,
+      ParfaitTheme.colorsOf(tester.element(okText))
+          .networkProbeSuccess
+          .foreground,
     );
     expect(find.text(' ×2'), findsOneWidget);
     // The worst conclusion appears twice: the counts row and the worst row.
@@ -163,55 +164,56 @@ void main() {
     },
   );
 
-  testWidgets('disposing NetworkProbePage mid-probe does not throw StateError', (
-    tester,
-  ) async {
-    await seedSettings(_zhSettings);
-    PackageInfo.setMockInitialValues(
-      appName: 'Parfait',
-      packageName: 'io.github.lopution.parfait',
-      version: '0.1.0',
-      buildNumber: '1',
-      buildSignature: '',
-    );
-    final resolveStarted = Completer<void>();
-    final releaseResolve = Completer<void>();
-    var echLookups = 0;
-    final resolver = _GatedEchResolver(
-      onResolve: () {
-        if (!resolveStarted.isCompleted) resolveStarted.complete();
-        return releaseResolve.future;
-      },
-      onEchLookup: () => echLookups++,
-    );
-    final policy = NetworkAccessPolicy(resolver: resolver);
-    addTearDown(policy.dispose);
-    final container = ProviderContainer.test(
-      overrides: [networkAccessPolicyProvider.overrideWithValue(policy)],
-    );
-    await container.read(settingsProvider.future);
+  testWidgets(
+    'disposing NetworkProbePage mid-probe does not throw StateError',
+    (tester) async {
+      await seedSettings(_zhSettings);
+      PackageInfo.setMockInitialValues(
+        appName: 'Parfait',
+        packageName: 'io.github.lopution.parfait',
+        version: '0.1.0',
+        buildNumber: '1',
+        buildSignature: '',
+      );
+      final resolveStarted = Completer<void>();
+      final releaseResolve = Completer<void>();
+      var echLookups = 0;
+      final resolver = _GatedEchResolver(
+        onResolve: () {
+          if (!resolveStarted.isCompleted) resolveStarted.complete();
+          return releaseResolve.future;
+        },
+        onEchLookup: () => echLookups++,
+      );
+      final policy = NetworkAccessPolicy(resolver: resolver);
+      addTearDown(policy.dispose);
+      final container = ProviderContainer.test(
+        overrides: [networkAccessPolicyProvider.overrideWithValue(policy)],
+      );
+      await container.read(settingsProvider.future);
 
-    await tester.pumpWidget(
-      localizedApp(
-        container: container,
-        home: NetworkProbePage(systemLookup: (_) async => const []),
-      ),
-    );
-    await tester.pump();
-    await tester.tap(find.text('开始探测'));
-    await tester.pump();
-    await resolveStarted.future;
+      await tester.pumpWidget(
+        localizedApp(
+          container: container,
+          home: NetworkProbePage(systemLookup: (_) async => const []),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('开始探测'));
+      await tester.pump();
+      await resolveStarted.future;
 
-    // Dispose mid-probe while DoH is pending; releasing DoH exercises _probeRoute
-    // and echConfigLookup after unmount and must never touch `ref` or throw.
-    await tester.pumpWidget(const SizedBox.shrink());
-    releaseResolve.complete();
-    await tester.pump();
-    await tester.pump();
+      // Dispose mid-probe while DoH is pending; releasing DoH exercises _probeRoute
+      // and echConfigLookup after unmount and must never touch `ref` or throw.
+      await tester.pumpWidget(const SizedBox.shrink());
+      releaseResolve.complete();
+      await tester.pump();
+      await tester.pump();
 
-    expect(tester.takeException(), isNull);
-    expect(echLookups, 0);
-  });
+      expect(tester.takeException(), isNull);
+      expect(echLookups, 0);
+    },
+  );
 }
 
 final class _GatedEchResolver implements SecureResolver, EchConfigResolver {

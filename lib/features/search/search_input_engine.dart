@@ -98,8 +98,10 @@ class SearchInputEngineParts {
   final Widget body;
 }
 
-typedef SearchInputEngineBuilder =
-    Widget Function(BuildContext context, SearchInputEngineParts parts);
+typedef SearchInputEngineBuilder = Widget Function(
+  BuildContext context,
+  SearchInputEngineParts parts,
+);
 
 class SearchInputEngineState extends ConsumerState<SearchInputEngine>
     with SingleTickerProviderStateMixin {

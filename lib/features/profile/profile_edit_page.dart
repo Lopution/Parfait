@@ -295,9 +295,8 @@ class _ProfileEditBodyState extends ConsumerState<_ProfileEditBody> {
   void initState() {
     super.initState();
     ref.listenManual(
-      profileEditControllerProvider(
-        widget.session,
-      ).select((state) => state.draft),
+      profileEditControllerProvider(widget.session)
+          .select((state) => state.draft),
       (_, draft) => _syncText(draft),
       fireImmediately: true,
     );

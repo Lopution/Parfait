@@ -14,6 +14,7 @@ import 'package:parfait/core/network/network_restore_signal.dart';
 import 'helpers/image_network.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/waits.dart';
+
 import 'package:parfait/app/icons/app_icons.dart';
 import 'package:parfait/app/icons/ui_icons.dart';
 
@@ -261,9 +262,8 @@ void main() {
         () => find.byIcon(UiIcons.refresh).evaluate().isNotEmpty,
       );
       final asked = network.requests;
-      ProviderScope.containerOf(
-          tester.element(find.byType(PixivImage)),
-        ).read(networkRestoreSignalProvider.notifier)
+      ProviderScope.containerOf(tester.element(find.byType(PixivImage)))
+          .read(networkRestoreSignalProvider.notifier)
         ..observe(offlineNetworkIdentity)
         ..observe('wifi');
       if (reloads) {

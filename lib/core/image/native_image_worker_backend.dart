@@ -21,15 +21,12 @@ class NativeImageWorkerBackend implements ImageWorkerBackend {
   /// underlying `Arc<ParfaitNetworkPolicy>` from [policyReader].
   NativeImageWorkerBackend.start({
     required NetworkAccessPolicy Function() policyReader,
-    required ImageWorkerConfig config,
-    required String cacheDir,
+    required this._config,
+    required this._cacheDir,
     required this.demand,
-    bool requireLiveTransport = true,
+    this._requireLiveTransport = true,
   }) : _policyReader = policyReader,
-       _activePolicy = policyReader(),
-       _config = config,
-       _cacheDir = cacheDir,
-       _requireLiveTransport = requireLiveTransport {
+       _activePolicy = policyReader() {
     _lastPolicyRevision = _activePolicy.revision.value;
     _pipeline = native.ParfaitImagePipelineBridge.create(
       policy: _activePolicy.nativeHandle,

@@ -155,9 +155,8 @@ String _titleOfFileName(String fileName) {
 
 File _createUniqueFileSync(String dirPath, String fileName) {
   Directory(dirPath).createSync(recursive: true);
-  var stem = _titleOfFileName(
-    fileName,
-  ).replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+  var stem = _titleOfFileName(fileName)
+      .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
   if (stem.isEmpty) stem = 'novel';
   for (var suffix = 0; ; suffix++) {
     final candidate = File(
@@ -222,10 +221,9 @@ File _createUniqueFileSync(String dirPath, String fileName) {
 
 class LocalNovelRepository {
   LocalNovelRepository({
-    required LocalNovelDatabase database,
-    DataWorker worker = const InlineDataWorker(),
-  }) : _database = database,
-       _worker = worker;
+    required this._database,
+    this._worker = const InlineDataWorker(),
+  });
 
   final LocalNovelDatabase _database;
   final DataWorker _worker;
@@ -449,15 +447,18 @@ class LocalNovelRepository {
         pixivSeriesTitle: pixivSeriesTitle,
       );
     }
-    final (charCount, filePath) = await _worker
-        .run(_normalizeAndWriteLocalNovel, (
-          text: text,
-          destPath: null,
-          targetDirPath: targetDir.path,
-          fileName: '$title.txt',
-          maxChars: maxImportChars,
-          maxParagraphs: maxImportParagraphs,
-        ), label: 'local_novel.normalize_write');
+    final (charCount, filePath) = await _worker.run(
+      _normalizeAndWriteLocalNovel,
+      (
+        text: text,
+        destPath: null,
+        targetDirPath: targetDir.path,
+        fileName: '$title.txt',
+        maxChars: maxImportChars,
+        maxParagraphs: maxImportParagraphs,
+      ),
+      label: 'local_novel.normalize_write',
+    );
     final file = File(filePath);
     final int id;
     try {

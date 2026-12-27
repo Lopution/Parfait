@@ -16,8 +16,7 @@ import 'download_transport.dart';
 import 'pixiv_download_transport.dart';
 
 class DownloadTransferRunner {
-  DownloadTransferRunner(this._rt, {required void Function() schedule})
-    : _schedule = schedule;
+  DownloadTransferRunner(this._rt, {required this._schedule});
 
   final DownloadRuntime _rt;
   final void Function() _schedule;

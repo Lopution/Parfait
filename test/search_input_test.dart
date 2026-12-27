@@ -331,23 +331,20 @@ void main() {
     expect(container.read(searchHistoryProvider), isEmpty);
   });
 
-  test(
-    'search keywords support OR operator skip, appendExcludedTag, and insertOrOperator',
-    () {
-      expect(completionQueryOf('OR'), isEmpty);
-      expect(completionQueryOf('-spoiler'), 'spoiler');
-      final withOr = insertOrOperator(
-        const TextEditingValue(
-          text: 'cat',
-          selection: TextSelection.collapsed(offset: 3),
-        ),
-      );
-      expect(withOr.text, 'cat OR ');
-      expect(insertOrOperator(withOr).text, 'cat OR ');
-      final excluded = appendExcludedTag(withOr, 'ai');
-      expect(excluded.text, 'cat OR -ai ');
-    },
-  );
+  test('search keywords support OR operator skip, appendExcludedTag, and insertOrOperator', () {
+    expect(completionQueryOf('OR'), isEmpty);
+    expect(completionQueryOf('-spoiler'), 'spoiler');
+    final withOr = insertOrOperator(
+      const TextEditingValue(
+        text: 'cat',
+        selection: TextSelection.collapsed(offset: 3),
+      ),
+    );
+    expect(withOr.text, 'cat OR ');
+    expect(insertOrOperator(withOr).text, 'cat OR ');
+    final excluded = appendExcludedTag(withOr, 'ai');
+    expect(excluded.text, 'cat OR -ai ');
+  });
 
   test(
     'SearchHistoryNotifier pins survive clear and persist across restart',

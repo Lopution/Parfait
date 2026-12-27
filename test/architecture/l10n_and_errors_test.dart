@@ -380,9 +380,9 @@ void main() {
   });
 
   test('text placeholders are allow-listed with a reason', () {
-    final arb =
-        jsonDecode(File(_templateArb).readAsStringSync())
-            as Map<String, dynamic>;
+    final arb = jsonDecode(
+      File(_templateArb).readAsStringSync(),
+    ) as Map<String, dynamic>;
     final textKeys = <String>{};
     for (final entry in arb.entries) {
       if (!entry.key.startsWith('@')) continue;

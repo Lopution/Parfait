@@ -115,12 +115,10 @@ class _LiquidGlassHostBox extends SingleChildRenderObjectWidget {
 
 class _RenderLiquidGlassHost extends RenderProxyBox {
   _RenderLiquidGlassHost({
-    required bool enabled,
-    required double devicePixelRatio,
-    required Color? backdropBaseColor,
-  }) : _enabled = enabled,
-       _devicePixelRatio = devicePixelRatio,
-       _backdropBaseColor = backdropBaseColor;
+    required this._enabled,
+    required this._devicePixelRatio,
+    required this._backdropBaseColor,
+  });
 
   final _layer = LayerHandle<LiquidGlassHostLayer>();
 

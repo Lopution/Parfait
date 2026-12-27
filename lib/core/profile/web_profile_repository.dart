@@ -33,11 +33,9 @@ class PixivWebProfileEditRepository extends DraftCachingProfileEditRepository {
   PixivWebProfileEditRepository({
     required this.userRepository,
     WebProfileSession? session,
-    NetworkAccessPolicy? policy,
-    http.Client? httpClient,
-  }) : _session = session ?? const MethodChannelWebProfileSession(),
-       _policy = policy,
-       _httpClient = httpClient;
+    this._policy,
+    this._httpClient,
+  }) : _session = session ?? const MethodChannelWebProfileSession();
 
   static const settingsUrl = 'https://www.pixiv.net/settings/profile';
   static const profileUrl = 'https://www.pixiv.net/ajax/my_profile';
@@ -133,8 +131,7 @@ class PixivWebProfileEditRepository extends DraftCachingProfileEditRepository {
       if (!_isSuccessStatus(settings.status)) {
         return _failureForResponse(
           settings,
-          fallback:
-              'The in-app Pixiv session has expired; sign in again before saving',
+          fallback: 'The in-app Pixiv session has expired; sign in again before saving',
         );
       }
       final csrf = extractWebCsrfToken(settings.body);

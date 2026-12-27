@@ -28,8 +28,7 @@ abstract class SettingsRepository {
 /// omits values with an incompatible primitive type, which lets a damaged
 /// field fall back independently while preserving all other valid fields.
 class PreferencesSettingsRepository implements SettingsRepository {
-  PreferencesSettingsRepository({required SharedPreferencesAsync preferences})
-    : _preferences = preferences;
+  PreferencesSettingsRepository({required this._preferences});
 
   static const String settingsKey = PreferenceKeys.settings;
   static const String legacyJsonKey = PreferenceKeys.legacyJson;

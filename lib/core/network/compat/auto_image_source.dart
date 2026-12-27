@@ -26,8 +26,7 @@ import 'network_policy.dart';
 /// transfers poorly (fast TLS, throttled pipe) no longer takes the win over
 /// a genuinely fast one.
 class AutoImageSource {
-  AutoImageSource({required SharedPreferencesAsync preferences})
-    : _preferences = preferences;
+  AutoImageSource({required this._preferences});
 
   static const storageKey = PreferenceKeys.autoImageSource;
 
@@ -312,19 +311,15 @@ class AutoSourceRace {
 ///   [throttle] has passed since the last race.
 class AutoSourceSelector {
   AutoSourceSelector({
-    required AutoImageSource store,
+    required this._store,
     Future<AutoSourceRace?> Function()? race,
     Future<AutoSourceRace?> Function(NetworkCancelSignal cancel)?
     raceWithCancel,
-    required bool Function() enabled,
-    required String? Function() current,
-    required void Function(String? host) apply,
+    required this._enabled,
+    required this._current,
+    required this._apply,
   }) : assert(race != null || raceWithCancel != null),
-       _store = store,
-       _race = raceWithCancel ?? ((_) => race!()),
-       _enabled = enabled,
-       _current = current,
-       _apply = apply;
+       _race = raceWithCancel ?? ((_) => race!());
 
   static const freshFor = Duration(hours: 24);
   static const deferral = Duration(seconds: 30);

@@ -81,57 +81,54 @@ Future<World> _makeWorld({
 }
 
 void main() {
-  test(
-    'one-time migration parses nested /v1/mute/list and stops requesting on restart',
-    () async {
-      final (container, fixture, prefs) = await _makeWorld(
-        listTags: [
-          mutedTagJson('nsfw-tag'),
-          mutedTagJson('premium-tag', isPremiumSlot: true),
-        ],
-        listUsers: [
-          mutedUserJson(
-            id: 42,
-            name: 'muted-author',
-            account: 'ma',
-            profileImageUrl: 'https://i.pximg.net/u.jpg',
-          ),
-        ],
-      );
-      container.read(muteStoreProvider);
-      await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
-
-      final state = container.read(muteStoreProvider);
-      expect(state.tags, unorderedEquals(['nsfw-tag', 'premium-tag']));
-      expect(
-        state.users[42],
-        const MutedUser(
-          userId: 42,
+  test('one-time migration parses nested /v1/mute/list and stops requesting on restart', () async {
+    final (container, fixture, prefs) = await _makeWorld(
+      listTags: [
+        mutedTagJson('nsfw-tag'),
+        mutedTagJson('premium-tag', isPremiumSlot: true),
+      ],
+      listUsers: [
+        mutedUserJson(
+          id: 42,
           name: 'muted-author',
           account: 'ma',
           profileImageUrl: 'https://i.pximg.net/u.jpg',
         ),
-      );
-      expect(fixture.listCalls, 1);
+      ],
+    );
+    container.read(muteStoreProvider);
+    await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
 
-      // Restart on the same persisted preferences: no second /v1/mute/list call.
-      final restarted = await signedInApiContainer(fixture.build());
-      restarted.read(muteStoreProvider);
-      await restarted.read(muteStoreProvider.notifier).ensureHydrated();
-      await restarted.pump();
-      expect(
-        restarted.read(muteStoreProvider).tags,
-        unorderedEquals(['nsfw-tag', 'premium-tag']),
-      );
-      expect(restarted.read(muteStoreProvider).users[42]?.name, 'muted-author');
-      expect(restarted.read(muteStoreProvider).serverMigrated, isTrue);
-      expect(fixture.listCalls, 1);
-      expect(
-        await prefs.getString(PreferenceKeys.mutesForAccount('100')),
-        isNotNull,
-      );
-    },
-  );
+    final state = container.read(muteStoreProvider);
+    expect(state.tags, unorderedEquals(['nsfw-tag', 'premium-tag']));
+    expect(
+      state.users[42],
+      const MutedUser(
+        userId: 42,
+        name: 'muted-author',
+        account: 'ma',
+        profileImageUrl: 'https://i.pximg.net/u.jpg',
+      ),
+    );
+    expect(fixture.listCalls, 1);
+
+    // Restart on the same persisted preferences: no second /v1/mute/list call.
+    final restarted = await signedInApiContainer(fixture.build());
+    restarted.read(muteStoreProvider);
+    await restarted.read(muteStoreProvider.notifier).ensureHydrated();
+    await restarted.pump();
+    expect(
+      restarted.read(muteStoreProvider).tags,
+      unorderedEquals(['nsfw-tag', 'premium-tag']),
+    );
+    expect(restarted.read(muteStoreProvider).users[42]?.name, 'muted-author');
+    expect(restarted.read(muteStoreProvider).serverMigrated, isTrue);
+    expect(fixture.listCalls, 1);
+    expect(
+      await prefs.getString(PreferenceKeys.mutesForAccount('100')),
+      isNotNull,
+    );
+  });
 
   test(
     'effectiveMutesProvider ignores empty hydrate and pending sync flags',
@@ -155,75 +152,69 @@ void main() {
     },
   );
 
-  test(
-    'tags, users and works persist locally across restart with zero server writes',
-    () async {
-      final (container, fixture, _) = await _makeWorld();
-      final store = container.read(muteStoreProvider.notifier);
-      await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
+  test('tags, users and works persist locally across restart with zero server writes', () async {
+    final (container, fixture, _) = await _makeWorld();
+    final store = container.read(muteStoreProvider.notifier);
+    await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
 
-      // Multiple tags + authors + works succeed locally without any /v1/mute/edit.
-      await store.toggleTag('tag-1');
-      await store.toggleTag('tag-2');
-      await store.toggleTag('tag-3');
-      const user = MutedUser(
-        userId: 42,
-        name: 'author',
-        account: 'a',
-        profileImageUrl: 'https://i.pximg.net/a.jpg',
-      );
-      await store.toggleUser(user);
-      await store.muteWork(const MutedWork(illustId: 7));
-      await store.muteWork(
-        const MutedWork(illustId: 9, title: 'nine', thumbnailUrl: 's9'),
-      );
-      await store.unmuteWork(7);
+    // Multiple tags + authors + works succeed locally without any /v1/mute/edit.
+    await store.toggleTag('tag-1');
+    await store.toggleTag('tag-2');
+    await store.toggleTag('tag-3');
+    const user = MutedUser(
+      userId: 42,
+      name: 'author',
+      account: 'a',
+      profileImageUrl: 'https://i.pximg.net/a.jpg',
+    );
+    await store.toggleUser(user);
+    await store.muteWork(const MutedWork(illustId: 7));
+    await store.muteWork(
+      const MutedWork(illustId: 9, title: 'nine', thumbnailUrl: 's9'),
+    );
+    await store.unmuteWork(7);
 
-      // Simulate cold restart completely offline.
-      final offline = await signedInApiContainer(
-        MockClient((_) async => throw http.ClientException('offline')),
-      );
-      offline.read(muteStoreProvider);
-      await offline.read(muteStoreProvider.notifier).ensureHydrated();
-      final restored = offline.read(muteStoreProvider);
-      expect(restored.tags, unorderedEquals(['tag-1', 'tag-2', 'tag-3']));
-      expect(restored.users[42], user);
-      expect(restored.works, {
-        9: const MutedWork(illustId: 9, title: 'nine', thumbnailUrl: 's9'),
-      });
-      expect(fixture.listCalls, 1);
-    },
-  );
+    // Simulate cold restart completely offline.
+    final offline = await signedInApiContainer(
+      MockClient((_) async => throw http.ClientException('offline')),
+    );
+    offline.read(muteStoreProvider);
+    await offline.read(muteStoreProvider.notifier).ensureHydrated();
+    final restored = offline.read(muteStoreProvider);
+    expect(restored.tags, unorderedEquals(['tag-1', 'tag-2', 'tag-3']));
+    expect(restored.users[42], user);
+    expect(restored.works, {
+      9: const MutedWork(illustId: 9, title: 'nine', thumbnailUrl: 's9'),
+    });
+    expect(fixture.listCalls, 1);
+  });
 
-  test(
-    'legacy blocked_tags migrate once without deleting source and do not resurrect',
-    () async {
-      final (container, _, prefs) = await _makeWorld(
-        prefsData: {
-          PreferenceKeys.blockedTags: ['legacy-a', 'legacy-b'],
-        },
-      );
-      container.read(muteStoreProvider);
-      await container.read(muteStoreProvider.notifier).ensureHydrated();
-      await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
+  test('legacy blocked_tags migrate once without deleting source and do not resurrect', () async {
+    final (container, _, prefs) = await _makeWorld(
+      prefsData: {
+        PreferenceKeys.blockedTags: ['legacy-a', 'legacy-b'],
+      },
+    );
+    container.read(muteStoreProvider);
+    await container.read(muteStoreProvider.notifier).ensureHydrated();
+    await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
 
-      expect(
-        container.read(muteStoreProvider).tags,
-        unorderedEquals(['legacy-a', 'legacy-b']),
-      );
-      // Source pref stays intact for safe rollback (PREF-01).
-      expect(await prefs.getStringList(PreferenceKeys.blockedTags), [
-        'legacy-a',
-        'legacy-b',
-      ]);
+    expect(
+      container.read(muteStoreProvider).tags,
+      unorderedEquals(['legacy-a', 'legacy-b']),
+    );
+    // Source pref stays intact for safe rollback (PREF-01).
+    expect(await prefs.getStringList(PreferenceKeys.blockedTags), [
+      'legacy-a',
+      'legacy-b',
+    ]);
 
-      await container.read(muteStoreProvider.notifier).toggleTag('legacy-a');
-      container.invalidate(muteStoreProvider);
-      container.read(muteStoreProvider);
-      await container.read(muteStoreProvider.notifier).ensureHydrated();
-      expect(container.read(muteStoreProvider).tags, {'legacy-b'});
-    },
-  );
+    await container.read(muteStoreProvider.notifier).toggleTag('legacy-a');
+    container.invalidate(muteStoreProvider);
+    container.read(muteStoreProvider);
+    await container.read(muteStoreProvider.notifier).ensureHydrated();
+    expect(container.read(muteStoreProvider).tags, {'legacy-b'});
+  });
 
   test('work mutes stored as bare ids still load', () async {
     final (container, _, prefs) = await _makeWorld(
@@ -248,100 +239,91 @@ void main() {
     );
   });
 
-  test(
-    'failed or malformed /v1/mute/list leaves local mutes working and retries next start',
-    () async {
-      final (container, _, _) = await _makeWorld(listStatus: 500);
-      final store = container.read(muteStoreProvider.notifier);
-      container.read(muteStoreProvider);
-      await store.toggleTag('offline-tag');
-      await store.muteWork(const MutedWork(illustId: 7));
-      await container.pump();
+  test('failed or malformed /v1/mute/list leaves local mutes working and retries next start', () async {
+    final (container, _, _) = await _makeWorld(listStatus: 500);
+    final store = container.read(muteStoreProvider.notifier);
+    container.read(muteStoreProvider);
+    await store.toggleTag('offline-tag');
+    await store.muteWork(const MutedWork(illustId: 7));
+    await container.pump();
 
-      final state = container.read(muteStoreProvider);
-      expect(state.serverMigrated, isFalse);
-      expect(state.tags, {'offline-tag'});
-      expect(state.works.keys, [7]);
+    final state = container.read(muteStoreProvider);
+    expect(state.serverMigrated, isFalse);
+    expect(state.tags, {'offline-tag'});
+    expect(state.works.keys, [7]);
 
-      // Malformed legacy flat payload surfaces ApiParseError instead of silently passing.
-      final (badContainer, _, _) = await _makeWorld(
-        rawPayload: {
-          'muted_tags': [
-            {'tag': 'flat-wrong-shape'},
-          ],
-          'muted_users': <Object?>[],
-          'mute_limit_count': 1,
-        },
-      );
-      await expectLater(
-        badContainer.read(muteRepositoryProvider).fetchList(),
-        throwsA(isA<ApiParseError>()),
-      );
-      badContainer.read(muteStoreProvider);
-      await badContainer.read(muteStoreProvider.notifier).ensureHydrated();
-      await badContainer.pump();
-      expect(badContainer.read(muteStoreProvider).serverMigrated, isFalse);
-    },
-  );
+    // Malformed legacy flat payload surfaces ApiParseError instead of silently passing.
+    final (badContainer, _, _) = await _makeWorld(
+      rawPayload: {
+        'muted_tags': [
+          {'tag': 'flat-wrong-shape'},
+        ],
+        'muted_users': <Object?>[],
+        'mute_limit_count': 1,
+      },
+    );
+    await expectLater(
+      badContainer.read(muteRepositoryProvider).fetchList(),
+      throwsA(isA<ApiParseError>()),
+    );
+    badContainer.read(muteStoreProvider);
+    await badContainer.read(muteStoreProvider.notifier).ensureHydrated();
+    await badContainer.pump();
+    expect(badContainer.read(muteStoreProvider).serverMigrated, isFalse);
+  });
 
-  test(
-    'session unmute and account switch keep late migration from clobbering state',
-    () async {
-      final gate = Completer<void>();
-      final (container, _, _) = await _makeWorld(
-        listTags: [mutedTagJson('removed-now'), mutedTagJson('kept-remote')],
-        listGate: gate,
-        prefsData: {
-          PreferenceKeys.mutesForAccount('100'): jsonEncode({
-            'tags': ['removed-now'],
-            'users': <Object?>[],
-            'works': <Object?>[],
-            'serverMigrated': false,
-            'legacyTagsMigrated': true,
-          }),
-        },
-      );
-      container.read(muteStoreProvider);
-      final store = container.read(muteStoreProvider.notifier);
-      await store.ensureHydrated();
-      // Unmute while /v1/mute/list is still in flight.
-      await store.toggleTag('removed-now');
-      expect(container.read(muteStoreProvider).tags, isEmpty);
+  test('session unmute and account switch keep late migration from clobbering state', () async {
+    final gate = Completer<void>();
+    final (container, _, _) = await _makeWorld(
+      listTags: [mutedTagJson('removed-now'), mutedTagJson('kept-remote')],
+      listGate: gate,
+      prefsData: {
+        PreferenceKeys.mutesForAccount('100'): jsonEncode({
+          'tags': ['removed-now'],
+          'users': <Object?>[],
+          'works': <Object?>[],
+          'serverMigrated': false,
+          'legacyTagsMigrated': true,
+        }),
+      },
+    );
+    container.read(muteStoreProvider);
+    final store = container.read(muteStoreProvider.notifier);
+    await store.ensureHydrated();
+    // Unmute while /v1/mute/list is still in flight.
+    await store.toggleTag('removed-now');
+    expect(container.read(muteStoreProvider).tags, isEmpty);
 
-      gate.complete();
-      await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
-      expect(container.read(muteStoreProvider).tags, {'kept-remote'});
+    gate.complete();
+    await pollUntil(() => container.read(muteStoreProvider).serverMigrated);
+    expect(container.read(muteStoreProvider).tags, {'kept-remote'});
 
-      // Account switch mid-migration isolates the new account.
-      final gate2 = Completer<void>();
-      final multiTransport = MockClient((request) async {
-        if (request.method == 'GET' &&
-            request.url.path.endsWith('/v1/mute/list')) {
-          final isFirst = request.headers['authorization'] == 'Bearer access-1';
-          if (isFirst) await gate2.future;
-          return jsonResponse(
-            muteListJson(tags: isFirst ? const ['acct-a-only'] : const []),
-          );
-        }
-        fail('unexpected ${request.method} ${request.url}');
-      });
-      installPreferencesForTest(memoryPreferences());
-      final multi = await signedInApiContainer(
-        multiTransport,
-        account: stubAccountPair[0],
-        others: [stubAccountPair[1]],
-      );
-      multi.read(muteStoreProvider);
-      await multi.read(muteStoreProvider.notifier).ensureHydrated();
-      await multi.read(accountStoreProvider.notifier).switchAccount('200');
-      gate2.complete();
-      await pollUntil(() => multi.read(muteStoreProvider).serverMigrated);
-      expect(
-        multi.read(muteStoreProvider).tags,
-        isNot(contains('acct-a-only')),
-      );
-    },
-  );
+    // Account switch mid-migration isolates the new account.
+    final gate2 = Completer<void>();
+    final multiTransport = MockClient((request) async {
+      if (request.method == 'GET' &&
+          request.url.path.endsWith('/v1/mute/list')) {
+        final isFirst = request.headers['authorization'] == 'Bearer access-1';
+        if (isFirst) await gate2.future;
+        return jsonResponse(
+          muteListJson(tags: isFirst ? const ['acct-a-only'] : const []),
+        );
+      }
+      fail('unexpected ${request.method} ${request.url}');
+    });
+    installPreferencesForTest(memoryPreferences());
+    final multi = await signedInApiContainer(
+      multiTransport,
+      account: stubAccountPair[0],
+      others: [stubAccountPair[1]],
+    );
+    multi.read(muteStoreProvider);
+    await multi.read(muteStoreProvider.notifier).ensureHydrated();
+    await multi.read(accountStoreProvider.notifier).switchAccount('200');
+    gate2.complete();
+    await pollUntil(() => multi.read(muteStoreProvider).serverMigrated);
+    expect(multi.read(muteStoreProvider).tags, isNot(contains('acct-a-only')));
+  });
 
   test('failed local persistence rolls back state and rethrows', () async {
     final prefs = StringWriteFailingPreferences(failures: 0);

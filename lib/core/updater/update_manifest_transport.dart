@@ -36,12 +36,9 @@ class UpdateHttpResponse {
 /// hop stays on the release host allowlist (or the exact configured mirror
 /// prefix wrapping a release host); it never follows arbitrary URLs.
 class HttpUpdateManifestTransport implements UpdateProxyManifestTransport {
-  HttpUpdateManifestTransport({
-    HttpClient? client,
-    Set<String> Function()? blockedHostsProvider,
-  }) : _client = client ?? HttpClient(),
-       _ownsClient = client == null,
-       _blockedHostsProvider = blockedHostsProvider;
+  HttpUpdateManifestTransport({HttpClient? client, this._blockedHostsProvider})
+    : _client = client ?? HttpClient(),
+      _ownsClient = client == null;
 
   final HttpClient _client;
   final bool _ownsClient;

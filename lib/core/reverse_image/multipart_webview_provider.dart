@@ -21,9 +21,8 @@ abstract class MultipartHtmlReverseImageProvider
     implements ReverseImageProvider {
   MultipartHtmlReverseImageProvider({
     http.Client? client,
-    DateTime Function() now = DateTime.now,
-  }) : _client = client ?? http.Client(),
-       _now = now;
+    this._now = DateTime.now,
+  }) : _client = client ?? http.Client();
 
   /// Hard bound on a server-rendered result page; a challenge/error page
   /// beyond this is still a visible failure, never an empty success.

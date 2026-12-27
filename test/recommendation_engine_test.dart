@@ -181,133 +181,130 @@ void main() {
       },
     );
 
-    test(
-      'skip evidence, multi-head predictions, CF co-occurrence and OON tilt follow X pipeline',
-      () {
-        final profile = TasteProfile(
-          positiveSignalCount: 12,
-          tagWeights: const {
-            'bookmarked_tag': 1.0,
-            'downloaded_tag': 0.9,
-            'ignored_theme': 0.3,
-          },
-          authorWeights: const {10: 1.0, 20: 0.9},
-          dwellEvidence: const ActionHeadEvidence(
-            tagWeights: {'bookmarked_tag': 0.9, 'downloaded_tag': 0.9},
-            authorWeights: {10: 0.9, 20: 0.9},
-          ),
-          bookmarkEvidence: const ActionHeadEvidence(
-            tagWeights: {'bookmarked_tag': 1.0},
-            authorWeights: {10: 1.0},
-          ),
-          downloadEvidence: const ActionHeadEvidence(
-            tagWeights: {'downloaded_tag': 1.0},
-            authorWeights: {20: 1.0},
-          ),
-          dislikedTagPenalties: const {'disliked_tag': 1.2},
-          positiveWorkIds: const {1},
-        );
+    test('skip evidence, multi-head predictions, CF co-occurrence and OON tilt follow X pipeline', () {
+      final profile = TasteProfile(
+        positiveSignalCount: 12,
+        tagWeights: const {
+          'bookmarked_tag': 1.0,
+          'downloaded_tag': 0.9,
+          'ignored_theme': 0.3,
+        },
+        authorWeights: const {10: 1.0, 20: 0.9},
+        dwellEvidence: const ActionHeadEvidence(
+          tagWeights: {'bookmarked_tag': 0.9, 'downloaded_tag': 0.9},
+          authorWeights: {10: 0.9, 20: 0.9},
+        ),
+        bookmarkEvidence: const ActionHeadEvidence(
+          tagWeights: {'bookmarked_tag': 1.0},
+          authorWeights: {10: 1.0},
+        ),
+        downloadEvidence: const ActionHeadEvidence(
+          tagWeights: {'downloaded_tag': 1.0},
+          authorWeights: {20: 1.0},
+        ),
+        dislikedTagPenalties: const {'disliked_tag': 1.2},
+        positiveWorkIds: const {1},
+      );
 
-        // Implicit CTR skip evidence feeds P(negative) for tags skipped >= 4 times.
-        final skipEvidence = buildSkipEvidence(
-          impressions: [
-            for (var i = 100; i < 105; i++)
-              ImpressionRecord(
-                workId: i,
-                showCount: 1,
-                authorId: 700,
-                tags: const ['ignored_theme'],
-              ),
-          ],
-          engagedWorkIds: const {1},
-          profile: profile,
-        );
-        expect(skipEvidence.tagSkipRates['ignored_theme'] ?? 0, greaterThan(0));
-        expect(skipEvidence.authorSkipRates[700] ?? 0, greaterThan(0));
-
-        // Multi-head predictions surfaced through RecommendationScorer.rank.
-        final rankedHeads = RecommendationScorer.rank(
-          [
-            _cand(1, authorId: 10, tags: const ['bookmarked_tag']),
-            _cand(2, authorId: 20, tags: const ['downloaded_tag']),
-            _cand(
-              3,
+      // Implicit CTR skip evidence feeds P(negative) for tags skipped >= 4 times.
+      final skipEvidence = buildSkipEvidence(
+        impressions: [
+          for (var i = 100; i < 105; i++)
+            ImpressionRecord(
+              workId: i,
+              showCount: 1,
               authorId: 700,
-              tags: const ['disliked_tag', 'ignored_theme'],
+              tags: const ['ignored_theme'],
             ),
-          ],
-          profile: profile,
-          tilt: ExplorationTilt.focused,
-          now: now,
-          pageSize: 3,
-          skipEvidence: skipEvidence,
-        );
-        final byId = {
-          for (final s in rankedHeads.selected) s.candidate.entity.id: s,
-        };
-        final bmPred = byId[1]!.predictions!;
-        final dlPred = byId[2]!.predictions!;
-        final negPred = byId[3]!.predictions!;
+        ],
+        engagedWorkIds: const {1},
+        profile: profile,
+      );
+      expect(skipEvidence.tagSkipRates['ignored_theme'] ?? 0, greaterThan(0));
+      expect(skipEvidence.authorSkipRates[700] ?? 0, greaterThan(0));
 
-        expect(bmPred.pBookmark, inExclusiveRange(0.0, 1.0));
-        expect(dlPred.pDownload, inExclusiveRange(0.0, 1.0));
-        expect(negPred.pNegative, inExclusiveRange(0.0, 1.0));
-        expect(bmPred.pBookmark, greaterThan(dlPred.pBookmark));
-        expect(dlPred.pDownload, greaterThan(bmPred.pDownload));
-        expect(negPred.pNegative, greaterThan(bmPred.pNegative * 5));
-
-        // Multi-seed CF co-occurrence: 3-seed endorsement beats 1-seed match.
-        final cfRanked = RecommendationScorer.rank(
-          [
-            _cand(
-              10,
-              authorId: 1,
-              tags: const ['unseen'],
-              source: CandidateSource.relatedSeed,
-              relatedHitCount: 1,
-            ),
-            _cand(
-              11,
-              authorId: 2,
-              tags: const ['unseen'],
-              source: CandidateSource.relatedSeed,
-              relatedHitCount: 3,
-            ),
-          ],
-          profile: profile,
-          tilt: ExplorationTilt.focused,
-          now: now,
-          pageSize: 2,
-        );
-        expect(cfRanked.selected.first.candidate.entity.id, 11);
-        expect(cfRanked.selected.first.predictions, isNotNull);
-
-        // OonScorer: focused favors In-Network follow; explore favors OON.
-        final oonPair = [
+      // Multi-head predictions surfaced through RecommendationScorer.rank.
+      final rankedHeads = RecommendationScorer.rank(
+        [
+          _cand(1, authorId: 10, tags: const ['bookmarked_tag']),
+          _cand(2, authorId: 20, tags: const ['downloaded_tag']),
           _cand(
-            20,
-            authorId: 30,
-            tags: const ['other'],
-            source: CandidateSource.inNetworkFollow,
+            3,
+            authorId: 700,
+            tags: const ['disliked_tag', 'ignored_theme'],
           ),
-          _cand(21, authorId: 31, tags: const ['other']),
-        ];
-        _Ranked rankOon(ExplorationTilt tilt) => RecommendationScorer.rank(
-          oonPair,
-          profile: TasteProfile.empty,
-          tilt: tilt,
-          now: now,
-          pageSize: 2,
-        );
-        final focusedOon = rankOon(ExplorationTilt.focused);
-        final exploreOon = rankOon(ExplorationTilt.explore);
-        expect(focusedOon.selected.first.candidate.entity.id, 20);
-        expect(
-          focusedOon.selected.first.reason,
-          RecommendationReasonKind.inNetworkFollow,
-        );
-        expect(exploreOon.selected.first.candidate.entity.id, 21);
-      },
-    );
+        ],
+        profile: profile,
+        tilt: ExplorationTilt.focused,
+        now: now,
+        pageSize: 3,
+        skipEvidence: skipEvidence,
+      );
+      final byId = {
+        for (final s in rankedHeads.selected) s.candidate.entity.id: s,
+      };
+      final bmPred = byId[1]!.predictions!;
+      final dlPred = byId[2]!.predictions!;
+      final negPred = byId[3]!.predictions!;
+
+      expect(bmPred.pBookmark, inExclusiveRange(0.0, 1.0));
+      expect(dlPred.pDownload, inExclusiveRange(0.0, 1.0));
+      expect(negPred.pNegative, inExclusiveRange(0.0, 1.0));
+      expect(bmPred.pBookmark, greaterThan(dlPred.pBookmark));
+      expect(dlPred.pDownload, greaterThan(bmPred.pDownload));
+      expect(negPred.pNegative, greaterThan(bmPred.pNegative * 5));
+
+      // Multi-seed CF co-occurrence: 3-seed endorsement beats 1-seed match.
+      final cfRanked = RecommendationScorer.rank(
+        [
+          _cand(
+            10,
+            authorId: 1,
+            tags: const ['unseen'],
+            source: CandidateSource.relatedSeed,
+            relatedHitCount: 1,
+          ),
+          _cand(
+            11,
+            authorId: 2,
+            tags: const ['unseen'],
+            source: CandidateSource.relatedSeed,
+            relatedHitCount: 3,
+          ),
+        ],
+        profile: profile,
+        tilt: ExplorationTilt.focused,
+        now: now,
+        pageSize: 2,
+      );
+      expect(cfRanked.selected.first.candidate.entity.id, 11);
+      expect(cfRanked.selected.first.predictions, isNotNull);
+
+      // OonScorer: focused favors In-Network follow; explore favors OON.
+      final oonPair = [
+        _cand(
+          20,
+          authorId: 30,
+          tags: const ['other'],
+          source: CandidateSource.inNetworkFollow,
+        ),
+        _cand(21, authorId: 31, tags: const ['other']),
+      ];
+      _Ranked rankOon(ExplorationTilt tilt) => RecommendationScorer.rank(
+        oonPair,
+        profile: TasteProfile.empty,
+        tilt: tilt,
+        now: now,
+        pageSize: 2,
+      );
+      final focusedOon = rankOon(ExplorationTilt.focused);
+      final exploreOon = rankOon(ExplorationTilt.explore);
+      expect(focusedOon.selected.first.candidate.entity.id, 20);
+      expect(
+        focusedOon.selected.first.reason,
+        RecommendationReasonKind.inNetworkFollow,
+      );
+      expect(exploreOon.selected.first.candidate.entity.id, 21);
+    });
   });
 }

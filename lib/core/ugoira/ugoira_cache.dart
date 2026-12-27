@@ -6,13 +6,11 @@
 class UgoiraFrameCache<T> {
   UgoiraFrameCache({
     required int maxBytes,
-    required int Function(T value) sizeOf,
-    required void Function(T value) dispose,
+    required this._sizeOf,
+    required this._dispose,
     this.loopAware = false,
   }) : assert(maxBytes > 0),
-       _maxBytes = maxBytes,
-       _sizeOf = sizeOf,
-       _dispose = dispose;
+       _maxBytes = maxBytes;
 
   final int _maxBytes;
   final int Function(T value) _sizeOf;

@@ -21,9 +21,9 @@ class IosPhotoLibraryMediaStoreSession
         OwnedMediaStoreSession,
         ResumableFileMediaStoreSession {
   const IosPhotoLibraryMediaStoreSession({
-    MethodChannel channel = const MethodChannel('parfait/ios_photos'),
+    this._channel = const MethodChannel('parfait/ios_photos'),
     this.stagingDirectory,
-  }) : _channel = channel;
+  });
 
   final MethodChannel _channel;
 
@@ -150,10 +150,9 @@ class _IosPhotoStagedHandle implements ResumableMediaStoreHandle {
     required this.stagedFile,
     required this.album,
     required this.mimeType,
-    required MethodChannel channel,
-    required IOSink sink,
-  }) : _channel = channel,
-       _sink = sink;
+    required this._channel,
+    required this._sink,
+  });
 
   @override
   final int id;

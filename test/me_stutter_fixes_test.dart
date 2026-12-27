@@ -328,61 +328,58 @@ void main() {
     expect(okStatus.isCompletedFor('100', dest), isTrue);
   });
 
-  test(
-    'downloadManagerProvider skips markCompleted on error and resets on dest change',
-    () async {
-      final errContainer = ProviderContainer.test(
-        overrides: [
-          accountStoreProvider.overrideWith(() => StubAccountStore()),
-          downloadSinkFactoryProvider.overrideWithValue(
-            _ScanSinkFactory(fail: true),
-          ),
-        ],
-      );
-      await errContainer.read(accountStoreProvider.future);
-      errContainer.read(downloadManagerProvider);
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-      expect(
-        errContainer.read(downloadRecoveryStatusProvider).isCompleted,
-        isFalse,
-      );
+  test('downloadManagerProvider skips markCompleted on error and resets on dest change', () async {
+    final errContainer = ProviderContainer.test(
+      overrides: [
+        accountStoreProvider.overrideWith(() => StubAccountStore()),
+        downloadSinkFactoryProvider.overrideWithValue(
+          _ScanSinkFactory(fail: true),
+        ),
+      ],
+    );
+    await errContainer.read(accountStoreProvider.future);
+    errContainer.read(downloadManagerProvider);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      errContainer.read(downloadRecoveryStatusProvider).isCompleted,
+      isFalse,
+    );
 
-      final okContainer = ProviderContainer.test(
-        overrides: [
-          accountStoreProvider.overrideWith(() => StubAccountStore()),
-          downloadSinkFactoryProvider.overrideWithValue(
-            _ScanSinkFactory(fail: false),
-          ),
-          downloadDestinationProvider.overrideWith(
-            (ref) => ref.watch(_testDestProvider),
-          ),
-        ],
-      );
-      await okContainer.read(accountStoreProvider.future);
-      okContainer.read(downloadManagerProvider);
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-      final dest = downloadRecoveryDestinationIdentity(
-        DownloadDestination.builtin,
-        DownloadDestination.builtin,
-      );
-      expect(
-        okContainer
-            .read(downloadRecoveryStatusProvider)
-            .isCompletedFor('100', dest),
-        isTrue,
-      );
+    final okContainer = ProviderContainer.test(
+      overrides: [
+        accountStoreProvider.overrideWith(() => StubAccountStore()),
+        downloadSinkFactoryProvider.overrideWithValue(
+          _ScanSinkFactory(fail: false),
+        ),
+        downloadDestinationProvider.overrideWith(
+          (ref) => ref.watch(_testDestProvider),
+        ),
+      ],
+    );
+    await okContainer.read(accountStoreProvider.future);
+    okContainer.read(downloadManagerProvider);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    final dest = downloadRecoveryDestinationIdentity(
+      DownloadDestination.builtin,
+      DownloadDestination.builtin,
+    );
+    expect(
       okContainer
-          .read(_testDestProvider.notifier)
-          .set(const DownloadDestination.customAlbum('Custom'));
-      okContainer.read(downloadDestinationProvider);
-      expect(
-        okContainer.read(downloadRecoveryStatusProvider).isCompleted,
-        isFalse,
-      );
-    },
-  );
+          .read(downloadRecoveryStatusProvider)
+          .isCompletedFor('100', dest),
+      isTrue,
+    );
+    okContainer
+        .read(_testDestProvider.notifier)
+        .set(const DownloadDestination.customAlbum('Custom'));
+    okContainer.read(downloadDestinationProvider);
+    expect(
+      okContainer.read(downloadRecoveryStatusProvider).isCompleted,
+      isFalse,
+    );
+  });
 
   test(
     'SecureTranslationCredentialStore caches and invalidates presence',

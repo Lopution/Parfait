@@ -234,9 +234,8 @@ void main() {
       expect(
         () => pipelineSync(h.backend.nativeHandle, 'bogus'),
         throwsA(
-          pipelineError(
-            native.ImagePipelineErrorKindDto.invalidConfig,
-          ).having((e) => e.message, 'message', contains('bogus')),
+          pipelineError(native.ImagePipelineErrorKindDto.invalidConfig)
+              .having((e) => e.message, 'message', contains('bogus')),
         ),
       );
       expect(
@@ -460,38 +459,32 @@ void main() {
       return (_start(config: _cfg(loopback: server.origin)), server);
     }
 
-    test(
-      'arrives whole on one range request, its progress against the whole length',
-      () async {
-        final bytes = patternBytes(size);
-        final (h, server) = await started({path: bytes});
-        h.backend.watchProgress(original, watching: true);
-        final r = await h.get(original);
-        expect(r.bytes, size);
-        expect(await r.file.readAsBytes(), bytes);
-        expect(server.ranges, ['bytes=0-']);
-        expect(server.referers, everyElement(PixivHeaders.image()['Referer']));
-        expect(server.targetHosts, ['i.pximg.net']);
-        await pollUntil(() => h.progress.isNotEmpty);
-        final progress = h.takeProgress();
-        expect(progress, isNotEmpty);
-        expect(progress.map((p) => p.$3), everyElement(size));
-        expect(progress.last.$2, lessThanOrEqualTo(size));
-      },
-    );
+    test('arrives whole on one range request, its progress against the whole length', () async {
+      final bytes = patternBytes(size);
+      final (h, server) = await started({path: bytes});
+      h.backend.watchProgress(original, watching: true);
+      final r = await h.get(original);
+      expect(r.bytes, size);
+      expect(await r.file.readAsBytes(), bytes);
+      expect(server.ranges, ['bytes=0-']);
+      expect(server.referers, everyElement(PixivHeaders.image()['Referer']));
+      expect(server.targetHosts, ['i.pximg.net']);
+      await pollUntil(() => h.progress.isNotEmpty);
+      final progress = h.takeProgress();
+      expect(progress, isNotEmpty);
+      expect(progress.map((p) => p.$3), everyElement(size));
+      expect(progress.last.$2, lessThanOrEqualTo(size));
+    });
 
-    test(
-      'a dropped connection continues from its received byte on the same route, asking If-Range',
-      () async {
-        final bytes = patternBytes(size);
-        final (h, server) = await started({path: bytes}, failOnceAt: 1 << 20);
-        h.backend.watchProgress(original, watching: true);
-        expect(await (await h.get(original)).file.readAsBytes(), bytes);
-        expect(server.ranges, ['bytes=0-', 'bytes=${1 << 20}-']);
-        expect(server.ifRanges.last, '"v1"');
-        expect(server.targetHosts, ['i.pximg.net', 'i.pximg.net']);
-      },
-    );
+    test('a dropped connection continues from its received byte on the same route, asking If-Range', () async {
+      final bytes = patternBytes(size);
+      final (h, server) = await started({path: bytes}, failOnceAt: 1 << 20);
+      h.backend.watchProgress(original, watching: true);
+      expect(await (await h.get(original)).file.readAsBytes(), bytes);
+      expect(server.ranges, ['bytes=0-', 'bytes=${1 << 20}-']);
+      expect(server.ifRanges.last, '"v1"');
+      expect(server.targetHosts, ['i.pximg.net', 'i.pximg.net']);
+    });
 
     test('a server that ignores Range sends the whole file at once', () async {
       final bytes = patternBytes(size);
@@ -707,147 +700,133 @@ void main() {
     });
   });
 
-  test(
-    'devLoopbackOrigin routes fetches to loopback and rebuilds policy on mode switch',
-    () async {
-      final s1 = PngServer(await _bind(), autoStop: true);
-      final s2 = PngServer(await _bind(), autoStop: true);
-      const doh = ['https://dns.example/dns-query'];
-      const blocked = {'i.pximg.net'};
-      NetworkAccessPolicy mkPol(NetworkMode m) {
-        final p = NetworkAccessPolicy(
-          mode: m,
-          revision: const NetworkRevision(0, networkIdentity: 'test-net'),
-          dohEndpoints: doh,
-          localNetworkBlockedHosts: blocked,
-        );
-        addTearDown(p.dispose);
-        return p;
-      }
-
-      var active = mkPol(NetworkMode.automatic);
-      final backend = NativeImageWorkerBackend.start(
-        policyReader: () => active,
-        config: _cfg(
-          mode: 'auto',
-          doh: doh,
-          blocked: blocked,
-          loopback: s1.origin,
-        ),
-        cacheDir: testTempDir('parfait-loopback-').path,
-        demand: ImageDemand(),
-        requireLiveTransport: false,
+  test('devLoopbackOrigin routes fetches to loopback and rebuilds policy on mode switch', () async {
+    final s1 = PngServer(await _bind(), autoStop: true);
+    final s2 = PngServer(await _bind(), autoStop: true);
+    const doh = ['https://dns.example/dns-query'];
+    const blocked = {'i.pximg.net'};
+    NetworkAccessPolicy mkPol(NetworkMode m) {
+      final p = NetworkAccessPolicy(
+        mode: m,
+        revision: const NetworkRevision(0, networkIdentity: 'test-net'),
+        dohEndpoints: doh,
+        localNetworkBlockedHosts: blocked,
       );
-      addTearDown(backend.dispose);
+      addTearDown(p.dispose);
+      return p;
+    }
 
-      Future<FetchResult> fetch(String u) =>
-          backend.fetch(u, priority: ImageFetchPriority.foreground);
-      expect(
-        (await fetch(
-          'https://i.pximg.net/img-master/img/loopback_1.png',
-        )).bytes,
-        onePixelPng.length,
+    var active = mkPol(NetworkMode.automatic);
+    final backend = NativeImageWorkerBackend.start(
+      policyReader: () => active,
+      config: _cfg(
+        mode: 'auto',
+        doh: doh,
+        blocked: blocked,
+        loopback: s1.origin,
+      ),
+      cacheDir: testTempDir('parfait-loopback-').path,
+      demand: ImageDemand(),
+      requireLiveTransport: false,
+    );
+    addTearDown(backend.dispose);
+
+    Future<FetchResult> fetch(String u) =>
+        backend.fetch(u, priority: ImageFetchPriority.foreground);
+    expect(
+      (await fetch('https://i.pximg.net/img-master/img/loopback_1.png')).bytes,
+      onePixelPng.length,
+    );
+    expect(s1.targetHosts, ['i.pximg.net']);
+
+    const holdPath = '/__pixiv__/i.pximg.net/hold/rebuild.png';
+    final midFlight = fetch('https://i.pximg.net/hold/rebuild.png');
+    await pollUntil(() => s1.hits[holdPath] == 1);
+    backend.applyConfig(_cfg(mode: 'auto', doh: doh, loopback: s2.origin));
+    await pollUntil(() => s2.hits[holdPath] == 1);
+    s2.release();
+    expect((await midFlight).bytes, onePixelPng.length);
+    expect(s2.targetHosts, ['i.pximg.net']);
+
+    expect(
+      (await fetch('https://i.pximg.net/img-master/img/loopback_2.png')).bytes,
+      onePixelPng.length,
+    );
+    expect(s2.targetHosts, ['i.pximg.net', 'i.pximg.net']);
+
+    active = mkPol(NetworkMode.directOnly);
+    backend.applyConfig(_cfg(mode: 'directOnly', doh: doh, blocked: blocked));
+    Object? blockedErr;
+    try {
+      await fetch('https://i.pximg.net/img-master/img/blocked_live.png');
+    } on Object catch (e) {
+      blockedErr = e;
+    }
+    expect(
+      blockedErr,
+      isA<LocalNetworkBlocked>().having((e) => e.host, 'host', 'i.pximg.net'),
+    );
+    expect(categorizeError(blockedErr!), ErrorCategory.localNetwork);
+    expect(s1.targetHosts, hasLength(2));
+    expect(s2.targetHosts, hasLength(2));
+  });
+
+  test('sync policy dispose before applyConfig rebuilds with shared cache and retries once', () async {
+    const blocked = {'i.pximg.net'};
+    NetworkAccessPolicy mkPol({Set<String> blockedHosts = const {}}) {
+      final p = NetworkAccessPolicy(
+        mode: NetworkMode.directOnly,
+        revision: const NetworkRevision(0, networkIdentity: 'test-net'),
+        dohEndpoints: const [],
+        localNetworkBlockedHosts: blockedHosts,
       );
-      expect(s1.targetHosts, ['i.pximg.net']);
+      addTearDown(p.dispose);
+      return p;
+    }
 
-      const holdPath = '/__pixiv__/i.pximg.net/hold/rebuild.png';
-      final midFlight = fetch('https://i.pximg.net/hold/rebuild.png');
-      await pollUntil(() => s1.hits[holdPath] == 1);
-      backend.applyConfig(_cfg(mode: 'auto', doh: doh, loopback: s2.origin));
-      await pollUntil(() => s2.hits[holdPath] == 1);
-      s2.release();
-      expect((await midFlight).bytes, onePixelPng.length);
-      expect(s2.targetHosts, ['i.pximg.net']);
+    var active = mkPol();
+    final backend = NativeImageWorkerBackend.start(
+      policyReader: () => active,
+      config: _cfg(mode: 'directOnly', doh: const []),
+      cacheDir: testTempDir('parfait-sync-dispose-').path,
+      demand: ImageDemand(),
+      requireLiveTransport: false,
+    );
+    addTearDown(backend.dispose);
 
-      expect(
-        (await fetch(
-          'https://i.pximg.net/img-master/img/loopback_2.png',
-        )).bytes,
-        onePixelPng.length,
-      );
-      expect(s2.targetHosts, ['i.pximg.net', 'i.pximg.net']);
+    // Synchronous policy replacement (ref.listen path) rebuilds immediately.
+    final firstHandle = backend.nativeHandle;
+    final pol2 = mkPol();
+    active = pol2;
+    backend.syncPolicy();
+    final secondHandle = backend.nativeHandle;
+    expect(identical(secondHandle, firstHandle), isFalse);
 
-      active = mkPol(NetworkMode.directOnly);
-      backend.applyConfig(_cfg(mode: 'directOnly', doh: doh, blocked: blocked));
-      Object? blockedErr;
-      try {
-        await fetch('https://i.pximg.net/img-master/img/blocked_live.png');
-      } on Object catch (e) {
-        blockedErr = e;
-      }
-      expect(
-        blockedErr,
+    // Sync-dispose before applyConfig/syncPolicy: _runFetch rebuilds onto pol3
+    // and retries once instead of failing with ImageWorkerUnavailable.
+    active = mkPol(blockedHosts: blocked);
+    await pol2.dispose();
+    await expectLater(
+      backend.fetch(
+        'https://i.pximg.net/img-master/img/after_sync_dispose.png',
+        priority: ImageFetchPriority.foreground,
+      ),
+      throwsA(
         isA<LocalNetworkBlocked>().having((e) => e.host, 'host', 'i.pximg.net'),
-      );
-      expect(categorizeError(blockedErr!), ErrorCategory.localNetwork);
-      expect(s1.targetHosts, hasLength(2));
-      expect(s2.targetHosts, hasLength(2));
-    },
-  );
-
-  test(
-    'sync policy dispose before applyConfig rebuilds with shared cache and retries once',
-    () async {
-      const blocked = {'i.pximg.net'};
-      NetworkAccessPolicy mkPol({Set<String> blockedHosts = const {}}) {
-        final p = NetworkAccessPolicy(
-          mode: NetworkMode.directOnly,
-          revision: const NetworkRevision(0, networkIdentity: 'test-net'),
-          dohEndpoints: const [],
-          localNetworkBlockedHosts: blockedHosts,
-        );
-        addTearDown(p.dispose);
-        return p;
-      }
-
-      var active = mkPol();
-      final backend = NativeImageWorkerBackend.start(
-        policyReader: () => active,
-        config: _cfg(mode: 'directOnly', doh: const []),
-        cacheDir: testTempDir('parfait-sync-dispose-').path,
-        demand: ImageDemand(),
-        requireLiveTransport: false,
-      );
-      addTearDown(backend.dispose);
-
-      // Synchronous policy replacement (ref.listen path) rebuilds immediately.
-      final firstHandle = backend.nativeHandle;
-      final pol2 = mkPol();
-      active = pol2;
-      backend.syncPolicy();
-      final secondHandle = backend.nativeHandle;
-      expect(identical(secondHandle, firstHandle), isFalse);
-
-      // Sync-dispose before applyConfig/syncPolicy: _runFetch rebuilds onto pol3
-      // and retries once instead of failing with ImageWorkerUnavailable.
-      active = mkPol(blockedHosts: blocked);
-      await pol2.dispose();
-      await expectLater(
-        backend.fetch(
-          'https://i.pximg.net/img-master/img/after_sync_dispose.png',
-          priority: ImageFetchPriority.foreground,
-        ),
-        throwsA(
-          isA<LocalNetworkBlocked>().having(
-            (e) => e.host,
-            'host',
-            'i.pximg.net',
-          ),
-        ),
-      );
-      expect(identical(backend.nativeHandle, secondHandle), isFalse);
-      final thirdHandle = backend.nativeHandle;
-      // Atomic rebuild: invalid config fails before mutating active handle/policy.
-      active = mkPol();
-      expect(
-        () => backend.applyConfig(
-          _cfg(mode: 'directOnly', doh: const [], loopback: 'https://bad.host'),
-        ),
-        throwsA(pipelineError(native.ImagePipelineErrorKindDto.invalidConfig)),
-      );
-      expect(identical(backend.nativeHandle, thirdHandle), isTrue);
-      backend.syncPolicy();
-      expect(identical(backend.nativeHandle, thirdHandle), isFalse);
-    },
-  );
+      ),
+    );
+    expect(identical(backend.nativeHandle, secondHandle), isFalse);
+    final thirdHandle = backend.nativeHandle;
+    // Atomic rebuild: invalid config fails before mutating active handle/policy.
+    active = mkPol();
+    expect(
+      () => backend.applyConfig(
+        _cfg(mode: 'directOnly', doh: const [], loopback: 'https://bad.host'),
+      ),
+      throwsA(pipelineError(native.ImagePipelineErrorKindDto.invalidConfig)),
+    );
+    expect(identical(backend.nativeHandle, thirdHandle), isTrue);
+    backend.syncPolicy();
+    expect(identical(backend.nativeHandle, thirdHandle), isFalse);
+  });
 }

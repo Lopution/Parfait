@@ -344,9 +344,9 @@ class NovelLayout {
     required this.key,
     required this.pages,
     required this.totalCharacters,
-    required List<String> paragraphOrder,
+    required this._paragraphOrder,
     this.isPreliminary = false,
-  }) : _paragraphOrder = paragraphOrder;
+  });
 
   final NovelLayoutKey key;
   final List<NovelLayoutPage> pages;

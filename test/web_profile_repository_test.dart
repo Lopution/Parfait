@@ -284,9 +284,8 @@ void main() {
           '{"error":false,"body":{"name":"OldName"}}',
           '{"error":true,"message":"invalid profile"}',
         ]);
-        final outcome = await (await _webRepo(
-          httpClient: client,
-        )).submit(_renameRequest());
+        final outcome = await (await _webRepo(httpClient: client))
+            .submit(_renameRequest());
 
         expect(outcome, isA<ProfileEditSubmitFailure>());
         expect(

@@ -315,9 +315,8 @@ class MediaStoreSinkFactory
 
 class _MediaStoreSink
     implements DownloadSink, DownloadSinkOutputMetadata, ResumableDownloadSink {
-  _MediaStoreSink(MediaStoreHandle handle, {int seededBytes = 0})
+  _MediaStoreSink(MediaStoreHandle handle, {this._seededBytes = 0})
     : _handle = handle,
-      _seededBytes = seededBytes,
       _writer = _CoalescingChannelWriter(handle.write);
 
   final MediaStoreHandle _handle;
@@ -489,11 +488,9 @@ class SafDownloadSink implements DownloadSink, ResumableDownloadSink {
   SafDownloadSink(
     SafDocumentSink doc, {
     required this.owner,
-    bool staged = false,
-    int seededBytes = 0,
+    this._staged = false,
+    this._seededBytes = 0,
   }) : _doc = doc,
-       _staged = staged,
-       _seededBytes = seededBytes,
        _writer = _CoalescingChannelWriter(doc.write);
 
   final SafDocumentSink _doc;
@@ -573,11 +570,7 @@ class DestinationAwareSinkFactory
         ResumableDownloadSinkFactory,
         RecoverableDownloadSinkFactory,
         RawDownloadSinkFactory {
-  DestinationAwareSinkFactory({
-    required MediaStoreSinkFactory mediaStore,
-    required SafDocumentSinkFactory saf,
-  }) : _mediaStore = mediaStore,
-       _saf = saf;
+  DestinationAwareSinkFactory({required this._mediaStore, required this._saf});
 
   final MediaStoreSinkFactory _mediaStore;
   final SafDocumentSinkFactory _saf;

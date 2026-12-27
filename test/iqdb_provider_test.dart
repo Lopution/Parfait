@@ -8,6 +8,7 @@ import 'package:parfait/core/reverse_image/image_input.dart';
 import 'package:parfait/core/reverse_image/iqdb_provider.dart';
 import 'package:parfait/core/reverse_image/reverse_image_engine.dart';
 import 'package:parfait/core/reverse_image/reverse_image_provider.dart';
+
 import 'helpers/image_headers.dart';
 
 void main() {
@@ -98,9 +99,8 @@ void main() {
   });
 
   Future<ReverseImageSearchOutcome> answer(http.Response response) =>
-      IqdbWebViewProvider(
-        client: MockClient((_) async => response),
-      ).search(input);
+      IqdbWebViewProvider(client: MockClient((_) async => response))
+          .search(input);
 
   test('each bad answer is a visible failure with its code', () async {
     const challenge =

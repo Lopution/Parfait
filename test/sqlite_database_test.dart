@@ -86,24 +86,21 @@ void main() {
     },
   );
 
-  test(
-    'routes default path to memory in test and <databasesPath>/<name> when enabled',
-    () async {
-      final dir = testTempDir('parfait-sqlite-');
-      final expectedDisk = path.join(dir.path, 'sample.db');
-      for (final (inMem, expectedNativePath, expectedOnDisk) in [
-        (true, null, false),
-        (false, expectedDisk, true),
-      ]) {
-        final opener = _GatedNativeOpener(dir: dir.path);
-        final db = subject(opener: opener, inMemory: inMem);
-        await db.database;
-        await db.close();
-        expect(opener.openCalls.single.$2, expectedNativePath);
-        expect(opener.openCalls.single.$2 != null, expectedOnDisk);
-      }
-    },
-  );
+  test('routes default path to memory in test and <databasesPath>/<name> when enabled', () async {
+    final dir = testTempDir('parfait-sqlite-');
+    final expectedDisk = path.join(dir.path, 'sample.db');
+    for (final (inMem, expectedNativePath, expectedOnDisk) in [
+      (true, null, false),
+      (false, expectedDisk, true),
+    ]) {
+      final opener = _GatedNativeOpener(dir: dir.path);
+      final db = subject(opener: opener, inMemory: inMem);
+      await db.database;
+      await db.close();
+      expect(opener.openCalls.single.$2, expectedNativePath);
+      expect(opener.openCalls.single.$2 != null, expectedOnDisk);
+    }
+  });
 
   test(
     'close is safe when never opened or failed and blocks later opens',

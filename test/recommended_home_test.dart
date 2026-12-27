@@ -341,9 +341,8 @@ void main() {
     fixture.failRecommended = true;
     await container
         .read(
-          recommendedFeedProvider((
-            type: RecommendedContentType.illust,
-          )).notifier,
+          recommendedFeedProvider((type: RecommendedContentType.illust))
+              .notifier,
         )
         .refresh();
     await tester.pump();

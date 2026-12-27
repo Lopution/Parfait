@@ -25,11 +25,13 @@ import 'helpers/detail_world.dart';
 import 'helpers/download_world.dart';
 import 'helpers/fake_account.dart';
 import 'helpers/illust_fixtures.dart';
+
 import 'package:visibility_detector/visibility_detector.dart';
 
 import 'helpers/illust_detail_page_support.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/waits.dart';
+
 import 'package:parfait/app/icons/ui_icons.dart';
 
 Future<ProviderContainer> _pumpCustomWork(

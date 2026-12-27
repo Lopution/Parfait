@@ -5,8 +5,9 @@ typedef UgoiraTickCancel = void Function();
 
 /// Starts a frame-aligned tick source (e.g. a Flutter VSync `Ticker`) that
 /// invokes [onTick] with the monotonic elapsed delta since the previous tick.
-typedef UgoiraTickStarter =
-    UgoiraTickCancel Function(void Function(Duration delta) onTick);
+typedef UgoiraTickStarter = UgoiraTickCancel Function(
+  void Function(Duration delta) onTick,
+);
 
 /// Monotonic, deadline-based Ugoira playback scheduler.
 ///
@@ -18,17 +19,15 @@ typedef UgoiraTickStarter =
 class UgoiraScheduler {
   UgoiraScheduler({
     required List<Duration> delays,
-    required void Function(int index) onFrame,
+    required this._onFrame,
     this.autoTick = true,
     this.tickInterval = const Duration(milliseconds: 16),
-    UgoiraTickStarter? startTick,
+    this._startTick,
     int initialIndex = 0,
   }) : assert(delays.isNotEmpty),
        assert(tickInterval > Duration.zero),
        assert(initialIndex >= 0 && initialIndex < delays.length),
        _delays = List.unmodifiable(delays),
-       _onFrame = onFrame,
-       _startTick = startTick,
        _currentIndex = initialIndex,
        _remaining = delays[initialIndex] {
     if (delays.any((delay) => delay <= Duration.zero)) {

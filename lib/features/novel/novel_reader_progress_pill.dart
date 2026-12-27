@@ -22,9 +22,9 @@ class NovelReaderProgressPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = ParfaitTheme.of(
-      context,
-    ).typography.bodyMedium.copyWith(color: foreground).tabular;
+    final style = ParfaitTheme.of(context).typography.bodyMedium
+        .copyWith(color: foreground)
+        .tabular;
     return ParfaitTappable(
       borderRadius: ParfaitShape.pill,
       minHitSize: const Size.square(ParfaitSpacing.touchMin),
@@ -73,11 +73,8 @@ Widget novelStepGlyph(BuildContext context, String label, Color color) =>
             label,
             maxLines: 1,
             softWrap: false,
-            style: ParfaitTheme.of(context).typography.titleSmall.copyWith(
-              color: color,
-              height: 1,
-              letterSpacing: -0.3,
-            ),
+            style: ParfaitTheme.of(context).typography.titleSmall
+                .copyWith(color: color, height: 1, letterSpacing: -0.3),
           ),
         ),
       ),

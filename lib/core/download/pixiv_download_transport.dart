@@ -52,13 +52,11 @@ class HttpDownloadTransport
     Set<String>? allowedHosts,
     this.requireHttps = true,
     this.strictUrlPolicy = false,
-    String? Function()? updateProxyPrefixProvider,
-    Set<String> Function()? blockedHostsProvider,
+    this._updateProxyPrefixProvider,
+    this._blockedHostsProvider,
   }) : _ownsClient = httpClient == null,
        httpClient = httpClient ?? http.Client(),
-       allowedHosts = allowedHosts ?? PixivClientIdentity.downloadHosts,
-       _updateProxyPrefixProvider = updateProxyPrefixProvider,
-       _blockedHostsProvider = blockedHostsProvider;
+       allowedHosts = allowedHosts ?? PixivClientIdentity.downloadHosts;
 
   final http.Client httpClient;
   final int maxRedirects;
@@ -261,10 +259,9 @@ class HttpDownloadTransport
 class _HttpHop implements RawHop, _RawHopHeaders {
   _HttpHop(
     this._response, {
-    required int? contentLength,
-    required void Function() onAbort,
-  }) : _contentLength = contentLength,
-       _onAbort = onAbort;
+    required this._contentLength,
+    required this._onAbort,
+  });
 
   final http.StreamedResponse _response;
   final int? _contentLength;
@@ -308,8 +305,7 @@ class _HttpHop implements RawHop, _RawHopHeaders {
 /// keeps the idle socket open.
 class _HopDownloadResponse
     implements DownloadResponse, DownloadResponseMetadata {
-  _HopDownloadResponse(this._hop, {required DownloadCancelToken cancelToken})
-    : _cancelToken = cancelToken {
+  _HopDownloadResponse(this._hop, {required this._cancelToken}) {
     unawaited(
       _cancelToken.whenCancel.then((_) {
         _requestCancellation();

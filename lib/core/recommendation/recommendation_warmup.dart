@@ -25,14 +25,11 @@ import 'taste_profile_engine.dart';
 /// background multi-page Pixiv bookmark warm-up without blocking feed loads.
 class RecommendationWarmupCoordinator {
   RecommendationWarmupCoordinator({
-    required Ref ref,
-    required RecommendationRepository repository,
-    required TagFoldTable tagFold,
-    required DateTime Function() now,
-  }) : _ref = ref,
-       _repository = repository,
-       _tagFold = tagFold,
-       _now = now;
+    required this._ref,
+    required this._repository,
+    required this._tagFold,
+    required this._now,
+  });
 
   static const Duration warmupCooldown = Duration(days: 7);
   static const Duration warmupFailureBackoff = Duration(minutes: 10);

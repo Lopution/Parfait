@@ -41,7 +41,7 @@ class DownloadManager {
   DownloadManager({
     required DownloadTransport transport,
     required DownloadSinkFactory sinkFactory,
-    int maxConcurrent = 3,
+    this._maxConcurrent = 3,
     Duration progressThrottle = _kProgressThrottle,
     DownloadSubmissionContextProvider? submissionContext,
     DownloadSubmissionContextForTarget? submissionContextForTarget,
@@ -52,8 +52,7 @@ class DownloadManager {
     bool continueStalls = false,
     DownloadTargetExecutor? customExecutor,
     DateTime Function()? now,
-  }) : _maxConcurrent = maxConcurrent,
-       _rt = DownloadRuntime(
+  }) : _rt = DownloadRuntime(
          transport: transport,
          sinkFactory: sinkFactory,
          recoveryStore: recoveryStore ?? MemoryDownloadRecoveryStore(),

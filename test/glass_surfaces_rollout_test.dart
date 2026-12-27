@@ -64,9 +64,8 @@ void main() {
     (tester) async {
       final (container, _, _) = await makeWorld();
       final entity = parseIllust(illustJson(42));
-      final colors = ParfaitThemeData.resolve(
-        brightness: Brightness.light,
-      ).colors;
+      final colors = ParfaitThemeData.resolve(brightness: Brightness.light)
+          .colors;
 
       await tester.pumpWidget(
         _glassHost(
@@ -148,9 +147,8 @@ void main() {
     (tester) async {
       final controller = TextEditingController();
       addTearDown(controller.dispose);
-      final colors = ParfaitThemeData.resolve(
-        brightness: Brightness.light,
-      ).colors;
+      final colors = ParfaitThemeData.resolve(brightness: Brightness.light)
+          .colors;
 
       await tester.pumpWidget(
         _glassHost(
@@ -204,9 +202,8 @@ void main() {
   testWidgets(
     'floating buttons use regular glass, ElasticPress, and LiquidGlassGroup',
     (tester) async {
-      final colors = ParfaitThemeData.resolve(
-        brightness: Brightness.light,
-      ).colors;
+      final colors = ParfaitThemeData.resolve(brightness: Brightness.light)
+          .colors;
       await tester.pumpWidget(
         _glassHost(
           child: ParfaitTonalButtonGroup(
@@ -335,9 +332,8 @@ void main() {
     container
         .read(networkRestoreSignalProvider.notifier)
         .observe(offlineNetworkIdentity);
-    final colors = ParfaitThemeData.resolve(
-      brightness: Brightness.light,
-    ).colors;
+    final colors = ParfaitThemeData.resolve(brightness: Brightness.light)
+        .colors;
 
     await tester.pumpWidget(
       _glassHost(
@@ -358,9 +354,8 @@ void main() {
   testWidgets('ParfaitMenu uses menu glass, rim, hold, and LiquidGlassFade', (
     tester,
   ) async {
-    final colors = ParfaitThemeData.resolve(
-      brightness: Brightness.light,
-    ).colors;
+    final colors = ParfaitThemeData.resolve(brightness: Brightness.light)
+        .colors;
     await tester.pumpWidget(
       _glassHost(
         child: Builder(

@@ -134,11 +134,7 @@ class _DockPressTransform extends SingleChildRenderObjectWidget {
 }
 
 class _RenderDockPressTransform extends RenderProxyBox {
-  _RenderDockPressTransform({
-    ValueListenable<double>? swell,
-    ValueListenable<double>? stretch,
-  }) : _swell = swell,
-       _stretch = stretch;
+  _RenderDockPressTransform({this._swell, this._stretch});
 
   ValueListenable<double>? _swell;
   set swell(ValueListenable<double>? value) {

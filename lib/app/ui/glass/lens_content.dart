@@ -52,9 +52,9 @@ class LensGlass extends StatelessWidget {
     }
     final colors = ParfaitTheme.colorsOf(context);
     return LiquidGlass(
-      style: LiquidGlassStyle.lens(
-        colors,
-      ).copyWith(dispersion: dispersion).scale(amount),
+      style: LiquidGlassStyle.lens(colors)
+          .copyWith(dispersion: dispersion)
+          .scale(amount),
       hold: hold,
       steadyFrost: steadyFrost,
       isolateLevel: true,

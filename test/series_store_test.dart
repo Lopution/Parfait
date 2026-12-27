@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:parfait/core/auth/account_store.dart';
 import 'package:parfait/core/series/series_models.dart';
 import 'package:parfait/core/series/series_store.dart';
+
 import 'helpers/fake_account.dart';
 
 IllustSeriesEntity _series(

@@ -113,8 +113,7 @@ class DesktopWorkspaceTab {
 /// Tab 0 is always the permanent `StatefulNavigationShell` root workspace;
 /// indices `1..n` map to `secondaryTabs[index - 1]`.
 class DesktopWorkspaceTabsController extends ChangeNotifier {
-  DesktopWorkspaceTabsController({DesktopTabPageBuilder? pageBuilder})
-    : _pageBuilder = pageBuilder;
+  DesktopWorkspaceTabsController({this._pageBuilder});
 
   static DesktopWorkspaceTabsController? _active;
 

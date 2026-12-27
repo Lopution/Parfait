@@ -26,12 +26,11 @@ class ParfaitTabController extends ChangeNotifier {
     int initialIndex = 0,
     required this.length,
     required TickerProvider vsync,
-    Duration? animationDuration,
+    this._animationDuration,
   }) : assert(length >= 0),
        assert(length == 0 || (initialIndex >= 0 && initialIndex < length)),
        _index = initialIndex,
        _previousIndex = initialIndex,
-       _animationDuration = animationDuration,
        _animationController = length < 2
            ? null
            : AnimationController.unbounded(
@@ -557,9 +556,8 @@ class _ParfaitTabBarState extends State<ParfaitTabBar> {
               (widest + ParfaitTabBar._labelPadding.horizontal).ceilToDouble(),
             );
             final cappedWidth = slot * count;
-            final isWide = FormFactor.of(
-              context,
-            ).hasRail(MediaQuery.sizeOf(context).width);
+            final isWide = FormFactor.of(context)
+                .hasRail(MediaQuery.sizeOf(context).width);
             if ((!isWide && constraints.maxWidth < AppBreakpoints.medium) ||
                 constraints.maxWidth <= cappedWidth) {
               return buildRow(constraints.maxWidth);
