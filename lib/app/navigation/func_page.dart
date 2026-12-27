@@ -56,6 +56,7 @@ class FuncPage<T> extends Page<T> {
     this.sharedElement = false,
     this.sharedElementBackdrop = true,
     this.boundedOverlayOnWide = false,
+    this.releaseChildOnComplete = false,
     super.key,
     super.name,
     super.arguments,
@@ -84,6 +85,13 @@ class FuncPage<T> extends Page<T> {
   /// Whether wide flat viewports keep the underlying route visible behind
   /// a bounded detail overlay rather than obscuring it cleanly offstage.
   final bool boundedOverlayOnWide;
+
+  /// Drops [child] on the frame [Route.didComplete] fires while this route is
+  /// waiting in `Navigator`'s `removing` state behind an entering transition.
+  /// Used by `StatefulShellRoute` so a fast `go()` back to the shell (e.g.
+  /// `StartupGate` rescuing `/login/callback`) never mounts a second
+  /// `StatefulNavigationShell` sharing the same `GlobalKey` in one frame.
+  final bool releaseChildOnComplete;
 
   /// Whether [route] is currently presented as a wide bounded overlay over a
   /// visible underlying route rather than covering the full page.
@@ -159,6 +167,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
   _IosCanvasDismissController<T>? _activeCanvasDismiss;
   bool _routeDisposed = false;
   bool _boundedOverlayActive = false;
+  bool _completed = false;
 
   bool get _popGestureInProgress =>
       _activePopGesture != null || _activeCanvasDismiss != null;
@@ -337,6 +346,15 @@ class _FuncPageRoute<T> extends PageRoute<T> {
   }
 
   @override
+  void didComplete(T? result) {
+    _completed = true;
+    super.didComplete(result);
+    if (_page.releaseChildOnComplete) {
+      changedInternalState();
+    }
+  }
+
+  @override
   void dispose() {
     _routeDisposed = true;
     _activePopGesture = null;
@@ -490,6 +508,9 @@ class _FuncPageRoute<T> extends PageRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    if (_page.releaseChildOnComplete && _completed) {
+      return const SizedBox.shrink();
+    }
     // One structure for the route's whole life, whatever the phase: the
     // page lives under the route's GlobalKey, and a changed widget type
     // here would reparent it, rebuilding the whole page in that frame.
