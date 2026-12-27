@@ -1273,6 +1273,7 @@ impl SecureResolver for DohResolver {
         state.ech_slot.remember(key, result, now_ms, ttl);
     }
 
+    #[optimize(size)]
     fn rebind_initial_identity(&self, identity: &str) {
         if self.disposed.load(Ordering::Acquire) || identity == "initial" {
             return;

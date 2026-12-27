@@ -818,6 +818,7 @@ async fn run_probe_for<B: FrontDiscoveryBackend + ?Sized + 'static>(
     }
 }
 
+#[optimize(size)]
 async fn finish_run<B: FrontDiscoveryBackend + ?Sized + 'static>(
     inner: &FrontDiscoveryInner<B>,
     run_id: u64,

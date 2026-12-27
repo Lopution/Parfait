@@ -243,6 +243,7 @@ static MIGRATE_TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 /// does not exist yet: checkpoints any WAL frames into `from`, copies to a
 /// unique sibling temporary file, fsyncs, and installs into `to` without
 /// overwriting an existing destination.
+#[optimize(size)]
 pub fn migrate_legacy_db_file(from: &Path, to: &Path) -> StorageResult<bool> {
     if to.exists() || !from.exists() {
         return Ok(false);
