@@ -109,6 +109,7 @@ class FeedItemExtent extends InheritedWidget {
     this.heightRatio,
     this.decodeWidth,
     this.env,
+    this.extentMetrics,
     required super.child,
   });
 
@@ -116,6 +117,7 @@ class FeedItemExtent extends InheritedWidget {
   final double? heightRatio;
   final int? decodeWidth;
   final FeedCardEnv? env;
+  final IllustCardExtentMetrics? extentMetrics;
 
   static FeedItemExtent? maybeScopeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FeedItemExtent>();
@@ -128,7 +130,8 @@ class FeedItemExtent extends InheritedWidget {
       width != oldWidget.width ||
       heightRatio != oldWidget.heightRatio ||
       decodeWidth != oldWidget.decodeWidth ||
-      env != oldWidget.env;
+      env != oldWidget.env ||
+      extentMetrics != oldWidget.extentMetrics;
 }
 
 /// The narrowest card and the fewest columns at each density: a phone
@@ -370,12 +373,16 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
     if (illustEntities != null) {
       final textScaler = MediaQuery.textScalerOf(context);
       final heightBehavior = DefaultTextHeightBehavior.maybeOf(context);
+      final defaultStyle = DefaultTextStyle.of(context).style;
+      final appLocale = Localizations.maybeLocaleOf(context);
       final includeRank = widget.illustRank != null;
       final metricsKey = (
         cardEnv.titleStyle,
         cardEnv.authorStyle,
         includeRank ? theme.typography.rank : null,
         includeRank ? theme.typography.rankPodium : null,
+        defaultStyle,
+        appLocale,
         textScaler,
         direction,
         heightBehavior,
@@ -399,14 +406,19 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
     final leftOrigin = direction == TextDirection.ltr ? rail : 0.0;
     final windowSpec = WindowLayoutSpec.of(context);
 
-    Widget wrapExtent(double w, Widget c, {double? heightRatio}) =>
-        FeedItemExtent(
-          width: w,
-          heightRatio: heightRatio,
-          decodeWidth: PixivImage.feedDecodeWidthFor(w, devicePixelRatio: dpr),
-          env: cardEnv,
-          child: c,
-        );
+    Widget wrapExtent(
+      double w,
+      Widget c, {
+      double? heightRatio,
+      IllustCardExtentMetrics? metrics,
+    }) => FeedItemExtent(
+      width: w,
+      heightRatio: heightRatio,
+      decodeWidth: PixivImage.feedDecodeWidthFor(w, devicePixelRatio: dpr),
+      env: cardEnv,
+      extentMetrics: metrics,
+      child: c,
+    );
 
     Widget buildItem(
       BuildContext context,
@@ -487,6 +499,7 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
                 addAutomaticKeepAlives: false,
               ),
             ),
+            metrics: metrics,
           ),
         ),
       );
