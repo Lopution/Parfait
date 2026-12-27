@@ -19,31 +19,6 @@ class ReTapChannel extends ChangeNotifier {
   }
 }
 
-final _deepJumpResetters = Expando<Set<VoidCallback>>('deepJumpReset');
-
-/// Registers [onDeepJump] to fire right before [reTapScrollToTop] jumps
-/// [controller] across more than two viewports, letting masonry slivers mount
-/// cleanly from index `0` instead of laying out every skipped item backwards.
-VoidCallback registerDeepJumpReset(
-  ScrollController controller,
-  VoidCallback onDeepJump,
-) {
-  final set = _deepJumpResetters[controller] ??= <VoidCallback>{};
-  set.add(onDeepJump);
-  return () {
-    set.remove(onDeepJump);
-    if (set.isEmpty) _deepJumpResetters[controller] = null;
-  };
-}
-
-void _notifyDeepJump(ScrollController controller) {
-  final listeners = _deepJumpResetters[controller];
-  if (listeners == null || listeners.isEmpty) return;
-  for (final listener in List<VoidCallback>.of(listeners)) {
-    listener();
-  }
-}
-
 /// Scrolls an explicit page controller to the top using the app motion gate.
 /// A list already at the top refreshes instead (HCI 10), when its
 /// [PullToRefresh] was given [controller].
@@ -59,16 +34,11 @@ void reTapScrollToTop(BuildContext context, ScrollController controller) {
     position.viewportDimension,
   );
   final duration = MotionTokens.resolve(context, plan.duration);
-  final isDeepJump =
-      position.viewportDimension > 0 &&
-      position.pixels > position.viewportDimension * 2;
   if (duration == Duration.zero) {
-    if (isDeepJump) _notifyDeepJump(controller);
     controller.jumpTo(0);
     return;
   }
   if (plan.start < position.pixels) {
-    if (isDeepJump) _notifyDeepJump(controller);
     controller.jumpTo(plan.start);
   }
   controller.animateTo(0, duration: duration, curve: MotionTokens.spatialCurve);

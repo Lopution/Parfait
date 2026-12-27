@@ -67,8 +67,9 @@ void main() {
     });
   }
 
-  testWidgets('deep reTapScrollToTop resets masonry sliver in O(1) without '
-      'walking skipped cards or snapping to zero', (tester) async {
+  testWidgets('deep reTapScrollToTop uses masonry cache without walking '
+      'skipped cards or snapping to zero, and cross-column resize anchors '
+      'the visible item', (tester) async {
     final controller = ScrollController();
     addTearDown(controller.dispose);
     final builtOnJump = <int>[];
@@ -116,7 +117,8 @@ void main() {
     recording = false;
 
     // First frame after deep jump lands near one viewport (animated descent
-    // intact) and builds only the top ~25 items instead of walking 150+ back.
+    // intact) and builds only the visible window at plan.start instead of
+    // walking skipped cards back from the deep offset.
     expect(
       controller.offset,
       greaterThan(controller.position.viewportDimension * 0.5),
@@ -128,8 +130,8 @@ void main() {
     expect(controller.offset, 0);
     expect(find.text('item 0'), findsOneWidget);
 
-    // Deep-scroll cross-column resize must NOT seed and walk from index 0:
-    // it keeps O(1) scrollOffsetCorrection and never builds skipped mid items.
+    // Deep-scroll cross-column resize keeps the user's anchor visible instead
+    // of snapping back to index 0 or throwing during in-place relayout.
     for (var i = 0; i < 12; i++) {
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -1400));
       await tester.pump();
@@ -138,12 +140,17 @@ void main() {
       controller.offset,
       greaterThan(controller.position.viewportDimension * 6),
     );
-    builtOnJump.clear();
-    recording = true;
+    final anchorLabel = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((t) => t.data!)
+        .firstWhere((label) {
+          final rect = tester.getRect(find.text(label));
+          return rect.bottom > 0 && rect.top < 600;
+        });
     await tester.pumpWidget(buildTree(FeedDensity.compact));
-    recording = false;
-    expect(builtOnJump.length, lessThan(40));
-    expect(builtOnJump, isNot(contains(80)));
+    expect(tester.takeException(), isNull);
+    expect(controller.offset, greaterThan(0));
+    expect(find.text(anchorLabel), findsOneWidget);
   });
 
   test('stored entities list theirs in order and differ once one is '

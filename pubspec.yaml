@@ -39,7 +39,7 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^3.5.0
   flutter_secure_storage: ^11.0.0
-  flutter_staggered_grid_view: ^0.7.0
+  flutter_staggered_grid_view: ^0.9.0
   go_router: ^18.0.1
   html: ^0.15.0
   http: ^1.2.0
@@ -53,13 +53,13 @@ dependencies:
     path: plugins/parfait_native
   path: ^1.9.1
   path_provider: ^2.1.5
-  screen_retriever: ^0.2.2
+  screen_retriever: ^0.4.2
   share_plus: ^13.3.0
   shared_preferences: ^2.5.0
   shared_preferences_platform_interface: ^2.4.0
   url_launcher: ^6.3.2
   visibility_detector: ^0.4.0
-  window_manager: ^0.5.2
+  window_manager: ^0.7.2
 dependency_overrides:
   # Vendored fork: an AGP 9 build fix and the reverse-image file chooser
   # slot. plugins/flutter_inappwebview_android/UPSTREAM.md lists every
@@ -90,3 +90,8 @@ flutter:
     - family: iconFont
       fonts:
         - asset: assets/icon.ttf
+
+hooks:
+  user_defines:
+    cnativeapi:
+      skip_platforms: [android, ios]

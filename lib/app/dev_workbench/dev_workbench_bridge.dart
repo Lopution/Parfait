@@ -14,7 +14,6 @@ import 'package:flutter/widgets.dart';
 import '../ui/primitives/parfait_tooltip.dart';
 
 import 'package:path/path.dart' as p;
-import 'package:window_manager/window_manager.dart';
 
 import '../../core/auth/account.dart';
 import '../../core/auth/account_store.dart';
@@ -34,6 +33,7 @@ import '../../core/platform/platform_caps.dart';
 import '../../core/settings/settings_controller.dart';
 import '../clipboard.dart';
 import '../navigation/forward_history.dart';
+import '../window/desktop_window_adapter.dart';
 
 const String _defineProfile = String.fromEnvironment(
   'PARFAIT_DEV_PROFILE_NAME',
@@ -529,7 +529,9 @@ class DevWorkbenchHostState extends ConsumerState<DevWorkbenchHost> {
         final clampedW = w.clamp(320.0, 3840.0);
         final clampedH = h.clamp(320.0, 2160.0);
         if (PlatformCaps.system().isDesktop) {
-          await windowManager.setSize(Size(clampedW, clampedH));
+          await ref
+              .read(desktopWindowAdapterProvider)
+              .setSize(Size(clampedW, clampedH));
         }
         return {'ok': true, 'width': clampedW, 'height': clampedH};
       case 'findBounds':
