@@ -26,10 +26,8 @@ typedef SaveWindowGeometryCallback = Future<void> Function({
 
 /// Lifecycle and geometry events observed on the main desktop window.
 mixin DesktopWindowListener {
-  void onWindowResize() {}
-  void onWindowResized() {}
-  void onWindowMove() {}
-  void onWindowMoved() {}
+  void onWindowResize([Size? size]) {}
+  void onWindowMove([Offset? position]) {}
   void onWindowMaximize() {}
   void onWindowUnmaximize() {}
   void onWindowEnterFullScreen() {}
@@ -69,12 +67,36 @@ abstract class DesktopWindowAdapter {
 }
 
 class WindowManagerAdapter implements DesktopWindowAdapter {
-  WindowManagerAdapter._();
+  WindowManagerAdapter._({
+    this._readMaximizedForTest,
+    this._readMinimizedForTest,
+    this._readFullScreenForTest,
+    this._isTestInstance = false,
+  });
+
+  /// Creates an isolated adapter instance for testing native event translation
+  /// without loading `libcnativeapi`.
+  @visibleForTesting
+  factory WindowManagerAdapter.forTesting({
+    bool Function()? isMaximized,
+    bool Function()? isMinimized,
+    bool Function()? isFullScreen,
+  }) => WindowManagerAdapter._(
+    readMaximizedForTest: isMaximized,
+    readMinimizedForTest: isMinimized,
+    readFullScreenForTest: isFullScreen,
+    isTestInstance: true,
+  );
 
   /// Shared adapter instance so `prepareDesktopWindow` and
   /// `DesktopWindowBinding` coordinate close-prevention and native listeners on
   /// the same window handle.
   static final WindowManagerAdapter shared = WindowManagerAdapter._();
+
+  final bool Function()? _readMaximizedForTest;
+  final bool Function()? _readMinimizedForTest;
+  final bool Function()? _readFullScreenForTest;
+  final bool _isTestInstance;
 
   final ObserverList<DesktopWindowListener> _listeners =
       ObserverList<DesktopWindowListener>();
@@ -82,7 +104,6 @@ class WindowManagerAdapter implements DesktopWindowAdapter {
   ListenerId? _nativeListenerId;
   bool _preventClose = false;
   bool _destroying = false;
-  bool _isMaximized = false;
   bool _isMinimized = false;
   bool _isFullScreen = false;
 
@@ -97,22 +118,37 @@ class WindowManagerAdapter implements DesktopWindowAdapter {
     }
   }
 
-  Window? _resolveWindow() {
+  Window? _resolveWindow({bool wire = true}) {
+    if (_isTestInstance) return null;
     final existing = _window;
     if (existing != null) return existing;
     final current = _tryNative(() => WindowManager.instance.getCurrent());
     if (current != null) {
       _window = current;
-      if (_wantsNativeEvents) _wireNativeEvents();
+      if (wire && _wantsNativeEvents) _wireNativeEvents();
     }
     return current;
   }
 
+  bool _isWindowMaximizedNow() =>
+      _readMaximizedForTest?.call() ?? (_resolveWindow()?.isMaximized ?? false);
+
+  bool _isWindowMinimizedNow() =>
+      _readMinimizedForTest?.call() ?? (_resolveWindow()?.isMinimized ?? false);
+
+  bool _isWindowFullScreenNow() =>
+      _readFullScreenForTest?.call() ??
+      (_resolveWindow()?.isFullScreen ?? false);
+
+  bool _isOrdinaryStateNow() =>
+      !_isWindowMaximizedNow() &&
+      !_isWindowMinimizedNow() &&
+      !_isWindowFullScreenNow();
+
   void _wireNativeEvents() {
-    if (_nativeListenerId != null) return;
+    if (_isTestInstance || _nativeListenerId != null) return;
     final window = _resolveWindow();
     if (window == null || _nativeListenerId != null) return;
-    _isMaximized = window.isMaximized;
     _isMinimized = window.isMinimized;
     _isFullScreen = window.isFullScreen;
     _nativeListenerId = _tryNative(() => window.addListener(_onNativeEvent));
@@ -132,30 +168,52 @@ class WindowManagerAdapter implements DesktopWindowAdapter {
     }
   }
 
+  void _handleCloseRequest({
+    required bool isCancelable,
+    required VoidCallback cancel,
+  }) {
+    // Mandatory OS teardown notifications (`WM_DESTROY`, `WM_ENDSESSION`,
+    // macOS `NSApp.terminate`, forced `gtk_widget_destroy`) are non-cancelable
+    // and must never re-enter close-to-tray or Dock-hide handling.
+    if (!isCancelable) return;
+    final destroying = _destroying;
+    _destroying = false;
+    if (destroying) return;
+    if (_preventClose) cancel();
+    _notify((l) => l.onWindowClose());
+  }
+
+  /// Exercises close-request filtering in unit tests without native handles.
+  @visibleForTesting
+  void handleCloseRequestForTest({
+    required bool isCancelable,
+    required VoidCallback cancel,
+  }) => _handleCloseRequest(isCancelable: isCancelable, cancel: cancel);
+
+  /// Exercises non-close [WindowEvent] translation in unit tests.
+  @visibleForTesting
+  void handleWindowEventForTest(WindowEvent event) => _onNativeEvent(event);
+
   void _onNativeEvent(WindowEvent event) {
     switch (event) {
       case WindowCloseRequestedEvent(:final request):
-        final destroying = _destroying;
-        _destroying = false;
-        if (destroying) return;
-        if (_preventClose) request.cancel();
-        _notify((l) => l.onWindowClose());
+        _handleCloseRequest(
+          isCancelable: request.isCancelable,
+          cancel: request.cancel,
+        );
       case WindowFocusedEvent():
         _notify((l) => l.onWindowFocus());
       case WindowBlurredEvent():
         _notify((l) => l.onWindowBlur());
       case WindowMaximizedEvent():
         _isMinimized = false;
-        _isMaximized = true;
         _notify((l) => l.onWindowMaximize());
       case WindowMinimizedEvent():
         _isMinimized = true;
       case WindowRestoredEvent():
         final wasMinimized = _isMinimized;
-        final wasMaximized = _isMaximized;
         _isMinimized = false;
-        _isMaximized = _resolveWindow()?.isMaximized ?? false;
-        if (!wasMinimized && wasMaximized && !_isMaximized) {
+        if (!wasMinimized && !_isWindowMaximizedNow()) {
           _notify((l) => l.onWindowUnmaximize());
         }
       case WindowEnteredFullScreenEvent():
@@ -168,10 +226,14 @@ class WindowManagerAdapter implements DesktopWindowAdapter {
           _isFullScreen = false;
           _notify((l) => l.onWindowLeaveFullScreen());
         }
-      case WindowResizedEvent():
-        _notify((l) => l.onWindowResize());
-      case WindowMovedEvent():
-        _notify((l) => l.onWindowMove());
+      case WindowResizedEvent(:final newSize):
+        final ordinarySize = _isOrdinaryStateNow() ? newSize.toSize() : null;
+        _notify((l) => l.onWindowResize(ordinarySize));
+      case WindowMovedEvent(:final newPosition):
+        final ordinaryPos = _isOrdinaryStateNow()
+            ? newPosition.toOffset()
+            : null;
+        _notify((l) => l.onWindowMove(ordinaryPos));
       default:
         break;
     }
@@ -251,40 +313,61 @@ class WindowManagerAdapter implements DesktopWindowAdapter {
   @override
   Future<void> close() async {
     final window = _resolveWindow();
-    if (window == null) return;
+    if (window == null) {
+      throw StateError('desktop window unavailable');
+    }
     _wireNativeEvents();
-    window.close();
+    final submitted = _tryNative(window.close) ?? false;
+    if (!submitted) {
+      throw StateError('native window close request rejected');
+    }
   }
 
   @override
   Future<void> destroy() async {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
-      // Ask the runner to post DestroyWindow onto the live Win32 message queue
-      // so COM plugins tear down cleanly before CoUninitialize().
-      try {
-        await const MethodChannel(kDesktopWindowChannelName)
-            .invokeMethod<void>('destroy');
-        return;
-      } on MissingPluginException {
-        // Headless tests or runners without the native destroy hook.
-      }
-    }
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) {
-      // macOS keeps Dock residency (`applicationShouldTerminateAfterLastWindowClosed`
-      // returns false), so an explicit quit calls NSApp.terminate(nil).
-      try {
-        await const MethodChannel(kDesktopWindowChannelName)
-            .invokeMethod<void>('terminate');
-        return;
-      } on MissingPluginException {
-        // Headless tests or runners without the native terminate hook.
-      }
-    }
-    final window = _resolveWindow();
-    if (window == null) return;
+    // Unwire native listeners before forced teardown so platform close/destroy
+    // hooks never re-enter `onWindowClose()` while the process is exiting.
+    _unwireNativeEvents();
     _destroying = true;
-    final submitted = _tryNative(window.close) ?? false;
-    if (!submitted) _destroying = false;
+    try {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+        // Ask the runner to post DestroyWindow onto the live Win32 message queue
+        // so COM plugins tear down cleanly before CoUninitialize().
+        try {
+          await const MethodChannel(kDesktopWindowChannelName)
+              .invokeMethod<void>('destroy');
+          return;
+        } on MissingPluginException {
+          // Headless tests or runners without the native destroy hook.
+        }
+      }
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) {
+        // macOS keeps Dock residency (`applicationShouldTerminateAfterLastWindowClosed`
+        // returns false), so an explicit quit calls NSApp.terminate(nil).
+        try {
+          await const MethodChannel(kDesktopWindowChannelName)
+              .invokeMethod<void>('terminate');
+          return;
+        } on MissingPluginException {
+          // Headless tests or runners without the native terminate hook.
+        }
+      }
+      final window = _resolveWindow(wire: false);
+      if (window == null) {
+        _destroying = false;
+        if (_wantsNativeEvents) _wireNativeEvents();
+        return;
+      }
+      final submitted = _tryNative(window.close) ?? false;
+      if (!submitted) {
+        _destroying = false;
+        if (_wantsNativeEvents) _wireNativeEvents();
+      }
+    } catch (_) {
+      _destroying = false;
+      if (_wantsNativeEvents) _wireNativeEvents();
+      rethrow;
+    }
   }
 
   @override
@@ -303,13 +386,13 @@ class WindowManagerAdapter implements DesktopWindowAdapter {
   }
 
   @override
-  Future<bool> isFullScreen() async => _resolveWindow()?.isFullScreen ?? false;
+  Future<bool> isFullScreen() async => _isWindowFullScreenNow();
 
   @override
-  Future<bool> isMaximized() async => _resolveWindow()?.isMaximized ?? false;
+  Future<bool> isMaximized() async => _isWindowMaximizedNow();
 
   @override
-  Future<bool> isMinimized() async => _resolveWindow()?.isMinimized ?? false;
+  Future<bool> isMinimized() async => _isWindowMinimizedNow();
 
   @override
   Future<Size> getSize() async => _resolveWindow()?.size.toSize() ?? Size.zero;
@@ -320,6 +403,7 @@ class WindowManagerAdapter implements DesktopWindowAdapter {
 
   @override
   Future<Rect?> getPrimaryDisplayWorkArea() async {
+    if (_isTestInstance) return null;
     final display = _tryNative(() => DisplayManager.instance.getPrimary());
     if (display == null) return null;
     try {
@@ -331,6 +415,7 @@ class WindowManagerAdapter implements DesktopWindowAdapter {
 
   @override
   Future<List<Rect>> getAllDisplayWorkAreas() async {
+    if (_isTestInstance) return const [];
     final displays = _tryNative(() => DisplayManager.instance.getAll());
     if (displays == null) return const [];
     try {

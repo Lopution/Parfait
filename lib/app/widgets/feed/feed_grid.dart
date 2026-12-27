@@ -398,6 +398,9 @@ class _IllustFeedGridState extends ConsumerState<IllustFeedGrid>
       padding: resolvedPadding,
       sliver: SliverCacheRamp(
         // Publish column width & shared card dependencies once above the grid.
+        // Keep the sliver mounted across cross-column resizes: 0.9.0 preserves
+        // the first visible item anchor via MasonryCache (same-column resizes
+        // stay O(visible); cross-column changes re-measure 0..anchor once).
         sliver: wrapExtent(
           columnWidth,
           _FeedSliverMasonryGrid(

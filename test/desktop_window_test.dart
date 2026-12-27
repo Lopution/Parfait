@@ -16,6 +16,14 @@ import 'package:parfait/core/platform/desktop_tray.dart';
 import 'package:parfait/core/platform/desktop_window_channel.dart';
 import 'package:parfait/core/settings/app_settings.dart';
 import 'package:parfait/l10n/app_localizations_delegates.dart';
+import 'package:window_manager/window_manager.dart'
+    show
+        OffsetToNative,
+        SizeToNative,
+        WindowMinimizedEvent,
+        WindowMovedEvent,
+        WindowResizedEvent,
+        WindowRestoredEvent;
 
 import 'helpers/fake_settings.dart';
 
@@ -191,27 +199,36 @@ void main() {
       },
     );
 
-    test('onWindowResize debounces without polling bounds and close runs onBeforeDestroy before destroy', () async {
+    test('onWindowResize captures ordinary bounds without polling and close runs onBeforeDestroy before destroy', () async {
       final adapter = _FakeDesktopWindowAdapter(size: const Size(1180, 780));
       final events = <String>[];
+      final saved = <(double?, double?, double?, double?, bool)>[];
       adapter.onEvent = events.add;
       final session = _windowSession(
         adapter: adapter,
         saveGeometry: ({width, height, x, y, required maximized}) async {
           events.add('saveGeometry');
+          saved.add((width, height, x, y, maximized));
         },
         onBeforeDestroy: () async => events.add('beforeDestroy'),
       );
 
       for (var i = 0; i < 20; i++) {
-        session.onWindowResize();
+        session.onWindowResize(Size(1100.0 + i, 760));
       }
+      session.onWindowMove(const Offset(90, 70));
       await pumpEventQueue();
       expect(adapter.getSizeCalls, 0);
 
-      session.onWindowResized();
-      await pumpEventQueue();
-      expect(adapter.getSizeCalls, 1);
+      // Maximizing before the 400ms debounce timer fires must still persist the
+      // ordinary size/position captured from the resize/move events.
+      adapter
+        ..maximized = true
+        ..size = const Size(1920, 1080)
+        ..position = Offset.zero;
+      session.onWindowMaximize();
+      await session.saveNow();
+      expect(saved.last, (1119.0, 760.0, 90.0, 70.0, true));
 
       await session.handleWindowClose();
       expect(
@@ -223,6 +240,73 @@ void main() {
           'destroy',
         ]),
       );
+    });
+
+    test('WindowManagerAdapter filters non-cancelable close, translates restore/bounds, and fails closed on missing window', () async {
+      var isMax = false;
+      var isMin = false;
+      final adapter = WindowManagerAdapter.forTesting(
+        isMaximized: () => isMax,
+        isMinimized: () => isMin,
+      );
+      final listener = _RecordingDesktopWindowListener();
+      adapter.addListener(listener);
+      await adapter.setPreventClose(true);
+
+      // Cancelable user close request vetoes native close and notifies listener.
+      var canceled = 0;
+      adapter.handleCloseRequestForTest(
+        isCancelable: true,
+        cancel: () => canceled++,
+      );
+      expect(canceled, 1);
+      expect(listener.events, ['close']);
+
+      // Mandatory OS teardown (`isCancelable == false`) never cancels or re-enters.
+      adapter.handleCloseRequestForTest(
+        isCancelable: false,
+        cancel: () => canceled++,
+      );
+      expect(canceled, 1);
+      expect(listener.events, ['close']);
+
+      // Leaving pre-show maximize (without a prior WindowMaximizedEvent) still
+      // emits unmaximize; restoring from minimize does not.
+      adapter.handleWindowEventForTest(const WindowRestoredEvent(windowId: 1));
+      expect(listener.events, ['close', 'unmaximize']);
+
+      isMin = true;
+      adapter.handleWindowEventForTest(const WindowMinimizedEvent(windowId: 1));
+      isMin = false;
+      adapter.handleWindowEventForTest(const WindowRestoredEvent(windowId: 1));
+      expect(listener.events, ['close', 'unmaximize']);
+
+      // Resize/move forward ordinary bounds only when not maximized/minimized.
+      adapter.handleWindowEventForTest(
+        WindowResizedEvent(
+          windowId: 1,
+          newSize: const Size(1024, 720).toNative(),
+        ),
+      );
+      adapter.handleWindowEventForTest(
+        WindowMovedEvent(
+          windowId: 1,
+          newPosition: const Offset(40, 60).toNative(),
+        ),
+      );
+      isMax = true;
+      adapter.handleWindowEventForTest(
+        WindowResizedEvent(
+          windowId: 1,
+          newSize: const Size(1920, 1080).toNative(),
+        ),
+      );
+      expect(listener.resizes, [const Size(1024, 720), null]);
+      expect(listener.moves, [const Offset(40, 60)]);
+
+      // close() throws when no native window is available so requestClose()
+      // falls back to handleWindowClose().
+      await expectLater(adapter.close(), throwsStateError);
     });
 
     test(
@@ -658,7 +742,7 @@ class _FakeDesktopWindowAdapter implements DesktopWindowAdapter {
 
   Size size;
   Offset position;
-  final bool maximized;
+  bool maximized;
   bool minimized;
   bool fullScreen;
   final bool throwOnGetPosition;
@@ -757,6 +841,24 @@ class _FakeDesktopWindowAdapter implements DesktopWindowAdapter {
 
   @override
   void removeListener(DesktopWindowListener listener) {}
+}
+
+class _RecordingDesktopWindowListener with DesktopWindowListener {
+  final List<String> events = <String>[];
+  final List<Size?> resizes = <Size?>[];
+  final List<Offset?> moves = <Offset?>[];
+
+  @override
+  void onWindowClose() => events.add('close');
+
+  @override
+  void onWindowUnmaximize() => events.add('unmaximize');
+
+  @override
+  void onWindowResize([Size? size]) => resizes.add(size);
+
+  @override
+  void onWindowMove([Offset? position]) => moves.add(position);
 }
 
 class _FakeDesktopWindowHost implements DesktopWindowHost {

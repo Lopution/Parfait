@@ -231,22 +231,27 @@ class DesktopWindowSession with DesktopWindowListener {
   }
 
   @override
-  void onWindowResize() => _scheduleSave();
-
-  @override
-  void onWindowResized() {
+  void onWindowResize([Size? size]) {
     if (_disposed) return;
-    unawaited(captureOrdinary());
+    if (size != null &&
+        !metrics.value.isFullScreen &&
+        !metrics.value.isMaximized &&
+        _isValidOrdinarySize(size)) {
+      _ordinarySize = size;
+    }
     _scheduleSave();
   }
 
   @override
-  void onWindowMove() => _scheduleSave();
-
-  @override
-  void onWindowMoved() {
+  void onWindowMove([Offset? position]) {
     if (_disposed) return;
-    unawaited(captureOrdinary());
+    if (position != null &&
+        !metrics.value.isFullScreen &&
+        !metrics.value.isMaximized &&
+        !metrics.value.isWayland &&
+        _isValidOrdinaryPosition(position)) {
+      _ordinaryPosition = position;
+    }
     _scheduleSave();
   }
 
