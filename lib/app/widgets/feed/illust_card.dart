@@ -214,7 +214,7 @@ class _IllustCardBody extends StatelessWidget {
       children: [
         _preview(context, scope, env, width, quality, mutedHit, muted),
         const SizedBox(height: ParfaitSpacing.xs),
-        _title(context, env, width),
+        _title(context, scope, env, width),
       ],
     );
     final width = scope?.width;
@@ -582,26 +582,62 @@ class _IllustCardBody extends StatelessWidget {
     ];
   }
 
-  Widget _title(BuildContext context, FeedCardEnv? env, double width) {
+  Widget _title(
+    BuildContext context,
+    FeedItemExtent? scope,
+    FeedCardEnv? env,
+    double width,
+  ) {
     final r = card.rank;
-    final s = r == null ? 0.0 : MediaQuery.textScalerOf(context).scale(1);
+    final metrics = scope?.extentMetrics;
+    final s = r == null
+        ? 0.0
+        : (metrics?.textScale ?? MediaQuery.textScalerOf(context).scale(1));
     final stack = r != null && illustCardRankStacks(r, width, s);
-    final label = r == null ? null : EntityRankLabel(r);
-    Widget line(String text, TextStyle style) => Text(
-      text,
-      locale: contentLocale(context, text),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style,
-      strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
-    );
+    Widget? label = r == null ? null : EntityRankLabel(r);
+    if (label != null && metrics != null) {
+      final labelHeight = r! <= 3
+          ? metrics.rankPodiumHeight
+          : metrics.rankHeight;
+      if (labelHeight > 0) {
+        label = SizedBox(
+          height: labelHeight,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: 1.0,
+            child: label,
+          ),
+        );
+      }
+    }
+    Widget line(String text, TextStyle style, double? lockedHeight) {
+      final child = Text(
+        text,
+        locale: contentLocale(context, text),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+        strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
+      );
+      if (lockedHeight == null) return child;
+      return SizedBox(
+        height: lockedHeight,
+        child: Align(alignment: AlignmentDirectional.centerStart, child: child),
+      );
+    }
+
     final lines = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        line(entity.title, env?.titleStyle ?? IllustCard._titleStyle(context)),
+        line(
+          entity.title,
+          env?.titleStyle ?? IllustCard._titleStyle(context),
+          metrics?.titleHeight,
+        ),
         line(
           entity.user.name,
           env?.authorStyle ?? IllustCard._authorStyle(context),
+          metrics?.authorHeight,
         ),
       ],
     );

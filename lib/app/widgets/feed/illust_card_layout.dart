@@ -171,19 +171,35 @@ class IllustCardExtentMetrics {
     final textScaler = MediaQuery.textScalerOf(context);
     final textDirection = Directionality.of(context);
     final heightBehavior = DefaultTextHeightBehavior.maybeOf(context);
+    final defaultStyle = DefaultTextStyle.of(context).style;
+    final locales = <Locale?>{
+      Localizations.maybeLocaleOf(context),
+      const Locale('zh', 'CN'),
+      const Locale('ja'),
+      const Locale('en'),
+    };
 
     double lineHeight(TextStyle style) {
-      final painter = TextPainter(
-        text: TextSpan(text: 'A', style: style),
-        maxLines: 1,
-        textDirection: textDirection,
-        textScaler: textScaler,
-        textHeightBehavior: heightBehavior,
-        strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
-      )..layout();
-      final h = painter.height;
-      painter.dispose();
-      return h;
+      final resolved = defaultStyle.merge(style);
+      final strut = StrutStyle.fromTextStyle(resolved, forceStrutHeight: true);
+      var maxH =
+          (textScaler.scale(resolved.fontSize ?? 14.0) *
+                  (resolved.height ?? 1.0))
+              .ceilToDouble();
+      for (final locale in locales) {
+        final painter = TextPainter(
+          text: TextSpan(text: 'A', style: resolved),
+          maxLines: 1,
+          textDirection: textDirection,
+          textScaler: textScaler,
+          textHeightBehavior: heightBehavior,
+          locale: locale,
+          strutStyle: strut,
+        )..layout();
+        if (painter.height > maxH) maxH = painter.height;
+        painter.dispose();
+      }
+      return maxH;
     }
 
     return IllustCardExtentMetrics(

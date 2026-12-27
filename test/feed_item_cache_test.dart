@@ -242,6 +242,7 @@ void main() {
                         child: FeedItemExtent(
                           width: width,
                           decodeWidth: decodeW,
+                          extentMetrics: metrics,
                           child: IllustCard(entity: entity, rank: rank),
                         ),
                       ),
