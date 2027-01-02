@@ -1,4 +1,5 @@
 import 'dart:async' show unawaited;
+import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart'
     show SemanticsService, SemanticsValidationResult;
@@ -368,57 +369,92 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
     final hintStyle = (widget.style ?? theme.typography.bodyLarge).copyWith(
       color: colors.textTertiary,
     );
-    double? hintMinHeight;
-    if (hintText != null && (widget.obscureText || widget.maxLines == 1)) {
+    final effectiveHintMaxLines =
+        widget.hintMaxLines ?? (widget.obscureText ? 1 : widget.maxLines);
+    final resolvedHintStyle = DefaultTextStyle.of(context).style
+        .merge(hintStyle);
+    final textDirection = Directionality.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final locale = Localizations.maybeLocaleOf(context);
+
+    double measureHintHeight({
+      double maxWidth = double.infinity,
+      int? maxLines,
+    }) {
       final tp = TextPainter(
-        text: TextSpan(
-          text: hintText,
-          style: DefaultTextStyle.of(context).style.merge(hintStyle),
-        ),
-        maxLines: 1,
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        locale: Localizations.maybeLocaleOf(context),
-      )..layout();
-      hintMinHeight = tp.height + effectivePadding.vertical;
+        text: TextSpan(text: hintText, style: resolvedHintStyle),
+        maxLines: maxLines,
+        textDirection: textDirection,
+        textScaler: textScaler,
+        locale: locale,
+      )..layout(maxWidth: maxWidth);
+      final height = tp.height + effectivePadding.vertical;
       tp.dispose();
+      return height;
     }
-    final Widget fieldBody = hintText == null
-        ? textField
-        : ConstrainedBox(
-            constraints: BoxConstraints(minHeight: hintMinHeight ?? 0),
-            child: Stack(
-              alignment: AlignmentDirectional.topStart,
-              fit: widget.expands ? StackFit.expand : StackFit.passthrough,
-              children: [
-                // Non-positioned with matching contentPadding so the Stack takes
-                // max(textField, hint) height and never clips CJK or multiline
-                // hints (LAYOUT-01).
-                Padding(
-                  padding: effectivePadding,
-                  child: IgnorePointer(
-                    child: ExcludeSemantics(
-                      child: ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: controller,
-                        builder: (_, value, hint) => value.text.isEmpty
-                            ? hint!
-                            : const SizedBox.shrink(),
-                        child: Text(
-                          hintText,
-                          textAlign: widget.textAlign,
-                          maxLines:
-                              widget.hintMaxLines ??
-                              (widget.obscureText ? 1 : widget.maxLines),
-                          overflow: TextOverflow.ellipsis,
-                          style: hintStyle,
-                        ),
-                      ),
-                    ),
+
+    Widget buildHintStack(double minHeight) => ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minHeight),
+      child: Stack(
+        alignment: AlignmentDirectional.topStart,
+        fit: widget.expands ? StackFit.expand : StackFit.passthrough,
+        children: [
+          // Non-positioned with matching contentPadding so the Stack takes
+          // max(textField, hint) height and never clips CJK or multiline
+          // hints (LAYOUT-01).
+          Padding(
+            padding: effectivePadding,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: controller,
+                  builder: (_, value, hint) =>
+                      value.text.isEmpty ? hint! : const SizedBox.shrink(),
+                  child: Text(
+                    hintText!,
+                    textAlign: widget.textAlign,
+                    maxLines: effectiveHintMaxLines,
+                    overflow: TextOverflow.ellipsis,
+                    style: hintStyle,
                   ),
                 ),
-                textField,
-              ],
+              ),
             ),
+          ),
+          textField,
+        ],
+      ),
+    );
+
+    final bool wrapMeasuredHint =
+        hintText != null &&
+        !widget.obscureText &&
+        widget.maxLines == 1 &&
+        effectiveHintMaxLines != null &&
+        effectiveHintMaxLines > 1;
+    final Widget fieldBody = hintText == null
+        ? textField
+        : wrapMeasuredHint
+        ? LayoutBuilder(
+            builder: (_, constraints) {
+              final maxWidth = constraints.maxWidth.isFinite
+                  ? math.max(
+                      0.0,
+                      constraints.maxWidth - effectivePadding.horizontal,
+                    )
+                  : double.infinity;
+              return buildHintStack(
+                measureHintHeight(
+                  maxWidth: maxWidth,
+                  maxLines: effectiveHintMaxLines,
+                ),
+              );
+            },
+          )
+        : buildHintStack(
+            (widget.obscureText || widget.maxLines == 1)
+                ? measureHintHeight(maxLines: 1)
+                : 0,
           );
 
     final editable = Semantics(

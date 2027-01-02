@@ -126,13 +126,13 @@ void main() {
         if (text == entity.title) {
           matchedTitle = true;
           expect(
-            paragraph.size.height,
+            paragraph.getMaxIntrinsicHeight(paragraph.size.width),
             lessThanOrEqualTo(measured.titleHeight + physicalPxTol),
           );
         } else if (text == entity.user.name) {
           matchedAuthor = true;
           expect(
-            paragraph.size.height,
+            paragraph.getMaxIntrinsicHeight(paragraph.size.width),
             lessThanOrEqualTo(measured.authorHeight + physicalPxTol),
           );
         }

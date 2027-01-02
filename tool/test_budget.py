@@ -152,9 +152,8 @@ def count(ref: str | None, repo: Path = REPO) -> Count:
 def unrecorded_duration_files(repo: Path = REPO) -> int:
     """Number of runnable test/*_test.dart files absent from test_durations.json."""
     dur_path = repo / DURATIONS_REL
-    if not dur_path.is_file():
-        return 0
-    recorded = set(json.loads(dur_path.read_text(encoding='utf-8')).get('files', ()))
+    durations = json.loads(dur_path.read_text(encoding='utf-8')) if dur_path.is_file() else {}
+    recorded = set(durations)
     runnable = {
         p for p in git(repo, 'ls-files', '--cached', '--others', '--exclude-standard',
                        '--', 'test').splitlines()
@@ -385,7 +384,19 @@ def self_test() -> int:
         ), f'bad advisory warning: {w=} {e=}'
         assert any('top net test/ files:' in ln for ln in log), f'missing top files log: {log}'
 
-    print('test_budget.py --self-test: 4/4 checks passed')
+        # 5. unrecorded_duration_files reads flat {path: seconds} maps and counts all runnable files when absent.
+        assert unrecorded_duration_files(root) == 2, (
+            f'missing test_durations.json should count all runnable tests: {unrecorded_duration_files(root)}'
+        )
+        (root / DURATIONS_REL).write_text(
+            json.dumps({'test/a_test.dart': 1.2}) + '\n',
+            encoding='utf-8',
+        )
+        assert unrecorded_duration_files(root) == 1, (
+            f'flat duration map should exclude recorded files: {unrecorded_duration_files(root)}'
+        )
+
+    print('test_budget.py --self-test: 5/5 checks passed')
     return 0
 
 

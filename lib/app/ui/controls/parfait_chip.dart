@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../../l10n/context.dart';
 import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
 import '../primitives/parfait_surface.dart';
@@ -162,7 +163,7 @@ class ParfaitChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Flexible(child: buildTappable(bodyPadding)),
-                _buildDeleteButton(fg),
+                _buildDeleteButton(context, fg),
               ],
             ),
           );
@@ -171,7 +172,7 @@ class ParfaitChip extends StatelessWidget {
         : chip;
   }
 
-  Widget _buildDeleteButton(Color fg) {
+  Widget _buildDeleteButton(BuildContext context, Color fg) {
     final Widget icon = Padding(
       padding: ParfaitSpacing.allSm,
       child: deleting
@@ -183,7 +184,7 @@ class ParfaitChip extends StatelessWidget {
             )
           : Icon(UiIcons.close, size: 14, color: fg),
     );
-    return ParfaitTappable(
+    final button = ParfaitTappable(
       onTap: deleting ? null : onDeleted,
       enabled: !deleting,
       borderRadius: ParfaitShape.pill,
@@ -191,6 +192,17 @@ class ParfaitChip extends StatelessWidget {
       child: !deleting && deleteTooltip != null && deleteTooltip!.isNotEmpty
           ? ParfaitTooltip(message: deleteTooltip!, child: icon)
           : icon,
+    );
+    if (!deleting) return button;
+    return MergeSemantics(
+      child: Semantics(
+        label: deleteTooltip != null && deleteTooltip!.isNotEmpty
+            ? deleteTooltip
+            : null,
+        value: context.maybeL10n?.contentLoading ?? 'Loading',
+        liveRegion: true,
+        child: button,
+      ),
     );
   }
 }

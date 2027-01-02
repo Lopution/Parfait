@@ -274,14 +274,17 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
                 final alpha = driveGesture
                     ? routeAnimation.value.clamp(0.0, 1.0)
                     : 1.0;
-                return ColoredBox(
-                  color: Color.fromRGBO(
-                    0x0C,
-                    0x0B,
-                    0x0E,
-                    (0x99 / 255.0) * alpha,
+                return ExcludeSemantics(
+                  excluding: alpha == 0.0,
+                  child: ColoredBox(
+                    color: Color.fromRGBO(
+                      0x0C,
+                      0x0B,
+                      0x0E,
+                      (0x99 / 255.0) * alpha,
+                    ),
+                    child: child,
                   ),
-                  child: child,
                 );
               },
             ),
@@ -300,7 +303,7 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
                 final rawDx = (isRtl ? -1.0 : 1.0) * progress * outerSize.width;
                 final dx = progress == 0.0
                     ? 0.0
-                    : (rawDx * dpr).floorToDouble() / dpr;
+                    : (rawDx * dpr).roundToDouble() / dpr;
                 return Transform.translate(offset: Offset(dx, 0), child: child);
               },
             ),

@@ -568,7 +568,7 @@ class _FuncPageRoute<T> extends PageRoute<T> {
       final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
       final begin = rtl ? const Offset(-0.04, 0) : const Offset(0.04, 0);
       final dpr = MediaQuery.devicePixelRatioOf(context);
-      final w = MediaQuery.sizeOf(context).width * dpr;
+      final w = HomeShellChrome.contentSizeOf(context).width * dpr;
       return FuncTransitionGuard(
         animation: animation,
         secondaryAnimation: secondary,

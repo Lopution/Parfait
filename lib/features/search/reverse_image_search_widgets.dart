@@ -89,7 +89,9 @@ class _TaskHeader extends StatelessWidget {
         constraints: BoxConstraints(minWidth: labelWidth),
         child: Text(spec.displayName, textAlign: TextAlign.center),
       ),
-      trailing: const Icon(UiIcons.dropdown, size: 16),
+      trailing: onTap == null
+          ? const SizedBox.square(dimension: ParfaitSpacing.lg)
+          : const Icon(UiIcons.dropdown, size: 16),
       tooltip: tooltip,
       onTap: onTap,
     );

@@ -76,7 +76,11 @@ GEN_DECL_RE = re.compile(
 )
 DOT_IDENT_RE = re.compile(rb'\.\s*([A-Za-z_][A-Za-z0-9_]*)')
 IDENT_ONLY_RE = re.compile(rb'^[A-Za-z_][A-Za-z0-9_]*$')
-TOKEN_RE = re.compile(rb'[A-Za-z_][A-Za-z0-9_]*|[0-9]+|\$S|=>|[^\sA-Za-z0-9_$]')
+TOKEN_RE = re.compile(
+    rb'0[xX][0-9A-Fa-f_]+'
+    rb'|(?:[0-9][0-9_]*(?:\.[0-9][0-9_]*)?|\.[0-9][0-9_]*)(?:[eE][+-]?[0-9][0-9_]*)?'
+    rb'|[A-Za-z_][A-Za-z0-9_]*|\$S|=>|[^\sA-Za-z0-9_$]'
+)
 
 DART_KEYWORDS = (
     b'abstract', b'as', b'assert', b'async', b'await', b'base', b'break', b'case',
@@ -979,6 +983,12 @@ def self_test() -> int:
         (root / 'lib/features/home.dart').write_text(wrapped_home, encoding='utf-8')
         deltas_fmt = diff_dart_files(root, 'HEAD', 'lib', exclude_fn=is_generated_lib)
         assert sum(d.net_tokens for d in deltas_fmt) == 0, f'formatting changed token count: {deltas_fmt}'
+        assert len(dart_code_tokens(b'const a = 1.5;')) == len(dart_code_tokens(b'const a = 15;')), (
+            'float literal should count as one token'
+        )
+        assert len(dart_code_tokens(b'const a = 0xFF_00;')) == len(dart_code_tokens(b'const a = 1e-3;')), (
+            'hex and scientific numeric literals should each count as one token'
+        )
         _, _, w, e = check_repo(root, base_ref='HEAD', event='local', branch='fix/fmt')
         assert not e and not w, f'pure reformatting should pass cleanly: {w=} {e=}'
         (root / 'lib/features/home.dart').write_text(base_files['lib/features/home.dart'], encoding='utf-8')

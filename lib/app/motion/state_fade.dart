@@ -50,8 +50,21 @@ class _StateFadeState extends State<StateFade>
   );
   late bool _pendingMountFade = widget.fadeOnMount;
   int _fadeToken = 0;
+  bool _watchingBranchSwitch = false;
 
-  void _snap() => _opacity.value = 1;
+  void _setWatchBranchSwitch(bool watch) {
+    if (watch == _watchingBranchSwitch) return;
+    _watchingBranchSwitch = watch;
+    watch
+        ? RouteAnimationScope.addBranchSwitchStartListener(_snap)
+        : RouteAnimationScope.removeBranchSwitchStartListener(_snap);
+  }
+
+  void _snap() {
+    _fadeToken++;
+    _setWatchBranchSwitch(false);
+    _opacity.value = 1;
+  }
 
   @override
   void didChangeDependencies() {
@@ -72,6 +85,7 @@ class _StateFadeState extends State<StateFade>
   @override
   void dispose() {
     _fadeToken++;
+    _setWatchBranchSwitch(false);
     _opacity.dispose();
     super.dispose();
   }
@@ -88,6 +102,7 @@ class _StateFadeState extends State<StateFade>
   void _fadeIn() {
     final token = ++_fadeToken;
     if (_fadeCurve() == null) return _snap();
+    _setWatchBranchSwitch(true);
     _opacity.value = _firstPaint;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || token != _fadeToken) return;
@@ -95,7 +110,11 @@ class _StateFadeState extends State<StateFade>
       final fade = _fadeCurve();
       if (fade == null) return _snap();
       final (duration, curve) = fade;
-      _opacity.animateTo(1, duration: duration, curve: curve);
+      _opacity
+          .animateTo(1, duration: duration, curve: curve)
+          .whenCompleteOrCancel(() {
+            if (token == _fadeToken) _setWatchBranchSwitch(false);
+          });
     });
   }
 

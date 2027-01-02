@@ -70,10 +70,20 @@ class RouteAnimationScope extends InheritedWidget {
   }
 
   static int _branchSwitches = 0;
+  static final _branchSwitchStartListeners = <VoidCallback>[];
   static final _branchSwitchListeners = <VoidCallback>[];
 
   /// Whether any `HomeBranchStack` is currently animating a branch switch.
   static bool get isBranchSwitching => _branchSwitches > 0;
+
+  static void addBranchSwitchStartListener(VoidCallback cb) {
+    if (!_branchSwitchStartListeners.contains(cb)) {
+      _branchSwitchStartListeners.add(cb);
+    }
+  }
+
+  static void removeBranchSwitchStartListener(VoidCallback cb) =>
+      _branchSwitchStartListeners.remove(cb);
 
   static void addBranchSwitchListener(VoidCallback cb) {
     if (!_branchSwitchListeners.contains(cb)) _branchSwitchListeners.add(cb);
@@ -84,7 +94,12 @@ class RouteAnimationScope extends InheritedWidget {
 
   /// Marks a branch switch active until the returned callback runs (idempotent).
   static VoidCallback holdBranchSwitch() {
-    _branchSwitches++;
+    final started = _branchSwitches++ == 0;
+    if (started) {
+      for (final cb in List<VoidCallback>.of(_branchSwitchStartListeners)) {
+        if (_branchSwitchStartListeners.contains(cb)) cb();
+      }
+    }
     var released = false;
     return () {
       if (released) return;
