@@ -2,15 +2,13 @@
 
 `plugins/parfait_native` is Parfait's single unified Flutter FFI plugin (compiled
 from the workspace member `rust/crates/parfait-ffi`, package `parfait_native`).
-It exposes both `parfait-core` (pure Rust domain codecs) and `parfait-net`
-(Parfait's native `hyper` + `tokio-rustls` + `rustls` WebPKI/ECH/NoSni HTTP
-transport) inside one shared library (`libparfait_native.so` /
+It exposes `parfait-core` (pure Rust domain codecs, media decoders/encoders, and
+recommendation scoring), `parfait-net` (Parfait's native `hyper` + `tokio-rustls`
++ `rustls` WebPKI/ECH/DoH/NoSni transport, Pixiv OAuth/API client, and unified
+image pipeline), and `parfait-storage` (bundled SQLite storage across all 6 local
+databases) inside one shared library (`libparfait_native.so` /
 `libparfait_native.a` / `parfait_native.dll`) across all five platforms as a
 pure `ffiPlugin: true` package with zero Kotlin/JNI hooks.
-
-The transitional vendored MIT `rhttp` transport layer (`reqwest`, `jni`,
-`rustls-platform-verifier`, `rhttp_compat.dart`, and Freezed DTOs) was fully
-retired in Stage 2B.
 
 ## Embedded upstream component: `cargokit`
 
@@ -30,7 +28,7 @@ retired in Stage 2B.
 - `cargokit/build_tool/lib/src/builder.dart`: walks ancestor directories from
   `CARGOKIT_MANIFEST_DIR`, `CARGOKIT_ROOT_PROJECT_DIR`, and cwd to locate
   `<app root>/rust-toolchain.toml` across all 5 platforms (`REL-12`), and maps
-  `$HOME/.cargo/` paths cleanly without any `reqwest_unstable` cfg flags.
+  `$HOME/.cargo/` paths cleanly.
 - `android/build.gradle.kts`: pure FFI Android library (`ffiPlugin: true`,
   `compileSdk = 36`, `minSdk = 24`, no `org.jetbrains.kotlin.android` under
   AGP 9, `RHTTP-04`).
