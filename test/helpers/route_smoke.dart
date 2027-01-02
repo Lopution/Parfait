@@ -12,6 +12,7 @@ import 'package:parfait/app/widgets/shell_rail.dart';
 import 'package:parfait/core/network/pixiv_http_client.dart';
 
 import 'fake_webview.dart';
+import 'layer_contract.dart';
 import 'layout_fonts.dart';
 import 'locale_layout.dart';
 import 'review_support.dart';
@@ -222,6 +223,7 @@ Future<void> smokeScene(
         expectIntact(location);
       }
       expect(rest, isTrue, reason: '$location never came to rest');
+      expectRestingLayerHygiene(tester, reason: '$location at rest');
       expectContent();
       if (!back) return;
       final matches = _flatten(
@@ -230,13 +232,22 @@ Future<void> smokeScene(
       if (matches.length < 2) return;
       final parent = matches[matches.length - 2].matchedLocation;
       await tester.binding.handlePopRoute();
-      await settleReview(tester);
+      final backRest = await settleReview(tester);
+      expect(
+        backRest,
+        isTrue,
+        reason: 'back from $location never came to rest',
+      );
       expect(
         router.state.matchedLocation,
         parent,
         reason: 'back from $location',
       );
       expectLocaleLayoutIntact(tester, locale: smokeLocale, profile: profile);
+      expectRestingLayerHygiene(
+        tester,
+        reason: 'back from $location ($parent) at rest',
+      );
     },
   );
 }

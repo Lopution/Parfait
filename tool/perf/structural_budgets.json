@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "description": "Hardware-independent structural performance budgets for Parfait --profile perf lab. Intentionally excludes wall-clock GPU rasterMs and QueuePresentKHR thresholds.",
+  "impeller_only": [
+    "max_bulk_update_atlas_bitmap",
+    "max_create_glyph_atlas"
+  ],
+  "defaults": {
+    "max_resting_opacity_layers": 0,
+    "max_save_layer_events": 4,
+    "max_bulk_update_atlas_bitmap": 0,
+    "max_create_glyph_atlas": 8,
+    "max_dynamic_offscreen_frames": 8,
+    "max_element_leak": 200,
+    "max_peak_image_cache_mb": 180
+  },
+  "cujs": {
+    "cuj_07_branch_and_tab_rapid_switch": {
+      "max_resting_opacity_layers": 0,
+      "max_save_layer_events": 2,
+      "max_bulk_update_atlas_bitmap": 0,
+      "max_create_glyph_atlas": 4,
+      "max_dynamic_offscreen_frames": 4,
+      "max_element_leak": 80
+    },
+    "cuj_17_cjk_atlas_and_savelayer_burst": {
+      "max_resting_opacity_layers": 0,
+      "max_save_layer_events": 4,
+      "max_bulk_update_atlas_bitmap": 0,
+      "max_create_glyph_atlas": 8,
+      "max_dynamic_offscreen_frames": 10,
+      "max_element_leak": 80
+    },
+    "cuj_18_cold_tab_sweep": {
+      "note": "First-visit cold sweep lazily mounts the remaining StatefulShellRoute branches, so element growth is capped at a one-time mount ceiling instead of steady-state leak.",
+      "max_resting_opacity_layers": 0,
+      "max_save_layer_events": 0,
+      "max_bulk_update_atlas_bitmap": 0,
+      "max_create_glyph_atlas": 4,
+      "max_dynamic_offscreen_frames": 0,
+      "max_element_leak": 5000,
+      "max_peak_image_cache_mb": 160
+    }
+  }
+}

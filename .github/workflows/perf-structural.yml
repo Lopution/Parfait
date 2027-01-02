@@ -1,0 +1,71 @@
+name: Perf Structural
+
+# Tier 3 hardware-independent structural performance checks.
+# Runs on demand and weekly (never on every PR) to keep PR CI fast.
+
+on:
+  schedule:
+    - cron: '0 20 * * 0' # Sunday 20:00 UTC / Monday 04:00 CST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  perf-lab-unit-and-invariants:
+    name: perf lab unit tests & repo invariants
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest -v tool/perf/test_perf_lab.py
+      - run: python3 tool/check_repo_invariants.py --self-test
+      - run: python3 tool/check_repo_invariants.py
+
+  linux-structural-smoke:
+    name: linux profile structural smoke (cuj18)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux GTK, build, and Xvfb dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libx11-dev libxi-dev \
+            libsecret-1-dev libjsoncpp-dev libgl1-mesa-dri xauth xvfb
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: "3.50.4"
+          channel: "stable"
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # cargokit compiles parfait_native into the Linux profile build tree
+          # when flutter build linux --profile runs inside run_perf_lab.py.
+          workspaces: rust -> ../build/linux/x64/profile/plugins/parfait_native/cargokit_build
+          shared-key: linux-profile
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' }}
+      - name: Build Linux profile bundle and assert cuj18 structural budgets
+        run: >-
+          xvfb-run -a -s "-screen 0 1440x900x24 -ac +extension GLX"
+          python3 tool/perf/run_perf_lab.py
+          --platform linux --only cuj18 --label linux_cuj18 --assert-budgets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: perf-structural-linux-report
+          path: .dart_tool/parfait_perf/reports/
+          if-no-files-found: warn
+          retention-days: 14
