@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Anti-regression code budget & hygiene ratchets for lib/ (spec QUAL-08).
 
-Zero-dependency Python stdlib scanner (~0.5s full-repo) enforcing three ratchets
-configured in `tool/code_budget.json` (only the user raises ceilings), plus
-informational total/per-domain `lib/` code-line telemetry:
-1. Non-`feat` net `lib/` growth gate (`--base REF`, default +250 lines):
-   - GitHub PR: enforced when `head_ref != dev` and title starts with `fix|perf|refactor|chore`.
-   - Push to `dev`: enforced when HEAD subject merges or prefixes `fix|perf|refactor|chore`.
-   - Local: hard-blocks on `fix/|perf/|refactor/|chore/` branches; warns on `task/*`/`feat/*`.
+Zero-dependency Python stdlib scanner (~0.5s full-repo) combining one advisory
+growth review signal and two hard structural ratchets configured in
+`tool/code_budget.json` (only the user raises ceilings), plus informational
+total/per-domain `lib/` code-line telemetry:
+1. Non-`feat` net `lib/` growth advisory (`--base REF`, token-equivalent lines,
+   format-invariant, never blocks):
+   - Warns above `non_feat_net_lib_warn` (+250 eqL) with Top-5 net-growing files
+     and a review-once trimming prompt (never golf).
+   - GitHub PR: warns when `head_ref != dev` and title starts with `fix|perf|refactor|chore`.
+   - Push to `dev`: warns when HEAD subject merges or prefixes `fix|perf|refactor|chore`.
+   - Local: warns on all branches above threshold.
 2. 60-token normalized weak-clone ratio ratchet (`$ID`/`$STR`/`$NUM` + comment/directive strip).
 3. Zero-reference ARB l10n key guard + unreachable/orphan `lib/` Dart file guard.
 """
@@ -15,6 +19,7 @@ informational total/per-domain `lib/` code-line telemetry:
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import posixpath
@@ -173,41 +178,126 @@ def list_lib_dart_files(repo: Path) -> list[str]:
     return sorted(p for p in listed if p.endswith('.dart'))
 
 
-def net_lib_code_lines(repo: Path, base_ref: str) -> int:
-    diff = subprocess.run(
-        [
-            'git', '-c', 'core.quotepath=false', 'diff', '-U0', '--no-renames',
-            '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', base_ref, '--', 'lib/',
-        ],
-        cwd=repo, check=True, capture_output=True,
-    ).stdout
-    net = 0
-    active_old = active_new = in_hunk = False
-    for line in diff.splitlines():
-        if line.startswith(b'diff --git '):
-            active_old = active_new = in_hunk = False
-        elif not in_hunk and line.startswith(b'--- a/'):
-            p = line[6:].decode('utf-8', errors='replace')
-            active_old = p.endswith('.dart') and not is_generated_lib(p)
-        elif not in_hunk and line.startswith(b'--- '):
-            active_old = False
-        elif not in_hunk and line.startswith(b'+++ b/'):
-            p = line[6:].decode('utf-8', errors='replace')
-            active_new = p.endswith('.dart') and not is_generated_lib(p)
-        elif not in_hunk and line.startswith(b'+++ '):
-            active_new = False
-        elif line.startswith(b'@@ '):
-            in_hunk = True
-        elif in_hunk and line:
-            if line[0] == 43 and active_new and is_code_line(line[1:]):
-                net += 1
-            elif line[0] == 45 and active_old and is_code_line(line[1:]):
-                net -= 1
+DEFAULT_TOKENS_PER_EQUIV_LINE = 6
+STOP_GOLFING_HINT = (
+    'Advisory only (does not block): review the top files once and trim genuinely '
+    'redundant logic or helpers where worthwhile — never shorten names, compress '
+    'formatting, or drop valid assertions to game line counts.'
+)
 
-    for path in git(repo, 'ls-files', '--others', '--exclude-standard', '--', 'lib/').splitlines():
-        if path.endswith('.dart') and not is_generated_lib(path) and (repo / path).is_file():
-            net += count_code_lines((repo / path).read_bytes())
-    return net
+
+@dataclass(frozen=True)
+class FileDelta:
+    path: str
+    net_tokens: int
+    added_tokens: int
+    net_equiv: int
+    added_equiv: int
+    raw_net_lines: int
+
+
+def dart_code_tokens(raw: bytes) -> list[bytes]:
+    """Format-invariant Dart code tokens (strips comments, normalizes strings, ignores commas)."""
+    if not raw:
+        return []
+    clean, _ = _scan_dart_source(raw, None)
+    return [tok for tok in TOKEN_RE.findall(clean) if tok != b',']
+
+
+def tokens_to_equiv_lines(tokens: int, tokens_per_equiv_line: int = DEFAULT_TOKENS_PER_EQUIV_LINE) -> int:
+    """Convert signed token count to signed equivalent lines symmetrically around 0."""
+    unit = max(1, int(tokens_per_equiv_line))
+    if tokens >= 0:
+        return (tokens + unit // 2) // unit
+    return -((-tokens + unit // 2) // unit)
+
+
+def gross_added_tokens(old_tokens: list[bytes], new_tokens: list[bytes]) -> int:
+    if not new_tokens:
+        return 0
+    if not old_tokens:
+        return len(new_tokens)
+    if old_tokens == new_tokens:
+        return 0
+    sm = difflib.SequenceMatcher(None, old_tokens, new_tokens, autojunk=False)
+    return sum(j2 - j1 for tag, _i1, _i2, j1, j2 in sm.get_opcodes() if tag in ('insert', 'replace'))
+
+
+def read_git_blobs(repo: Path, ref: str, paths: list[str]) -> dict[str, bytes]:
+    if not paths:
+        return {}
+    query = ''.join(f'{ref}:{p}\n' for p in paths).encode('utf-8')
+    out = subprocess.run(
+        ['git', '-c', 'core.quotepath=false', 'cat-file', '--batch'],
+        cwd=repo, input=query, check=True, capture_output=True,
+    ).stdout
+    blobs: dict[str, bytes] = {}
+    pos = 0
+    for p in paths:
+        nl = out.index(b'\n', pos)
+        header = out[pos:nl]
+        pos = nl + 1
+        if header.endswith(b' missing'):
+            blobs[p] = b''
+            continue
+        size = int(header.rsplit(b' ', 1)[1])
+        blobs[p] = out[pos : pos + size]
+        pos += size + 1
+    return blobs
+
+
+def diff_dart_files(
+    repo: Path,
+    base_ref: str,
+    root: str,
+    *,
+    exclude_fn=None,
+    tokens_per_equiv_line: int = DEFAULT_TOKENS_PER_EQUIV_LINE,
+) -> list[FileDelta]:
+    """Per-file token-equivalent and raw-line deltas between [base_ref] and working tree."""
+    changed = git(repo, 'diff', '--name-only', '--no-renames', base_ref, '--', f'{root}/').splitlines()
+    untracked = git(repo, 'ls-files', '--others', '--exclude-standard', '--', f'{root}/').splitlines()
+    paths = sorted({
+        p for p in (*changed, *untracked)
+        if p.endswith('.dart') and (exclude_fn is None or not exclude_fn(p))
+    })
+    if not paths:
+        return []
+    old_blobs = read_git_blobs(repo, base_ref, paths)
+    deltas: list[FileDelta] = []
+    for p in paths:
+        old_raw = old_blobs.get(p, b'')
+        fp = repo / p
+        new_raw = fp.read_bytes() if fp.is_file() else b''
+        old_toks = dart_code_tokens(old_raw)
+        new_toks = dart_code_tokens(new_raw)
+        net_tok = len(new_toks) - len(old_toks)
+        add_tok = gross_added_tokens(old_toks, new_toks)
+        raw_net = count_code_lines(new_raw) - count_code_lines(old_raw)
+        if net_tok != 0 or add_tok != 0 or raw_net != 0:
+            deltas.append(FileDelta(
+                path=p,
+                net_tokens=net_tok,
+                added_tokens=add_tok,
+                net_equiv=tokens_to_equiv_lines(net_tok, tokens_per_equiv_line),
+                added_equiv=tokens_to_equiv_lines(add_tok, tokens_per_equiv_line),
+                raw_net_lines=raw_net,
+            ))
+    return deltas
+
+
+def format_top_file_deltas(deltas: list[FileDelta] | tuple[FileDelta, ...], limit: int = 5) -> str:
+    growing = sorted((d for d in deltas if d.net_tokens > 0), key=lambda d: (-d.net_tokens, d.path))
+    if not growing:
+        return ''
+    return '; '.join(
+        f'{d.path} ({d.net_equiv:+} eqL / {d.raw_net_lines:+}L)' for d in growing[:limit]
+    )
+
+
+def net_lib_code_lines(repo: Path, base_ref: str) -> int:
+    deltas = diff_dart_files(repo, base_ref, 'lib', exclude_fn=is_generated_lib)
+    return sum(d.raw_net_lines for d in deltas)
 
 
 def _skip_block_comment(raw: bytes, pos: int) -> int:
@@ -493,14 +583,17 @@ def scan_repo(repo: Path, *, clone_window: int, entrypoints: tuple[str, ...]) ->
 
 @dataclass(frozen=True)
 class NetGrowthDecision:
-    mode: str  # 'block' | 'warn' | 'exempt'
+    mode: str  # 'warn' | 'exempt'
     reason: str
     net_lib: int
-    limit: int
+    warn_limit: int
+    net_tokens: int = 0
+    raw_net_lines: int = 0
+    top_files: tuple[FileDelta, ...] = ()
 
     @property
-    def breached(self) -> bool:
-        return self.net_lib > self.limit
+    def warned(self) -> bool:
+        return self.mode != 'exempt' and self.net_lib > self.warn_limit
 
 
 def resolve_event(
@@ -533,23 +626,26 @@ def resolve_event(
 
 
 def evaluate_net_growth(
-    *, event_kind: str, branch: str, head_ref: str, title_or_subject: str, net_lib: int, limit: int,
+    *, event_kind: str, branch: str, head_ref: str, title_or_subject: str,
+    net_lib: int, warn_limit: int,
+    net_tokens: int = 0, raw_net_lines: int = 0, top_files: tuple[FileDelta, ...] = (),
 ) -> NetGrowthDecision:
+    kw = dict(net_lib=net_lib, warn_limit=warn_limit, net_tokens=net_tokens, raw_net_lines=raw_net_lines, top_files=top_files)
     if event_kind == 'pr':
         if head_ref == 'dev':
-            return NetGrowthDecision('exempt', 'dev -> main milestone PR', net_lib, limit)
+            return NetGrowthDecision('exempt', 'dev -> main milestone PR', **kw)
         if NON_FEAT_TITLE_RE.match(title_or_subject):
-            return NetGrowthDecision('block', f'non-feat PR ({head_ref or "unknown"}: {title_or_subject})', net_lib, limit)
-        return NetGrowthDecision('exempt', f'PR title not fix/perf/refactor/chore ({head_ref or "unknown"})', net_lib, limit)
+            return NetGrowthDecision('warn', f'non-feat PR ({head_ref or "unknown"}: {title_or_subject})', **kw)
+        return NetGrowthDecision('exempt', f'PR title not fix/perf/refactor/chore ({head_ref or "unknown"})', **kw)
     if event_kind == 'dev_push':
         if NON_FEAT_MERGE_RE.match(title_or_subject) or NON_FEAT_TITLE_RE.match(title_or_subject):
-            return NetGrowthDecision('block', f'dev push non-feat commit ({title_or_subject})', net_lib, limit)
-        return NetGrowthDecision('exempt', f'dev push not fix/perf/refactor/chore ({title_or_subject})', net_lib, limit)
+            return NetGrowthDecision('warn', f'dev push non-feat commit ({title_or_subject})', **kw)
+        return NetGrowthDecision('exempt', f'dev push not fix/perf/refactor/chore ({title_or_subject})', **kw)
     if event_kind == 'local':
         if any(branch.startswith(f'{t}/') for t in NON_FEAT_TYPES):
-            return NetGrowthDecision('block', f'local non-feat branch ({branch})', net_lib, limit)
-        return NetGrowthDecision('warn', f'local branch ({branch or "detached HEAD"})', net_lib, limit)
-    return NetGrowthDecision('exempt', 'non-gated CI event', net_lib, limit)
+            return NetGrowthDecision('warn', f'local non-feat branch ({branch})', **kw)
+        return NetGrowthDecision('warn', f'local branch ({branch or "detached HEAD"})', **kw)
+    return NetGrowthDecision('exempt', 'non-gated CI event', **kw)
 
 
 def annotate(level: str, message: str) -> None:
@@ -569,7 +665,8 @@ def check_repo(
     max_clone_pct = float(budget['max_weak_clone_pct'])
     max_unused_arb = int(budget['max_unused_arb_keys'])
     max_orphans = int(budget['max_orphan_lib_files'])
-    non_feat_max = int(budget['non_feat_net_lib_max'])
+    non_feat_warn = int(budget.get('non_feat_net_lib_warn', budget.get('non_feat_net_lib_max', 250)))
+    tok_per_eq = int(budget.get('tokens_per_equiv_line', DEFAULT_TOKENS_PER_EQUIV_LINE))
     entrypoints = tuple(budget.get('entrypoints', ['lib/main.dart', 'lib/main_dev.dart']))
 
     m = scan_repo(repo, clone_window=clone_window, entrypoints=entrypoints)
@@ -583,19 +680,27 @@ def check_repo(
             repo, event=event, branch=branch, head_ref=head_ref,
             pr_title=pr_title, commit_subject=commit_subject,
         )
+        deltas = diff_dart_files(
+            repo, base_ref, 'lib', exclude_fn=is_generated_lib, tokens_per_equiv_line=tok_per_eq
+        )
+        net_tok = sum(d.net_tokens for d in deltas)
+        net_eq = tokens_to_equiv_lines(net_tok, tok_per_eq)
+        raw_net = sum(d.raw_net_lines for d in deltas)
+        top_sorted = tuple(sorted((d for d in deltas if d.net_tokens > 0), key=lambda d: (-d.net_tokens, d.path))[:5])
         decision = evaluate_net_growth(
             event_kind=ek, branch=br, head_ref=hr, title_or_subject=subj,
-            net_lib=net_lib_code_lines(repo, base_ref), limit=non_feat_max,
+            net_lib=net_eq, warn_limit=non_feat_warn,
+            net_tokens=net_tok, raw_net_lines=raw_net, top_files=top_sorted,
         )
-        if decision.breached:
-            msg = (
-                f'QUAL-08 net lib/ growth is {decision.net_lib:+,} code lines against {base_ref} '
-                f'(limit +{decision.limit:,}) on {decision.reason}. Offset with deletions or use a feat branch.'
+        top_str = format_top_file_deltas(top_sorted)
+        top_part = f' Top files: {top_str}.' if top_str else ''
+        if decision.warned:
+            warnings.append(
+                f'QUAL-08 net lib/ growth is {decision.net_lib:+,} eqL ({decision.net_tokens:+,} tok, '
+                f'{decision.raw_net_lines:+,} rawL) against {base_ref} '
+                f'(advisory warn +{decision.warn_limit:,}) on {decision.reason}.'
+                f'{top_part} {STOP_GOLFING_HINT}'
             )
-            if decision.mode == 'block':
-                errors.append(msg)
-            elif decision.mode == 'warn':
-                warnings.append(msg)
 
     if m.weak_clone_pct > max_clone_pct:
         top = '; '.join(
@@ -642,13 +747,21 @@ def check_repo(
     if decision is not None:
         if decision.mode == 'exempt':
             st = 'exempt'
-        elif decision.breached:
-            st = 'BLOCK' if decision.mode == 'block' else 'WARN'
+        elif decision.warned:
+            st = 'WARN (advisory)'
         else:
             st = 'ok'
         safe_reason = decision.reason.replace('|', '\\|')
-        log.append(f'net lib/ vs {base_ref}: {decision.net_lib:+,} (non-feat limit +{decision.limit:,}; {st}: {decision.reason})')
-        summary.append(f'| Net `lib/` vs `{base_ref}` | {decision.net_lib:+,} | +{decision.limit:,} | {st} ({safe_reason}) |')
+        log.append(
+            f'net lib/ vs {base_ref}: {decision.net_lib:+,} eqL ({decision.net_tokens:+,} tok, '
+            f'{decision.raw_net_lines:+,} rawL; advisory warn +{decision.warn_limit:,}; {st}: {decision.reason})'
+        )
+        if decision.top_files and decision.warned:
+            log.append('top net lib/ files: ' + format_top_file_deltas(decision.top_files))
+        summary.append(
+            f'| Net `lib/` vs `{base_ref}` | {decision.net_lib:+,} eqL ({decision.raw_net_lines:+,}L) '
+            f'| warn +{decision.warn_limit:,} | {st} ({safe_reason}) |'
+        )
     if notes:
         log.append('ratchet tighten hint: ' + '; '.join(notes))
     summary.append('')
@@ -753,9 +866,9 @@ def self_test() -> int:
         assert any('lib/ code lines' in line for line in log), f'missing total log: {log}'
         assert any('`lib/` code lines (total)' in line for line in summary), f'missing total summary: {summary}'
 
-        # 3. Non-feat net growth gate across PR, dev_push, local, and event='auto'.
-        _, _, _, e = check_repo(root, base_ref='HEAD', event='pr', head_ref='fix/bug', pr_title='fix(ui): big patch')
-        assert any('net lib/ growth' in err for err in e), f'expected PR fix block: {e}'
+        # 3. Non-feat net growth advisory across PR, dev_push, local, and event='auto' (never hard-blocks).
+        _, _, w, e = check_repo(root, base_ref='HEAD', event='pr', head_ref='fix/bug', pr_title='fix(ui): big patch')
+        assert not e and any('net lib/ growth' in warn for warn in w), f'expected PR fix advisory warn: {w=} {e=}'
         _, _, w, e = check_repo(root, base_ref='HEAD', event='pr', head_ref='dev', pr_title='fix: milestone')
         assert not e and not w, f'expected dev->main PR exemption: {w=} {e=}'
         _, _, w, e = check_repo(root, base_ref='HEAD', event='pr', head_ref='feat/new', pr_title='feat: feature')
@@ -766,16 +879,14 @@ def self_test() -> int:
             'Merge pull request #99 from Lopution/fix/bug',
             'perf: direct commit',
         ):
-            _, _, _, e = check_repo(root, base_ref='HEAD', event='dev_push', commit_subject=subj)
-            assert any('net lib/ growth' in err for err in e), f'expected dev_push block for {subj!r}: {e}'
+            _, _, w, e = check_repo(root, base_ref='HEAD', event='dev_push', commit_subject=subj)
+            assert not e and any('net lib/ growth' in warn for warn in w), f'expected dev_push advisory warn for {subj!r}: {w=} {e=}'
         for subj in ("Merge branch 'feat/12-08-new' into dev", "Merge branch 'main' into dev"):
             _, _, w, e = check_repo(root, base_ref='HEAD', event='dev_push', commit_subject=subj)
             assert not e and not w, f'expected dev_push exemption for {subj!r}: {w=} {e=}'
-        _, _, _, e = check_repo(root, base_ref='HEAD', event='local', branch='chore/demo')
-        assert any('net lib/ growth' in err for err in e), f'expected local chore block: {e}'
-        for br in ('task/12-08-demo', 'feat/12-08-demo'):
+        for br in ('chore/demo', 'task/12-08-demo', 'feat/12-08-demo'):
             _, _, w, e = check_repo(root, base_ref='HEAD', event='local', branch=br)
-            assert not e and any('net lib/ growth' in warn for warn in w), f'expected warn on {br}: {w=} {e=}'
+            assert not e and any('net lib/ growth' in warn for warn in w), f'expected advisory warn on {br}: {w=} {e=}'
 
         # Test event='auto' env dispatch for PR and dev_push.
         saved_env = {k: os.environ.get(k) for k in ('GITHUB_ACTIONS', 'GITHUB_EVENT_NAME', 'GITHUB_REF', 'GITHUB_HEAD_REF', 'PR_HEAD_REF', 'PR_TITLE')}
@@ -844,8 +955,47 @@ def self_test() -> int:
         assert net_lib_code_lines(root, 'HEAD') == 6
         subprocess.run(['git', 'rm', '-q', 'lib/app/app_io.dart'], cwd=root, check=True)
         assert net_lib_code_lines(root, 'HEAD') == 5
+        (root / 'lib/core/extra.dart').unlink()
+        subprocess.run(['git', 'checkout', '-q', 'HEAD', '--', 'lib/app/app_io.dart'], cwd=root, check=True)
 
-    print('code_budget.py --self-test: 8/8 checks passed')
+        # 9. Format-invariance: multi-line dart-format wrapping & trailing commas produce 0 eqL growth.
+        wrapped_home = (
+            "String renderHome() {\n"
+            "  // l10n.commentedOnly\n"
+            "  final k =\n"
+            "      'usedLookup';\n"
+            "  final q = '${l10nLookup(\n"
+            "    l10n,\n"
+            "    'usedNestedQuote',\n"
+            "  )}';\n"
+            "  final fake = '''\nimport 'nonexistent.dart';\n''';\n"
+            "  return '${l10n.usedInterp} ' +\n"
+            "      l10n.usedDot +\n"
+            "      k +\n"
+            "      q +\n"
+            "      fake;\n"
+            "}\n"
+        )
+        (root / 'lib/features/home.dart').write_text(wrapped_home, encoding='utf-8')
+        deltas_fmt = diff_dart_files(root, 'HEAD', 'lib', exclude_fn=is_generated_lib)
+        assert sum(d.net_tokens for d in deltas_fmt) == 0, f'formatting changed token count: {deltas_fmt}'
+        _, _, w, e = check_repo(root, base_ref='HEAD', event='local', branch='fix/fmt')
+        assert not e and not w, f'pure reformatting should pass cleanly: {w=} {e=}'
+        (root / 'lib/features/home.dart').write_text(base_files['lib/features/home.dart'], encoding='utf-8')
+
+        # 10. Advisory warn includes Top-5 per-file breakdown & review-once hint, and never hard-blocks.
+        adv_budget = dict(base_budget, non_feat_net_lib_warn=5)
+        adv_budget.pop('non_feat_net_lib_max', None)
+        (root / BUDGET_REL).write_text(json.dumps(adv_budget, indent=2) + '\n', encoding='utf-8')
+        big_add = '\n'.join(f'int b{i}(int x) => x + {i};' for i in range(10)) + '\n'  # 100 tok -> ~17 eqL (> warn 5)
+        (root / 'lib/features/home.dart').write_text(base_files['lib/features/home.dart'] + big_add, encoding='utf-8')
+        log, _, w, e = check_repo(root, base_ref='HEAD', event='local', branch='fix/advisory')
+        assert not e and len(w) == 1 and 'lib/features/home.dart' in w[0] and 'review the top files once' in w[0], (
+            f'expected advisory warn with top files & review-once hint: {w=} {e=}'
+        )
+        assert any('top net lib/ files:' in ln for ln in log), f'missing top files log: {log}'
+
+    print('code_budget.py --self-test: 10/10 checks passed')
     return 0
 
 
