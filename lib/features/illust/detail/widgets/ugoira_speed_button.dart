@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../../../app/ui/ui.dart';
+import '../../../../app/widgets/fit_label.dart';
 import '../../../../l10n/context.dart';
 
 /// Playback-speed menu button overlaid on `UgoiraViewer` with localized
@@ -11,6 +12,8 @@ class UgoiraSpeedButton extends StatelessWidget {
     required this.speed,
     required this.onSelected,
   });
+
+  static const _options = [0.5, 1.0, 1.5, 2.0];
 
   final double speed;
   final ValueChanged<double> onSelected;
@@ -26,7 +29,7 @@ class UgoiraSpeedButton extends StatelessWidget {
       edge: ParfaitMenuEdge.end,
       minWidth: 112.0,
       items: [
-        for (final option in const [0.5, 1.0, 1.5, 2.0])
+        for (final option in _options)
           ParfaitMenuItem<double>(
             value: option,
             label: _format(option),
@@ -36,6 +39,14 @@ class UgoiraSpeedButton extends StatelessWidget {
       onSelected: (_, value) => onSelected(value),
       builder: (context, open, _) {
         final theme = ParfaitTheme.of(context);
+        final textStyle = ParfaitTypography.tabular(
+          theme.typography.labelMedium.copyWith(
+            color: theme.colors.onImageControl,
+          ),
+        );
+        final labelWidth = LabelFit.maxWidth(context, [
+          for (final option in _options) _format(option),
+        ], textStyle);
         return ParfaitTooltip(
           message: label,
           child: ParfaitTappable(
@@ -59,10 +70,12 @@ class UgoiraSpeedButton extends StatelessWidget {
                       vertical: ParfaitSpacing.xs,
                     ),
                     child: ExcludeSemantics(
-                      child: Text(
-                        text,
-                        style: theme.typography.labelMedium.copyWith(
-                          color: theme.colors.onImageControl,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minWidth: labelWidth),
+                        child: Text(
+                          text,
+                          textAlign: TextAlign.center,
+                          style: textStyle,
                         ),
                       ),
                     ),

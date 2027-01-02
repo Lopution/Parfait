@@ -68,6 +68,7 @@ class ProfileFilterBar extends StatelessWidget {
                     ? l10n.profileNovel
                     : l10n.profileIllust,
                 value: kind,
+                lockWidth: true,
                 options: [
                   AppMenuEntry(
                     value: BookmarkEntityType.illust,
@@ -89,6 +90,7 @@ class ProfileFilterBar extends StatelessWidget {
                     ? l10n.restrictPrivate
                     : l10n.restrictPublic,
                 value: restrict,
+                lockWidth: true,
                 options: [
                   AppMenuEntry(
                     value: UserRestrict.public,

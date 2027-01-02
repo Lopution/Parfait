@@ -9,8 +9,10 @@ import '../haptics/app_haptics.dart';
 import '../icons/app_icons.dart';
 import '../motion/state_icon_switcher.dart';
 import '../ui/controls/parfait_button.dart';
+import '../ui/theme/parfait_theme_data.dart';
 import '../ui/tokens/parfait_spacing.dart';
 import 'errors/error_details.dart';
+import 'fit_label.dart';
 
 /// Shared 追更/取消追更 toggle for series surfaces (`0` `material_ui`).
 class WatchlistToggle extends ConsumerWidget {
@@ -52,6 +54,11 @@ class WatchlistToggle extends ConsumerWidget {
         onPressed: () => _toggle(context, ref, key),
       );
     }
+    final l10n = context.l10n;
+    final reservedLabelWidth = LabelFit.maxWidth(context, [
+      l10n.watchlistAdd,
+      l10n.watchlistRemove,
+    ], ParfaitTheme.typographyOf(context).labelLarge);
     return ParfaitButton.tonal(
       onPressed: () => _toggle(context, ref, key),
       child: Row(
@@ -59,7 +66,17 @@ class WatchlistToggle extends ConsumerWidget {
         children: [
           StateIconSwitcher(value: added, child: Icon(iconData, size: 18)),
           const SizedBox(width: ParfaitSpacing.sm),
-          Text(label),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: reservedLabelWidth),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
         ],
       ),
     );

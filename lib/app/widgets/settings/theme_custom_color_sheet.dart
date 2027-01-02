@@ -8,6 +8,7 @@ import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
 import '../../motion/app_overlays.dart';
 import '../../ui/ui.dart';
+import '../fit_label.dart';
 
 /// Result returned when closing the custom accent picker sheet.
 sealed class CustomAccentPickResult {
@@ -253,33 +254,82 @@ class _CustomAccentColorSheetState extends State<_CustomAccentColorSheet> {
           ),
           const SizedBox(height: ParfaitSpacing.md),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ValueListenableBuilder<Color>(
-                valueListenable: _draft,
-                builder: (_, seed, _) => DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: seed,
-                    shape: ParfaitShape.superellipse(
-                      ParfaitShape.control,
-                      side: BorderSide(color: colors.divider),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: ParfaitSpacing.xs,
+                children: [
+                  ExcludeSemantics(
+                    child: Visibility(
+                      visible: false,
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      child: Text(
+                        ' ',
+                        maxLines: 1,
+                        style: theme.typography.labelLarge,
+                      ),
                     ),
                   ),
-                  child: const SizedBox.square(dimension: 40),
-                ),
+                  ValueListenableBuilder<Color>(
+                    valueListenable: _draft,
+                    builder: (_, seed, _) => DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: seed,
+                        shape: ParfaitShape.superellipse(
+                          ParfaitShape.control,
+                          side: BorderSide(color: colors.divider),
+                        ),
+                      ),
+                      child: const SizedBox.square(dimension: 40),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(width: ParfaitSpacing.sm),
               Expanded(
-                child: ParfaitTextField(
-                  key: const ValueKey('custom-accent-hex-input'),
-                  controller: _hexController,
-                  dense: true,
-                  hintText: '#E05288',
-                  labelText: l10n.themeCustomColorHexLabel,
-                  errorText: _hexInvalid
-                      ? l10n.themeCustomColorHexInvalid
-                      : null,
-                  inputFormatters: [LengthLimitingTextInputFormatter(7)],
-                  onChanged: _onHexChanged,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final tp = TextPainter(
+                      text: TextSpan(
+                        text: l10n.themeCustomColorHexInvalid,
+                        style: LabelFit.paintedStyle(
+                          context,
+                          DefaultTextStyle.of(context).style
+                              .merge(theme.typography.bodySmall),
+                        ),
+                      ),
+                      textDirection: Directionality.of(context),
+                      textScaler: MediaQuery.textScalerOf(context),
+                      locale: Localizations.maybeLocaleOf(context),
+                    )..layout(maxWidth: constraints.maxWidth);
+                    final errorHeight = tp.height;
+                    tp.dispose();
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ParfaitTextField(
+                          key: const ValueKey('custom-accent-hex-input'),
+                          controller: _hexController,
+                          dense: true,
+                          hintText: '#E05288',
+                          labelText: l10n.themeCustomColorHexLabel,
+                          errorText: _hexInvalid
+                              ? l10n.themeCustomColorHexInvalid
+                              : null,
+                          inputFormatters: [
+                            LengthLimitingTextInputFormatter(7),
+                          ],
+                          onChanged: _onHexChanged,
+                        ),
+                        if (!_hexInvalid)
+                          SizedBox(height: ParfaitSpacing.xs + errorHeight),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],

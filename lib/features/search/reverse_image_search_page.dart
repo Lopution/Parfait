@@ -36,6 +36,7 @@ import '../../l10n/context.dart';
 import '../../app/motion/reveal.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/app_choice_chip.dart';
+import '../../app/widgets/fit_label.dart';
 import '../../app/layout/content_widths.dart';
 import '../../app/window/desktop_command_bar_scope.dart';
 import '../../app/icons/app_icons.dart';

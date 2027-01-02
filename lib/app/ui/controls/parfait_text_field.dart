@@ -365,39 +365,60 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
       contextMenuBuilder: _buildContextMenu,
     );
     final hintText = widget.hintText;
+    final hintStyle = (widget.style ?? theme.typography.bodyLarge).copyWith(
+      color: colors.textTertiary,
+    );
+    double? hintMinHeight;
+    if (hintText != null && (widget.obscureText || widget.maxLines == 1)) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: hintText,
+          style: DefaultTextStyle.of(context).style.merge(hintStyle),
+        ),
+        maxLines: 1,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        locale: Localizations.maybeLocaleOf(context),
+      )..layout();
+      hintMinHeight = tp.height + effectivePadding.vertical;
+      tp.dispose();
+    }
     final Widget fieldBody = hintText == null
         ? textField
-        : Stack(
-            alignment: AlignmentDirectional.topStart,
-            fit: widget.expands ? StackFit.expand : StackFit.passthrough,
-            children: [
-              // Non-positioned with matching contentPadding so the Stack takes
-              // max(textField, hint) height and never clips CJK or multiline
-              // hints (LAYOUT-01).
-              Padding(
-                padding: effectivePadding,
-                child: IgnorePointer(
-                  child: ExcludeSemantics(
-                    child: ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: controller,
-                      builder: (_, value, hint) =>
-                          value.text.isEmpty ? hint! : const SizedBox.shrink(),
-                      child: Text(
-                        hintText,
-                        textAlign: widget.textAlign,
-                        maxLines:
-                            widget.hintMaxLines ??
-                            (widget.obscureText ? 1 : widget.maxLines),
-                        overflow: TextOverflow.ellipsis,
-                        style: (widget.style ?? theme.typography.bodyLarge)
-                            .copyWith(color: colors.textTertiary),
+        : ConstrainedBox(
+            constraints: BoxConstraints(minHeight: hintMinHeight ?? 0),
+            child: Stack(
+              alignment: AlignmentDirectional.topStart,
+              fit: widget.expands ? StackFit.expand : StackFit.passthrough,
+              children: [
+                // Non-positioned with matching contentPadding so the Stack takes
+                // max(textField, hint) height and never clips CJK or multiline
+                // hints (LAYOUT-01).
+                Padding(
+                  padding: effectivePadding,
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: controller,
+                        builder: (_, value, hint) => value.text.isEmpty
+                            ? hint!
+                            : const SizedBox.shrink(),
+                        child: Text(
+                          hintText,
+                          textAlign: widget.textAlign,
+                          maxLines:
+                              widget.hintMaxLines ??
+                              (widget.obscureText ? 1 : widget.maxLines),
+                          overflow: TextOverflow.ellipsis,
+                          style: hintStyle,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              textField,
-            ],
+                textField,
+              ],
+            ),
           );
 
     final editable = Semantics(
@@ -422,17 +443,20 @@ class _ParfaitTextFieldState extends State<ParfaitTextField> {
             ),
           );
 
+    final decoration = ShapeDecoration(
+      color: widget.enabled
+          ? surfaceColor
+          : surfaceColor.withValues(alpha: 0.55),
+      shape: ParfaitShape.superellipse(widget.borderRadius, side: border),
+    );
     final shell = KeyedSubtree(
       key: _shellKey,
-      child: AnimatedContainer(
+      child: TweenAnimationBuilder<Decoration>(
         duration: MotionTokens.resolve(context, MotionTokens.stateFade),
         curve: MotionTokens.stateFadeCurve,
-        decoration: ShapeDecoration(
-          color: widget.enabled
-              ? surfaceColor
-              : surfaceColor.withValues(alpha: 0.55),
-          shape: ParfaitShape.superellipse(widget.borderRadius, side: border),
-        ),
+        tween: DecorationTween(end: decoration),
+        builder: (_, value, child) =>
+            DecoratedBox(decoration: value, child: child),
         child: Row(
           children: [
             ?affix(widget.prefix, true),

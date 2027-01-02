@@ -184,8 +184,6 @@ const _sizedBoxAllowList = <String, int>{
   'lib/features/search/search_filter_sheet.dart': 1, // 48dp range label slot
   // 58dp account avatar box
   'lib/features/settings/pages/account_settings_page.dart': 1,
-  // 16x16 spinner container
-  'lib/features/settings/pages/recommendation_profile_page.dart': 1,
   'lib/features/settings/pages/theme_settings_page.dart': 1, // mini swatches
   // 24dp spinner slot
   'lib/features/settings/settings_page_scaffold.dart': 1,

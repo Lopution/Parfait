@@ -288,13 +288,22 @@ class SearchInputEngineState extends ConsumerState<SearchInputEngine>
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: _textController,
       builder: (context, value, _) {
-        if (value.text.isEmpty) return const SizedBox.shrink();
+        final empty = value.text.isEmpty;
         final iconColor = ParfaitTheme.of(context).colors.textSecondary;
-        return ParfaitButton.iconCircle(
-          tooltip: context.l10n.searchClear,
-          foregroundColor: iconColor,
-          onPressed: _clear,
-          icon: UiIcons.close,
+        return DirectOpacity(
+          opacity: empty ? 0 : 1,
+          child: IgnorePointer(
+            ignoring: empty,
+            child: ExcludeSemantics(
+              excluding: empty,
+              child: ParfaitButton.iconCircle(
+                tooltip: context.l10n.searchClear,
+                foregroundColor: iconColor,
+                onPressed: empty ? null : _clear,
+                icon: UiIcons.close,
+              ),
+            ),
+          ),
         );
       },
     );

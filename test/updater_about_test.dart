@@ -195,6 +195,45 @@ void main() {
   );
 
   testWidgets(
+    'GitHub About stays overflow-free on ru/compact 320dp @ 1.3x across states',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final service = _StubUpdateService(checkResult: _availableCheck());
+      await tester.pumpWidget(
+        localizedApp(
+          locale: const Locale('ru'),
+          overrides: [
+            updateServiceProvider.overrideWith((ref) async => service),
+          ],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: promptHostBuilder(context, child),
+          ),
+          home: const AboutSettingsPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final checkBtn = find.widgetWithText(
+        ParfaitButton,
+        'Проверить обновления',
+      );
+      await tester.scrollUntilVisible(checkBtn, 200);
+      await tester.ensureVisible(checkBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(checkBtn);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip('Проверить обновления'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'AboutUpdateSourceDialog locks concurrent saves against double-pop and reveals custom error',
     (tester) async {
       final preferences = GatedPreferences(keys: settingsKeys);

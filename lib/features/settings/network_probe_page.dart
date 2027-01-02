@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../app/motion/reveal.dart';
 import '../../app/ui/ui.dart';
 
 import '../../app/widgets/app_snack_bar.dart';
@@ -311,34 +312,53 @@ class _NetworkProbePageState extends ConsumerState<NetworkProbePage> {
       children: [
         SettingsGroup(
           children: [
-            SettingsGroupContent(
-              child: ParfaitButton.primary(
-                expand: true,
-                onPressed: _running ? null : _runAll,
-                icon: _running ? null : UiIcons.play,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_running) ...[
-                      const ParfaitSpinner(size: 18, strokeWidth: 2),
-                      const SizedBox(width: ParfaitSpacing.sm),
-                    ],
-                    Text(
-                      _running
-                          ? context.l10n.networkProbeRunning
-                          : context.l10n.networkProbeRun,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SettingsGroupContent(
+                  child: ParfaitButton.primary(
+                    expand: true,
+                    onPressed: _running ? null : _runAll,
+                    icon: _running ? null : UiIcons.play,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_running) ...[
+                          const ParfaitSpinner(size: 18, strokeWidth: 2),
+                          const SizedBox(width: ParfaitSpacing.sm),
+                        ],
+                        Text(
+                          _running
+                              ? context.l10n.networkProbeRunning
+                              : context.l10n.networkProbeRun,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
+                Reveal(
+                  child: _finished.isNotEmpty || _errors.isNotEmpty
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: ParfaitSpacing.lg,
+                              ),
+                              child: ParfaitDivider(thickness: 0.75),
+                            ),
+                            SettingsGroupContent(
+                              child: _NetworkProbeOverviewContent(
+                                reports: Map.of(_finished),
+                                errors: Map.of(_errors),
+                              ),
+                            ),
+                          ],
+                        )
+                      : null,
+                ),
+              ],
             ),
-            if (_finished.isNotEmpty || _errors.isNotEmpty)
-              SettingsGroupContent(
-                child: _NetworkProbeOverviewContent(
-                  reports: _finished,
-                  errors: _errors,
-                ),
-              ),
             for (final target in targets)
               SettingsGroupContent(
                 child: _NetworkProbeHostContent(

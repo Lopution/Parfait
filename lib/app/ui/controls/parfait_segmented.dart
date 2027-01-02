@@ -177,7 +177,9 @@ class _ParfaitSegmentedState<T> extends State<ParfaitSegmented<T>> {
                 textAlign: TextAlign.center,
                 style: theme.typography.labelMedium.copyWith(
                   color: fg,
-                  fontWeight: isHighlighted ? FontWeight.w600 : FontWeight.w500,
+                  fontWeight: thumbColor == null && isHighlighted
+                      ? FontWeight.w600
+                      : FontWeight.w500,
                 ),
               ),
             ),

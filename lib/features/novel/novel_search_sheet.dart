@@ -243,11 +243,10 @@ class _NovelSearchSheetState extends ConsumerState<NovelSearchSheet> {
     final wide = useWideOverlay(context);
     final hasQuery = _query.isNotEmpty;
     final hasMatches = _matches.isNotEmpty;
-    final expandResults = wide || hasMatches;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
 
     final body = Column(
-      mainAxisSize: expandResults ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisSize: MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
@@ -367,14 +366,7 @@ class _NovelSearchSheetState extends ConsumerState<NovelSearchSheet> {
     return SafeArea(
       top: wide,
       bottom: true,
-      child: wide
-          ? body
-          : hasMatches
-          ? SizedBox(height: maxHeight, child: body)
-          : ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxHeight),
-              child: body,
-            ),
+      child: wide ? body : SizedBox(height: maxHeight, child: body),
     );
   }
 }

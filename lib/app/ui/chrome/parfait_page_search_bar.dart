@@ -16,7 +16,7 @@ import '../theme/surface_scope.dart';
 import '../tokens/parfait_elevation.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
-import 'parfait_top_bar.dart' show BarItemPresence;
+import '../../motion/hero_chrome.dart' show DirectOpacity;
 
 /// Intent triggered by `Ctrl+F` / `Cmd+F` on wide desktop layouts to focus the
 /// page's [ParfaitPageSearchBar] and select its existing query.
@@ -260,14 +260,20 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
                   ),
                 ),
         ),
-        BarItemPresence(
-          visible: hasText,
-          child: ParfaitButton.iconCircle(
-            icon: UiIcons.close,
-            tooltip: l10n?.clearSearchTooltip ?? 'Clear search',
-            diameter: compact ? 32 : 34,
-            iconSize: 16,
-            onPressed: () => _handleClear(keepFocus: true),
+        IgnorePointer(
+          ignoring: !hasText,
+          child: ExcludeSemantics(
+            excluding: !hasText,
+            child: DirectOpacity(
+              opacity: hasText ? 1.0 : 0.0,
+              child: ParfaitButton.iconCircle(
+                icon: UiIcons.close,
+                tooltip: l10n?.clearSearchTooltip ?? 'Clear search',
+                diameter: compact ? 32 : 34,
+                iconSize: 16,
+                onPressed: hasText ? () => _handleClear(keepFocus: true) : null,
+              ),
+            ),
           ),
         ),
       ],
@@ -293,9 +299,9 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
           borderSide: BorderSide(
             color: focused ? colors.focusRing : colors.divider,
           ),
-          padding: EdgeInsetsDirectional.only(
+          padding: const EdgeInsetsDirectional.only(
             start: ParfaitSpacing.md,
-            end: hasText ? ParfaitSpacing.xs : ParfaitSpacing.md,
+            end: ParfaitSpacing.xs,
           ),
           child: _buildSearchRow(
             context,
@@ -310,9 +316,9 @@ class _ParfaitPageSearchBarState extends State<ParfaitPageSearchBar> {
     final pillContent = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 48),
       child: Padding(
-        padding: EdgeInsetsDirectional.only(
+        padding: const EdgeInsetsDirectional.only(
           start: ParfaitSpacing.lg,
-          end: hasText ? ParfaitSpacing.xs : ParfaitSpacing.lg,
+          end: ParfaitSpacing.xs,
         ),
         child: _buildSearchRow(
           context,

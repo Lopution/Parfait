@@ -132,8 +132,7 @@ class SearchDateRangeRow extends StatelessWidget {
               onTap: onPickEnd,
               onClear: endDate == null ? null : onClearEnd,
             );
-            final hasAnyDate = startDate != null || endDate != null;
-            if (constraints.maxWidth < (hasAnyDate ? 420.0 : 340.0) * scale) {
+            if (constraints.maxWidth < 420.0 * scale) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: ParfaitSpacing.xs,
@@ -192,10 +191,10 @@ class _DatePill extends StatelessWidget {
               minHitSize: const Size(0, ParfaitSpacing.touchMin),
               onTap: onTap,
               child: Padding(
-                padding: EdgeInsetsDirectional.fromSTEB(
+                padding: const EdgeInsetsDirectional.fromSTEB(
                   ParfaitSpacing.md,
                   ParfaitSpacing.xs,
-                  clear == null ? ParfaitSpacing.md : 0,
+                  0,
                   ParfaitSpacing.xs,
                 ),
                 child: Row(
@@ -231,12 +230,13 @@ class _DatePill extends StatelessWidget {
               ),
             ),
           ),
-          if (clear != null)
-            ParfaitButton.iconCircle(
-              tooltip: context.l10n.searchClear,
-              icon: UiIcons.close,
-              onPressed: clear,
-            ),
+          clear == null
+              ? const SizedBox(width: ParfaitSpacing.touchMin)
+              : ParfaitButton.iconCircle(
+                  tooltip: context.l10n.searchClear,
+                  icon: UiIcons.close,
+                  onPressed: clear,
+                ),
         ],
       ),
     );

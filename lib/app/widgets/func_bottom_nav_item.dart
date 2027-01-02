@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
@@ -155,6 +156,16 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
       );
     }
 
+    final reservedWidth = math.min(
+      rowLabelWidth,
+      LabelFit.measureLabel(
+        widget.label,
+        LabelFit.paintedStyle(context, selectedLabel),
+        MediaQuery.textScalerOf(context),
+        Directionality.of(context),
+        locale: Localizations.maybeLocaleOf(context),
+      ).ceilToDouble(),
+    );
     final selection = _ensureSelection();
     final content = AnimatedBuilder(
       animation: selection,
@@ -185,8 +196,11 @@ class _FuncBottomNavItemState extends State<FuncBottomNavItem>
               icon,
               const SizedBox(width: FuncBottomNavItem.rowGap),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: rowLabelWidth),
-                child: label,
+                constraints: BoxConstraints(
+                  minWidth: reservedWidth,
+                  maxWidth: rowLabelWidth,
+                ),
+                child: Center(widthFactor: 1, child: label),
               ),
             ],
           ),

@@ -313,9 +313,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                         ),
                       PositionedDirectional(
                         start: ParfaitSpacing.sm,
-                        bottom: _asset != null
-                            ? ParfaitSpacing.xl
-                            : ParfaitSpacing.xs,
+                        bottom: ParfaitSpacing.xl,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.center,
@@ -334,9 +332,7 @@ class _UgoiraViewerState extends ConsumerState<UgoiraViewer>
                       // exposes live progress + cancel across detail re-entries.
                       PositionedDirectional(
                         end: ParfaitSpacing.sm,
-                        bottom: _asset != null
-                            ? ParfaitSpacing.xl
-                            : ParfaitSpacing.sm,
+                        bottom: ParfaitSpacing.xl,
                         child: UgoiraExportButton(
                           exportState: exportState,
                           onExport: _export,
