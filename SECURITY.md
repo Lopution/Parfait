@@ -14,10 +14,10 @@ Please report vulnerabilities privately through [GitHub private vulnerability re
 
 ## 关注的问题
 
-- 应用内更新：更新清单的签名校验、APK 的哈希与签名证书校验
-- 登录凭据的存储与导出
-- 网络连接与 TLS 校验，包括直连与兼容通道
-- 下载文件的路径处理
+- 应用内更新：更新清单的离线 ECDSA 签名校验、APK 的大小/SHA-256/包名/签名证书校验（含内置加速源与自定义 HTTPS 前缀）
+- 登录凭据与本地数据：安全存储、账号凭据导出、本地 SQLite 数据库及备份导入边界
+- 网络连接与 TLS 校验：直连与 ECH / DoH / 免 SNI 兼容通道的证书校验，以及局域网地址防护
+- 下载文件、动图 ZIP 解析与小说导出的路径及资源边界安全
 
 ## 不在范围内
 
