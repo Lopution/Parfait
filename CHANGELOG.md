@@ -6,6 +6,50 @@ User-facing changes in each Parfait release. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-02
+
+### 新增
+
+- **端侧本地个性化推荐：** 插画与漫画推荐页新增「本地个性化」推荐排序，可在「我的 → 推荐偏好画像」切换「官方推荐 / 本地个性化」并调节「探索偏好」（更贴近偏好 / 均衡 / 更多探索）；作品卡片与详情菜单支持「不感兴趣」及撤销，偏好标签、偏好画师与不感兴趣记录均仅保存在本机，支持随时查看、移除、重建、清空及备份恢复。
+- **主题工作室与自定义强调色：** 主题设置升级为带实时交互预览（画廊 / 设置双视图）的主题工作室，提供 6 组精选配色、4 种色彩风格（鲜明 / 浸润 / 柔和 / 纯灰）与支持色板 / 光谱 / 滑块 / HEX 输入及 WCAG 对比度实时校验的自定义主题色。
+- **可选液态玻璃材质与标签切换动效：** 主题设置新增可选的 GPU 原生「液态玻璃」材质（作用于底部悬浮胶囊与浮起操作栏，默认关闭以保持画作高对比度），并支持自定义底栏「标签切换动效」（滑动 / 淡入 / 无）。
+- **无遮挡离线状态条与弱网加载提示：** 断网时在底栏上方显示不遮挡内容的「当前离线」及待同步操作数提示条（点击可直达网络设置）；冷启动、列表加载与图片握手偏慢时补充弱网提示与网络设置快捷入口。
+
+### 变更
+
+- **自研界面组件与交互统一：** 全面换装自研 Parfait 界面组件、统一内置线性图标字体、高初速弹簧转场、两段悬浮吸顶底部面板与液滴展开菜单；Android 同步获得跟手画布返回与静态虚化长按菜单；按钮加载态保持宽度不抖动，表单统一行内校验并自动聚焦滚动至首个错误项；桌面端统一侧边栏、主从工作区、滚轮平滑滚动与悬停加宽滚动条。
+- **统一 Rust 核心引擎（网络、数据库与媒体）：** 将底层 HTTP/TLS（DoH / ECH / 单一策略连接池）、Pixiv OAuth 与 API 客户端、图片缓存与多线路调度管线、全部 6 个本地 SQLite 数据库（内嵌 SQLite，覆盖安装无缝兼容旧数据）、本地推荐评分以及动图 GIF 导出 / 以图搜图 JPEG 编码整体迁移至统一 Rust 原生核心，加快动图导出与弱网恢复速度并精简安装包体积。
+- **全面 120Hz 流畅度与界面稳定性优化：** 优化冷启动与首图预热、瀑布流深滚与换列排版、切页与标签切换（消除离屏层激增与字形图集抖动）、ColorOS / Oplus 沉浸式页面 120Hz 保持、高 DPR 设备小说重排与专题图片解码占用；修复多处控件与页面在状态切换时的布局跳动。
+- **底层工具链与平台适配升级：** 升级 Flutter 3.50.4 / Rust 1.101.0 与核心依赖（含新版桌面窗口原生接口与 R8 规则收紧），在引入全量 Rust 核心后仍保持紧凑的 APK 体积。
+
+### 修复
+
+- 修复后台返回或切换材质后底部导航栏偶发卡死隐藏、打开「小说保存文件夹」设置页报错以及拖动滑块时数值气泡异常放大的问题。
+- 修复表单快速连击导致的重复提交、弹窗与个人资料编辑页键盘双倍缩进，以及宽屏跨断点切换或异步保存时设置草稿丢失的问题。
+- 修复多图作品详情页冷启动或深链进入时页码状态漏同步、长篇小说与看图手势返回偶发状态错位的问题。
+- 修复多项弱网与媒体边界问题，包括动图播放帧缓存驱逐竞态、CMYK/YCCK JPEG 色彩解码异常、透明帧 GIF 残留以及离线操作队列与浏览历史回退重试阻塞的问题。
+
+### Added
+
+- **On-device personalized recommendations:** Added a local "Personalized" ranking mode for illustration and manga feeds. Switch between "Official" and "Personalized" and tune "Exploration balance" (Focused / Balanced / Explore more) under Me → Taste profile; cards and detail menus support "Not interested" with undo, and all preferred tags, preferred artists, and dislikes stay on device with inspect, remove, rebuild, clear, and backup support.
+- **Theme Studio & custom accent picker:** Upgraded theme settings into an interactive Live Preview studio (Gallery / Settings tabs) with 6 curated palettes, 4 color styles (Vivid / Tinted / Soft / Mono), and a Custom Accent picker supporting Grid, Spectrum, Sliders, HEX input, and live WCAG contrast checks.
+- **Opt-in Liquid Glass & tab transitions:** Added opt-in GPU-native Liquid Glass material for floating chrome capsules (off by default to preserve artwork contrast) and selectable tab transition animations (Slide / Fade / None).
+- **Non-blocking offline pill & slow-network cues:** Added a non-blocking "Offline" / pending-queue pill above the bottom bar (tapping opens Network settings) along with slow-load cues during cold start, feed loading, and image handshakes.
+
+### Changed
+
+- **Unified native Parfait UI & interaction polish:** Replaced legacy UI kits with custom Parfait primitives, a unified bundled icon font, high-velocity spring transitions, two-detent floating-to-pinned sheets, and droplet menus; brought drag-to-dismiss canvas back gestures and static-blur context menus to Android; added width-preserving button loading states, inline form validation with first-error focus/scroll, and unified desktop sidebars, master-detail workspaces, smooth wheel scrolling, and hover-widening scrollbars.
+- **Unified Rust core (networking, storage, and media):** Consolidated the HTTP/TLS transport (DoH, ECH, single policy pool), Pixiv OAuth and API client, unified image cache/scheduler/hedging pipeline, all 6 local SQLite databases (bundled SQLite with seamless in-place data compatibility), on-device recommendation scoring, ugoira GIF export, and reverse-image JPEG encoding into a single native Rust core for faster media exports, more resilient weak-network recovery, and a leaner footprint.
+- **120Hz smoothness & layout stability pass:** Optimized cold-start and first-image warmup, masonry deep-scroll and column-resize layout, zero-`saveLayer` tab transitions and CJK glyph-atlas stability, 120Hz preservation on ColorOS/Oplus immersive screens, high-DPR novel reflow, and spotlight image decode bounds; eliminated layout shifts across shared controls and interactive pages.
+- **Toolchain & platform refresh:** Upgraded to Flutter 3.50.4, Rust 1.101.0, refreshed native desktop windowing bindings, and tightened Android R8 rules to keep split APK sizes compact.
+
+### Fixed
+
+- Fixed the bottom navigation bar occasionally staying stuck hidden after returning from background or toggling glass mode, the missing "Novel save folder" settings route, and oversized slider value bubbles during drag.
+- Fixed double-submit races on forms, duplicate bottom keyboard insets on dialogs and profile editing, and settings draft loss across wide-layout breakpoints or async saves.
+- Fixed missing initial page sync on cold-started or deep-linked multi-page artwork details and gesture/scroll state edge cases in the image viewer and novel reader.
+- Fixed media and weak-network edge cases including ugoira frame eviction races, CMYK/YCCK JPEG color conversion, transparent GIF frame disposal, and stalled offline-queue/history backoff retries.
+
 ## [1.2.1] - 2026-12-03
 
 ### 新增
@@ -568,7 +612,8 @@ User-facing changes in each Parfait release. The format follows [Keep a Changelo
 - Multiple accounts, settings backup and a home screen widget; Chinese, English, Japanese and Russian interfaces.
 - No ads, no analytics.
 
-[Unreleased]: https://github.com/Lopution/Parfait/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/Lopution/Parfait/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Lopution/Parfait/releases/tag/v1.3.0
 [1.2.1]: https://github.com/Lopution/Parfait/releases/tag/v1.2.1
 [1.2.0]: https://github.com/Lopution/Parfait/releases/tag/v1.2.0
 [1.1.1]: https://github.com/Lopution/Parfait/releases/tag/v1.1.1
