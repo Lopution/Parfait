@@ -61,26 +61,19 @@ class _DetailActionBarState extends State<DetailActionBar> {
     end: Offset.zero,
   );
   double _restingExtent = 0;
-  double _holdShown = 1.0;
 
   @override
   void initState() {
     super.initState();
-    widget.visibility
-      ..addListener(_publish)
-      ..addStatusListener(_onVisibilityStatus);
+    widget.visibility.addListener(_publish);
   }
 
   @override
   void didUpdateWidget(covariant DetailActionBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.visibility, widget.visibility)) {
-      oldWidget.visibility
-        ..removeListener(_publish)
-        ..removeStatusListener(_onVisibilityStatus);
-      widget.visibility
-        ..addListener(_publish)
-        ..addStatusListener(_onVisibilityStatus);
+      oldWidget.visibility.removeListener(_publish);
+      widget.visibility.addListener(_publish);
       _slide = widget.visibility.drive(_slideTween);
       _publish();
     }
@@ -88,18 +81,10 @@ class _DetailActionBarState extends State<DetailActionBar> {
 
   @override
   void dispose() {
-    widget.visibility
-      ..removeListener(_publish)
-      ..removeStatusListener(_onVisibilityStatus);
+    widget.visibility.removeListener(_publish);
     _visibleExtent.dispose();
     _hidden.dispose();
     super.dispose();
-  }
-
-  void _onVisibilityStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed && _holdShown != 1.0 && mounted) {
-      setState(() {});
-    }
   }
 
   void _publish() {
@@ -109,14 +94,6 @@ class _DetailActionBarState extends State<DetailActionBar> {
     final isHidden = shown == 0;
     if (_hidden.value != isHidden) {
       _hidden.value = isHidden;
-      if (!isHidden && _holdShown != shown && mounted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted &&
-              _holdShown != widget.visibility.value.clamp(0.0, 1.0)) {
-            setState(() {});
-          }
-        });
-      }
     }
   }
 
@@ -137,14 +114,12 @@ class _DetailActionBarState extends State<DetailActionBar> {
         GlassMaterialMode.none;
     final travel =
         DetailActionBar.height + DetailActionBar.margin + bottomInset;
-    final shown = widget.visibility.value.clamp(0.0, 1.0);
-    _holdShown = shown;
     final hold = isGlass
         ? Rect.fromLTRB(
             0,
-            -(1.0 - shown) * travel - ParfaitSpacing.xs,
+            -travel - ParfaitSpacing.xs,
             1,
-            DetailActionBar.height + shown * travel + ParfaitSpacing.xs,
+            DetailActionBar.height + travel + ParfaitSpacing.xs,
           )
         : null;
     final content = Padding(

@@ -394,6 +394,8 @@ def _print_budget_summary(report: dict[str, Any], budgets_path: Path, failures: 
 def _android_ime_text(serial: str | None, platform: str, text: str) -> None:
     if platform == "android" and serial:
         _adb(["shell", "input", "text", text], serial=serial)
+    else:
+        print(f"[perf-lab] WARNING: IME text input skipped on platform={platform!r}", flush=True)
 
 
 def _android_back(serial: str | None, platform: str) -> None:
@@ -1029,8 +1031,12 @@ def run_suite(args: argparse.Namespace) -> dict[str, Any]:
     perfetto_summary: dict[str, Any] = {}
     try:
         if platform == "android" and avd_4x_dpr and serial:
-            apply_avd_4x_dpr(serial)
+            if real_device:
+                raise RuntimeError(
+                    f"--avd-4x-dpr is restricted to Android emulators (AVDs); refusing to override display on physical device {serial}"
+                )
             display_overridden = True
+            apply_avd_4x_dpr(serial)
 
         broker_port = 0 if platform == "linux" else FIXED_BROKER_PORT
         bin_path: Path | None = None

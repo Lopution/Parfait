@@ -54,8 +54,12 @@ class StructuralBudgetsTest(unittest.TestCase):
     def test_budgets_json_schema_is_valid_and_excludes_gpu_wall_clock(self) -> None:
         self.assertTrue(run_perf_lab.DEFAULT_BUDGETS_PATH.is_file())
         raw = json.loads(run_perf_lab.DEFAULT_BUDGETS_PATH.read_text(encoding="utf-8"))
+        self.assertIsInstance(raw, dict)
         self.assertIn("defaults", raw)
         self.assertIn("cujs", raw)
+        self.assertIsInstance(raw["defaults"], dict)
+        self.assertIsInstance(raw["cujs"], dict)
+        self.assertIsInstance(raw.get("impeller_only"), list)
         self.assertEqual(
             set(raw["impeller_only"]),
             {"max_bulk_update_atlas_bitmap", "max_create_glyph_atlas"},
@@ -71,6 +75,21 @@ class StructuralBudgetsTest(unittest.TestCase):
             "max_peak_image_cache_mb",
         ):
             self.assertIn(required, defaults)
+            val = defaults[required]
+            self.assertIsInstance(val, (int, float))
+            self.assertNotIsInstance(val, bool)
+            self.assertGreaterEqual(val, 0)
+        for cuj_name, cfg in raw["cujs"].items():
+            self.assertIsInstance(cuj_name, str)
+            self.assertIsInstance(cfg, dict)
+            for k, v in cfg.items():
+                if k == "note":
+                    self.assertIsInstance(v, str)
+                    continue
+                self.assertIn(k, defaults, f"unknown override key {k!r} in {cuj_name}")
+                self.assertIsInstance(v, (int, float))
+                self.assertNotIsInstance(v, bool)
+                self.assertGreaterEqual(v, 0)
         self.assertEqual(defaults["max_resting_opacity_layers"], 0)
         self.assertEqual(defaults["max_bulk_update_atlas_bitmap"], 0)
         self.assertEqual(raw["cujs"]["cuj_18_cold_tab_sweep"]["max_save_layer_events"], 0)
@@ -121,6 +140,15 @@ class StructuralBudgetsTest(unittest.TestCase):
         }
         failures = run_perf_lab.evaluate_structural_budgets(report, self.budgets)
         self.assertTrue(any("BulkUpdateAtlasBitmap=2" in f for f in failures), failures)
+
+    def test_fails_on_dynamic_offscreen_frames(self) -> None:
+        limit = self.budgets["defaults"]["max_dynamic_offscreen_frames"]
+        report = {
+            "renderer": "impeller-android",
+            "cujs": [_make_clean_cuj("cuj_18_cold_tab_sweep", dyn_offscreen=limit + 1)],
+        }
+        failures = run_perf_lab.evaluate_structural_budgets(report, self.budgets)
+        self.assertTrue(any("dynamicOffscreenFrames=" in f for f in failures), failures)
 
     def test_fails_on_create_glyph_atlas(self) -> None:
         report = {

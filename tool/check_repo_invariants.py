@@ -83,7 +83,7 @@ _ANDROID_DISPLAY_FORBIDDEN_RE = re.compile(
     r'\b(?:setSystemUiVisibility|systemUiVisibility|preferredDisplayModeId)\b'
 )
 _PUBSPEC_FLUTTER_KEY_RE = re.compile(r'^flutter:\s*(?:#.*)?$')
-_PUBSPEC_SHADERS_KEY_RE = re.compile(r'^(\s+)shaders:\s*(?:#.*)?$')
+_PUBSPEC_SHADERS_KEY_RE = re.compile(r'^(\s+)shaders:\s*(?:\[(.*)\]\s*)?(?:#.*)?$')
 
 
 def _semver_tuple(raw: str) -> tuple[int, ...]:
@@ -438,6 +438,14 @@ def _parse_pubspec_shaders(pub_text: str) -> set[str]:
         if in_flutter:
             m = _PUBSPEC_SHADERS_KEY_RE.match(raw)
             if m:
+                inline = m.group(2)
+                if inline is not None:
+                    for part in inline.split(','):
+                        val = part.strip().strip('"\'')
+                        if val:
+                            entries.add(val)
+                    i += 1
+                    continue
                 key_indent = len(m.group(1))
                 j = i + 1
                 while j < len(lines):
@@ -695,6 +703,11 @@ def _self_test() -> int:
             assert any(needle in e for e in bad_errs), (
                 f'missing expected detail {needle!r} in {bad_errs}'
             )
+        # Also verify flow-style YAML `shaders: [...]` is parsed accurately.
+        assert _parse_pubspec_shaders('flutter:\n  shaders: [shaders/a.frag, "shaders/b.frag"]\n') == {
+            'shaders/a.frag',
+            'shaders/b.frag',
+        }, 'flow-style pubspec shaders parsing failed'
         # Also verify stale pubspec shader entry is caught when 0 .frag files exist.
         for frag in (tmp / 'shaders').glob('*.frag'):
             frag.unlink()

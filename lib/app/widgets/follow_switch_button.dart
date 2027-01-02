@@ -308,9 +308,7 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
                                           color: fg,
                                         ),
                                         const SizedBox(width: lockGap),
-                                        constraints.maxWidth.isFinite
-                                            ? Flexible(child: label)
-                                            : label,
+                                        Flexible(child: label),
                                       ],
                                     )
                                   : label,

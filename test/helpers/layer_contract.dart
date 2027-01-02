@@ -224,9 +224,9 @@ Map<RenderParagraph, Offset> captureParagraphPositions(
 /// Inspects visible [RenderParagraph] nodes (optionally scoped under [scope])
 /// and returns every translation delta from [baseline] (captured via
 /// [captureParagraphPositions]) that does not land on an integer physical pixel
-/// at [dpr] within [tol]. Measures `currentPos - baselinePos` directly,
-/// catching `TransformLayer`, `OffsetLayer`, and `canvas.translate` shifts
-/// while staying immune to static layout offsets.
+/// at [dpr] within [tol]. Measures `currentPos - baselinePos` directly via
+/// [RenderBox.localToGlobal], catching `TransformLayer`, `OffsetLayer`, and
+/// render-object transform shifts while staying immune to static layout offsets.
 List<UnsnappedTranslation> findUnsnappedTranslationDeltas(
   WidgetTester tester, {
   required double dpr,

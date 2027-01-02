@@ -34,6 +34,7 @@ import 'package:parfait/core/network/network_restore_signal.dart';
 import 'package:parfait/core/platform/accessibility.dart';
 import 'package:parfait/core/ranking/ranking_catalog.dart';
 import 'package:parfait/core/settings/app_settings.dart';
+import 'package:parfait/core/settings/appearance_providers.dart';
 import 'package:parfait/core/settings/settings_controller.dart';
 import 'package:parfait/features/history/history_page.dart';
 import 'package:parfait/features/home/recommended/recommended_home_page.dart';
@@ -67,6 +68,7 @@ Future<GoRouter> _pumpHome(
   Size? display,
   bool desktopCommandBar = false,
   bool? floatingBottomBar,
+  TabTransitionStyle? tabTransition,
 }) async {
   setViewSize(tester, Size(width, height));
   if (display != null) setDisplaySize(tester, display);
@@ -100,6 +102,8 @@ Future<GoRouter> _pumpHome(
       overrides: [
         ...await signedInAccountOverrides(),
         touchExplorationProvider.overrideWith((ref) => touchExploration),
+        if (tabTransition != null)
+          tabTransitionStyleProvider.overrideWithValue(tabTransition),
       ],
       child: app,
     ),
@@ -1221,7 +1225,12 @@ void main() {
   testWidgets(
     'TabTransitionStyle.fade switches via opaque veil with zero OpacityLayer, preserves rapid switch holds, and honors reduced motion',
     (tester) async {
-      final router = await _pumpHome(tester, width: 390, height: 844);
+      final router = await _pumpHome(
+        tester,
+        width: 390,
+        height: 844,
+        tabTransition: TabTransitionStyle.fade,
+      );
       await tester.pumpAndSettle();
       int opacityLayers() {
         var count = 0;
@@ -1238,6 +1247,13 @@ void main() {
         return count;
       }
 
+      Finder fadeVeilFinder() => find.descendant(
+        of: find.byType(HomeBranchStack),
+        matching: find.byWidgetPredicate(
+          (w) => w is ColoredBox && w.color.a > 0.0 && w.color.a < 1.0,
+        ),
+      );
+
       var switchEndedCount = 0;
       void onSwitchEnd() => switchEndedCount++;
       RouteAnimationScope.addBranchSwitchListener(onSwitchEnd);
@@ -1250,6 +1266,7 @@ void main() {
       await tester.pump();
       expect(RouteAnimationScope.isBranchSwitching, isTrue);
       await tester.pump(const Duration(milliseconds: 50));
+      expect(fadeVeilFinder(), findsOneWidget);
       expect(opacityLayers(), 0);
       // Rapid second switch mid-veil must not drop hold refcount to 0.
       router.go('/search');
@@ -1257,8 +1274,10 @@ void main() {
       expect(RouteAnimationScope.isBranchSwitching, isTrue);
       expect(switchEndedCount, 0);
       await tester.pump(const Duration(milliseconds: 100));
+      expect(fadeVeilFinder(), findsOneWidget);
       expect(opacityLayers(), 0);
       await tester.pumpAndSettle();
+      expect(fadeVeilFinder(), findsNothing);
       expect(RouteAnimationScope.isBranchSwitching, isFalse);
       expect(switchEndedCount, 1);
       expect(find.byType(SearchHomePage), findsOneWidget);

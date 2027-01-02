@@ -555,7 +555,7 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
               final compact = t >= 0.5;
               final opacity = t <= 0.0 || t >= 1.0
                   ? 1.0
-                  : ((t - 0.5).abs() * 2.0).clamp(0.0, 1.0);
+                  : ((t - 0.5).abs() * 2.0).clamp(0.5, 1.0);
               final styled = DefaultTextStyle.merge(
                 style: compact ? inlineCompactStyle : largeTitleStyle,
                 maxLines: 1,

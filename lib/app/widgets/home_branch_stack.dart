@@ -409,7 +409,14 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 
   @override
   void showPagePosition(double position) {
-    _swipeHold ??= AppRootPipelineOwner.holdSemantics();
+    if (_swipeHold == null) {
+      final releaseSemantics = AppRootPipelineOwner.holdSemantics();
+      final releaseBranch = RouteAnimationScope.holdBranchSwitch();
+      _swipeHold = () {
+        releaseSemantics();
+        releaseBranch();
+      };
+    }
     _swipe.value = position;
     if (_barBranches.isEmpty) return;
     final last = _barBranches.length - 1;
