@@ -370,8 +370,11 @@ class _SearchResultPageState extends ConsumerState<SearchResultPage>
             bottom: inlineHeader ? null : tabBar,
             actions: [
               if (hasCommandBar)
-                DesktopGalleryControls(visible: showGalleryControls),
-              if (hideWideSearchControls && showGalleryControls)
+                DesktopGalleryControls(
+                  visible: showGalleryControls,
+                  reserveSpaceWhenHidden: true,
+                ),
+              if (hideWideSearchControls)
                 const SizedBox(width: ParfaitSpacing.sm),
               if (!hideWideSearchControls)
                 if (filterButton != null)

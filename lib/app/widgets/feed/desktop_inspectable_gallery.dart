@@ -8,6 +8,7 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/settings/settings_controller.dart';
 import '../../motion/hero_chrome.dart' show DirectOpacity;
 import '../../motion/motion_tokens.dart';
+import '../../motion/page_transitions.dart' show snapFractionalAxis;
 import '../../navigation/route_animation.dart';
 import '../../navigation/route_facade.dart';
 import '../../window/desktop_close_dispatcher.dart';
@@ -303,11 +304,15 @@ class _DesktopInspectorPanel extends StatelessWidget {
           final dirSign = Directionality.of(context) == TextDirection.rtl
               ? -1.0
               : 1.0;
+          final widthPx = panelWidth * MediaQuery.devicePixelRatioOf(context);
           return IgnorePointer(
             ignoring: !isPanelOpen,
             child: ClipRect(
               child: FractionalTranslation(
-                translation: Offset(dirSign * (1.0 - progress), 0),
+                translation: Offset(
+                  snapFractionalAxis(dirSign * (1.0 - progress), widthPx),
+                  0,
+                ),
                 child: DirectOpacity(opacity: progress, child: child!),
               ),
             ),

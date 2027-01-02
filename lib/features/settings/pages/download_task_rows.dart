@@ -70,6 +70,8 @@ class _DownloadRowLayout extends StatelessWidget {
     this.detail,
     this.titleAction,
     this.actions = const [],
+    this.reserveActionSlot = true,
+    this.reservedActionSlots = 2,
     this.horizontalPadding = ParfaitSpacing.lg,
   });
 
@@ -103,6 +105,12 @@ class _DownloadRowLayout extends StatelessWidget {
   /// Row actions; wrapped onto a second line when the row is too narrow.
   final List<_DownloadAction> actions;
 
+  /// Reserves the stable action budget during transient empty lifecycle states.
+  final bool reserveActionSlot;
+
+  /// Minimum non-compact button slots reserved when [reserveActionSlot] is true.
+  final int reservedActionSlots;
+
   /// Horizontal row inset (`ParfaitSpacing.lg` inside cards).
   final double horizontalPadding;
 
@@ -118,16 +126,19 @@ class _DownloadRowLayout extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 420;
-        final buttons =
-            (compact ? math.min(actions.length, 2) : actions.length) +
-            (titleAction == null ? 0 : 1);
+        final actionSlots = reserveActionSlot
+            ? (compact ? 2 : math.max(reservedActionSlots, actions.length))
+            : actions.length;
+        final buttons = actionSlots + (titleAction == null ? 0 : 1);
         final textWidth =
             constraints.maxWidth -
             2 * horizontalPadding -
             thumbnailSize -
             ParfaitSpacing.md -
             buttons * ParfaitSpacing.touchMin;
-        final wraps = actions.isNotEmpty && textWidth < _minInlineTextWidth;
+        final wraps =
+            (reserveActionSlot || actions.isNotEmpty) &&
+            textWidth < _minInlineTextWidth;
         final textColumn = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -173,7 +184,13 @@ class _DownloadRowLayout extends StatelessWidget {
             if (wraps && titleAction != null) titleAction!,
           ],
         );
-        final strip = _DownloadActionStrip(actions: actions, compact: compact);
+        final strip = _DownloadActionStrip(
+          actions: actions,
+          compact: compact,
+          reserveWidth: reserveActionSlot && !wraps,
+          reserveHeight: reserveActionSlot,
+          reservedSlots: actionSlots,
+        );
         return Padding(
           padding: EdgeInsets.symmetric(
             horizontal: horizontalPadding,
@@ -184,7 +201,7 @@ class _DownloadRowLayout extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     rowContent,
-                    if (actions.isNotEmpty)
+                    if (actions.isNotEmpty || reserveActionSlot)
                       Align(
                         alignment: AlignmentDirectional.centerEnd,
                         child: strip,
@@ -349,6 +366,8 @@ class _DownloadTaskRow extends ConsumerWidget {
                     ),
                   )
                 : null,
+            reserveActionSlot: !managing,
+            reservedActionSlots: caps.isDesktop ? 3 : 2,
             actions: managing
                 ? const []
                 : _taskActions(context, ref, localFilePath: localFilePath),
@@ -587,36 +606,66 @@ typedef _DownloadAction = ({
 });
 
 class _DownloadActionStrip extends StatelessWidget {
-  const _DownloadActionStrip({required this.actions, required this.compact});
+  const _DownloadActionStrip({
+    required this.actions,
+    required this.compact,
+    required this.reserveWidth,
+    required this.reserveHeight,
+    required this.reservedSlots,
+  });
 
   final List<_DownloadAction> actions;
   final bool compact;
+  final bool reserveWidth;
+  final bool reserveHeight;
+  final int reservedSlots;
 
   @override
   Widget build(BuildContext context) {
-    if (actions.isEmpty) return const SizedBox.shrink();
+    final minWidth = reserveWidth
+        ? ParfaitSpacing.touchMin * reservedSlots
+        : 0.0;
+    if (actions.isEmpty) {
+      return reserveHeight
+          ? SizedBox(
+              width: reserveWidth ? minWidth : null,
+              height: ParfaitSpacing.touchMin,
+            )
+          : const SizedBox.shrink();
+    }
+    final Widget row;
     if (!compact || actions.length == 1) {
-      return Row(
+      row = Row(
         mainAxisSize: MainAxisSize.min,
         children: [for (final action in actions) _button(action)],
       );
+    } else {
+      row = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _button(actions.first),
+          AppMenuButton<_DownloadAction>(
+            onSelected: (_, action) => action.onPressed(),
+            entries: [
+              for (final action in actions.skip(1))
+                AppMenuEntry(
+                  value: action,
+                  icon: action.icon,
+                  label: action.label,
+                ),
+            ],
+          ),
+        ],
+      );
     }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _button(actions.first),
-        AppMenuButton<_DownloadAction>(
-          onSelected: (_, action) => action.onPressed(),
-          entries: [
-            for (final action in actions.skip(1))
-              AppMenuEntry(
-                value: action,
-                icon: action.icon,
-                label: action.label,
-              ),
-          ],
-        ),
-      ],
+    if (!reserveWidth) return row;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: minWidth),
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        widthFactor: 1,
+        child: row,
+      ),
     );
   }
 

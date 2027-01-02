@@ -214,6 +214,38 @@ class _RoutePopSnapshotState extends State<RoutePopSnapshot> {
   );
 }
 
+/// Snaps a fractional axis offset to integer physical pixels via floor so
+/// Impeller keeps sliding CJK glyphs in one subpixel bucket without opening a
+/// 1px seam between adjacent positive/negative half-pixel pages.
+double snapFractionalAxis(double fraction, double axisPx) =>
+    fraction == 0.0 || axisPx <= 0 || !axisPx.isFinite
+    ? fraction
+    : (fraction * axisPx).floorToDouble() / axisPx;
+
+/// Wraps an [Animation<Offset>] without allocating listeners, snapping active
+/// axes to integer physical pixels (`widthPx` / `heightPx`).
+class PixelSnappedOffsetAnimation extends Animation<Offset>
+    with AnimationWithParentMixin<Offset> {
+  PixelSnappedOffsetAnimation(
+    this.parent, {
+    this.widthPx = 0,
+    this.heightPx = 0,
+  });
+
+  @override
+  final Animation<Offset> parent;
+  final double widthPx, heightPx;
+
+  @override
+  Offset get value => switch (parent.value) {
+    Offset.zero => Offset.zero,
+    final raw => Offset(
+      snapFractionalAxis(raw.dx, widthPx),
+      snapFractionalAxis(raw.dy, heightPx),
+    ),
+  };
+}
+
 /// Mobile route push/pop transition shared by both Android and iOS (`0`
 /// `cupertino_ui` / `material_ui` dependencies):
 ///
@@ -256,6 +288,9 @@ class ParfaitMobileRouteTransition extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
+    final widthPx =
+        MediaQuery.sizeOf(context).width *
+        MediaQuery.devicePixelRatioOf(context);
     final primaryOffset = Tween(
       begin: Offset(rtl ? -1 : 1, 0),
       end: Offset.zero,
@@ -297,15 +332,21 @@ class ParfaitMobileRouteTransition extends StatelessWidget {
     // Keep FractionalTranslation + Stack structure invariant so frame 1 of
     // push and the final frame of pop never reparent the underlying route.
     return SlideTransition(
-      position: primaryRouteAnimation.drive(primaryOffset),
+      position: PixelSnappedOffsetAnimation(
+        primaryRouteAnimation.drive(primaryOffset),
+        widthPx: widthPx,
+      ),
       child: AnimatedBuilder(
         animation: secondaryRouteAnimation,
         child: inner,
         builder: (context, body) {
           final t = secondaryRouteAnimation.value.clamp(0.0, 1.0);
           final active = t > 0.001;
+          final raw = active ? secondaryOffset.transform(t) : Offset.zero;
           return FractionalTranslation(
-            translation: active ? secondaryOffset.transform(t) : Offset.zero,
+            translation: active
+                ? Offset(snapFractionalAxis(raw.dx, widthPx), 0)
+                : Offset.zero,
             transformHitTests: false,
             child: Stack(
               fit: StackFit.passthrough,

@@ -107,19 +107,17 @@ class _MutedItemsPageState extends ConsumerState<MutedItemsPage>
 
   /// Unmute affordance: a text button, since no icon says "unmute" (an
   /// eye read as "view"). Screen readers hear what it unmutes. While the
-  /// write is in flight the slot shows a spinner instead of a dead
-  /// disabled button so the pending state is visible.
+  /// write is in flight the button shows an inline spinner in place so the
+  /// row geometry stays fixed.
   Widget _unmuteTrailing({
     required bool pending,
     required String semanticsLabel,
     required VoidCallback onPressed,
-  }) {
-    if (pending) return const SettingsRowSpinner();
-    return ParfaitButton.quiet(
-      onPressed: onPressed,
-      child: Text(context.l10n.unmuteTag, semanticsLabel: semanticsLabel),
-    );
-  }
+  }) => ParfaitButton.quiet(
+    loading: pending,
+    onPressed: onPressed,
+    child: Text(context.l10n.unmuteTag, semanticsLabel: semanticsLabel),
+  );
 
   @override
   Widget build(BuildContext context) {

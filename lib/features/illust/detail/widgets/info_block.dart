@@ -114,7 +114,9 @@ class InfoBlock extends StatelessWidget {
           _KeptPart(
             child: Padding(
               padding: _margin.copyWith(top: ParfaitSpacing.sm),
-              child: DetailAuthorCard(entity: entity),
+              child: SelectionContainer.disabled(
+                child: DetailAuthorCard(entity: entity),
+              ),
             ),
           ),
         _KeptPart(
@@ -122,7 +124,9 @@ class InfoBlock extends StatelessWidget {
             padding: _margin.copyWith(
               top: showAuthor ? ParfaitSpacing.md : ParfaitSpacing.sm,
             ),
-            child: DetailMarksAndStats(entity: entity),
+            child: SelectionContainer.disabled(
+              child: DetailMarksAndStats(entity: entity),
+            ),
           ),
         ),
         if (entity.caption.isNotEmpty)
@@ -132,10 +136,12 @@ class InfoBlock extends StatelessWidget {
           ),
         _KeptPart(
           key: const Key('illust-detail-tags'),
-          child: _TagsSection(
-            entity: entity,
-            blockMode: blockMode,
-            onToggleBlockMode: onToggleBlockMode,
+          child: SelectionContainer.disabled(
+            child: _TagsSection(
+              entity: entity,
+              blockMode: blockMode,
+              onToggleBlockMode: onToggleBlockMode,
+            ),
           ),
         ),
         // Each fact pads its text by [_FactsRow.inset]; the row starts

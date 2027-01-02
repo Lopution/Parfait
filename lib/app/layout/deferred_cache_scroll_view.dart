@@ -64,6 +64,7 @@ class DeferredCacheListView extends ListView with DeferredCacheExtent {
     super.key,
     super.controller,
     super.physics,
+    super.padding,
     super.scrollCacheExtent,
     super.restorationId,
     required super.itemCount,
@@ -102,7 +103,9 @@ class _DeferredCacheViewportState extends State<_DeferredCacheViewport> {
 
   int _stage = 0; // 0 = deferred (0px), 1..n = ramping, -1 = settled
   Animation<double>? _routeAnimation;
-  bool _scheduled = false;
+  bool _watchingSwitch = false, _scheduled = false;
+
+  bool get _routeForward => _routeAnimation?.status == AnimationStatus.forward;
 
   List<double> _stopsFor(ScrollCacheExtent? target) {
     if (target == null) return const [80.0];
@@ -125,6 +128,21 @@ class _DeferredCacheViewportState extends State<_DeferredCacheViewport> {
     return widget.scrollCacheExtent;
   }
 
+  void _setWatchSwitch(bool watch) {
+    if (watch == _watchingSwitch) return;
+    _watchingSwitch = watch;
+    watch
+        ? RouteAnimationScope.addBranchSwitchListener(_maybeSchedule)
+        : RouteAnimationScope.removeBranchSwitchListener(_maybeSchedule);
+  }
+
+  void _maybeSchedule() {
+    if (_stage < 0 || _routeForward) return;
+    if (RouteAnimationScope.isBranchSwitching) return _setWatchSwitch(true);
+    _setWatchSwitch(false);
+    _scheduleStep();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -138,38 +156,37 @@ class _DeferredCacheViewportState extends State<_DeferredCacheViewport> {
         return;
       }
     }
-    if (_routeAnimation == null ||
-        _routeAnimation!.status != AnimationStatus.forward) {
-      _scheduleStep();
-    }
+    _maybeSchedule();
   }
 
   void _onRouteStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed ||
         status == AnimationStatus.dismissed) {
       _routeAnimation?.removeStatusListener(_onRouteStatus);
-      _scheduleStep();
+      _maybeSchedule();
     }
   }
 
   void _scheduleStep() {
     if (_scheduled || _stage < 0) return;
     _scheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _scheduled = false;
-      if (!mounted || _stage < 0) return;
-      final stops = _stopsFor(widget.scrollCacheExtent);
-      final nextStage = _stage + 1;
-      setState(() {
-        _stage = nextStage > stops.length ? -1 : nextStage;
-      });
-      if (_stage >= 0) _scheduleStep();
-    });
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        _scheduled = false;
+        if (!mounted || _stage < 0) return;
+        if (RouteAnimationScope.isBranchSwitching) return _setWatchSwitch(true);
+        final stops = _stopsFor(widget.scrollCacheExtent);
+        final nextStage = _stage + 1;
+        setState(() => _stage = nextStage > stops.length ? -1 : nextStage);
+        if (_stage >= 0) _scheduleStep();
+      })
+      ..ensureVisualUpdate();
   }
 
   @override
   void dispose() {
     _routeAnimation?.removeStatusListener(_onRouteStatus);
+    _setWatchSwitch(false);
     super.dispose();
   }
 

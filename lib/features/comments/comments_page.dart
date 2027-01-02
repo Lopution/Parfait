@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/haptics/app_haptics.dart';
 import '../../app/icons/app_icons.dart';
 import '../../app/layout/content_widths.dart';
+import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/motion/removal.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
@@ -396,42 +397,48 @@ class _CommentFeedView extends ConsumerWidget {
                 ref.read(commentFeedProvider(query).notifier).loadMore(),
             child: SmoothWheelScroll(
               basePhysics: const AlwaysScrollableScrollPhysics(),
-              builder: (context, controller, physics) => ListView.builder(
-                controller: controller,
-                physics: physics,
-                // Constant breathing room only: the composer's bottom extent
-                // already reserves the IME/panel space in layout, so the
-                // list tail never needs an extra inset pad.
-                padding: const EdgeInsets.only(bottom: ParfaitSpacing.sm),
-                itemCount: comments.length + 1 + (header == null ? 0 : 1),
-                itemBuilder: (context, index) {
-                  final offset = header == null ? 0 : 1;
-                  if (index < offset) return header!;
-                  final itemIndex = index - offset;
-                  if (itemIndex == comments.length) {
-                    return FeedTail(
-                      feed: feed,
-                      onRetry: () => ref
-                          .read(commentFeedProvider(query).notifier)
-                          .retryLoadMore(),
-                      retryLabel: context.l10n.commentLoadMoreFailed,
-                    );
-                  }
-                  final comment = comments[itemIndex];
-                  return Removable(
-                    key: ValueKey(comment.id),
-                    id: comment.id,
-                    child: CommentItem(
-                      comment: comment,
-                      onReply: () => onReply(comment),
-                      onOpenReplies: onOpenReplies == null
-                          ? null
-                          : () => onOpenReplies!(comment),
-                      onDelete: () => onDelete(comment),
-                    ),
-                  );
-                },
-              ),
+              builder: (context, controller, physics) =>
+                  DeferredCacheListView.builder(
+                    controller: controller,
+                    physics: physics,
+                    itemCount: comments.length + 1 + (header == null ? 0 : 1),
+                    itemBuilder: (context, index) {
+                      final offset = header == null ? 0 : 1;
+                      if (index < offset) return header!;
+                      final itemIndex = index - offset;
+                      if (itemIndex == comments.length) {
+                        // Constant breathing room only: the composer's bottom
+                        // extent already reserves IME/panel space in layout.
+                        return SelectionContainer.disabled(
+                          child: Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: ParfaitSpacing.sm,
+                            ),
+                            child: FeedTail(
+                              feed: feed,
+                              onRetry: () => ref
+                                  .read(commentFeedProvider(query).notifier)
+                                  .retryLoadMore(),
+                              retryLabel: context.l10n.commentLoadMoreFailed,
+                            ),
+                          ),
+                        );
+                      }
+                      final comment = comments[itemIndex];
+                      return Removable(
+                        key: ValueKey(comment.id),
+                        id: comment.id,
+                        child: CommentItem(
+                          comment: comment,
+                          onReply: () => onReply(comment),
+                          onOpenReplies: onOpenReplies == null
+                              ? null
+                              : () => onOpenReplies!(comment),
+                          onDelete: () => onDelete(comment),
+                        ),
+                      );
+                    },
+                  ),
             ),
           ),
         );
@@ -444,14 +451,15 @@ class _CommentFeedView extends ConsumerWidget {
   /// region scrolls so a root taller than the viewport cannot squeeze the
   /// state into an overflowing sliver.
   Widget _withHeader(Widget child) {
+    final disabled = SelectionContainer.disabled(child: child);
     final header = this.header;
-    if (header == null) return child;
+    if (header == null) return disabled;
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         child: Column(
           children: [
             header,
-            SizedBox(height: constraints.maxHeight, child: child),
+            SizedBox(height: constraints.maxHeight, child: disabled),
           ],
         ),
       ),

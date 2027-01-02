@@ -118,7 +118,10 @@ class _RecommendedHomePageState extends ConsumerState<RecommendedHomePage>
         appBar: AppTopBar(
           titleSpacing: 0,
           actions: [
-            DesktopGalleryControls(visible: showGalleryControls),
+            DesktopGalleryControls(
+              visible: showGalleryControls,
+              reserveSpaceWhenHidden: true,
+            ),
             const _OffBarSearchAction(),
             const HeaderRefresh(),
             const HeaderSearch(),

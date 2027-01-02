@@ -9,6 +9,7 @@ import '../../../app/haptics/app_haptics.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
 import '../../../app/layout/content_widths.dart';
+import '../../../app/layout/deferred_cache_scroll_view.dart';
 import '../../../app/layout/input_modality.dart';
 import '../../../app/motion/removal.dart';
 import '../../../app/motion/state_icon_switcher.dart';
@@ -439,7 +440,7 @@ class _DownloadTasksPageState extends ConsumerState<DownloadTasksPage>
             ? FeedEmpty(title: context.l10n.downloadTasksEmpty)
             : RemovalScope(
                 controller: removals,
-                child: CustomScrollView(
+                child: DeferredCacheScrollView(
                   restorationId: 'download-tasks',
                   slivers: [
                     SliverParfaitLargeTitleHeader(

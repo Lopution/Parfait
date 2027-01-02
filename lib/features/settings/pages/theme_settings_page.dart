@@ -471,7 +471,7 @@ class _PaletteSwatch extends StatelessWidget {
               label,
               style: theme.typography.labelMedium.copyWith(
                 color: colors.textPrimary,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ],

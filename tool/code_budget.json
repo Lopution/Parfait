@@ -1,5 +1,6 @@
 {
-  "non_feat_net_lib_max": 250,
+  "non_feat_net_lib_warn": 250,
+  "tokens_per_equiv_line": 6,
   "clone_window_tokens": 60,
   "max_weak_clone_pct": 3.9,
   "max_unused_arb_keys": 0,

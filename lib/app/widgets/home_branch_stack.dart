@@ -15,12 +15,15 @@ import '../layout/app_breakpoints.dart';
 import '../layout/form_factor.dart';
 import '../ui/ui.dart';
 import '../motion/motion_tokens.dart';
+import '../motion/page_transitions.dart'
+    show PixelSnappedOffsetAnimation, snapFractionalAxis;
 import '../motion/scroll_hide.dart';
 import '../motion/still_work.dart';
 import '../motion/swipe_paging.dart';
 import '../navigation/desktop_rail_route.dart';
 import '../navigation/forward_history.dart';
 import '../navigation/home_shell_metrics.dart';
+import '../navigation/route_animation.dart' show RouteAnimationScope;
 import '../navigation/route_facade.dart';
 import 'func_bottom_nav.dart';
 import 'offline_status_pill.dart';
@@ -80,7 +83,7 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
       _routerRebuildPending = false,
       _lastOnOverlay = false;
   List<int> _barBranches = const [];
-  VoidCallback? _swipeHold;
+  VoidCallback? _swipeHold, _switchHold;
   GoRouter? _watchedRouter;
   Object? _switchAnimKey;
   Animation<Offset> _inSlide = _still, _outSlide = _still;
@@ -275,22 +278,38 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     final generation = ++_switchGeneration;
     final duration = _switchDuration(context, rail: _hasRail(context));
     if (duration == Duration.zero) {
+      _releaseSwitchHold();
       _outgoing = null;
       _switch.value = 1;
       return;
     }
+    // Acquire new holds before releasing previous ones so rapid back-to-back
+    // switches keep refcounts continuously > 0 (1 -> 2 -> 1).
+    final prevHold = _switchHold;
     final releaseSemantics = AppRootPipelineOwner.holdSemantics();
+    final releaseBranch = RouteAnimationScope.holdBranchSwitch();
+    _switchHold = () {
+      releaseSemantics();
+      releaseBranch();
+    };
+    prevHold?.call();
     _switch
       ..duration = duration
       ..forward(from: 0).whenCompleteOrCancel(() {
-        releaseSemantics();
+        if (generation == _switchGeneration) _releaseSwitchHold();
         if (!mounted || generation != _switchGeneration) return;
         setState(() => _outgoing = null);
       });
   }
 
+  void _releaseSwitchHold() {
+    _switchHold?.call();
+    _switchHold = null;
+  }
+
   @override
   void dispose() {
+    _releaseSwitchHold();
     _releaseSwipeHold();
     _attachRouter(null);
     _rememberDestination();
@@ -390,7 +409,14 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 
   @override
   void showPagePosition(double position) {
-    _swipeHold ??= AppRootPipelineOwner.holdSemantics();
+    if (_swipeHold == null) {
+      final releaseSemantics = AppRootPipelineOwner.holdSemantics();
+      final releaseBranch = RouteAnimationScope.holdBranchSwitch();
+      _swipeHold = () {
+        releaseSemantics();
+        releaseBranch();
+      };
+    }
     _swipe.value = position;
     if (_barBranches.isEmpty) return;
     final last = _barBranches.length - 1;
@@ -435,14 +461,16 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     return true;
   }
 
-  Widget _swipeSlide(int i, Widget child) {
+  Widget _swipeSlide(int i, double widthPx, Widget child) {
     final place = _barBranches.indexOf(i);
     final sign = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
     return ValueListenableBuilder<double?>(
       valueListenable: _swipe,
-      builder: (context, position, child) => FractionalTranslation(
+      builder: (_, position, child) => FractionalTranslation(
         translation: Offset(
-          position == null || place < 0 ? 0 : (place - position) * sign,
+          position == null || place < 0
+              ? 0.0
+              : snapFractionalAxis((place - position) * sign, widthPx),
           0,
         ),
         child: child,
@@ -471,6 +499,8 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     bool rail,
     List<HomeDestination> order,
     TabTransitionStyle transition,
+    double widthPx,
+    double heightPx,
   ) {
     final outgoing = _outgoing;
     final rtl = !rail && Directionality.of(context) == TextDirection.rtl;
@@ -480,20 +510,26 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
                   order.indexOf(HomeDestination.ofBranch(outgoing))
               ? (rtl ? -1 : 1)
               : (rtl ? 1 : -1));
-    final key = (_current, outgoing, rail, transition, sign);
+    final key = (_current, outgoing, rail, transition, sign, widthPx, heightPx);
     if (key == _switchAnimKey) return;
     _switchAnimKey = key;
     final curve = CurveTween(curve: MotionTokens.branchSwitchCurve);
-    Animation<T> drive<T>(T a, T b) =>
-        _switch.drive(Tween<T>(begin: a, end: b).chain(curve));
+    Animation<Offset> driveSlide(Offset a, Offset b) =>
+        PixelSnappedOffsetAnimation(
+          _switch.drive(Tween<Offset>(begin: a, end: b).chain(curve)),
+          widthPx: rail ? 0 : widthPx,
+          heightPx: rail ? heightPx : 0,
+        );
     final away = rail ? Offset(0, 0.03 * sign) : Offset(sign.toDouble(), 0);
     final slide = transition == TabTransitionStyle.slide && outgoing != null;
     final fade =
         (rail || transition == TabTransitionStyle.fade) && outgoing != null;
-    _inSlide = slide ? drive(away, Offset.zero) : _still;
-    _outSlide = slide ? drive(Offset.zero, -away) : _still;
-    _inFade = fade ? drive(0.0, 1.0) : kAlwaysCompleteAnimation;
-    _outFade = fade ? drive(1.0, 0.0) : kAlwaysCompleteAnimation;
+    _inSlide = slide ? driveSlide(away, Offset.zero) : _still;
+    _outSlide = slide ? driveSlide(Offset.zero, -away) : _still;
+    // Fade-through opaque surface veil avoids allocating two full-screen 4x
+    // MSAA OpacityLayer render targets; step opacity stays strictly 0 or 1.
+    _inFade = fade ? _StepOpacity(_switch, true) : kAlwaysCompleteAnimation;
+    _outFade = fade ? _StepOpacity(_switch, false) : kAlwaysCompleteAnimation;
   }
 
   Animation<T> _animOf<T>(
@@ -562,18 +598,20 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
     );
   }
 
-  Widget _buildBranch(int i) {
+  Widget _buildBranch(int i, double widthPx) {
     final swiping = i == _swipeLo || i == _swipeHi;
     return Offstage(
       offstage: i != _current && i != _outgoing && !swiping,
       child: _swipeSlide(
         i,
+        widthPx,
         TickerMode(
           enabled: i == _current || swiping,
           child: HeroMode(
             enabled: i == _current,
             child: DirectFadeTransition(
               opacity: _animOf(i, _inFade, _outFade, kAlwaysCompleteAnimation),
+              alwaysIncludeSemantics: i == _current,
               child: IgnorePointer(
                 ignoring: i != _current,
                 child: ExcludeFocus(
@@ -670,7 +708,16 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
         ? 0.0
         : FuncBottomNav.restingExtentOf(context);
     final tabTransition = ref.watch(tabTransitionStyleProvider);
-    _syncSwitchAnimations(rail, order, tabTransition);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final railNominal = railShown
+        ? (expanded ? ShellRail.expandedWidth : ShellRail.width)
+        : 0.0;
+    final widthPx = (width - railNominal) * dpr;
+    final heightPx = height * dpr;
+    _syncSwitchAnimations(rail, order, tabTransition, widthPx, heightPx);
+    final useFadeVeil =
+        _outgoing != null && (rail || tabTransition == TabTransitionStyle.fade);
+    final veilColor = ParfaitTheme.colorsOf(context).surfaces.pageGallery;
     final Widget stackContent = Stack(
       fit: StackFit.expand,
       clipBehavior: Clip.hardEdge,
@@ -684,7 +731,22 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
                 fit: StackFit.expand,
                 children: [
                   for (var i = 0; i < widget.children.length; i++)
-                    _buildBranch(i),
+                    _buildBranch(i, widthPx),
+                  if (useFadeVeil)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: AnimatedBuilder(
+                          animation: _switch,
+                          builder: (_, _) =>
+                              switch (_veilAlpha(_switch.value)) {
+                                <= 0.002 => const SizedBox.shrink(),
+                                final a => ColoredBox(
+                                  color: veilColor.withValues(alpha: a),
+                                ),
+                              },
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -773,6 +835,23 @@ class _HomeBranchStackState extends ConsumerState<HomeBranchStack>
 }
 
 const _still = AlwaysStoppedAnimation<Offset>(Offset.zero);
+const _veilSplit = 0.35;
+
+double _veilAlpha(double u) => u <= 0 || u >= 1
+    ? 0.0
+    : u < _veilSplit
+    ? Curves.easeIn.transform(u / _veilSplit)
+    : 1.0 - Curves.easeOutCubic.transform((u - _veilSplit) / (1 - _veilSplit));
+
+class _StepOpacity extends Animation<double>
+    with AnimationWithParentMixin<double> {
+  _StepOpacity(this.parent, this.after);
+  @override
+  final Animation<double> parent;
+  final bool after;
+  @override
+  double get value => (parent.value >= _veilSplit) == after ? 1.0 : 0.0;
+}
 
 class _HomeBranchScope extends InheritedWidget {
   const _HomeBranchScope({required this.channel, required super.child});

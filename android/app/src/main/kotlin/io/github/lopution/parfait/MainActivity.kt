@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -16,6 +18,13 @@ class MainActivity : FlutterActivity() {
     private var transferClipboard: AccountTransferClipboardChannel.Sweeper? = null
     private var localNetwork: LocalNetworkChannel? = null
     private var cachedProcessTextActions: Map<*, *>? = null
+    private var renderSurfaceView: FlutterSurfaceView? = null
+    private var surfaceCallback: SurfaceHolder.Callback? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var isResumed = false
+    private var lastVotedModeId = -1
+    private var lastVotedRate = -1f
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -93,7 +102,29 @@ class MainActivity : FlutterActivity() {
         if (hasFocus) transferClipboard?.sweep()
     }
 
+    override fun onResume() {
+        super.onResume()
+        isResumed = true
+        if (renderSurfaceView != null) {
+            registerDisplayRefreshListener()
+            revoteMaxRefreshRate()
+        }
+    }
+
+    override fun onPause() {
+        isResumed = false
+        lastVotedModeId = -1
+        lastVotedRate = -1f
+        unregisterDisplayRefreshListener()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        isResumed = false
+        unregisterDisplayRefreshListener()
+        detachSurfaceRefreshCallback()
+        lastVotedModeId = -1
+        lastVotedRate = -1f
         transferClipboard?.dispose()
         // The engine, and the Dart call waiting on an open picker, go with
         // this activity; a kept slot would answer every later pick busy.
@@ -111,12 +142,18 @@ class MainActivity : FlutterActivity() {
     override fun onFlutterSurfaceViewCreated(flutterSurfaceView: FlutterSurfaceView) {
         super.onFlutterSurfaceViewCreated(flutterSurfaceView)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            detachSurfaceRefreshCallback()
+            renderSurfaceView = flutterSurfaceView
             // The surface is recreated across pause/resume and config
-            // changes, so the vote re-applies on every surfaceCreated.
-            flutterSurfaceView.holder.addCallback(
+            // changes, so the vote re-applies on every surfaceCreated, plus on
+            // resume and display mode changes (refresh-rate toggle / fold /
+            // leaving battery saver).
+            val callback =
                 object : SurfaceHolder.Callback {
                     override fun surfaceCreated(holder: SurfaceHolder) {
-                        voteMaxRefreshRate(holder.surface)
+                        lastVotedModeId = -1
+                        lastVotedRate = -1f
+                        if (isResumed) voteMaxRefreshRate(holder.surface)
                     }
 
                     override fun surfaceChanged(
@@ -126,12 +163,59 @@ class MainActivity : FlutterActivity() {
                         height: Int,
                     ) {}
 
-                    override fun surfaceDestroyed(holder: SurfaceHolder) {}
-                },
-            )
-            if (flutterSurfaceView.holder.surface.isValid) {
-                voteMaxRefreshRate(flutterSurfaceView.holder.surface)
+                    override fun surfaceDestroyed(holder: SurfaceHolder) {
+                        lastVotedModeId = -1
+                        lastVotedRate = -1f
+                    }
+                }
+            surfaceCallback = callback
+            flutterSurfaceView.holder.addCallback(callback)
+            if (isResumed) {
+                registerDisplayRefreshListener()
+                revoteMaxRefreshRate()
             }
+        }
+    }
+
+    private fun detachSurfaceRefreshCallback() {
+        surfaceCallback?.let { cb ->
+            renderSurfaceView?.holder?.removeCallback(cb)
+        }
+        surfaceCallback = null
+        renderSurfaceView = null
+    }
+
+    private fun registerDisplayRefreshListener() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || displayListener != null) return
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return
+        val listener =
+            object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) {}
+
+                override fun onDisplayRemoved(displayId: Int) {}
+
+                override fun onDisplayChanged(displayId: Int) {
+                    if (displayId == Display.DEFAULT_DISPLAY && isResumed) {
+                        revoteMaxRefreshRate()
+                    }
+                }
+            }
+        dm.registerDisplayListener(listener, mainHandler)
+        displayListener = listener
+    }
+
+    private fun unregisterDisplayRefreshListener() {
+        displayListener?.let { listener ->
+            (getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
+                ?.unregisterDisplayListener(listener)
+        }
+        displayListener = null
+    }
+
+    private fun revoteMaxRefreshRate() {
+        val surface = renderSurfaceView?.holder?.surface ?: return
+        if (surface.isValid) {
+            voteMaxRefreshRate(surface)
         }
     }
 
@@ -153,8 +237,11 @@ class MainActivity : FlutterActivity() {
         // stutter on ColorOS/LTPO panels).
         val targetRate =
             if (active.refreshRate > 120.5f) sameResMax else minOf(sameResMax, 120f)
+        if (active.modeId == lastVotedModeId && targetRate == lastVotedRate) return
         try {
             surface.setFrameRate(targetRate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+            lastVotedModeId = active.modeId
+            lastVotedRate = targetRate
         } catch (t: Throwable) {
             // Advisory hint only — an invalid/recreated surface just skips.
         }

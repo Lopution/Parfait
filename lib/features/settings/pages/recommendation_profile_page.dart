@@ -273,13 +273,11 @@ class _RecommendationProfilePageState
     required String label,
     required String semanticsLabel,
     required VoidCallback onPressed,
-  }) {
-    if (_pendingKeys.contains(keyId)) return const SettingsRowSpinner();
-    return ParfaitButton.quiet(
-      onPressed: onPressed,
-      child: Text(label, semanticsLabel: semanticsLabel),
-    );
-  }
+  }) => ParfaitButton.quiet(
+    loading: _pendingKeys.contains(keyId),
+    onPressed: onPressed,
+    child: Text(label, semanticsLabel: semanticsLabel),
+  );
 
   Widget _buildTagChip({
     required BuildContext context,
@@ -299,17 +297,7 @@ class _RecommendationProfilePageState
       onDeleted: accountId == null || pending
           ? null
           : () => unawaited(_removeTag(accountId, tag)),
-      trailing: pending
-          ? const SizedBox(
-              width: 16,
-              height: 16,
-              child: ParfaitSpinner(
-                size: 14,
-                strokeWidth: 2,
-                excludeFromSemantics: true,
-              ),
-            )
-          : null,
+      deleting: pending,
       deleteTooltip: l10n.labelValue(
         l10n.recommendationRemove,
         tag.displayLabel,

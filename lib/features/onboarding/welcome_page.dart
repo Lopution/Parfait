@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/pixiv_image.dart';
 import '../../app/ui/ui.dart';
 import '../../app/widgets/scrollable_form_shell.dart';
 import '../../l10n/lookup.dart';
@@ -31,6 +32,7 @@ class WelcomePage extends StatelessWidget {
             'assets/branding/parfait_icon.png',
             width: _iconSize,
             height: _iconSize,
+            cacheWidth: PixivImage.decodeWidthOf(context, _iconSize),
             excludeFromSemantics: true,
           ),
           const SizedBox(height: ParfaitSpacing.lg),

@@ -470,6 +470,8 @@ class _FuncPageRoute<T> extends PageRoute<T> {
     );
     if (_supportsCanvasDismiss(context)) {
       final reduceMotion = !MotionTokens.enabled(context);
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      double s(double v) => snapFractionalAxis(v, dpr);
       // Keep the interactive drag translation/scale inside [subtreeContext]
       // so HeroController measures the shrunken canvas rect on commit pop
       // instead of snapping back to the untransformed 1.0x origin.
@@ -478,8 +480,9 @@ class _FuncPageRoute<T> extends PageRoute<T> {
         child: page,
         builder: (context, drag, inner) {
           final hasMotionDrag = !reduceMotion && drag.progress > 0;
+          final o = drag.offset;
           return Transform.translate(
-            offset: reduceMotion ? Offset.zero : drag.offset,
+            offset: reduceMotion ? Offset.zero : Offset(s(o.dx), s(o.dy)),
             child: Transform.scale(
               scale: reduceMotion ? 1.0 : drag.scale,
               alignment: Alignment.center,
@@ -564,6 +567,8 @@ class _FuncPageRoute<T> extends PageRoute<T> {
       }
       final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
       final begin = rtl ? const Offset(-0.04, 0) : const Offset(0.04, 0);
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      final w = HomeShellChrome.contentSizeOf(context).width * dpr;
       return FuncTransitionGuard(
         animation: animation,
         secondaryAnimation: secondary,
@@ -573,8 +578,9 @@ class _FuncPageRoute<T> extends PageRoute<T> {
           child: DirectFadeTransition(
             opacity: _desktopMotion,
             child: SlideTransition(
-              position: _desktopMotion.drive(
-                Tween<Offset>(begin: begin, end: Offset.zero),
+              position: PixelSnappedOffsetAnimation(
+                _desktopMotion.drive(Tween(begin: begin, end: Offset.zero)),
+                widthPx: w,
               ),
               child: child,
             ),

@@ -15,6 +15,7 @@ class FilterMenuButton<T> extends StatelessWidget {
     required this.onChanged,
     this.moreLabel,
     this.onMore,
+    this.lockWidth = false,
   }) : assert((moreLabel == null) == (onMore == null));
 
   final String label;
@@ -24,9 +25,20 @@ class FilterMenuButton<T> extends StatelessWidget {
   final String? moreLabel;
   final VoidCallback? onMore;
 
+  /// Locks the pill width to the widest label in [options] so switching finite
+  /// enum options never nudges adjacent controls. Leave false for unbounded
+  /// user-defined lists such as bookmark tags.
+  final bool lockWidth;
+
   @override
   Widget build(BuildContext context) {
     final moreLabel = this.moreLabel;
+    final minWidth = lockWidth
+        ? ParfaitFilterButton.measureMinWidth(context, [
+            label,
+            for (final option in options) option.label,
+          ])
+        : null;
     return AppMenuButton<_FilterPick<T>>(
       edge: AppMenuEdge.start,
       entries: [
@@ -56,8 +68,11 @@ class FilterMenuButton<T> extends StatelessWidget {
             break;
         }
       },
-      anchorBuilder: (context, toggle) =>
-          ParfaitFilterButton(label: label, onPressed: toggle),
+      anchorBuilder: (context, toggle) => ParfaitFilterButton(
+        label: label,
+        minWidth: minWidth,
+        onPressed: toggle,
+      ),
     );
   }
 }

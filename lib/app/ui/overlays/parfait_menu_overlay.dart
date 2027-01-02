@@ -578,6 +578,8 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
       ),
     );
 
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final fallbackHeight = math.min(estimatedHeight, maxCardHeight);
     return Focus(
       focusNode: _focusNode,
       onKeyEvent: _handleKeyEvent,
@@ -635,16 +637,23 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
               },
               child: widget.reduceMotion
                   ? menuCard
-                  : SlideTransition(
-                      position: curved.drive(
-                        Tween<Offset>(
-                          begin: Offset(
-                            0,
-                            openAbove ? _menuSlideShare : -_menuSlideShare,
-                          ),
-                          end: Offset.zero,
-                        ),
-                      ),
+                  : AnimatedBuilder(
+                      animation: curved,
+                      builder: (_, child) {
+                        final box = _cardKey.currentContext?.findRenderObject();
+                        final h = box is RenderBox && box.hasSize
+                            ? box.size.height
+                            : fallbackHeight;
+                        final raw =
+                            (openAbove ? _menuSlideShare : -_menuSlideShare) *
+                            (1.0 - curved.value) *
+                            h;
+                        final dy = dpr > 0 ? (raw * dpr).round() / dpr : raw;
+                        return Transform.translate(
+                          offset: Offset(0, dy),
+                          child: child,
+                        );
+                      },
                       child: ScaleTransition(
                         scale: curved.drive(
                           Tween<double>(begin: _menuStartScale, end: 1.0),

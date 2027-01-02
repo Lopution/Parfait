@@ -54,6 +54,19 @@ final class LabelFit {
   /// measure the same few labels in each build. [locale] is the one the
   /// text paints in (`Localizations.maybeLocaleOf`): it picks the glyphs
   /// of characters shared between languages.
+  static Object _metricsKey(TextStyle s) => (
+    s.fontFamily,
+    s.fontSize,
+    s.fontWeight,
+    s.fontStyle,
+    s.letterSpacing,
+    s.wordSpacing,
+    s.locale,
+    s.fontFamilyFallback?.join('\u0000'),
+    s.fontFeatures?.map((f) => '${f.feature}=${f.value}').join(','),
+    s.fontVariations?.map((v) => '${v.axis}=${v.value}').join(','),
+  );
+
   static double measureLabel(
     String label,
     TextStyle style,
@@ -61,7 +74,7 @@ final class LabelFit {
     TextDirection textDirection, {
     Locale? locale,
   }) {
-    final key = (label, style, textScaler, textDirection, locale);
+    final key = (label, _metricsKey(style), textScaler, textDirection, locale);
     final known = _widths[key];
     if (known != null) return known;
     _forgetOnFontChange();
@@ -94,9 +107,28 @@ final class LabelFit {
         );
   }
 
+  /// Widest painted single-line width among [labels] under [context], rounded
+  /// up to a whole logical pixel so multi-state labels hold a steady slot.
+  static double maxWidth(
+    BuildContext context,
+    Iterable<String> labels,
+    TextStyle style,
+  ) {
+    final painted = paintedStyle(context, style);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    var widest = 0.0;
+    for (final label in labels) {
+      final w = measureLabel(label, painted, scaler, direction, locale: locale);
+      if (w > widest) widest = w;
+    }
+    return widest.ceilToDouble();
+  }
+
   /// Widths [measureLabel] laid out, oldest first.
   static final _widths =
-      <(String, TextStyle, TextScaler, TextDirection, Locale?), double>{};
+      <(String, Object, TextScaler, TextDirection, Locale?), double>{};
   static const _maxWidths = 256;
   static bool _watchingFonts = false;
 

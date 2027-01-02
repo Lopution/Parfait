@@ -21,13 +21,23 @@ import 'desktop_inspector_scope.dart';
 /// Shared desktop gallery header controls backed by [ParfaitFilterButton]
 /// (`0` `material_ui`).
 class DesktopGalleryControls extends ConsumerWidget {
-  const DesktopGalleryControls({super.key, this.visible = true});
+  const DesktopGalleryControls({
+    super.key,
+    this.visible = true,
+    this.reserveSpaceWhenHidden = false,
+  });
 
   final bool visible;
 
+  /// Reserves the exact width of the visible controls when [visible] is false
+  /// so adjacent tabbed headers never shift across illust/novel/user tabs.
+  /// Leave false on non-tabbed pages so hidden controls do not truncate titles.
+  final bool reserveSpaceWhenHidden;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!visible || !DesktopCommandBarScope.isActiveOf(context)) {
+    if ((!visible && !reserveSpaceWhenHidden) ||
+        !DesktopCommandBarScope.isActiveOf(context)) {
       return const SizedBox.shrink();
     }
     final width = HomeShellChrome.contentSizeOf(context).width;
@@ -38,23 +48,44 @@ class DesktopGalleryControls extends ConsumerWidget {
     }
 
     final l10n = context.l10n;
-    final detailMode = ref.watch(desktopDetailModeProvider);
-    final density = ref.watch(feedDensityProvider);
-
     String detailModeLabel(DesktopDetailMode mode) => switch (mode) {
       DesktopDetailMode.modal => l10n.desktopDetailModeModal,
       DesktopDetailMode.inspector => l10n.desktopDetailModeInspector,
     };
-
-    IconData detailModeIcon(DesktopDetailMode mode) => switch (mode) {
-      DesktopDetailMode.modal => AppIcons.externalLink,
-      DesktopDetailMode.inspector => AppIcons.inspectorSidebar,
-    };
-
     String densityLabel(FeedDensity value) => switch (value) {
       FeedDensity.comfortable => l10n.feedDensityComfortable,
       FeedDensity.standard => l10n.feedDensityStandard,
       FeedDensity.compact => l10n.feedDensityCompact,
+    };
+
+    final detailMinWidth = showDetailMode
+        ? ParfaitFilterButton.measureMinWidth(context, [
+            for (final m in DesktopDetailMode.values) detailModeLabel(m),
+          ], hasLeadingIcon: true)
+        : 0.0;
+    final densityMinWidth = showDensity
+        ? ParfaitFilterButton.measureMinWidth(context, [
+            for (final d in FeedDensity.values) densityLabel(d),
+          ], hasLeadingIcon: true)
+        : 0.0;
+
+    if (!visible) {
+      // Reserve the exact action-bar span across non-gallery tabs (novel/user)
+      // so the adjacent AppTopBar ParfaitTabBar never resizes or shifts.
+      final reservedWidth =
+          ParfaitSpacing.xs * 2 +
+          detailMinWidth +
+          (showDetailMode && showDensity ? ParfaitSpacing.sm : 0.0) +
+          densityMinWidth;
+      return SizedBox(width: reservedWidth);
+    }
+
+    final detailMode = ref.watch(desktopDetailModeProvider);
+    final density = ref.watch(feedDensityProvider);
+
+    IconData detailModeIcon(DesktopDetailMode mode) => switch (mode) {
+      DesktopDetailMode.modal => AppIcons.externalLink,
+      DesktopDetailMode.inspector => AppIcons.inspectorSidebar,
     };
 
     IconData densityIcon(FeedDensity value) => switch (value) {
@@ -74,6 +105,7 @@ class DesktopGalleryControls extends ConsumerWidget {
               tooltip: l10n.desktopDetailMode,
               currentLabel: detailModeLabel(detailMode),
               icon: detailModeIcon(detailMode),
+              minWidth: detailMinWidth,
               value: detailMode,
               entries: [
                 for (final mode in DesktopDetailMode.values)
@@ -103,6 +135,7 @@ class DesktopGalleryControls extends ConsumerWidget {
               tooltip: l10n.feedDensity,
               currentLabel: densityLabel(density),
               icon: densityIcon(density),
+              minWidth: densityMinWidth,
               value: density,
               entries: [
                 for (final item in FeedDensity.values)
@@ -136,6 +169,7 @@ class _GalleryMenuControl<T> extends StatelessWidget {
     required this.tooltip,
     required this.currentLabel,
     required this.icon,
+    required this.minWidth,
     required this.value,
     required this.entries,
     required this.onSelected,
@@ -145,6 +179,7 @@ class _GalleryMenuControl<T> extends StatelessWidget {
   final String tooltip;
   final String currentLabel;
   final IconData icon;
+  final double minWidth;
   final T value;
   final List<AppMenuEntry<T>> entries;
   final ValueChanged<T> onSelected;
@@ -166,6 +201,7 @@ class _GalleryMenuControl<T> extends StatelessWidget {
           key: buttonKey,
           label: currentLabel,
           leadingIcon: icon,
+          minWidth: minWidth,
           semanticLabel: '$tooltip: $currentLabel',
           onPressed: toggle,
         ),

@@ -10,6 +10,7 @@ import '../icons/app_icons.dart';
 import '../icons/ui_icons.dart';
 import '../layout/form_factor.dart';
 import '../motion/motion_tokens.dart';
+import '../pixiv_image.dart';
 import '../ui/ui.dart';
 import '../window/desktop_command_bar_scope.dart';
 import '../window/desktop_title_bar.dart';
@@ -417,7 +418,7 @@ class _ShellRailState extends State<ShellRail>
                     SizedBox(
                       width: toggleable ? ParfaitSpacing.xs : ParfaitSpacing.sm,
                     ),
-                  _appIcon(ParfaitSpacing.xl),
+                  _appIcon(context, ParfaitSpacing.xl),
                 ],
                 if (expanded) ...[
                   const SizedBox(width: ParfaitSpacing.md),
@@ -689,9 +690,10 @@ class _RailEntry extends StatelessWidget {
   }
 }
 
-Widget _appIcon(double size) => Image.asset(
+Widget _appIcon(BuildContext context, double size) => Image.asset(
   'assets/branding/parfait_icon.png',
   width: size,
   height: size,
+  cacheWidth: PixivImage.decodeWidthOf(context, size),
   excludeFromSemantics: true,
 );

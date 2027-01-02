@@ -197,7 +197,7 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
     final popGesture =
         RouteAnimationScope.popGestureOf(context) ?? _neverPopGesture;
     final isRtl = Directionality.maybeOf(context) == TextDirection.rtl;
-    final scrimLayer = Listener(
+    final scrimGesture = Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (event) => _scrimPointer = event.pointer,
       onPointerUp: (event) {
@@ -215,9 +215,10 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
         key: const ValueKey('detail-overlay-scrim'),
         behavior: HitTestBehavior.opaque,
         onTap: () => unawaited(_dismissOverlay()),
-        child: const ColoredBox(color: Color(0x990C0B0E)),
+        child: const SizedBox.expand(),
       ),
     );
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     final cardLayer = SafeArea(
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -264,9 +265,28 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
         return Stack(
           fit: StackFit.expand,
           children: [
-            DirectFadeTransition(
-              opacity: driveGesture ? routeAnimation : kAlwaysCompleteAnimation,
-              child: scrimLayer,
+            AnimatedBuilder(
+              animation: driveGesture
+                  ? routeAnimation
+                  : kAlwaysCompleteAnimation,
+              child: scrimGesture,
+              builder: (_, child) {
+                final alpha = driveGesture
+                    ? routeAnimation.value.clamp(0.0, 1.0)
+                    : 1.0;
+                return ExcludeSemantics(
+                  excluding: alpha == 0.0,
+                  child: ColoredBox(
+                    color: Color.fromRGBO(
+                      0x0C,
+                      0x0B,
+                      0x0E,
+                      (0x99 / 255.0) * alpha,
+                    ),
+                    child: child,
+                  ),
+                );
+              },
             ),
             // Use Transform.translate (not SlideTransition/FractionalTranslation)
             // so descendant `localToGlobal` reads during narrow->wide rebuilds
@@ -280,7 +300,10 @@ class _DetailOverlayFrameState extends State<DetailOverlayFrame> {
                 final progress = driveGesture
                     ? 1.0 - routeAnimation.value
                     : 0.0;
-                final dx = (isRtl ? -1.0 : 1.0) * progress * outerSize.width;
+                final rawDx = (isRtl ? -1.0 : 1.0) * progress * outerSize.width;
+                final dx = progress == 0.0
+                    ? 0.0
+                    : (rawDx * dpr).roundToDouble() / dpr;
                 return Transform.translate(offset: Offset(dx, 0), child: child);
               },
             ),

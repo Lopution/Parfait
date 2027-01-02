@@ -542,6 +542,7 @@ class ParfaitSheetState extends State<ParfaitSheet>
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final viewport = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     final viewPadding = MediaQuery.viewPaddingOf(context);
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final topSafe = widget.useSafeArea ? viewPadding.top : 0.0;
@@ -661,7 +662,8 @@ class ParfaitSheetState extends State<ParfaitSheet>
             ),
             builder: (_, draggableSheet) {
               final raw = _dismissController.value;
-              final dy = raw >= 0 ? raw : -_rubberBand(-raw);
+              final rawDy = raw >= 0 ? raw : -_rubberBand(-raw);
+              final dy = dpr > 0 ? (rawDy * dpr).floorToDouble() / dpr : rawDy;
               final translated = Transform.translate(
                 offset: Offset(0, dy),
                 child: draggableSheet,

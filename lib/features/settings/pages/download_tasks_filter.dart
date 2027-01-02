@@ -4,6 +4,7 @@ import '../../../app/format/app_format.dart';
 import '../../../app/haptics/app_haptics.dart';
 import '../../../app/icons/app_icons.dart';
 import '../../../app/icons/ui_icons.dart';
+import '../../../app/motion/reveal.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/app_menu_button.dart';
 import '../../../app/widgets/scroll_edge_fade.dart';
@@ -107,24 +108,27 @@ class DownloadTasksFilterHeader extends StatelessWidget {
             ),
           ),
         ),
-        if (failedCount > 0)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              ParfaitSpacing.lg,
-              0,
-              ParfaitSpacing.lg,
-              ParfaitSpacing.xs,
-            ),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: ParfaitButton.tonal(
-                icon: UiIcons.refresh,
-                compact: true,
-                onPressed: onRetryAllFailed,
-                child: Text(context.l10n.downloadRetryAllFailed),
-              ),
-            ),
-          ),
+        Reveal(
+          child: failedCount > 0
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    ParfaitSpacing.lg,
+                    0,
+                    ParfaitSpacing.lg,
+                    ParfaitSpacing.xs,
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: ParfaitButton.tonal(
+                      icon: UiIcons.refresh,
+                      compact: true,
+                      onPressed: onRetryAllFailed,
+                      child: Text(context.l10n.downloadRetryAllFailed),
+                    ),
+                  ),
+                )
+              : null,
+        ),
         if (isEmpty) ParfaitDivider(thickness: 1, color: colors.divider),
       ],
     );

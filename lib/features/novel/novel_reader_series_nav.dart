@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/ui/controls/parfait_button.dart';
 import '../../app/ui/theme/parfait_theme_data.dart';
+import '../../app/ui/tokens/parfait_spacing.dart';
 
 import '../../app/icons/ui_icons.dart';
 import '../../app/navigation/route_facade.dart';
@@ -272,6 +273,7 @@ class _NovelSeriesBarState extends ConsumerState<NovelSeriesBar> {
     return async.when(
       loading: () => const _SeriesBarRow(
         center: Center(child: ParfaitSpinner(size: 16, strokeWidth: 2)),
+        trailing: SizedBox(width: ParfaitSpacing.touchMin),
       ),
       error: (error, _) => _SeriesBarRow(
         onPrevious: fallbackPrevId == null

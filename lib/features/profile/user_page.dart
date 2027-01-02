@@ -978,6 +978,7 @@ class _UserPageState extends ConsumerState<UserPage>
                           children: [
                             DesktopGalleryControls(
                               visible: _showsIllustGallery(_selectedTab),
+                              reserveSpaceWhenHidden: true,
                             ),
                             overflowMenu,
                             const SizedBox(width: ParfaitSpacing.xs),

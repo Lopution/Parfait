@@ -315,18 +315,22 @@ class _SpotlightBlockViewState extends State<_SpotlightBlockView> {
           ),
         ),
       ),
-      SpotlightImage(:final url, :final cover) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
-        // Rounded like the work images further down; pass the radius into
-        // `_ArticleImage` so desktop height-capped covers clip tightly around
-        // the image bounds rather than the full-width `Center`.
-        child: _ArticleImage(
-          url: cover ? widget.coverUrl ?? url : url,
-          maxHeight: cover ? widget.coverMaxHeight : null,
-          borderRadius: ParfaitShape.artwork,
+      SpotlightImage(:final url, :final cover) => SelectionContainer.disabled(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.sm),
+          // Rounded like the work images further down; pass the radius into
+          // `_ArticleImage` so desktop height-capped covers clip tightly around
+          // the image bounds rather than the full-width `Center`.
+          child: _ArticleImage(
+            url: cover ? widget.coverUrl ?? url : url,
+            maxHeight: cover ? widget.coverMaxHeight : null,
+            borderRadius: ParfaitShape.artwork,
+          ),
         ),
       ),
-      final SpotlightIllustCard card => _SpotlightIllustCardView(card: card),
+      final SpotlightIllustCard card => SelectionContainer.disabled(
+        child: _SpotlightIllustCardView(card: card),
+      ),
     };
   }
 
