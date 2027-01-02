@@ -232,6 +232,7 @@ step "dev_workbench unit tests" python3 -m unittest \
   tool/dev_workbench/test_server.py
 step "affected_tests self-test" python3 tool/affected_tests.py --self-test
 step "code_budget self-test" python3 tool/code_budget.py --self-test
+step "test_budget self-test" python3 tool/test_budget.py --self-test
 step "test budget" python3 tool/test_budget.py --base "$base"
 step "code budget" python3 tool/code_budget.py --base "$base"
 
