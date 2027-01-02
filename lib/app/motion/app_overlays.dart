@@ -26,7 +26,7 @@ import '../window/desktop_title_bar.dart' show DesktopChromeMetrics;
 import 'app_popover_route.dart';
 import 'motion_tokens.dart';
 import 'overlay_transitions.dart';
-import 'page_transitions.dart' show TurnCurve;
+import 'page_transitions.dart' show PixelSnappedOffsetAnimation, TurnCurve;
 
 /// Whether secondary overlays should use bounded container presentations
 /// (centered dialog or side sheet) rather than full-width bottom sheets.
@@ -753,12 +753,18 @@ class _SlideOverlayRoute<T> extends _BaseAppOverlayRoute<T> {
         : Directionality.of(context) == TextDirection.rtl
         ? const Offset(-1, 0)
         : const Offset(1, 0);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final size = MediaQuery.sizeOf(context);
     return SlideTransition(
-      position: TurnCurve.drive(
-        animation,
-        curve: enterCurve,
-        reverseCurve: Curves.easeInCubic,
-      ).drive(Tween<Offset>(begin: begin, end: Offset.zero)),
+      position: PixelSnappedOffsetAnimation(
+        TurnCurve.drive(
+          animation,
+          curve: enterCurve,
+          reverseCurve: Curves.easeInCubic,
+        ).drive(Tween<Offset>(begin: begin, end: Offset.zero)),
+        widthPx: fromTrailingEdge ? size.width * dpr : 0,
+        heightPx: fromTrailingEdge ? 0 : size.height * dpr,
+      ),
       child: child,
     );
   }

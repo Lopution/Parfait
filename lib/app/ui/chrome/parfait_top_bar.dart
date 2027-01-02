@@ -33,38 +33,6 @@ const double kParfaitToolbarHeight = 48.0;
 /// Fixed height of a flat desktop or embedded workspace header bar (`NAV-20`).
 const double kParfaitDesktopHeaderHeight = 52.0;
 
-/// Smooth spring-fade presence wrapper for contextual top-bar controls.
-class BarItemPresence extends StatelessWidget {
-  const BarItemPresence({
-    super.key,
-    required this.visible,
-    required this.child,
-  });
-
-  final bool visible;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final (duration, curve) = MotionTokens.springCurve(
-      context,
-      MotionSpring.effectsFast,
-    );
-    return AnimatedSwitcher(
-      duration: duration,
-      switchInCurve: curve,
-      switchOutCurve: curve,
-      transitionBuilder: (child, animation) => ScaleTransition(
-        scale: Tween<double>(begin: 0.86, end: 1.0).animate(animation),
-        child: DirectFadeTransition(opacity: animation, child: child),
-      ),
-      child: visible
-          ? KeyedSubtree(key: const ValueKey(true), child: child)
-          : const SizedBox.shrink(key: ValueKey(false)),
-    );
-  }
-}
-
 /// Pure-widgets non-Material back button (`0` `material_ui` imports).
 class ParfaitBackButton extends StatelessWidget {
   const ParfaitBackButton({
@@ -518,9 +486,8 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
       fontWeight: FontWeight.w700,
       color: foreground,
     );
-    final expandedSize = largeTitleStyle.fontSize!;
     final inlineCompactStyle = titleStyle.copyWith(fontSize: 18);
-    final inlineCompactScale = inlineCompactStyle.fontSize! / expandedSize;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     final (revealDuration, revealCurve) = MotionTokens.springCurve(
       context,
       MotionSpring.effectsFast,
@@ -572,8 +539,9 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
         ? startInset
         : (leading != null ? ParfaitSpacing.xs : 0.0);
 
-    // Scale a fixed base TextStyle while scrolling so fractional CJK sizes
-    // never churn the rasterizer atlas, then settle onto crisp [inlineCompactStyle] at 1.
+    // Swap between fixed base TextStyles via DirectOpacity (no Transform.scale
+    // churn across fractional CJK glyph sizes in Impeller); rest endpoints
+    // stay at opacity 1.0 with zero OpacityLayer.
     Widget titleSlot(Widget headerTitle) => inlineLargeTitle
         ? ValueListenableBuilder<double>(
             valueListenable: _largeTitleCollapse,
@@ -584,20 +552,21 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
             ),
             builder: (_, collapse, c) {
               final t = collapse.clamp(0.0, 1.0);
-              final settled = t >= 1.0;
+              final compact = t >= 0.5;
+              final opacity = t <= 0.0 || t >= 1.0
+                  ? 1.0
+                  : ((t - 0.5).abs() * 2.0).clamp(0.0, 1.0);
               final styled = DefaultTextStyle.merge(
-                style: settled ? inlineCompactStyle : largeTitleStyle,
+                style: compact ? inlineCompactStyle : largeTitleStyle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 child: c!,
               );
-              return settled
-                  ? styled
-                  : Transform.scale(
-                      alignment: AlignmentDirectional.centerStart,
-                      scale: 1.0 + (inlineCompactScale - 1.0) * t,
-                      child: styled,
-                    );
+              return DirectOpacity(
+                opacity: opacity,
+                alwaysIncludeSemantics: true,
+                child: styled,
+              );
             },
           )
         : collapsedLargeTitle
@@ -611,11 +580,22 @@ class _ParfaitTopBarState extends State<ParfaitTopBar> {
               alwaysIncludeSemantics: true,
               child: ExcludeSemantics(
                 excluding: !collapsed,
-                child: AnimatedSlide(
-                  offset: collapsed ? Offset.zero : const Offset(0, 0.2),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: collapsed ? 0.0 : 1.0),
                   duration: revealDuration,
                   curve: revealCurve,
                   child: c,
+                  builder: (_, slide, child) => Transform.translate(
+                    offset: Offset(
+                      0,
+                      dpr > 0
+                          ? (slide * 0.2 * effectiveToolbarHeight * dpr)
+                                    .floorToDouble() /
+                                dpr
+                          : 0,
+                    ),
+                    child: child,
+                  ),
                 ),
               ),
             ),

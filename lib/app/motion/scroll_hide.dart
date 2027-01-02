@@ -1,4 +1,10 @@
-import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/rendering.dart'
+    show
+        BoxHitTestResult,
+        PipelineOwner,
+        RenderProxyBox,
+        ScrollDirection,
+        TransformLayer;
 import 'package:flutter/widgets.dart';
 
 import '../../core/platform/app_root_pipeline_owner.dart';
@@ -230,12 +236,6 @@ class ScrollHiddenChrome extends StatefulWidget {
   final Animation<double> visibility;
   final Widget child;
 
-  static final _slide = Tween<Offset>(
-    begin: const Offset(0, 1.0),
-    end: Offset.zero,
-  );
-  static final _slides = Expando<Animation<Offset>>();
-
   @override
   State<ScrollHiddenChrome> createState() => _ScrollHiddenChromeState();
 }
@@ -271,10 +271,9 @@ class _ScrollHiddenChromeState extends State<ScrollHiddenChrome> {
   }
 
   @override
-  Widget build(BuildContext context) => SlideTransition(
-    position: ScrollHiddenChrome._slides[widget.visibility] ??= widget
-        .visibility
-        .drive(ScrollHiddenChrome._slide),
+  Widget build(BuildContext context) => _PixelSnappedSlideY(
+    visibility: widget.visibility,
+    dpr: MediaQuery.devicePixelRatioOf(context),
     child: Visibility(
       visible: _visible,
       maintainState: true,
@@ -283,4 +282,107 @@ class _ScrollHiddenChromeState extends State<ScrollHiddenChrome> {
       child: widget.child,
     ),
   );
+}
+
+class _PixelSnappedSlideY extends SingleChildRenderObjectWidget {
+  const _PixelSnappedSlideY({
+    required this.visibility,
+    required this.dpr,
+    required super.child,
+  });
+
+  final Animation<double> visibility;
+  final double dpr;
+
+  @override
+  _RenderPixelSnappedSlideY createRenderObject(BuildContext context) =>
+      _RenderPixelSnappedSlideY(visibility: visibility, dpr: dpr);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderPixelSnappedSlideY renderObject,
+  ) {
+    renderObject
+      ..visibility = visibility
+      ..dpr = dpr;
+  }
+}
+
+class _RenderPixelSnappedSlideY extends RenderProxyBox {
+  _RenderPixelSnappedSlideY({required this._visibility, required this._dpr});
+
+  void _onVisibilityChanged() {
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
+  }
+
+  Animation<double> _visibility;
+  set visibility(Animation<double> value) {
+    if (identical(value, _visibility)) return;
+    if (attached) _visibility.removeListener(_onVisibilityChanged);
+    _visibility = value;
+    if (attached) _visibility.addListener(_onVisibilityChanged);
+    _onVisibilityChanged();
+  }
+
+  double _dpr;
+  set dpr(double value) {
+    if (value == _dpr) return;
+    _dpr = value;
+    _onVisibilityChanged();
+  }
+
+  double get _offsetY {
+    final frac = 1.0 - _visibility.value;
+    if (frac == 0.0 || size.height <= 0 || _dpr <= 0 || !_dpr.isFinite) {
+      return 0.0;
+    }
+    return (frac * size.height * _dpr).floorToDouble() / _dpr;
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _visibility.addListener(_onVisibilityChanged);
+  }
+
+  @override
+  void detach() {
+    _visibility.removeListener(_onVisibilityChanged);
+    super.detach();
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintOffset(
+        offset: Offset(0, _offsetY),
+        position: position,
+        hitTest: (result, transformed) =>
+            super.hitTest(result, position: transformed),
+      );
+
+  @override
+  void applyPaintTransform(RenderObject child, Matrix4 transform) {
+    final dy = _offsetY;
+    if (dy != 0.0) transform.multiply(Matrix4.translationValues(0, dy, 0));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null) return;
+    final dy = _offsetY;
+    if (dy == 0.0) {
+      layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    layer = context.pushTransform(
+      needsCompositing,
+      offset,
+      Matrix4.translationValues(0, dy, 0),
+      super.paint,
+      oldLayer: layer is TransformLayer ? layer as TransformLayer? : null,
+    );
+  }
 }

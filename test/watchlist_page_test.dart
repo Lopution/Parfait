@@ -202,7 +202,7 @@ void main() {
 
       // Trigger load-more failure, then retry via FeedTail's Retry button.
       final listScrollable = find.descendant(
-        of: find.byType(ListView),
+        of: find.bySubtype<ListView>(),
         matching: find.byType(Scrollable),
       );
       await tester.scrollUntilVisible(

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/platform/app_root_pipeline_owner.dart';
 import '../motion/motion_tokens.dart' show TickerModeWatch;
+import '../motion/page_transitions.dart' show snapFractionalAxis;
 import '../motion/still_work.dart';
 import '../motion/swipe_paging.dart';
 import '../navigation/frozen_while_hidden.dart';
@@ -171,17 +172,26 @@ class _TabSwipeSwitcherState extends State<TabSwipeSwitcher>
   @override
   Widget build(BuildContext context) {
     final ltr = Directionality.of(context) == TextDirection.ltr;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     return swipeGestures(
       yieldsTo: _yieldsTo,
       child: NotificationListener<ScrollNotification>(
         onNotification: trackStillScroll,
-        child: ValueListenableBuilder<double>(
-          valueListenable: _overscroll,
-          builder: (context, overscroll, child) => FractionalTranslation(
-            translation: Offset(ltr ? -overscroll : overscroll, 0),
-            child: child,
-          ),
-          child: widget.child,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final widthPx = constraints.maxWidth * dpr;
+            return ValueListenableBuilder<double>(
+              valueListenable: _overscroll,
+              builder: (context, overscroll, child) => FractionalTranslation(
+                translation: Offset(
+                  snapFractionalAxis(ltr ? -overscroll : overscroll, widthPx),
+                  0,
+                ),
+                child: child,
+              ),
+              child: widget.child,
+            );
+          },
         ),
       ),
     );
@@ -274,53 +284,60 @@ class _TabSlideStackState extends State<TabSlideStack> {
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    return Stack(
-      fit: StackFit.expand,
-      clipBehavior: Clip.hardEdge,
-      children: [
-        for (var i = 0; i < widget.children.length; i++)
-          ValueListenableBuilder<bool>(
-            key: switch (widget.children[i].key) {
-              final key? => ValueKey(key),
-              null => null,
-            },
-            valueListenable: _active[i],
-            child: RepaintBoundary(child: widget.children[i]),
-            builder: (_, isActive, inner) => Offstage(
-              offstage: !isActive,
-              child: TickerMode(
-                enabled: isActive,
-                child: FrozenWhileHidden.when(
-                  hidden: !isActive,
-                  child: SlideTransition(
-                    position: isActive
-                        ? _TabSlideOffset(
-                            _animation ?? kAlwaysDismissedAnimation,
-                            () => Offset(
-                              rtl ? -_slotGeometry(i).$2 : _slotGeometry(i).$2,
-                              0,
-                            ),
-                          )
-                        : const AlwaysStoppedAnimation(Offset.zero),
-                    child: inner!,
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final widthPx = constraints.maxWidth * dpr;
+        return Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.hardEdge,
+          children: [
+            for (var i = 0; i < widget.children.length; i++)
+              ValueListenableBuilder<bool>(
+                key: switch (widget.children[i].key) {
+                  final key? => ValueKey(key),
+                  null => null,
+                },
+                valueListenable: _active[i],
+                child: RepaintBoundary(child: widget.children[i]),
+                builder: (_, isActive, inner) => Offstage(
+                  offstage: !isActive,
+                  child: TickerMode(
+                    enabled: isActive,
+                    child: FrozenWhileHidden.when(
+                      hidden: !isActive,
+                      child: SlideTransition(
+                        position: isActive
+                            ? _TabSlideOffset(
+                                _animation ?? kAlwaysDismissedAnimation,
+                                () => rtl
+                                    ? -_slotGeometry(i).$2
+                                    : _slotGeometry(i).$2,
+                                widthPx,
+                              )
+                            : const AlwaysStoppedAnimation(Offset.zero),
+                        child: inner!,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-      ],
+          ],
+        );
+      },
     );
   }
 }
 
 class _TabSlideOffset extends Animation<Offset>
     with AnimationWithParentMixin<double> {
-  _TabSlideOffset(this.parent, this._read);
+  _TabSlideOffset(this.parent, this._readDx, this._widthPx);
   @override
   final Animation<double> parent;
-  final Offset Function() _read;
+  final double Function() _readDx;
+  final double _widthPx;
   @override
-  Offset get value => _read();
+  Offset get value => Offset(snapFractionalAxis(_readDx(), _widthPx), 0);
 }
 
 /// Re-reports [controller]'s list position after a tab switch, so the app

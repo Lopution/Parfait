@@ -466,6 +466,10 @@ class _SplashPageState extends State<SplashPage> {
               'assets/branding/parfait_icon.png',
               width: SplashPage.markSize,
               height: SplashPage.markSize,
+              cacheWidth:
+                  (SplashPage.markSize * MediaQuery.devicePixelRatioOf(context))
+                      .round()
+                      .clamp(1, 100000),
               excludeFromSemantics: true,
             ),
           ),

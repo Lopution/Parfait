@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../app/motion/motion_tokens.dart';
 import '../../../app/navigation/func_page.dart';
+import '../../../app/pixiv_image.dart';
 import '../../../app/ui/ui.dart';
 import '../../../app/widgets/feed/feed_states.dart';
 import '../../../app/widgets/settings/settings_group.dart';
@@ -46,6 +47,7 @@ class AboutAppHeader extends StatelessWidget {
             'assets/branding/parfait_icon.png',
             width: _artworkSize,
             height: _artworkSize,
+            cacheWidth: PixivImage.decodeWidthOf(context, _artworkSize),
             excludeFromSemantics: true,
           ),
           const SizedBox(width: ParfaitSpacing.lg),

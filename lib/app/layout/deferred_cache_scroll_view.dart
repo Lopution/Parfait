@@ -64,6 +64,7 @@ class DeferredCacheListView extends ListView with DeferredCacheExtent {
     super.key,
     super.controller,
     super.physics,
+    super.padding,
     super.scrollCacheExtent,
     super.restorationId,
     required super.itemCount,

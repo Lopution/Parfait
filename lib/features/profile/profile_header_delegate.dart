@@ -254,6 +254,9 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
             overArtwork,
             _HeaderBackButton(overArtwork: overArtwork),
           )).$2;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    double snap(double v) => dpr > 0 ? (v * dpr).floorToDouble() / dpr : v;
+    final y = geometry.contentOffset;
     final bannerHeight = topInset + _toolbarHeight + geometry.bannerBelow;
     final background = _bgCache ??= RepaintBoundary(
       child: ProfileBannerBackground(user: user),
@@ -318,7 +321,7 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
                     right: 0,
                     height: bannerHeight,
                     child: Transform.translate(
-                      offset: Offset(0, geometry.contentOffset),
+                      offset: Offset(0, snap(y)),
                       child: background,
                     ),
                   ),
@@ -337,7 +340,7 @@ class ReplicaProfileHeaderDelegate extends SliverPersistentHeaderDelegate {
                         maxHeight: double.infinity,
                         alignment: Alignment.topCenter,
                         child: Transform.translate(
-                          offset: Offset(0, geometry.contentOffset - minExtent),
+                          offset: Offset(0, snap(y - minExtent)),
                           child: Offstage(
                             offstage: geometry.isFullyCollapsed,
                             child: _ReportSize(
