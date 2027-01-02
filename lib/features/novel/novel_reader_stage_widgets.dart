@@ -69,9 +69,10 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
             final pct = pageCount <= 1
                 ? 100
                 : ((preview + 1) / pageCount * 100).round();
+            void close() => Navigator.of(sheetCtx).pop();
             void jumpTo(int page) {
               confirmed = true;
-              Navigator.of(sheetCtx).pop();
+              close();
               _scrubbingProgress = false;
               if (page != _displayPage) previewPage(page);
               if (_anchor != initialAnchor) {
@@ -80,10 +81,31 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
               }
             }
 
+            void setPreview(int next) {
+              if (next == preview) return;
+              setSheetState(() => preview = next);
+              previewPage(next);
+            }
+
             final desktop = useWideOverlay(ctx);
-            final pad = MediaQuery.paddingOf(ctx);
+            final type = ParfaitTheme.of(ctx).typography;
+            final rs = type.bodyMedium.tabular;
+            final digits = '8' * pageCount.toString().length;
+            final rSample = '$digits/$digits · 100%';
+            final rLbl = l10n.novelProgressRestore;
+            final rWidth = _cachedLabelWidth(ctx, rSample, rs) + 1;
+            final restoreW = math.max(
+              ParfaitSpacing.touchMin,
+              _cachedLabelWidth(ctx, rLbl, type.labelLarge) + ParfaitSpacing.lg,
+            );
+            final restoreBtn = preview != initialPage
+                ? ParfaitButton.quiet(
+                    onPressed: () => setPreview(initialPage),
+                    child: Text(rLbl),
+                  )
+                : SizedBox(width: restoreW, height: ParfaitSpacing.touchMin);
             return Padding(
-              padding: pad.add(
+              padding: MediaQuery.paddingOf(ctx).add(
                 EdgeInsets.fromLTRB(
                   ParfaitSpacing.xl,
                   desktop ? ParfaitSpacing.lg : 0,
@@ -98,7 +120,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                   _ReaderSheetHeader(
                     title: l10n.novelReadingProgress,
                     showClose: desktop,
-                    onClose: () => Navigator.of(sheetCtx).pop(),
+                    onClose: close,
                   ),
                   Row(
                     children: [
@@ -112,22 +134,18 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                           max: (pageCount - 1).toDouble(),
                           onChanged: pageCount <= 1
                               ? null
-                              : (v) {
-                                  final next = v.round();
-                                  if (next == preview) return;
-                                  setSheetState(() => preview = next);
-                                  previewPage(next);
-                                },
+                              : (v) => setPreview(v.round()),
                         ),
                       ),
                       const SizedBox(width: ParfaitSpacing.sm),
-                      Text(
-                        '${preview + 1}/$pageCount · $pct%',
-                        textAlign: TextAlign.end,
-                        style: ParfaitTheme.of(ctx)
-                            .typography
-                            .bodyMedium
-                            .tabular,
+                      ConstrainedBox(
+                        constraints: BoxConstraints(minWidth: rWidth),
+                        child: Text(
+                          '${preview + 1}/$pageCount · $pct%',
+                          textAlign: TextAlign.end,
+                          maxLines: 1,
+                          style: rs,
+                        ),
                       ),
                     ],
                   ),
@@ -139,16 +157,9 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                       spacing: ParfaitSpacing.sm,
                       runSpacing: ParfaitSpacing.xs,
                       children: [
-                        if (preview != initialPage)
-                          ParfaitButton.quiet(
-                            onPressed: () {
-                              setSheetState(() => preview = initialPage);
-                              previewPage(initialPage);
-                            },
-                            child: Text(l10n.novelProgressRestore),
-                          ),
+                        restoreBtn,
                         ParfaitButton.quiet(
-                          onPressed: () => Navigator.of(sheetCtx).pop(),
+                          onPressed: close,
                           child: Text(l10n.cancel),
                         ),
                         ParfaitButton.primary(
@@ -168,10 +179,7 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
                           ?_markerSection(onJump: jumpTo),
                           if (chapters.isNotEmpty) ...[
                             const ParfaitDivider(),
-                            Text(
-                              l10n.novelChapters,
-                              style: ParfaitTheme.of(ctx).typography.titleSmall,
-                            ),
+                            Text(l10n.novelChapters, style: type.titleSmall),
                             _chapterList(ctx, chapters, onTap: jumpTo),
                           ],
                         ],
@@ -194,6 +202,15 @@ extension _NovelReaderStageSheets on _NovelReaderStageState {
       }),
     );
   }
+
+  double _cachedLabelWidth(BuildContext c, String t, TextStyle s) =>
+      LabelFit.measureLabel(
+        t,
+        LabelFit.paintedStyle(c, DefaultTextStyle.of(c).style.merge(s)),
+        MediaQuery.textScalerOf(c),
+        Directionality.of(c),
+        locale: Localizations.maybeLocaleOf(c),
+      ).ceilToDouble();
 
   Widget? _markerSection({required ValueChanged<int> onJump}) {
     final marker = widget.spec.marker;

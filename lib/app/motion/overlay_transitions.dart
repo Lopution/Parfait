@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../ui/glass/liquid_glass_surface.dart';
 import 'motion_tokens.dart';
+import 'page_transitions.dart' show PixelSnappedOffsetAnimation;
 
 /// Spring scale + slide + fade transition shared by modal dialogs.
 /// Placing ScaleTransition outside FadeTransition keeps the OpacityLayer's
@@ -25,6 +26,9 @@ Widget buildDialogSpringTransition(
       : const Interval(0.0, 0.7, curve: MotionTokens.stateFadeCurve);
   final fade = animation.drive(CurveTween(curve: fadeCurve));
   final beginScale = useGlassFade ? 1.2 : 0.94;
+  final heightPx =
+      MediaQuery.sizeOf(context).height *
+      MediaQuery.devicePixelRatioOf(context);
   return ScaleTransition(
     scale: animation.drive(
       Tween<double>(
@@ -33,11 +37,14 @@ Widget buildDialogSpringTransition(
       ).chain(CurveTween(curve: motionCurve)),
     ),
     child: SlideTransition(
-      position: animation.drive(
-        Tween<Offset>(
-          begin: const Offset(0, 0.04),
-          end: Offset.zero,
-        ).chain(CurveTween(curve: motionCurve)),
+      position: PixelSnappedOffsetAnimation(
+        animation.drive(
+          Tween<Offset>(
+            begin: const Offset(0, 0.04),
+            end: Offset.zero,
+          ).chain(CurveTween(curve: motionCurve)),
+        ),
+        heightPx: heightPx,
       ),
       child: useGlassFade
           ? LiquidGlassFade(opacity: fade, child: child)

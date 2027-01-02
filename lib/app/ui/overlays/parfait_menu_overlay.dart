@@ -12,7 +12,8 @@ import '../../haptics/app_haptics.dart';
 import '../../icons/ui_icons.dart';
 import '../../layout/form_factor.dart';
 import '../../motion/hero_chrome.dart' show DirectFadeTransition;
-import '../../motion/page_transitions.dart' show TurnCurve;
+import '../../motion/page_transitions.dart'
+    show PixelSnappedOffsetAnimation, TurnCurve;
 import '../glass/liquid_glass_surface.dart';
 import '../primitives/parfait_surface.dart';
 import '../theme/parfait_theme_data.dart';
@@ -578,6 +579,8 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
       ),
     );
 
+    final slideHeightPx =
+        estimatedHeight * MediaQuery.devicePixelRatioOf(context);
     return Focus(
       focusNode: _focusNode,
       onKeyEvent: _handleKeyEvent,
@@ -636,14 +639,17 @@ class _ParfaitMenuSurfaceState<T> extends State<_ParfaitMenuSurface<T>> {
               child: widget.reduceMotion
                   ? menuCard
                   : SlideTransition(
-                      position: curved.drive(
-                        Tween<Offset>(
-                          begin: Offset(
-                            0,
-                            openAbove ? _menuSlideShare : -_menuSlideShare,
+                      position: PixelSnappedOffsetAnimation(
+                        curved.drive(
+                          Tween<Offset>(
+                            begin: Offset(
+                              0,
+                              openAbove ? _menuSlideShare : -_menuSlideShare,
+                            ),
+                            end: Offset.zero,
                           ),
-                          end: Offset.zero,
                         ),
+                        heightPx: slideHeightPx,
                       ),
                       child: ScaleTransition(
                         scale: curved.drive(

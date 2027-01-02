@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/icons/app_icons.dart';
 import '../../../../app/icons/ui_icons.dart';
+import '../../../../app/motion/page_transitions.dart'
+    show PixelSnappedOffsetAnimation;
 import '../../../../app/motion/state_icon_switcher.dart';
 import '../../../../app/ui/ui.dart';
 import '../../../../app/widgets/bookmark_switch_button.dart';
@@ -59,19 +61,26 @@ class _DetailActionBarState extends State<DetailActionBar> {
     end: Offset.zero,
   );
   double _restingExtent = 0;
+  double _holdShown = 1.0;
 
   @override
   void initState() {
     super.initState();
-    widget.visibility.addListener(_publish);
+    widget.visibility
+      ..addListener(_publish)
+      ..addStatusListener(_onVisibilityStatus);
   }
 
   @override
   void didUpdateWidget(covariant DetailActionBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.visibility, widget.visibility)) {
-      oldWidget.visibility.removeListener(_publish);
-      widget.visibility.addListener(_publish);
+      oldWidget.visibility
+        ..removeListener(_publish)
+        ..removeStatusListener(_onVisibilityStatus);
+      widget.visibility
+        ..addListener(_publish)
+        ..addStatusListener(_onVisibilityStatus);
       _slide = widget.visibility.drive(_slideTween);
       _publish();
     }
@@ -79,10 +88,18 @@ class _DetailActionBarState extends State<DetailActionBar> {
 
   @override
   void dispose() {
-    widget.visibility.removeListener(_publish);
+    widget.visibility
+      ..removeListener(_publish)
+      ..removeStatusListener(_onVisibilityStatus);
     _visibleExtent.dispose();
     _hidden.dispose();
     super.dispose();
+  }
+
+  void _onVisibilityStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _holdShown != 1.0 && mounted) {
+      setState(() {});
+    }
   }
 
   void _publish() {
@@ -90,7 +107,17 @@ class _DetailActionBarState extends State<DetailActionBar> {
     _visibleExtent.value =
         math.max(0.0, _restingExtent - ParfaitSpacing.sm) * shown;
     final isHidden = shown == 0;
-    if (_hidden.value != isHidden) _hidden.value = isHidden;
+    if (_hidden.value != isHidden) {
+      _hidden.value = isHidden;
+      if (!isHidden && _holdShown != shown && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _holdShown != widget.visibility.value.clamp(0.0, 1.0)) {
+            setState(() {});
+          }
+        });
+      }
+    }
   }
 
   @override
@@ -99,15 +126,27 @@ class _DetailActionBarState extends State<DetailActionBar> {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     // Written during build: the anchor only relayouts on it.
     _publish();
-    return _host(context, bottomInset, _toolbar(context));
+    return _host(context, bottomInset, _toolbar(context, bottomInset));
   }
 
-  Widget _toolbar(BuildContext context) {
+  Widget _toolbar(BuildContext context, double bottomInset) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final isGlass =
         LiquidGlassSurface.resolveEffectiveMode(context) !=
         GlassMaterialMode.none;
+    final travel =
+        DetailActionBar.height + DetailActionBar.margin + bottomInset;
+    final shown = widget.visibility.value.clamp(0.0, 1.0);
+    _holdShown = shown;
+    final hold = isGlass
+        ? Rect.fromLTRB(
+            0,
+            -(1.0 - shown) * travel - ParfaitSpacing.xs,
+            1,
+            DetailActionBar.height + shown * travel + ParfaitSpacing.xs,
+          )
+        : null;
     final content = Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: ParfaitSpacing.sm,
@@ -148,6 +187,8 @@ class _DetailActionBarState extends State<DetailActionBar> {
                   ? ParfaitElevation.floatingDark
                   : ParfaitElevation.floatingLight),
         pressed: pressed,
+        hold: hold,
+        steadyFrost: hold != null,
         child: child!,
       ),
     );
@@ -166,14 +207,26 @@ class _DetailActionBarState extends State<DetailActionBar> {
         ),
       ),
     );
+    final heightPx = _restingExtent * MediaQuery.devicePixelRatioOf(context);
     return PromptAnchor(
       extent: _visibleExtent,
       child: ValueListenableBuilder<bool>(
         valueListenable: _hidden,
-        child: SlideTransition(position: _slide, child: content),
-        builder: (_, hidden, child) => ExcludeSemantics(
-          excluding: hidden,
-          child: IgnorePointer(ignoring: hidden, child: child),
+        child: RepaintBoundary(
+          child: SlideTransition(
+            position: PixelSnappedOffsetAnimation(_slide, heightPx: heightPx),
+            child: content,
+          ),
+        ),
+        builder: (_, hidden, child) => Visibility(
+          visible: !hidden,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: ExcludeSemantics(
+            excluding: hidden,
+            child: IgnorePointer(ignoring: hidden, child: child),
+          ),
         ),
       ),
     );

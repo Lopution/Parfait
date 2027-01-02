@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +27,7 @@ import 'package:parfait/features/profile/user_page.dart';
 
 import 'helpers/api_responses.dart';
 import 'helpers/fake_account.dart';
+import 'helpers/layer_contract.dart';
 import 'helpers/localized_app.dart';
 import 'helpers/pixiv_router.dart';
 import 'helpers/profile_world.dart';
@@ -626,7 +626,7 @@ void main() {
                   return Navigator(
                     key: navKey,
                     onGenerateRoute: (_) =>
-                        routeOf(_LayoutCountProbe(onLayout: () => layouts++)),
+                        routeOf(LayoutCountProbe(onLayout: () => layouts++)),
                   );
                 },
               ),
@@ -687,33 +687,4 @@ void main() {
     raw.value = Offset.zero;
     expect(pixelSnapped.value, Offset.zero);
   });
-}
-
-class _LayoutCountProbe extends SingleChildRenderObjectWidget {
-  const _LayoutCountProbe({required this.onLayout})
-    : super(child: const SizedBox.expand());
-  final VoidCallback onLayout;
-
-  @override
-  _RenderLayoutCountProbe createRenderObject(BuildContext context) =>
-      _RenderLayoutCountProbe(onLayout);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderLayoutCountProbe renderObject,
-  ) {
-    renderObject.onLayout = onLayout;
-  }
-}
-
-class _RenderLayoutCountProbe extends RenderProxyBox {
-  _RenderLayoutCountProbe(this.onLayout);
-  VoidCallback onLayout;
-
-  @override
-  void performLayout() {
-    onLayout();
-    super.performLayout();
-  }
 }

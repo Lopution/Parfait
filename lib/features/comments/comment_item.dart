@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import '../../app/ui/ui.dart';
 import '../../app/widgets/app_menu_button.dart';
 import '../../app/widgets/author_badge.dart';
 import '../../app/widgets/edge_icon_buttons.dart';
+import '../../app/widgets/fit_label.dart';
 import '../../core/auth/account_store.dart';
 import '../../core/entity/comment_entity.dart';
 import '../../core/entity/illust_store.dart';
@@ -73,45 +75,51 @@ class _CommentItemState extends ConsumerState<CommentItem>
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Avatar(comment: widget.comment),
+              SelectionContainer.disabled(
+                child: _Avatar(comment: widget.comment),
+              ),
               const SizedBox(width: ParfaitSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  commentAuthorDisplayName(
-                                    context,
-                                    widget.comment.user,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: parfait.typography.labelLarge.copyWith(
-                                    color: colors.textPrimary,
+                    SelectionContainer.disabled(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    commentAuthorDisplayName(
+                                      context,
+                                      widget.comment.user,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: parfait.typography.labelLarge
+                                        .copyWith(color: colors.textPrimary),
                                   ),
                                 ),
-                              ),
-                              if (byAuthor) ...[
-                                const SizedBox(width: ParfaitSpacing.xs),
-                                const AuthorBadge(),
+                                if (byAuthor) ...[
+                                  const SizedBox(width: ParfaitSpacing.xs),
+                                  const AuthorBadge(),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: ParfaitSpacing.sm),
-                        Text(
-                          AppFormat.relative(context, widget.comment.createdAt),
-                          style: parfait.typography.bodySmall.copyWith(
-                            color: colors.textSecondary,
+                          const SizedBox(width: ParfaitSpacing.sm),
+                          Text(
+                            AppFormat.relative(
+                              context,
+                              widget.comment.createdAt,
+                            ),
+                            style: parfait.typography.bodySmall.copyWith(
+                              color: colors.textSecondary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     const SizedBox(height: ParfaitSpacing.sm),
                     _CommentBody(comment: widget.comment),
@@ -122,18 +130,20 @@ class _CommentItemState extends ConsumerState<CommentItem>
                       translations: translations,
                       failure: translationFailure,
                     ),
-                    _Actions(
-                      comment: widget.comment,
-                      translating: translating,
-                      translationShown: translationShown,
-                      onReply: widget.onReply,
-                      onOpenReplies: widget.onOpenReplies,
-                      onTranslate: showTranslate
-                          ? () => unawaited(
-                              toggleTranslation([widget.comment.content]),
-                            )
-                          : null,
-                      onDelete: canDelete ? widget.onDelete : null,
+                    SelectionContainer.disabled(
+                      child: _Actions(
+                        comment: widget.comment,
+                        translating: translating,
+                        translationShown: translationShown,
+                        onReply: widget.onReply,
+                        onOpenReplies: widget.onOpenReplies,
+                        onTranslate: showTranslate
+                            ? () => unawaited(
+                                toggleTranslation([widget.comment.content]),
+                              )
+                            : null,
+                        onDelete: canDelete ? widget.onDelete : null,
+                      ),
                     ),
                   ],
                 ),
@@ -212,9 +222,11 @@ class _CommentBody extends StatelessWidget {
                 Directionality.of(context),
               ),
             );
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
-        child: stamp,
+      return SelectionContainer.disabled(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: ParfaitSpacing.xs),
+          child: stamp,
+        ),
       );
     }
     if (comment.content.isEmpty) return const SizedBox.shrink();
@@ -300,10 +312,22 @@ class _Actions extends StatelessWidget {
                   compact: true,
                   foregroundColor: colors.textSecondary,
                   onPressed: translating ? null : onTranslate,
-                  child: Text(
-                    translationShown
-                        ? l10n.translationHide
-                        : l10n.translateAction,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: _measureTranslateWidth(
+                        context,
+                        l10n.translateAction,
+                        l10n.translationHide,
+                      ),
+                    ),
+                    child: Text(
+                      translationShown
+                          ? l10n.translationHide
+                          : l10n.translateAction,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
             ],
@@ -329,4 +353,18 @@ class _Actions extends StatelessWidget {
       ],
     );
   }
+}
+
+double _measureTranslateWidth(BuildContext context, String a, String b) {
+  final style = LabelFit.paintedStyle(
+    context,
+    DefaultTextStyle.of(context).style
+        .merge(ParfaitTheme.typographyOf(context).labelLarge),
+  );
+  final scaler = MediaQuery.textScalerOf(context);
+  final direction = Directionality.of(context);
+  final locale = Localizations.maybeLocaleOf(context);
+  double measure(String label) =>
+      LabelFit.measureLabel(label, style, scaler, direction, locale: locale);
+  return math.max(measure(a), measure(b)).ceilToDouble();
 }

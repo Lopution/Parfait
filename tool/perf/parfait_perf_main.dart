@@ -141,6 +141,8 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
   int _layerSamples = 0;
   int _dynamicOffscreenFrames = 0;
   int _lastOffscreenSig = -1;
+  int _peakImageCacheBytes = 0;
+  int _peakLiveImageCount = 0;
   Map<String, Object?> _startEnv = const <String, Object?>{};
   bool _persistentHookInstalled = false;
   double? _textScaleOverride;
@@ -211,13 +213,12 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
     }
   }
 
-  void _onPostFrameSample(Duration _) {
-    if (!_recording) return;
+  ({Map<String, int> counts, int offscreenSig})? _sampleLayerTree() {
     final view = RendererBinding.instance.renderViews.firstOrNull;
-    if (view == null) return;
+    if (view == null) return null;
     // ignore: invalid_use_of_protected_member -- Perf-only --profile layer accounting outside lib/
     final rootLayer = view.layer;
-    if (rootLayer == null) return;
+    if (rootLayer == null) return null;
     var opacity = 0;
     var backdrop = 0;
     var shaderMask = 0;
@@ -277,25 +278,45 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
     }
 
     walk(rootLayer);
+    return (
+      counts: <String, int>{
+        'opacity': opacity,
+        'backdrop': backdrop,
+        'shaderMask': shaderMask,
+        'colorFilter': colorFilter,
+        'imageFilter': imageFilter,
+        'clipPath': clipPath,
+        'clipRRect': clipRRect,
+        'picture': picture,
+        'total': total,
+      },
+      offscreenSig: offscreenSig,
+    );
+  }
+
+  void _onPostFrameSample(Duration _) {
+    if (!_recording) return;
+    final cache = PaintingBinding.instance.imageCache;
+    if (cache.currentSizeBytes > _peakImageCacheBytes) {
+      _peakImageCacheBytes = cache.currentSizeBytes;
+    }
+    if (cache.liveImageCount > _peakLiveImageCount) {
+      _peakLiveImageCount = cache.liveImageCount;
+    }
+    final tree = _sampleLayerTree();
+    if (tree == null) return;
+    final sample = tree.counts;
+    final offscreenSig = tree.offscreenSig;
     if (_layerSamples > 0 &&
-        (opacity > 0 || shaderMask > 0 || backdrop > 0) &&
+        ((sample['opacity'] ?? 0) > 0 ||
+            (sample['shaderMask'] ?? 0) > 0 ||
+            (sample['backdrop'] ?? 0) > 0) &&
         offscreenSig != _lastOffscreenSig) {
       _dynamicOffscreenFrames++;
     }
     _lastOffscreenSig = offscreenSig;
     _layerSamples++;
 
-    final sample = <String, int>{
-      'opacity': opacity,
-      'backdrop': backdrop,
-      'shaderMask': shaderMask,
-      'colorFilter': colorFilter,
-      'imageFilter': imageFilter,
-      'clipPath': clipPath,
-      'clipRRect': clipRRect,
-      'picture': picture,
-      'total': total,
-    };
     for (final e in sample.entries) {
       final prev = _layerPeak[e.key] ?? 0;
       if (e.value > prev) _layerPeak[e.key] = e.value;
@@ -439,7 +460,11 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
         if (mounted && _textScaleOverride != nextScale) {
           setState(() => _textScaleOverride = nextScale);
         }
-        return <String, Object?>{'ok': true, 'textScale': nextScale, 'env': _envStats()};
+        return <String, Object?>{
+          'ok': true,
+          'textScale': nextScale,
+          'env': _envStats(),
+        };
       case 'setProfileFlags':
         debugProfileBuildsEnabled = args['builds'] == true;
         debugProfileLayoutsEnabled = args['layouts'] == true;
@@ -513,10 +538,12 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
     }
 
     root.visitChildren(walk);
+    final treeCounts = _sampleLayerTree()?.counts;
     return <String, Object?>{
       'route': _currentRoute(),
       'count': owners.length,
       'owners': owners,
+      'restingLayers': ?treeCounts,
     };
   }
 
@@ -706,6 +733,9 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
     _layerSamples = 0;
     _dynamicOffscreenFrames = 0;
     _lastOffscreenSig = -1;
+    final cache = PaintingBinding.instance.imageCache;
+    _peakImageCacheBytes = cache.currentSizeBytes;
+    _peakLiveImageCount = cache.liveImageCount;
     _startEnv = _envStats();
     _sessionClock
       ..reset()
@@ -723,6 +753,14 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
     _cujTask?.finish();
     _cujTask = null;
     final endEnv = _envStats();
+    final endImageCacheBytes = (endEnv['imageCacheBytes'] as int?) ?? 0;
+    final endLiveImages = (endEnv['liveImages'] as int?) ?? 0;
+    if (endImageCacheBytes > _peakImageCacheBytes) {
+      _peakImageCacheBytes = endImageCacheBytes;
+    }
+    if (endLiveImages > _peakLiveImageCount) {
+      _peakLiveImageCount = endLiveImages;
+    }
     final layerAvg = <String, double>{
       for (final e in _layerSums.entries)
         e.key: _layerSamples > 0 ? e.value / _layerSamples : 0.0,
@@ -737,6 +775,8 @@ class _PerfLabHostState extends ConsumerState<_PerfLabHost> {
       'layerPeak': Map<String, int>.of(_layerPeak),
       'layerAvg': layerAvg,
       'dynamicOffscreenFrames': _dynamicOffscreenFrames,
+      'peakImageCacheBytes': _peakImageCacheBytes,
+      'peakLiveImageCount': _peakLiveImageCount,
       'startEnv': _startEnv,
       'endEnv': endEnv,
       'imageWorker': ref.read(imageWorkerProvider).toString(),

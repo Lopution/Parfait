@@ -11,6 +11,7 @@ import '../../app/widgets/desktop_file_drop_target.dart';
 import '../../app/format/app_format.dart';
 import '../../app/haptics/app_haptics.dart';
 import '../../app/layout/content_widths.dart';
+import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/motion/removal.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
@@ -95,19 +96,20 @@ class _LocalNovelsPageState extends ConsumerState<LocalNovelsPage> {
                 child: RemovalScope(
                   controller: _removals,
                   child: SmoothWheelScroll(
-                    builder: (context, controller, physics) => ListView.builder(
-                      controller: controller,
-                      physics: physics,
-                      padding: EdgeInsets.only(
-                        bottom: MediaQuery.paddingOf(context).bottom,
-                      ),
-                      restorationId: 'local-novels',
-                      itemCount: novels.length,
-                      itemBuilder: (context, index) => Removable(
-                        id: novels[index].id,
-                        child: _LocalNovelTile(novel: novels[index]),
-                      ),
-                    ),
+                    builder: (context, controller, physics) =>
+                        DeferredCacheListView.builder(
+                          controller: controller,
+                          physics: physics,
+                          padding: EdgeInsets.only(
+                            bottom: MediaQuery.paddingOf(context).bottom,
+                          ),
+                          restorationId: 'local-novels',
+                          itemCount: novels.length,
+                          itemBuilder: (context, index) => Removable(
+                            id: novels[index].id,
+                            child: _LocalNovelTile(novel: novels[index]),
+                          ),
+                        ),
                   ),
                 ),
               );

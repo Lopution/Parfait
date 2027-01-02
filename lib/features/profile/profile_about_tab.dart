@@ -163,10 +163,13 @@ class _ProfileIntroductionState extends ConsumerState<_ProfileIntroduction>
                 ),
               ),
               if (widget.text.trim().isNotEmpty)
-                TranslateIconButton(
-                  translating: translating,
-                  shown: translationShown,
-                  onPressed: () => unawaited(toggleTranslation([widget.text])),
+                SelectionContainer.disabled(
+                  child: TranslateIconButton(
+                    translating: translating,
+                    shown: translationShown,
+                    onPressed: () =>
+                        unawaited(toggleTranslation([widget.text])),
+                  ),
                 ),
             ],
           ),
@@ -219,17 +222,24 @@ class _ProfileSocialLinkRow extends StatelessWidget {
         Row(
           children: [
             Expanded(child: Text(value)),
-            ParfaitButton.iconCircle(
-              key: ValueKey('profile-link-open-$id'),
-              tooltip: context.l10n.openLink,
-              onPressed: onOpen,
-              icon: AppIcons.externalLink,
-            ),
-            ParfaitButton.iconCircle(
-              key: ValueKey('profile-link-copy-$id'),
-              tooltip: context.l10n.copyLink,
-              onPressed: onCopy,
-              icon: AppIcons.copy,
+            SelectionContainer.disabled(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ParfaitButton.iconCircle(
+                    key: ValueKey('profile-link-open-$id'),
+                    tooltip: context.l10n.openLink,
+                    onPressed: onOpen,
+                    icon: AppIcons.externalLink,
+                  ),
+                  ParfaitButton.iconCircle(
+                    key: ValueKey('profile-link-copy-$id'),
+                    tooltip: context.l10n.copyLink,
+                    onPressed: onCopy,
+                    icon: AppIcons.copy,
+                  ),
+                ],
+              ),
             ),
           ],
         ),

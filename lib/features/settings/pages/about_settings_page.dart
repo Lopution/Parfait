@@ -390,27 +390,38 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
         : _applying
         ? l10n.aboutUpdateDownloading
         : statusText;
-    final Widget trailingAction = _applying
-        ? ParfaitButton.tonal(
-            compact: true,
-            onPressed: _cancelApply,
-            icon: UiIcons.close,
-            child: Text(l10n.cancel),
-          )
-        : release != null
+    final Widget? trailingAction = release != null && !_applying
         ? ParfaitButton.iconCircle(
             icon: UiIcons.refresh,
             tooltip: l10n.aboutCheckUpdate,
             loading: _checking,
             onPressed: _check,
           )
-        : ParfaitButton.tonal(
-            compact: true,
+        : null;
+    final Widget? primaryRowAction = _applying
+        ? ParfaitButton.tonal(
+            expand: true,
+            onPressed: _cancelApply,
+            icon: UiIcons.close,
+            child: Text(
+              l10n.cancel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          )
+        : release == null
+        ? ParfaitButton.tonal(
+            expand: true,
             loading: _checking,
             onPressed: _check,
             icon: UiIcons.refresh,
-            child: Text(l10n.aboutCheckUpdate),
-          );
+            child: Text(
+              l10n.aboutCheckUpdate,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          )
+        : null;
     final sizeText = release == null
         ? null
         : _formatAssetSize(release.manifest.asset.exactSize);
@@ -440,6 +451,7 @@ class _AboutUpdateSectionState extends ConsumerState<_AboutUpdateSection> {
                     ),
               trailing: trailingAction,
             ),
+            _paddedReveal(primaryRowAction),
             _paddedReveal(!idle ? const ParfaitProgressBar() : null),
             _paddedReveal(
               applyBanner == null

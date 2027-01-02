@@ -107,6 +107,25 @@ final class LabelFit {
         );
   }
 
+  /// Widest painted single-line width among [labels] under [context], rounded
+  /// up to a whole logical pixel so multi-state labels hold a steady slot.
+  static double maxWidth(
+    BuildContext context,
+    Iterable<String> labels,
+    TextStyle style,
+  ) {
+    final painted = paintedStyle(context, style);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    var widest = 0.0;
+    for (final label in labels) {
+      final w = measureLabel(label, painted, scaler, direction, locale: locale);
+      if (w > widest) widest = w;
+    }
+    return widest.ceilToDouble();
+  }
+
   /// Widths [measureLabel] laid out, oldest first.
   static final _widths =
       <(String, Object, TextScaler, TextDirection, Locale?), double>{};

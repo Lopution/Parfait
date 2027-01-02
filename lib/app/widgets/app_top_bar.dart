@@ -10,7 +10,6 @@ import 'artwork_controls.dart';
 
 export '../ui/chrome/parfait_top_bar.dart'
     show
-        BarItemPresence,
         EmbeddedHeaderScope,
         ParfaitBackButton,
         ParfaitTonalButtonGroup,

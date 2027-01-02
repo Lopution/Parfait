@@ -19,6 +19,7 @@ import '../navigation/route_facade.dart';
 import '../navigation/route_query_codecs.dart';
 import '../navigation/route_search_facade.dart';
 import '../person_avatar.dart';
+import '../pixiv_image.dart';
 import '../pull_to_refresh.dart';
 import '../ui/ui.dart';
 import 'desktop_command_bar_scope.dart';
@@ -349,6 +350,10 @@ class _DesktopCommandBarState extends ConsumerState<DesktopCommandBar>
                                         'assets/branding/parfait_icon.png',
                                         width: 16,
                                         height: 16,
+                                        cacheWidth: PixivImage.decodeWidthOf(
+                                          context,
+                                          16,
+                                        ),
                                         excludeFromSemantics: true,
                                       ),
                                       if (showBrandWordmark) ...[

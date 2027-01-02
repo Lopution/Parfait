@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
@@ -175,10 +176,13 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
     final unsettled = entry?.isUnsettled ?? false;
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
+    final l10n = context.l10n;
     final semanticLabel = isPrivate
-        ? context.l10n.followedPrivately
+        ? l10n.followedPrivately
         : _text(context, followed ? 'followed' : 'follow');
-    final minSize = widget.compact ? const Size(96, 36) : const Size(116, 42);
+    final baseMinSize = widget.compact
+        ? const Size(96, 36)
+        : const Size(116, 42);
     final onLongPress = unsettled ? null : () => _showActionsSheet(context);
     final fg = followed ? colors.accentText : colors.onAccent;
     final bg = followed ? colors.accentSoft : colors.accentFill;
@@ -186,30 +190,65 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
       fontWeight: FontWeight.w600,
       color: fg,
     );
+    final measuredStyle = LabelFit.paintedStyle(context, labelStyle);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
     final (labelFade, labelCurve) = MotionTokens.springCurve(
       context,
       MotionSpring.effectsFast,
     );
     const lockSize = 13.0;
     const lockGap = ParfaitSpacing.xxs;
+    double measure(String text) => LabelFit.measureLabel(
+      text,
+      measuredStyle,
+      textScaler,
+      textDirection,
+      locale: locale,
+    );
+    final followWidth = measure(l10n.follow);
+    final followedWidth = measure(l10n.followed);
+    final privateWidth = measure(l10n.followedPrivately);
     final button = LayoutBuilder(
       builder: (context, constraints) {
         final contentWidth = constraints.maxWidth - 2 * _labelPadding;
-        final showLock =
-            isPrivate &&
-            (!constraints.maxWidth.isFinite ||
-                contentWidth >= lockSize + lockGap + 48);
+        final canShowLock =
+            !constraints.maxWidth.isFinite ||
+            contentWidth >= lockSize + lockGap + 48;
+        final showLock = isPrivate && canShowLock;
+        final widestContent = math.max(
+          followWidth,
+          math.max(
+            followedWidth,
+            privateWidth + (canShowLock ? lockSize + lockGap : 0),
+          ),
+        );
+        final maxCap = widget.compact ? 140.0 : 156.0;
+        final naturalWidth = math.max(
+          baseMinSize.width,
+          (widestContent + 2 * _labelPadding + 1).ceilToDouble(),
+        );
+        final reservedWidth = math.min(naturalWidth, maxCap);
+        final effectiveWidth = constraints.maxWidth.isFinite
+            ? math.min(reservedWidth, constraints.maxWidth)
+            : reservedWidth;
+        final effectiveContentWidth = math.max(
+          0.0,
+          effectiveWidth - 2 * _labelPadding,
+        );
+        final minSize = Size(effectiveWidth, baseMinSize.height);
         final label = FitLabel(
           semanticLabel,
           fit: LabelFit.group(
             labels: [semanticLabel],
-            style: LabelFit.paintedStyle(context, labelStyle),
-            textScaler: MediaQuery.textScalerOf(context),
-            textDirection: Directionality.of(context),
+            style: measuredStyle,
+            textScaler: textScaler,
+            textDirection: textDirection,
             slotWidth: showLock
-                ? contentWidth - lockSize - lockGap
-                : contentWidth,
-            locale: Localizations.maybeLocaleOf(context),
+                ? effectiveContentWidth - lockSize - lockGap
+                : effectiveContentWidth,
+            locale: locale,
           ),
         );
         return ConstrainedBox(
@@ -220,6 +259,7 @@ class _FollowSwitchButtonState extends ConsumerState<FollowSwitchButton>
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 minWidth: minSize.width,
+                maxWidth: minSize.width,
                 minHeight: minSize.height,
               ),
               child: Semantics(

@@ -1136,13 +1136,15 @@ void main() {
       // resizeToAvoidBottomInset is false, and inline large title reports 56dp.
       expect(reportedInset, greaterThanOrEqualTo(320));
       expect(inlineTopBarHeight, 56.0);
-      final fieldShell = tester.widget<AnimatedContainer>(
-        find.descendant(
-          of: find.byType(ParfaitTextField),
-          matching: find.byType(AnimatedContainer),
-        ),
+      final fieldShell = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byType(ParfaitTextField),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
       );
-      expect((fieldShell.decoration! as ShapeDecoration).color!.a, 0.0);
+      expect((fieldShell.decoration as ShapeDecoration).color!.a, 0.0);
       // Floating search bar relies on its own capsule shadow with no extra
       // full-width LinearGradient scrim band above it.
       final searchGradients = tester

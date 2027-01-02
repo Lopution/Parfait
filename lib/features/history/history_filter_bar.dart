@@ -64,6 +64,7 @@ class HistoryFilterBar extends StatelessWidget {
       key: const ValueKey('history-filter-type'),
       label: typeLabel,
       value: contentType,
+      lockWidth: true,
       options: [
         AppMenuEntry(
           value: null,
@@ -189,14 +190,15 @@ AppTopBar historySearchTopBar(
     actions: [
       ValueListenableBuilder<TextEditingValue>(
         valueListenable: controller,
-        builder: (context, value, _) => value.text.isEmpty
-            ? const SizedBox.shrink()
-            : ParfaitButton.iconCircle(
-                key: const ValueKey('history-search-clear'),
-                tooltip: l10n.searchClear,
-                onPressed: onClear,
-                icon: UiIcons.close,
-              ),
+        builder: (context, value, _) {
+          if (value.text.isEmpty) return const SizedBox.shrink();
+          return ParfaitButton.iconCircle(
+            key: const ValueKey('history-search-clear'),
+            tooltip: l10n.searchClear,
+            onPressed: onClear,
+            icon: UiIcons.close,
+          );
+        },
       ),
     ],
   );

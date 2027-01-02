@@ -61,7 +61,13 @@ class _TaskHeader extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (icon != null) ...[icon, const SizedBox(width: ParfaitSpacing.xs)],
+        if (icon != null) ...[
+          SizedBox.square(
+            dimension: ParfaitSpacing.lg,
+            child: Center(child: icon),
+          ),
+          const SizedBox(width: ParfaitSpacing.xs),
+        ],
         Flexible(child: Text(_phaseLabel(context), style: style)),
       ],
     );
@@ -71,14 +77,22 @@ class _TaskHeader extends StatelessWidget {
     final spec = ReverseImageEngineSpecs.all[state.engine]!;
     final failed = state.engineFailures.containsKey(state.engine);
     final input = state.input;
-    Widget chip({Widget? trailing, VoidCallback? onTap, String? tooltip}) =>
-        ParfaitChip(
-          avatar: failed ? const Icon(UiIcons.errorOutline, size: 16) : null,
-          label: Text(spec.displayName),
-          trailing: trailing,
-          tooltip: tooltip,
-          onTap: onTap,
-        );
+    final labelWidth = LabelFit.maxWidth(
+      context,
+      [for (final s in ReverseImageEngineSpecs.all.values) s.displayName],
+      ParfaitTheme.typographyOf(context).labelMedium
+          .copyWith(fontWeight: FontWeight.w500),
+    );
+    Widget chip({VoidCallback? onTap, String? tooltip}) => ParfaitChip(
+      avatar: failed ? const Icon(UiIcons.errorOutline, size: 16) : null,
+      label: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: labelWidth),
+        child: Text(spec.displayName, textAlign: TextAlign.center),
+      ),
+      trailing: const Icon(UiIcons.dropdown, size: 16),
+      tooltip: tooltip,
+      onTap: onTap,
+    );
     if (!engineSwitchable) return chip();
     return AppMenuButton<ReverseImageEngine>(
       onSelected: (_, engine) => onSelectEngine(engine),
@@ -94,11 +108,8 @@ class _TaskHeader extends StatelessWidget {
             checked: s.engine == state.engine,
           ),
       ],
-      anchorBuilder: (context, toggle) => chip(
-        trailing: const Icon(UiIcons.dropdown, size: 16),
-        tooltip: context.l10n.searchReverseEngineSwitch,
-        onTap: toggle,
-      ),
+      anchorBuilder: (context, toggle) =>
+          chip(tooltip: context.l10n.searchReverseEngineSwitch, onTap: toggle),
     );
   }
 

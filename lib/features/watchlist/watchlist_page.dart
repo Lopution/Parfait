@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/format/app_format.dart';
 import '../../app/layout/content_widths.dart';
+import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/motion/removal.dart';
 import '../../app/navigation/route_facade.dart';
 import '../../app/pull_to_refresh.dart';
@@ -119,35 +120,36 @@ class _WatchlistFeedBodyState extends ConsumerState<_WatchlistFeedBody> {
               child: RemovalScope(
                 controller: _removals,
                 child: SmoothWheelScroll(
-                  builder: (context, controller, physics) => ListView.builder(
-                    controller: controller,
-                    physics: physics,
-                    padding: EdgeInsets.only(
-                      bottom:
-                          MediaQuery.paddingOf(context).bottom +
-                          BottomInsetScope.of(context),
-                    ),
-                    itemCount: feed.entries.length + 1,
-                    itemBuilder: (context, index) {
-                      if (index == feed.entries.length) {
-                        return _LoadMoreFooter(
-                          feed: feed,
-                          onRetry: () => ref
-                              .read(watchlistFeedProvider(type).notifier)
-                              .retryLoadMore(),
-                        );
-                      }
-                      final entry = feed.entries[index];
-                      return Removable(
-                        id: entry.key,
-                        style: RemovalStyle.row,
-                        child: _WatchlistEntryTile(
-                          entry: entry,
-                          removals: _removals,
+                  builder: (context, controller, physics) =>
+                      DeferredCacheListView.builder(
+                        controller: controller,
+                        physics: physics,
+                        padding: EdgeInsets.only(
+                          bottom:
+                              MediaQuery.paddingOf(context).bottom +
+                              BottomInsetScope.of(context),
                         ),
-                      );
-                    },
-                  ),
+                        itemCount: feed.entries.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index == feed.entries.length) {
+                            return _LoadMoreFooter(
+                              feed: feed,
+                              onRetry: () => ref
+                                  .read(watchlistFeedProvider(type).notifier)
+                                  .retryLoadMore(),
+                            );
+                          }
+                          final entry = feed.entries[index];
+                          return Removable(
+                            id: entry.key,
+                            style: RemovalStyle.row,
+                            child: _WatchlistEntryTile(
+                              entry: entry,
+                              removals: _removals,
+                            ),
+                          );
+                        },
+                      ),
                 ),
               ),
             ),

@@ -25,7 +25,11 @@ AppTopBar selectionAppBar(
       foregroundColor: colors.accentText,
       onPressed: onClose,
     ),
-    title: Text('$count', semanticsLabel: context.l10n.selectedCount(count)),
+    title: Text(
+      '$count',
+      style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+      semanticsLabel: context.l10n.selectedCount(count),
+    ),
     actions: actions,
     contentWidth: contentWidth,
   );

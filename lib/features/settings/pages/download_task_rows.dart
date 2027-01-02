@@ -70,6 +70,7 @@ class _DownloadRowLayout extends StatelessWidget {
     this.detail,
     this.titleAction,
     this.actions = const [],
+    this.reserveActionSlot = true,
     this.horizontalPadding = ParfaitSpacing.lg,
   });
 
@@ -103,6 +104,9 @@ class _DownloadRowLayout extends StatelessWidget {
   /// Row actions; wrapped onto a second line when the row is too narrow.
   final List<_DownloadAction> actions;
 
+  /// Reserves the stable action budget during transient empty lifecycle states.
+  final bool reserveActionSlot;
+
   /// Horizontal row inset (`ParfaitSpacing.lg` inside cards).
   final double horizontalPadding;
 
@@ -118,16 +122,19 @@ class _DownloadRowLayout extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 420;
-        final buttons =
-            (compact ? math.min(actions.length, 2) : actions.length) +
-            (titleAction == null ? 0 : 1);
+        final actionSlots = reserveActionSlot
+            ? (compact ? 2 : math.max(2, actions.length))
+            : actions.length;
+        final buttons = actionSlots + (titleAction == null ? 0 : 1);
         final textWidth =
             constraints.maxWidth -
             2 * horizontalPadding -
             thumbnailSize -
             ParfaitSpacing.md -
             buttons * ParfaitSpacing.touchMin;
-        final wraps = actions.isNotEmpty && textWidth < _minInlineTextWidth;
+        final wraps =
+            (reserveActionSlot || actions.isNotEmpty) &&
+            textWidth < _minInlineTextWidth;
         final textColumn = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -173,7 +180,12 @@ class _DownloadRowLayout extends StatelessWidget {
             if (wraps && titleAction != null) titleAction!,
           ],
         );
-        final strip = _DownloadActionStrip(actions: actions, compact: compact);
+        final strip = _DownloadActionStrip(
+          actions: actions,
+          compact: compact,
+          reserveWidth: reserveActionSlot && !wraps,
+          reserveHeight: reserveActionSlot,
+        );
         return Padding(
           padding: EdgeInsets.symmetric(
             horizontal: horizontalPadding,
@@ -184,7 +196,7 @@ class _DownloadRowLayout extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     rowContent,
-                    if (actions.isNotEmpty)
+                    if (actions.isNotEmpty || reserveActionSlot)
                       Align(
                         alignment: AlignmentDirectional.centerEnd,
                         child: strip,
@@ -349,6 +361,7 @@ class _DownloadTaskRow extends ConsumerWidget {
                     ),
                   )
                 : null,
+            reserveActionSlot: !managing,
             actions: managing
                 ? const []
                 : _taskActions(context, ref, localFilePath: localFilePath),
@@ -587,14 +600,28 @@ typedef _DownloadAction = ({
 });
 
 class _DownloadActionStrip extends StatelessWidget {
-  const _DownloadActionStrip({required this.actions, required this.compact});
+  const _DownloadActionStrip({
+    required this.actions,
+    required this.compact,
+    required this.reserveWidth,
+    required this.reserveHeight,
+  });
 
   final List<_DownloadAction> actions;
   final bool compact;
+  final bool reserveWidth;
+  final bool reserveHeight;
 
   @override
   Widget build(BuildContext context) {
-    if (actions.isEmpty) return const SizedBox.shrink();
+    if (actions.isEmpty) {
+      return reserveHeight
+          ? SizedBox(
+              width: reserveWidth ? ParfaitSpacing.touchMin * 2 : null,
+              height: ParfaitSpacing.touchMin,
+            )
+          : const SizedBox.shrink();
+    }
     if (!compact || actions.length == 1) {
       return Row(
         mainAxisSize: MainAxisSize.min,

@@ -9,6 +9,7 @@ import '../theme/parfait_theme_data.dart';
 import '../theme/surface_scope.dart';
 import '../tokens/parfait_shape.dart';
 import '../tokens/parfait_spacing.dart';
+import 'parfait_spinner.dart';
 
 /// Custom non-Material choice/filter/tag pill (`FB-12` single haptic owner).
 class ParfaitChip extends StatelessWidget {
@@ -22,6 +23,7 @@ class ParfaitChip extends StatelessWidget {
     this.trailing,
     this.showCheckmark = false,
     this.onDeleted,
+    this.deleting = false,
     this.deleteTooltip,
     this.tooltip,
     this.emitHaptics = true,
@@ -36,17 +38,32 @@ class ParfaitChip extends StatelessWidget {
   final Widget? trailing;
   final bool showCheckmark;
   final VoidCallback? onDeleted;
+  final bool deleting;
   final String? deleteTooltip;
   final String? tooltip;
   final bool emitHaptics;
   final bool pill;
+
+  static const double _checkmarkSize = 15;
+
+  static Widget _slotVisibility({
+    required bool visible,
+    required Widget child,
+  }) => Visibility(
+    visible: visible,
+    maintainSize: true,
+    maintainAnimation: true,
+    maintainState: true,
+    child: child,
+  );
 
   @override
   Widget build(BuildContext context) {
     final theme = ParfaitTheme.of(context);
     final colors = theme.colors;
     final enabled = onSelected != null || onTap != null;
-    final interactive = enabled || onDeleted != null;
+    final hasDeleteSlot = onDeleted != null || deleting;
+    final interactive = enabled || hasDeleteSlot;
     final radius = pill ? ParfaitShape.pill : ParfaitShape.chip;
     final bg = selected
         ? colors.accentSoft
@@ -71,10 +88,34 @@ class ParfaitChip extends StatelessWidget {
             }
           };
     final iconTheme = IconThemeData(color: fg, size: 16);
+    final Widget? leadingSlot;
+    if (showCheckmark && avatar == null) {
+      leadingSlot = selected
+          ? Icon(UiIcons.check, size: _checkmarkSize, color: fg)
+          : const SizedBox.square(dimension: _checkmarkSize);
+    } else if (showCheckmark && avatar != null) {
+      leadingSlot = Stack(
+        alignment: Alignment.center,
+        children: [
+          _slotVisibility(
+            visible: !selected,
+            child: IconTheme.merge(data: iconTheme, child: avatar!),
+          ),
+          _slotVisibility(
+            visible: selected,
+            child: Icon(UiIcons.check, size: 16, color: fg),
+          ),
+        ],
+      );
+    } else if (avatar != null) {
+      leadingSlot = IconTheme.merge(data: iconTheme, child: avatar!);
+    } else {
+      leadingSlot = null;
+    }
     final bodyPadding = Padding(
       padding: EdgeInsetsDirectional.only(
         start: ParfaitSpacing.md,
-        end: onDeleted == null ? ParfaitSpacing.md : 0,
+        end: hasDeleteSlot ? 0 : ParfaitSpacing.md,
         top: ParfaitSpacing.sm,
         bottom: ParfaitSpacing.sm,
       ),
@@ -82,15 +123,12 @@ class ParfaitChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: ParfaitSpacing.xs,
         children: [
-          if (showCheckmark && selected)
-            Icon(UiIcons.check, size: 15, color: fg)
-          else if (avatar != null)
-            IconTheme.merge(data: iconTheme, child: avatar!),
+          ?leadingSlot,
           Flexible(
             child: DefaultTextStyle.merge(
               style: theme.typography.labelMedium.copyWith(
                 color: fg,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                fontWeight: FontWeight.w500,
               ),
               child: label,
             ),
@@ -117,7 +155,7 @@ class ParfaitChip extends StatelessWidget {
       child: child,
     );
 
-    final chip = onDeleted == null
+    final chip = !hasDeleteSlot
         ? buildTappable(surface(bodyPadding), scale: true)
         : surface(
             Row(
@@ -136,13 +174,21 @@ class ParfaitChip extends StatelessWidget {
   Widget _buildDeleteButton(Color fg) {
     final Widget icon = Padding(
       padding: ParfaitSpacing.allSm,
-      child: Icon(UiIcons.close, size: 14, color: fg),
+      child: deleting
+          ? ParfaitSpinner(
+              size: 14,
+              strokeWidth: 2,
+              color: fg,
+              excludeFromSemantics: true,
+            )
+          : Icon(UiIcons.close, size: 14, color: fg),
     );
     return ParfaitTappable(
-      onTap: onDeleted,
+      onTap: deleting ? null : onDeleted,
+      enabled: !deleting,
       borderRadius: ParfaitShape.pill,
       minHitSize: const Size.square(ParfaitSpacing.touchMin),
-      child: deleteTooltip != null && deleteTooltip!.isNotEmpty
+      child: !deleting && deleteTooltip != null && deleteTooltip!.isNotEmpty
           ? ParfaitTooltip(message: deleteTooltip!, child: icon)
           : icon,
     );

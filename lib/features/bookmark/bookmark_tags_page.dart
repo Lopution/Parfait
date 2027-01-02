@@ -10,6 +10,7 @@ import '../../core/bookmark/bookmark_tags_controller.dart';
 import '../../l10n/context.dart';
 import '../../app/ui/ui.dart';
 import '../../app/layout/content_widths.dart';
+import '../../app/layout/deferred_cache_scroll_view.dart';
 import '../../app/widgets/feed/load_more_listener.dart';
 import '../../app/widgets/page_header.dart';
 import '../../app/widgets/smooth_wheel_scroll.dart';
@@ -200,66 +201,68 @@ class _TagList extends ConsumerWidget {
       child: SmoothWheelScroll(
         controller: scrollController,
         basePhysics: const AlwaysScrollableScrollPhysics(),
-        builder: (context, controller, physics) => ListView.builder(
-          controller: controller,
-          physics: physics,
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.paddingOf(context).bottom,
-          ),
-          itemCount: tags.length + 2,
-          itemBuilder: (context, index) {
-            if (index == 0) return uncategorizedTile;
-            final tagIndex = index - 1;
-            if (tagIndex >= tags.length) {
-              if (state.loadingMore) {
-                return const Padding(
-                  padding: EdgeInsets.all(ParfaitSpacing.lg),
-                  child: Center(
-                    child: ParfaitSpinner(size: 24, strokeWidth: 2),
-                  ),
-                );
-              }
-              if (state.loadMoreError != null) {
-                return ParfaitRow(
-                  title: Text(l10n.profileLoadMoreFailed),
-                  trailing: ParfaitButton.quiet(
-                    onPressed: () => ref
-                        .read(userBookmarkTagsProvider(query).notifier)
-                        .loadMore(),
-                    child: Text(l10n.profileRetry),
-                  ),
-                );
-              }
-              if (!state.hasMore) {
-                return Padding(
-                  padding: const EdgeInsets.all(ParfaitSpacing.lg),
-                  child: Center(
-                    child: Text(
-                      l10n.bookmarkTagsEnd,
-                      style: ParfaitTheme.of(context).typography.bodySmall
-                          .copyWith(
-                            color: ParfaitTheme.colorsOf(context).textSecondary,
-                          ),
-                    ),
-                  ),
-                );
-              }
-              return const SizedBox.shrink();
-            }
-            final tag = tags[tagIndex];
-            return ParfaitRow(
-              leading: const Icon(AppIcons.tag),
-              title: Text(tag.name),
-              trailing: Text('${tag.count}'),
-              onTap: () => openBookmarkTagFeed(
-                context,
-                tag: tag.name,
-                kind: query.$1,
-                restrict: restrict,
+        builder: (context, controller, physics) =>
+            DeferredCacheListView.builder(
+              controller: controller,
+              physics: physics,
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.paddingOf(context).bottom,
               ),
-            );
-          },
-        ),
+              itemCount: tags.length + 2,
+              itemBuilder: (context, index) {
+                if (index == 0) return uncategorizedTile;
+                final tagIndex = index - 1;
+                if (tagIndex >= tags.length) {
+                  if (state.loadingMore) {
+                    return const Padding(
+                      padding: EdgeInsets.all(ParfaitSpacing.lg),
+                      child: Center(
+                        child: ParfaitSpinner(size: 24, strokeWidth: 2),
+                      ),
+                    );
+                  }
+                  if (state.loadMoreError != null) {
+                    return ParfaitRow(
+                      title: Text(l10n.profileLoadMoreFailed),
+                      trailing: ParfaitButton.quiet(
+                        onPressed: () => ref
+                            .read(userBookmarkTagsProvider(query).notifier)
+                            .loadMore(),
+                        child: Text(l10n.profileRetry),
+                      ),
+                    );
+                  }
+                  if (!state.hasMore) {
+                    return Padding(
+                      padding: const EdgeInsets.all(ParfaitSpacing.lg),
+                      child: Center(
+                        child: Text(
+                          l10n.bookmarkTagsEnd,
+                          style: ParfaitTheme.of(context).typography.bodySmall
+                              .copyWith(
+                                color: ParfaitTheme.colorsOf(context)
+                                    .textSecondary,
+                              ),
+                        ),
+                      ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                }
+                final tag = tags[tagIndex];
+                return ParfaitRow(
+                  leading: const Icon(AppIcons.tag),
+                  title: Text(tag.name),
+                  trailing: Text('${tag.count}'),
+                  onTap: () => openBookmarkTagFeed(
+                    context,
+                    tag: tag.name,
+                    kind: query.$1,
+                    restrict: restrict,
+                  ),
+                );
+              },
+            ),
       ),
     );
   }
